@@ -36,7 +36,15 @@
  * This holds in the default floating-point environment: rounding to nearest,
  * and subnormal numbers enabled. A thread that has selected another rounding
  * mode, or flush-to-zero / denormals-are-zero (as -ffast-math start-up code
- * does on some platforms), can get wrong signs.
+ * does on some platforms), can get wrong signs. The functions neither check
+ * nor change the rounding mode or the handling of subnormal numbers.
+ *
+ * Floating-point exception flags: the functions may raise inexact (on most
+ * calls), overflow, underflow and invalid, also on calls whose exact sign
+ * they return, and in some builds on inputs for which no operation of the
+ * source overflows or underflows. The flags a call leaves behind mean
+ * nothing. Do not call the functions with floating-point traps enabled: a
+ * raised flag would then stop the program.
  *
  * The functions are defined in the compiled library, which the project's
  * build compiles with the floating-point flags exactness depends on. The code

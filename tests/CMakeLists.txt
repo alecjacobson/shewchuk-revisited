@@ -370,6 +370,25 @@ endif()
 shewchuk_add_test(library.lto_fast_math_caller test_lto_caller exact)
 shewchuk_add_test(negative_control.lto_fast_math_caller test_lto_caller contracted)
 
+# --- The floating-point environment (test_fp_environment.cpp) ----------------
+# What the predicates do when the caller has changed the rounding mode or
+# enabled flush-to-zero / denormals-are-zero: one test per mode, so that a
+# mode this platform cannot set is reported as skipped by itself. The integer
+# stage (src/integer_stage.h) is compiled into the test, which calls it alone.
+# This block depends on nothing below it.
+add_executable(test_fp_environment test_fp_environment.cpp)
+target_link_libraries(test_fp_environment PRIVATE shewchuk_test_support)
+target_include_directories(test_fp_environment PRIVATE "${PROJECT_SOURCE_DIR}/src")
+if(MSVC)
+  # The library's insphereexact() and the integer stage's wide tier need a
+  # few hundred KB of stack.
+  target_link_options(test_fp_environment PRIVATE /STACK:8388608)
+endif()
+foreach(mode default round_up round_down round_toward_zero flush_to_zero denormals_are_zero
+    flush_to_zero_and_denormals_are_zero)
+  shewchuk_add_test(library.fp_environment.${mode} test_fp_environment ${mode})
+endforeach()
+
 # The shipped library exports the four predicates, each in its two forms, and
 # nothing else. (Skipped
 # in sanitizer builds, whose runtime adds symbols of its own.)

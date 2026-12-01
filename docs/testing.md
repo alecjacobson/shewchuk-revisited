@@ -56,6 +56,7 @@ Tests of the library (`src/predicates.cpp`):
 | `integer_stage.widths` | the bit widths of `docs/proofs/integer-stage.md`, re-derived with exact integers by `tools/integer_stage_widths.py`, agree with the formulas in `src/integer_stage.h` and fit the limbs of every tier, and for every width a finite input can have the number of limbs the wide tier works with holds every intermediate |
 | `library.orient2d_first_test` | the library's first test of orient2d on 331776 combinations of special products the corpus does not contain (zeros of both signs, equal and opposite products, subnormal, huge, overflowed to infinity): the exact sign on every one; inside the window of the test's guard, and for two zero products, the reference's value in the reference's stage; outside the window the first test decides nothing by itself. The 1996 code is wrong on thousands of these |
 | `library.input_domain` | **the exact sign for every finite input.** See below |
+| `library.fp_environment.<mode>` | what the predicates do when the caller has changed the floating-point environment, one test per mode: `default`, `round_up`, `round_down`, `round_toward_zero`, `flush_to_zero`, `denormals_are_zero`, `flush_to_zero_and_denormals_are_zero`. The integer stage called alone is exact in every mode; the 1996 code is caught returning wrong signs under directed rounding; a fixed known-wrong `orient2d` call is pinned. A mode the platform cannot set is reported as skipped. See [below](#the-floating-point-environment) |
 | `library.expansions` | `fast_expansion_sum_zeroelim`, `scale_expansion_zeroelim` and `estimate` return the same components as the reference's routines on random and adversarial expansions, up to the largest lengths any predicate uses |
 | `library.constants` | the compile-time constants equal the globals `exactinit()` computes, their formulas and their documented bit patterns |
 | `library.api`, `library.api_c` | the public headers from C++ and C, including the opt-in 1996 names; both forms of every predicate (the double with the exact sign, and the sign as -1, 0, +1), and `SHEWCHUK_SIGN_NOT_FINITE` for a NaN or infinite coordinate |
@@ -123,10 +124,11 @@ What it requires:
   that a floating-point stage decides does not raise the underflow or the
   overflow flag; far outside, the unguarded stages do (so the check can
   fail). This is measured on the test-only build. The shipped library built
-  by clang can raise a spurious overflow or underflow flag in insphere's
-  first filter inside the domain (its returned values are unaffected and
-  bit-identical to GCC's; seen in an independent review, also before the
-  guard existed, and attributed, unconfirmed, to an unused vector lane), so
+  by clang for arm64 raises a spurious overflow or underflow flag in
+  insphere's first filter inside the domain (its returned values are
+  unaffected and bit-identical to GCC's): one lane of a vectorized
+  multiplication computes a product the source does not contain and nothing
+  reads ([exactness.md](exactness.md#the-floating-point-environment)), so
   callers must not rely on the flags;
 - **non-finite input**: NaN for a NaN or an infinity at every coordinate
   position, alone and in combinations, at the case's own scale and at both
@@ -137,6 +139,53 @@ What it requires:
 
 What these tests cannot do is validate the guard's thresholds; see the
 mutation table in [proofs/input-domain.md](proofs/input-domain.md).
+
+## The floating-point environment
+
+The guarantee holds in the default floating-point environment only
+([exactness.md](exactness.md#the-floating-point-environment)).
+`test_fp_environment MODE` pins what happens outside it. It sets the mode
+with `fesetround()` and the control register of the target (`MXCSR` on x86,
+`FPCR` on arm64, `_controlfp_s()` with MSVC) around the calls under test and
+nothing else: the generators and the oracle run in the default environment.
+Before it counts anything it checks, with a few operations on volatile
+operands, that the processor behaves as the mode says; if the mode cannot be
+set (the two halves of flush-to-zero are one bit on arm64) or does not show,
+the test reports itself as skipped.
+
+Inputs, per mode: 200 cases of every generator of the corpus (fewer of the
+expensive ones; 18,400 calls), and 2,000 per predicate of each of
+
+| family | inputs |
+|---|---|
+| subnormal | every coordinate a subnormal number or zero |
+| bottom | normal coordinates just above the subnormal range whose differences are exact and subnormal |
+| mixed | small integers times powers of two from a list with subnormal and ordinary magnitudes: the ordinary terms of the determinant cancel and the subnormal ones decide |
+| underflow | normal coordinates so small that the terms of the determinant are in the subnormal range |
+
+What it requires:
+
+- **the integer stage, called alone** (`src/integer_stage.h` is compiled into
+  the test) under the request never to decline, **returns the oracle's sign
+  on every case in every mode**; and every call of the library's test-only
+  build that its integer stage decides has the exact sign;
+- **negative controls**: in every mode but the default one the 1996 code
+  returns, on some inputs, another value than in the default environment
+  (the mode reached the arithmetic), and under each directed rounding mode
+  it returns wrong signs on the corpus slice, where it is exact by default;
+- **a fixed known-wrong case**: `orient2d` of (2^-1074, 0), (0, 2^-1074),
+  (0, 0) returns 0 where differences of subnormal size vanish, and +1, the
+  exact sign, elsewhere. A fix has to update the test;
+- **the default mode** is the contract: no wrong sign of the library, the
+  test-only build returns the shipped library's values, the 1996 code is
+  exact on the corpus slice.
+
+What it prints, without thresholds: per predicate, family and deciding stage
+how many signs the shipped library gets wrong in the mode (the stage is the
+one the test-only build reports for the same call), and, in the default
+mode, how many calls that the first filter decides far inside the
+floating-point domain raise the overflow or the underflow flag in this
+build.
 
 ## The integer stage and the value contract
 
