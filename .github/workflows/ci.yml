@@ -83,8 +83,8 @@ jobs:
         run: sudo dpkg --add-architecture i386
       - name: Install packages
         run: sudo apt-get update && sudo apt-get install -y ${{ matrix.target.packages }}
-      # The 32-bit GMP is where the distribution's multiarch layout puts it;
-      # CMake does not look there for a compiler that is given -m32.
+      # The 32-bit GMP is named explicitly: the distribution's multiarch
+      # layout gives it a library and an include directory of its own.
       - name: Configure
         run: >
           cmake -S . -B build
