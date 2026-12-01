@@ -38,6 +38,7 @@
 #include "bench_build_info.h"
 #include "bench_git_revision.h"
 #include "counters.h"
+#include "delaunay_stream.h"
 #include "implementations.h"
 #include "kernel.h"
 #include "overhead.h"
@@ -67,15 +68,30 @@ const long WARM_CALLS = 2048;
 const std::uint64_t WARM_CYCLES = 2'000'000;
 // Warm-up calls right before every chunk (at most a quarter of the chunk).
 const long MAX_SLICE_CALLS = 512;
+// A Delaunay stream is produced by running the triangulation, which takes
+// several times as long as timing the chunk. So that the scheduler has fewer
+// occasions to move the process between producing and timing, its chunks are
+// produced this many at a time and then timed one after the other, each
+// behind its own warm-up slice.
+const long DELAUNAY_BATCH_CHUNKS = 8;
+// --end-to-end: a triangulation is split into this many chunks at most, of
+// at least MIN_CHUNK_CALLS inserted points.
+const long MAX_END_TO_END_CHUNKS = 256;
 const std::uint64_t WARM_UP_SEED_TAG = 0x5741524D5550ull;
 
 void usage() {
   std::printf(
       "usage: bench_predicates [options]\n"
       "  --impl NAME        implementation to measure (default: reference)\n"
+      "  --suite NAME       standard (default): the synthetic workloads; delaunay: the calls\n"
+      "                     of Delaunay triangulations, replayed, next to `uniform`\n"
+      "  --end-to-end       with --suite delaunay: time whole triangulations instead of\n"
+      "                     replayed calls; the unit is one inserted point. --impl recorded\n"
+      "                     evaluates no predicate: the triangulator's own cost\n"
       "  --pred LIST        comma-separated predicates (default: all)\n"
-      "  --workload LIST    comma-separated workloads (default: all)\n"
-      "  --scale F          multiply the number of calls of every workload by F\n"
+      "  --workload LIST    comma-separated workloads of the suite (default: all)\n"
+      "  --scale F          multiply the number of calls of every workload by F (delaunay:\n"
+      "                     the number of points)\n"
       "  --seed N           seed of the input streams (default 0; same seed, same inputs)\n"
       "  --latency          make each call wait for the previous result\n"
       "  --wall-clock       do not use hardware counters (tests the fallback)\n"
@@ -197,6 +213,13 @@ struct Result {
   Pred pred;
   const WorkloadSpec* workload;
   long calls = 0, chunk_calls = 0, candidates = 0;
+  // Delaunay replay workloads: the points triangulated, and the vertices.
+  long points = 0, vertices = 0;
+  // --end-to-end: the result is a whole triangulation (calls and chunk_calls
+  // count inserted points, the checksums are numbers of created simplices),
+  // and these are the predicate calls it made.
+  bool end_to_end = false;
+  long predicate_calls[NUM_PREDS] = {};
   std::vector<Chunk> chunks;
   long kept_chunks = 0;
   // Per call, over the kept chunks.
@@ -210,6 +233,8 @@ struct Result {
 };
 
 struct Settings {
+  std::string suite = "standard";
+  const std::vector<WorkloadSpec>* workloads = nullptr;
   const Implementation* implementation = nullptr;
   bool check_checksum = true;
   Mode mode = Mode::Throughput;
@@ -217,6 +242,7 @@ struct Settings {
   std::uint64_t seed = 0;
   double min_pcore_share = 0.999;
   bool manifest_only = false;
+  bool end_to_end = false;
 };
 
 // The counters' own cost: what one counters_read() adds between two reads.
@@ -235,32 +261,90 @@ CounterSample measure_read_overhead() {
 
 std::uint64_t minus_clamped(std::uint64_t a, std::uint64_t b) { return a > b ? a - b : 0; }
 
-void plan_chunks(const WorkloadSpec& workload, Pred pred, double scale, long* chunks,
-                 long* chunk_calls) {
-  const long calls = std::max(1L, std::lround(static_cast<double>(workload.calls[pred]) * scale));
-  *chunks = std::clamp(calls / MIN_CHUNK_CALLS, 1L, MAX_CHUNKS);
+void plan_chunks(long calls, long max_chunks, long* chunks, long* chunk_calls) {
+  calls = std::max(1L, calls);
+  *chunks = std::clamp(calls / MIN_CHUNK_CALLS, 1L, max_chunks);
   *chunk_calls = std::max(1L, calls / *chunks);
 }
 
-// Runs one (predicate, workload). Returns false with a message on a workload error.
-bool measure(const Settings& settings, const CounterInfo& counters,
-             const CounterSample& read_overhead, Pred pred, const WorkloadSpec& workload,
-             std::vector<double>& buffer, Result* result, std::string* error) {
-  long num_chunks, chunk_calls;
-  plan_chunks(workload, pred, settings.scale, &num_chunks, &chunk_calls);
-  // The buffer holds one chunk, followed by one warm-up slice.
+// How the warm-up stream is prepared and how it moves between two slices.
+// The calls of a synthetic workload are identically distributed: its warm-up
+// stream is simply read on. Those of a Delaunay stream are not (the
+// triangulation grows, and the insertion order has rounds): its warm-up
+// stream, another point set of the same family, is advanced by `stride`
+// calls after every slice, so that a slice comes from the same phase of the
+// triangulation as the chunk it precedes.
+bool prepare_warm_up(WorkloadStream& warm_up, long calls, long, long* stride) {
+  *stride = 0;
+  return warm_up.ok() && warm_up.prepare(static_cast<std::size_t>(calls));
+}
+bool prepare_warm_up(DelaunayStream& warm_up, long calls, long num_chunks, long* stride) {
+  if (!warm_up.trace()) return false;
+  *stride = std::max(0L, warm_up.available() - calls) / num_chunks;
+  return warm_up.prepare(static_cast<std::size_t>(calls + num_chunks * *stride));
+}
+bool advance_warm_up(WorkloadStream&, long) { return true; }
+bool advance_warm_up(DelaunayStream& warm_up, long stride) {
+  return warm_up.skip(static_cast<std::size_t>(stride));
+}
+// How many chunks are produced before they are timed.
+long batch_chunks(const WorkloadStream&) { return 1; }
+long batch_chunks(const DelaunayStream&) { return DELAUNAY_BATCH_CHUNKS; }
+
+// Totals over the kept chunks of a pass, per call. The chunks of a synthetic
+// workload are identically distributed, so dropping some does not bias the
+// result (those of a Delaunay stream or triangulation are not:
+// tools/bench_suite.py combines several runs chunk by chunk). Whole-pass
+// totals, not a trimmed statistic of the chunks: trimming would remove real
+// differences between inputs.
+void summarize(const CounterInfo& counters, std::uint64_t total_cycles,
+               std::uint64_t total_pcore_cycles, Result* result) {
+  std::uint64_t ns = 0, cycles = 0, instructions = 0;
+  std::vector<double> per_call;
+  for (const Chunk& chunk : result->chunks) {
+    if (!chunk.kept) continue;
+    result->kept_chunks++;
+    ns += chunk.ns;
+    cycles += chunk.cycles;
+    instructions += chunk.instructions;
+    per_call.push_back(static_cast<double>(counters.has_cycles ? chunk.cycles : chunk.ns) /
+                       static_cast<double>(result->chunk_calls));
+  }
+  const double kept_calls = static_cast<double>(result->kept_chunks * result->chunk_calls);
+  if (result->kept_chunks > 0) {
+    result->ns = static_cast<double>(ns) / kept_calls;
+    result->cycles = static_cast<double>(cycles) / kept_calls;
+    result->instructions = static_cast<double>(instructions) / kept_calls;
+  }
+  if (per_call.size() > 1) {
+    double mean = 0, squares = 0;
+    for (const double x : per_call) mean += x;
+    mean /= static_cast<double>(per_call.size());
+    for (const double x : per_call) squares += (x - mean) * (x - mean);
+    if (mean > 0) {
+      result->chunk_cv_percent =
+          100.0 * std::sqrt(squares / static_cast<double>(per_call.size() - 1)) / mean;
+    }
+  }
+  if (counters.has_core_type && total_cycles > 0) {
+    result->pcore_share = static_cast<double>(total_pcore_cycles) / static_cast<double>(total_cycles);
+  }
+  result->valid = static_cast<double>(result->kept_chunks) >=
+                  MIN_KEPT_CHUNKS * static_cast<double>(result->chunks.size());
+}
+
+// Times the prepared `stream` (num_chunks * chunk_calls cases) of one
+// (predicate, workload). Returns false with a message on a workload error.
+template <class Stream>
+bool measure_stream(const Settings& settings, const CounterInfo& counters,
+                    const CounterSample& read_overhead, Pred pred, const WorkloadSpec& workload,
+                    long num_chunks, long chunk_calls, Stream& stream, Stream& warm_up,
+                    std::vector<double>& buffer, Result* result, std::string* error) {
   const std::size_t needed = static_cast<std::size_t>(chunk_calls) * NUM_COORDS[pred];
-  if (buffer.size() < 2 * needed) buffer.resize(2 * needed);
 
   result->pred = pred;
   result->workload = &workload;
   result->chunk_calls = chunk_calls;
-
-  WorkloadStream stream(workload, pred, settings.seed);
-  if (!stream.ok() || !stream.prepare(static_cast<std::size_t>(num_chunks * chunk_calls))) {
-    *error = stream.error();
-    return false;
-  }
   result->calls = stream.cases();
   result->candidates = stream.candidates();
   std::copy(stream.stage_counts(), stream.stage_counts() + NUM_STAGES, result->stage_counts);
@@ -275,11 +359,17 @@ bool measure(const Settings& settings, const CounterInfo& counters,
   // caches and the branch predictor back to the steady state being measured.
   const long warm_calls = std::min(WARM_CALLS, std::max(1L, num_chunks * chunk_calls / 16));
   const long slice_calls = std::clamp(chunk_calls / 4, 1L, MAX_SLICE_CALLS);
-  double* const slice = buffer.data() + needed;
-  WorkloadStream warm_up(workload, pred, settings.seed ^ WARM_UP_SEED_TAG);
-  if (!warm_up.ok() ||
-      !warm_up.prepare(static_cast<std::size_t>(warm_calls + num_chunks * slice_calls))) {
-    *error = warm_up.error();
+  // The buffer holds the chunks of one batch, each followed by its warm-up
+  // slice.
+  const long batch = std::min(batch_chunks(stream), num_chunks);
+  const std::size_t spacing = needed + static_cast<std::size_t>(slice_calls) * NUM_COORDS[pred];
+  if (buffer.size() < static_cast<std::size_t>(batch) * spacing) {
+    std::vector<double>().swap(buffer);  // release first: never two buffers at once
+    buffer.resize(static_cast<std::size_t>(batch) * spacing);
+  }
+  long stride = 0;
+  if (!prepare_warm_up(warm_up, warm_calls + num_chunks * slice_calls, num_chunks, &stride)) {
+    *error = "warm-up stream: " + warm_up.error();
     return false;
   }
 
@@ -336,67 +426,179 @@ bool measure(const Settings& settings, const CounterInfo& counters,
     run(buffer.data(), count, &untimed, &untimed_checksum);
     done += count;
   }
-  for (long i = 0; i < num_chunks; i++) {
-    if (!stream.fill(buffer.data(), static_cast<std::size_t>(chunk_calls)) ||
-        !warm_up.fill(slice, static_cast<std::size_t>(slice_calls))) {
-      *error = stream.ok() ? warm_up.error() : stream.error();
-      return false;
+  for (long first = 0; first < num_chunks; first += batch) {
+    const long group = std::min(batch, num_chunks - first);
+    for (long g = 0; g < group; g++) {
+      double* const cases = buffer.data() + static_cast<std::size_t>(g) * spacing;
+      if (!stream.fill(cases, static_cast<std::size_t>(chunk_calls)) ||
+          !warm_up.fill(cases + needed, static_cast<std::size_t>(slice_calls)) ||
+          !advance_warm_up(warm_up, stride)) {
+        *error = stream.ok() ? warm_up.error() : stream.error();
+        return false;
+      }
     }
-    run(slice, slice_calls, &untimed, &untimed_checksum);
-    Chunk chunk;
-    chunk.kept = run(buffer.data(), chunk_calls, &chunk, &result->checksum);
-    result->chunks.push_back(chunk);
+    for (long g = 0; g < group; g++) {
+      const double* const cases = buffer.data() + static_cast<std::size_t>(g) * spacing;
+      run(cases + needed, slice_calls, &untimed, &untimed_checksum);
+      Chunk chunk;
+      chunk.kept = run(cases, chunk_calls, &chunk, &result->checksum);
+      result->chunks.push_back(chunk);
+    }
   }
 
-  // Totals over the kept chunks. The chunks of a workload are identically
-  // distributed, so dropping some does not bias the
-  // result. Whole-pass totals, not a trimmed statistic of the chunks:
-  // trimming would remove real differences between inputs.
-  std::uint64_t ns = 0, cycles = 0, instructions = 0;
-  std::vector<double> per_call;
-  for (const Chunk& chunk : result->chunks) {
-    if (!chunk.kept) continue;
-    result->kept_chunks++;
-    ns += chunk.ns;
-    cycles += chunk.cycles;
-    instructions += chunk.instructions;
-    per_call.push_back(static_cast<double>(counters.has_cycles ? chunk.cycles : chunk.ns) /
-                       static_cast<double>(chunk_calls));
-  }
-  const double kept_calls = static_cast<double>(result->kept_chunks * chunk_calls);
-  if (result->kept_chunks > 0) {
-    result->ns = static_cast<double>(ns) / kept_calls;
-    result->cycles = static_cast<double>(cycles) / kept_calls;
-    result->instructions = static_cast<double>(instructions) / kept_calls;
-  }
-  if (per_call.size() > 1) {
-    double mean = 0, squares = 0;
-    for (const double x : per_call) mean += x;
-    mean /= static_cast<double>(per_call.size());
-    for (const double x : per_call) squares += (x - mean) * (x - mean);
-    if (mean > 0) {
-      result->chunk_cv_percent =
-          100.0 * std::sqrt(squares / static_cast<double>(per_call.size() - 1)) / mean;
-    }
-  }
-  if (counters.has_core_type && total_cycles > 0) {
-    result->pcore_share = static_cast<double>(total_pcore_cycles) / static_cast<double>(total_cycles);
-  }
-  result->valid = static_cast<double>(result->kept_chunks) >=
-                  MIN_KEPT_CHUNKS * static_cast<double>(result->chunks.size());
+  summarize(counters, total_cycles, total_pcore_cycles, result);
   result->checksum_checked =
       settings.check_checksum && settings.implementation->same_signs_as_reference(pred);
   result->checksum_ok =
       !result->checksum_checked || result->checksum == result->reference_checksum;
+  result->input_hash = stream.input_hash();
   return true;
+}
+
+// Times the whole triangulation of a Delaunay replay workload, with the
+// implementation as its predicates. The unit is one inserted point, and a
+// chunk is a run of consecutive insertions. Before the timed run the same
+// triangulation runs once, untimed, with the library's test-only build: that
+// records the sign of every call (what the implementation `recorded` returns in
+// place of a predicate) and the counts that every exact implementation must
+// reproduce. Returns false with a message on an error.
+bool measure_end_to_end(const Settings& settings, const CounterInfo& counters,
+                        const CounterSample& read_overhead, const WorkloadSpec& workload,
+                        Result* result, std::string* error) {
+  const std::shared_ptr<const DelaunayTrace> trace =
+      trace_delaunay(workload, settings.seed, settings.scale, false, error);
+  if (!trace) return false;
+  const long points = static_cast<long>(trace->order.size());
+  long num_chunks, chunk_points;
+  plan_chunks(points, MAX_END_TO_END_CHUNKS, &num_chunks, &chunk_points);
+
+  result->end_to_end = true;
+  result->pred = workload.dimension == 2 ? ORIENT2D : ORIENT3D;
+  result->workload = &workload;
+  result->chunk_calls = chunk_points;
+  result->calls = result->candidates = num_chunks * chunk_points;
+  result->points = points;
+  result->vertices = trace->counts.vertices;
+  std::copy(trace->calls, trace->calls + NUM_PREDS, result->predicate_calls);
+  result->reference_checksum = trace->counts.created;
+
+  const bool recorded = settings.implementation == &recorded_implementation();
+  if (recorded) set_recorded_tape(&trace->tape);
+  AnyDelaunay triangulation(workload.dimension, *settings.implementation, trace->points.data(),
+                            trace->order);
+  if (!triangulation.ok()) {
+    *error = triangulation.error();
+    return false;
+  }
+  std::uint64_t total_cycles = 0, total_pcore_cycles = 0;
+  // A chunk is kept if it ran on one performance core from start to end and,
+  // once the process has been disturbed, the triangulation has run
+  // undisturbed on that core for WARM_CYCLES since: the triangulation is
+  // continuous, so the chunks before a chunk are its warm-up. The start of
+  // the triangulation counts as warm: the untimed run has just ended.
+  int warm_cpu = current_cpu();
+  std::uint64_t warm_cycles = WARM_CYCLES;
+  for (long i = 0; i < num_chunks; i++) {
+    const long target = (i + 1) * chunk_points;
+    Chunk chunk;
+    const int cpu_before = current_cpu();
+    const CounterSample before = counters_read();
+    while (triangulation.consumed() < target && triangulation.step()) {
+    }
+    const CounterSample after = counters_read();
+    const int cpu_after = current_cpu();
+
+    bool undisturbed = cpu_after == cpu_before;
+    const std::uint64_t cycles = after.cycles - before.cycles;
+    chunk.ns = minus_clamped(after.ns - before.ns, read_overhead.ns);
+    if (counters.has_cycles) {
+      chunk.cycles = minus_clamped(cycles, read_overhead.cycles);
+      chunk.instructions =
+          minus_clamped(after.instructions - before.instructions, read_overhead.instructions);
+      if (counters.has_core_type) {
+        const std::uint64_t pcore_cycles = after.pcore_cycles - before.pcore_cycles;
+        total_cycles += cycles;
+        total_pcore_cycles += pcore_cycles;
+        undisturbed = undisturbed && static_cast<double>(pcore_cycles) >=
+                                         settings.min_pcore_share * static_cast<double>(cycles);
+      }
+    }
+    if (cpu_before != warm_cpu) warm_cycles = 0;
+    chunk.kept = undisturbed && (!counters.has_cycles || warm_cycles >= WARM_CYCLES);
+    warm_cycles = undisturbed ? warm_cycles + cycles : 0;
+    warm_cpu = cpu_after;
+    result->chunks.push_back(chunk);
+  }
+  triangulation.run();  // the points that did not fill a chunk
+  summarize(counters, total_cycles, total_pcore_cycles, result);
+
+  // The triangulation of an exact implementation is the recorded one.
+  const DelaunayCounts& counts = triangulation.counts();
+  const DelaunayCounts& expected = trace->counts;
+  bool same = triangulation.ok() && counts.vertices == expected.vertices &&
+              counts.duplicates == expected.duplicates && counts.created == expected.created &&
+              counts.removed == expected.removed && counts.walk_steps == expected.walk_steps;
+  for (int p = 0; p < NUM_PREDS; p++) same = same && counts.calls[p] == expected.calls[p];
+  if (recorded) same = same && recorded_position() == static_cast<long>(trace->tape.size());
+  result->checksum = counts.created;
+  result->checksum_checked = true;
+  result->checksum_ok = same;
+  if (!triangulation.ok()) {
+    std::fprintf(stderr, "%s: the triangulation failed: %s\n", workload.name,
+                 triangulation.error().c_str());
+  }
+  return true;
+}
+
+// Runs one (predicate, workload). Returns false with a message on a workload error.
+bool measure(const Settings& settings, const CounterInfo& counters,
+             const CounterSample& read_overhead, Pred pred, const WorkloadSpec& workload,
+             std::vector<double>& buffer, Result* result, std::string* error) {
+  long num_chunks, chunk_calls;
+  if (workload.dimension == 0) {
+    plan_chunks(std::lround(static_cast<double>(workload.calls[pred]) * settings.scale),
+                MAX_CHUNKS, &num_chunks, &chunk_calls);
+    WorkloadStream stream(workload, pred, settings.seed);
+    WorkloadStream warm_up(workload, pred, settings.seed ^ WARM_UP_SEED_TAG);
+    if (!stream.ok() || !stream.prepare(static_cast<std::size_t>(num_chunks * chunk_calls))) {
+      *error = stream.error();
+      return false;
+    }
+    return measure_stream(settings, counters, read_overhead, pred, workload, num_chunks,
+                          chunk_calls, stream, warm_up, buffer, result, error);
+  }
+  // A Delaunay replay workload: the number of calls comes from the
+  // triangulation. The calls that do not fill a chunk (fewer than 64, at
+  // the end) are left out.
+  DelaunayStream stream(workload, pred, settings.seed, settings.scale, true);
+  DelaunayStream warm_up(workload, pred, settings.seed ^ WARM_UP_SEED_TAG, settings.scale, false);
+  if (!stream.trace()) {
+    *error = stream.error();
+    return false;
+  }
+  plan_chunks(stream.available(), MAX_CHUNKS, &num_chunks, &chunk_calls);
+  if (!stream.prepare(static_cast<std::size_t>(num_chunks * chunk_calls))) {
+    *error = stream.error();
+    return false;
+  }
+  result->points = stream.points();
+  result->vertices = stream.vertices();
+  return measure_stream(settings, counters, read_overhead, pred, workload, num_chunks,
+                        chunk_calls, stream, warm_up, buffer, result, error);
 }
 
 // ---------------------------------------------------------------------------
 // Output
 // ---------------------------------------------------------------------------
 
+// What a result measures: one of the four predicates, or (--end-to-end) the
+// whole triangulation.
+const char* predicate_name(const Result& result) {
+  return result.end_to_end ? "triangulation" : PRED_NAME[result.pred];
+}
+
 std::string benchmark_name(const Settings& settings, const Result& result) {
-  return std::string(settings.implementation->name) + "/" + PRED_NAME[result.pred] + "/" +
+  return std::string(settings.implementation->name) + "/" + predicate_name(result) + "/" +
          result.workload->name;
 }
 
@@ -430,13 +632,22 @@ void print_table(const Settings& settings, const CounterInfo& counters,
     std::printf("No cycle counter (%s): WALL-CLOCK nanoseconds only.\n",
                 counters.fallback_reason.c_str());
   }
+  for (const Result& result : results) {
+    if (result.workload->dimension != 0 &&
+        result.kept_chunks < static_cast<long>(result.chunks.size())) {
+      std::printf("The chunks of a Delaunay stream differ from each other, and some were "
+                  "discarded here: such a number is the cost of the kept part of the stream. "
+                  "tools/bench_suite.py --suite delaunay combines several runs chunk by chunk.\n");
+      break;
+    }
+  }
 }
 
 void print_manifest(const std::vector<Result>& results) {
   std::printf("| predicate | workload | calls | candidates per call | A0 | A | B | Bx | C | D |\n");
   std::printf("|---|---|--:|--:|--:|--:|--:|--:|--:|--:|\n");
   for (const Result& result : results) {
-    std::printf("| %s | `%s` | %ld | %.2f | ", PRED_NAME[result.pred], result.workload->name,
+    std::printf("| %s | `%s` | %ld | %.2f | ", predicate_name(result), result.workload->name,
                 result.calls,
                 static_cast<double>(result.candidates) / static_cast<double>(std::max(1L, result.calls)));
     print_stage_shares(stdout, result, " | ");
@@ -493,9 +704,15 @@ void write_json(std::FILE* out, const Settings& settings, const CounterInfo& cou
   std::fprintf(out, "    \"implementation\": \"%s\",\n", settings.implementation->name);
   std::fprintf(out, "    \"implementation_description\": \"%s\",\n",
                json_escape(settings.implementation->description).c_str());
-  std::fprintf(out, "    \"scenario\": \"library call (function pointer into another translation unit)\",\n");
+  std::fprintf(out, "    \"scenario\": \"%s\",\n",
+               settings.end_to_end
+                   ? "end to end: a whole Delaunay triangulation, per inserted point; the "
+                     "predicates are library calls (function pointers into another translation "
+                     "unit)"
+                   : "library call (function pointer into another translation unit)");
   std::fprintf(out, "    \"mode\": \"%s\",\n", settings.mode == Mode::Latency ? "latency" : "throughput");
   std::fprintf(out, "    \"protocol\": \"single pass over never-repeated inputs, one process\",\n");
+  std::fprintf(out, "    \"suite\": \"%s\",\n", json_escape(settings.suite).c_str());
   std::fprintf(out, "    \"seed\": %" PRIu64 ",\n", settings.seed);
   std::fprintf(out, "    \"scale\": %g\n  },\n", settings.scale);
 
@@ -505,7 +722,7 @@ void write_json(std::FILE* out, const Settings& settings, const CounterInfo& cou
     const Result& result = results[i];
     const WorkloadSpec& workload = *result.workload;
     std::fprintf(out, "    {\"predicate\": \"%s\", \"workload\": \"%s\", \"description\": \"%s\", ",
-                 PRED_NAME[result.pred], workload.name, json_escape(workload.description).c_str());
+                 predicate_name(result), workload.name, json_escape(workload.description).c_str());
     std::fprintf(out, "\"stage_filter\": %s%s%s, \"components\": [",
                  workload.stage_filter < 0 ? "" : "\"",
                  workload.stage_filter < 0 ? "null" : STAGE_NAME[workload.stage_filter],
@@ -515,7 +732,20 @@ void write_json(std::FILE* out, const Settings& settings, const CounterInfo& cou
                    PRED_NAME[result.pred], workload.components[c].family,
                    workload.components[c].probability);
     }
-    std::fprintf(out, "], \"calls\": %ld, \"candidates\": %ld, \"input_hash\": \"%016" PRIx64 "\", ",
+    std::fprintf(out, "], ");
+    if (workload.dimension != 0) {
+      std::fprintf(out, "\"dimension\": %d, \"point_set\": \"%s\", \"points\": %ld, "
+                        "\"vertices\": %ld, ",
+                   workload.dimension, workload.point_set, result.points, result.vertices);
+    }
+    if (result.end_to_end) {
+      std::fprintf(out, "\"predicate_calls\": {");
+      for (int q = 0; q < NUM_PREDS; q++) {
+        std::fprintf(out, "%s\"%s\": %ld", q ? ", " : "", PRED_NAME[q], result.predicate_calls[q]);
+      }
+      std::fprintf(out, "}, ");
+    }
+    std::fprintf(out, "\"calls\": %ld, \"candidates\": %ld, \"input_hash\": \"%016" PRIx64 "\", ",
                  result.calls, result.candidates, result.input_hash);
     std::fprintf(out, "\"stage_counts\": {");
     for (int s = 0; s < NUM_STAGES; s++) {
@@ -542,11 +772,16 @@ void write_json(std::FILE* out, const Settings& settings, const CounterInfo& cou
     }
     std::fprintf(out, "      \"implementation\": \"%s\",\n      \"predicate\": \"%s\",\n"
                       "      \"workload\": \"%s\",\n",
-                 settings.implementation->name, PRED_NAME[result.pred], result.workload->name);
+                 settings.implementation->name, predicate_name(result), result.workload->name);
     std::fprintf(out, "      \"calls\": %ld,\n      \"chunk_calls\": %ld,\n      \"chunks\": %zu,\n"
                       "      \"chunks_kept\": %ld,\n",
                  result.calls, result.chunk_calls, result.chunks.size(), result.kept_chunks);
     std::fprintf(out, "      \"chunk_cv_percent\": %.4f,\n", result.chunk_cv_percent);
+    if (result.workload->dimension != 0) {
+      // A Delaunay stream or triangulation: a run that lost chunks measured
+      // another part of it than a run that did not.
+      std::fprintf(out, "      \"chunks_identically_distributed\": false,\n");
+    }
     if (result.pcore_share >= 0) std::fprintf(out, "      \"pcore_share\": %.6f,\n", result.pcore_share);
     std::fprintf(out, "      \"checksum\": %lld,\n      \"reference_checksum\": %lld,\n"
                       "      \"checksum_checked\": %s,\n      \"checksum_ok\": %s,\n"
@@ -583,6 +818,7 @@ void write_json(std::FILE* out, const Settings& settings, const CounterInfo& cou
 
 const Implementation* find_bench_implementation(const char* name) {
   if (std::strcmp(name, overhead_implementation().name) == 0) return &overhead_implementation();
+  if (std::strcmp(name, recorded_implementation().name) == 0) return &recorded_implementation();
   return find_implementation(name);
 }
 
@@ -595,12 +831,19 @@ void list_everything() {
     if (reason) std::printf("  %-22s ]\n", "");
   }
   std::printf("  %-22s %s\n", overhead_implementation().name, overhead_implementation().description);
+  std::printf("  %-22s %s\n", recorded_implementation().name,
+              recorded_implementation().description);
   std::printf("predicates:\n ");
   for (int p = 0; p < NUM_PREDS; p++) std::printf(" %s", PRED_NAME[p]);
   std::printf("\nworkloads (calls at scale 1 for orient2d, orient3d, incircle, insphere):\n");
   for (const WorkloadSpec& workload : all_workloads()) {
     std::printf("  %-20s %8ld %8ld %8ld %8ld  %s\n", workload.name, workload.calls[0],
                 workload.calls[1], workload.calls[2], workload.calls[3], workload.description);
+  }
+  std::printf("workloads of --suite delaunay (points at scale 1), next to `uniform`:\n");
+  for (const WorkloadSpec& workload : delaunay_workloads()) {
+    if (workload.dimension == 0) continue;
+    std::printf("  %-26s %8ld  %s\n", workload.name, workload.points, workload.description);
   }
 }
 
@@ -621,6 +864,10 @@ int main(int argc, char** argv) {
     const bool has_value = i + 1 < argc;
     if (arg == "--impl" && has_value) {
       impl_name = argv[++i];
+    } else if (arg == "--suite" && has_value) {
+      settings.suite = argv[++i];
+    } else if (arg == "--end-to-end") {
+      settings.end_to_end = true;
     } else if (arg == "--pred" && has_value) {
       preds = split(argv[++i]);
     } else if (arg == "--workload" && has_value) {
@@ -664,11 +911,20 @@ int main(int argc, char** argv) {
       return EXIT_USAGE;
     }
   }
+  if (settings.suite == "standard") {
+    settings.workloads = &all_workloads();
+  } else if (settings.suite == "delaunay") {
+    settings.workloads = &delaunay_workloads();
+  } else {
+    std::fprintf(stderr, "unknown suite '%s': standard or delaunay\n", settings.suite.c_str());
+    return EXIT_USAGE;
+  }
   for (const std::string& name : workloads) {
     bool known = false;
-    for (const WorkloadSpec& workload : all_workloads()) known = known || name == workload.name;
+    for (const WorkloadSpec& workload : *settings.workloads) known = known || name == workload.name;
     if (!known) {
-      std::fprintf(stderr, "unknown workload '%s' (see --list)\n", name.c_str());
+      std::fprintf(stderr, "unknown workload '%s' in the suite '%s' (see --list)\n", name.c_str(),
+                   settings.suite.c_str());
       return EXIT_USAGE;
     }
   }
@@ -682,6 +938,17 @@ int main(int argc, char** argv) {
     return EXIT_UNAVAILABLE;
   }
   settings.check_checksum = settings.implementation != &overhead_implementation();
+  // A whole triangulation needs real signs; recorded signs need a triangulation.
+  const bool is_overhead = settings.implementation == &overhead_implementation();
+  const bool is_recorded = settings.implementation == &recorded_implementation();
+  if (settings.end_to_end
+          ? (settings.suite != "delaunay" || is_overhead || settings.manifest_only ||
+             settings.mode == Mode::Latency || !preds.empty())
+          : is_recorded) {
+    std::fprintf(stderr, "--end-to-end needs --suite delaunay and takes no --pred, --latency, "
+                         "--manifest or --impl overhead; --impl recorded needs --end-to-end\n");
+    return EXIT_USAGE;
+  }
 
   initialize_implementations();
   const std::string qos = request_performance_cores();
@@ -696,9 +963,20 @@ int main(int argc, char** argv) {
 
   std::vector<Result> results;
   std::vector<double> buffer;  // one chunk of inputs, reused for every chunk
+  for (const WorkloadSpec& workload : *settings.workloads) {
+    if (!settings.end_to_end) break;
+    if (workload.dimension == 0 || !contains(workloads, workload.name)) continue;
+    Result result;
+    std::string error;
+    if (!measure_end_to_end(settings, counters, read_overhead, workload, &result, &error)) {
+      std::fprintf(stderr, "ERROR: %s: %s\n", workload.name, error.c_str());
+      return EXIT_CHECKSUM;
+    }
+    results.push_back(std::move(result));
+  }
   for (int p = 0; p < NUM_PREDS; p++) {
-    if (!contains(preds, PRED_NAME[p])) continue;
-    for (const WorkloadSpec& workload : all_workloads()) {
+    if (settings.end_to_end || !contains(preds, PRED_NAME[p])) continue;
+    for (const WorkloadSpec& workload : *settings.workloads) {
       if (workload.calls[p] == 0 || !contains(workloads, workload.name)) continue;
       Result result;
       std::string error;
@@ -738,7 +1016,11 @@ int main(int argc, char** argv) {
     all_valid = all_valid && result.valid;
     if (!result.checksum_ok) {
       all_checksums = false;
-      std::fprintf(stderr, "CHECKSUM MISMATCH: %s returned sign sum %lld, the reference %lld\n",
+      std::fprintf(stderr,
+                   result.end_to_end
+                       ? "CHECKSUM MISMATCH: %s is not the triangulation of the exact signs "
+                         "(%lld simplices created, %lld expected)\n"
+                       : "CHECKSUM MISMATCH: %s returned sign sum %lld, the reference %lld\n",
                    benchmark_name(settings, result).c_str(), result.checksum,
                    result.reference_checksum);
     }

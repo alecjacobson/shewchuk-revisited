@@ -76,6 +76,13 @@ found):
 | `comparator.geogram`, `.cgal`, `.indirect`, `.gmp_rational` | the comparator, through its wrapper, has zero wrong signs against the oracle on the quick corpus (`gmp_rational`: on a tenth of it), which also shows that the wrapper adapts the argument order and the sign convention correctly. What a comparator declares about itself is honoured: Geogram's symbolically perturbed zeros are counted separately, its orientation-free in-circle test is compared with the exact sign times the exact orientation, and its in-sphere test is checked on the inputs that satisfy its precondition |
 | `comparator.geometric_predicates` | GeometricPredicates is recorded as returning wrong signs (its `orient3d`). The test prints them by kind and by generator family and fails if there are none any more, or if there is one on uniform random input, where a wrong sign would mean a wrong wrapper |
 
+Tests of the algorithm that produces the realistic call streams of the
+benchmarks ([benchmarking.md](benchmarking.md#realistic-call-streams)):
+
+| Test | What it proves |
+|---|---|
+| `delaunay.triangulators` | the incremental Delaunay triangulators of `tests/delaunay.h` (two and three dimensions, not part of the library) are correct when driven by exact signs. For every point-set family of `tests/point_sets.h` (uniform, integer grid, jittered grid, rotated grid, circle or sphere, clusters), at a small and at a larger size and with several insertion orders, the triangulation built with the library's predicates is checked with the exact oracle only: every neighbor link is mutual, every finite simplex is positively oriented, no point is strictly inside a circumdisk or circumball or strictly outside a hull facet (small sets: every simplex against every point; larger sets: every simplex against the opposite vertex of each neighbor), every distinct point is a vertex, and the Euler relation holds. The 1996 reference and the library's other builds must build the same simplices, and where the points are in general position two insertion orders must too. Also: repeated points are skipped and counted; input without enough affinely independent points and an implementation that breaks ties symbolically are refused with an error; the grid families do contain exact ties and the rounded families tests the first filter cannot decide; and, as a negative control, the non-robust predicates of the 1996 file (`orient2dfast` and so on) ARE caught on points of a circle or sphere and on the clusters (by the triangulator, or by the validation), while on uniform points and on the integer grid, where they are right, they build the library's triangulation. `deep.delaunay.triangulators` repeats it with larger sets |
+
 A skipped test is reported as skipped, never as passed.
 
 ## The whole finite range
@@ -228,6 +235,11 @@ binades), for the two widest fast tiers of the integer stage.
 - `tests/width.h`: the width of a case, the position of the integer stage,
   the floating-point domain and the integer tier a case must be decided in,
   all independent of the library.
+- `tests/delaunay.*`, `tests/point_sets.*`, `tests/predicate_tap.*`: the
+  Delaunay triangulators, their point-set families, and an implementation
+  that hands every predicate call to an object (to count, record or replay
+  the calls). Used by `test_delaunay` and by the benchmark harness; how ties
+  are resolved is stated at the top of `tests/delaunay.h`.
 
 ## Sanitizers
 

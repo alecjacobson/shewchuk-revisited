@@ -44,7 +44,7 @@ add_custom_target(shewchuk_bench_git_revision
 
 # --- The harness
 add_executable(bench_predicates
-  bench_predicates.cpp counters.cpp kernel.cpp overhead.cpp workloads.cpp)
+  bench_predicates.cpp counters.cpp delaunay_stream.cpp kernel.cpp overhead.cpp workloads.cpp)
 target_include_directories(bench_predicates PRIVATE "${build_info_dir}" "${git_revision_dir}")
 target_link_libraries(bench_predicates PRIVATE shewchuk_test_support)
 add_dependencies(bench_predicates shewchuk_bench_git_revision)
@@ -55,13 +55,36 @@ if(MSVC)
   target_compile_definitions(bench_predicates PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 
+# --- The census of the Delaunay replay workloads (no timing)
+add_executable(delaunay_streams delaunay_streams.cpp delaunay_stream.cpp workloads.cpp)
+target_link_libraries(delaunay_streams PRIVATE shewchuk_test_support)
+if(MSVC)
+  target_link_options(delaunay_streams PRIVATE /STACK:8388608)
+  target_compile_definitions(delaunay_streams PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+
 # --- Smoke tests: the harness and the comparison tool run. No performance is
 # judged here; hosted CI machines have no usable counters and are noisy.
 add_test(NAME bench.smoke COMMAND bench_predicates --smoke
   --out "${CMAKE_CURRENT_BINARY_DIR}/smoke.json")
 add_test(NAME bench.smoke_wall_clock COMMAND bench_predicates --smoke --wall-clock
   --pred orient2d,insphere --out "${CMAKE_CURRENT_BINARY_DIR}/smoke_wall_clock.json")
-set_tests_properties(bench.smoke bench.smoke_wall_clock PROPERTIES TIMEOUT 600)
+# The suite of Delaunay streams: replayed calls, whole triangulations with a
+# real implementation and with none, and the census (which fails if the
+# library and the reference disagree on a call, or either with the oracle).
+add_test(NAME bench.delaunay_smoke COMMAND bench_predicates --suite delaunay --smoke
+  --impl library --out "${CMAKE_CURRENT_BINARY_DIR}/delaunay_smoke.json")
+add_test(NAME bench.delaunay_end_to_end_smoke COMMAND bench_predicates --suite delaunay
+  --end-to-end --smoke --impl library
+  --out "${CMAKE_CURRENT_BINARY_DIR}/delaunay_end_to_end_smoke.json")
+add_test(NAME bench.delaunay_recorded_smoke COMMAND bench_predicates --suite delaunay
+  --end-to-end --smoke --impl recorded
+  --out "${CMAKE_CURRENT_BINARY_DIR}/delaunay_recorded_smoke.json")
+add_test(NAME bench.delaunay_streams_smoke COMMAND delaunay_streams --scale 0.002
+  --oracle-every 1 --out "${CMAKE_CURRENT_BINARY_DIR}/delaunay_streams_smoke.json")
+set_tests_properties(bench.smoke bench.smoke_wall_clock bench.delaunay_smoke
+  bench.delaunay_end_to_end_smoke bench.delaunay_recorded_smoke bench.delaunay_streams_smoke
+  PROPERTIES TIMEOUT 600)
 
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
@@ -74,7 +97,18 @@ if(Python3_FOUND)
     "${PROJECT_SOURCE_DIR}/tools/bench_suite.py"
     --binary "$<TARGET_FILE:bench_predicates>" --runs 3 --scale 0.002 --allow-invalid
     --out "${CMAKE_CURRENT_BINARY_DIR}/suite_smoke.json")
-  set_tests_properties(bench.compare_smoke bench.suite_smoke PROPERTIES TIMEOUT 600)
+  add_test(NAME bench.delaunay_suite_smoke COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/bench_suite.py"
+    --binary "$<TARGET_FILE:bench_predicates>" --suite delaunay --runs 3 --scale 0.002
+    --allow-invalid --pred orient2d,insphere
+    --out "${CMAKE_CURRENT_BINARY_DIR}/delaunay_suite_smoke.json")
+  add_test(NAME bench.delaunay_compare_smoke COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/compare_revs.py"
+    --binary-a "$<TARGET_FILE:bench_predicates>" --binary-b "$<TARGET_FILE:bench_predicates>"
+    --impl-a reference --impl-b library --suite delaunay --end-to-end
+    --rounds 6 --scale 0.002 --json "${CMAKE_CURRENT_BINARY_DIR}/delaunay_compare_smoke.json")
+  set_tests_properties(bench.compare_smoke bench.suite_smoke bench.delaunay_suite_smoke
+    bench.delaunay_compare_smoke PROPERTIES TIMEOUT 600)
   add_test(NAME bench.readme_chart COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/readme_chart.py" --check)
   add_test(NAME bench.comparator_table COMMAND "${Python3_EXECUTABLE}"

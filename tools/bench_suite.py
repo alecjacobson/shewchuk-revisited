@@ -7,6 +7,12 @@ binary --runs times, takes the median over the runs for every benchmark, and
 reports the run-to-run coefficient of variation, which is the harness's own
 noise floor on this machine at this moment.
 
+The chunks of a Delaunay stream or triangulation (--suite delaunay) differ
+from each other, so a run that lost chunks to the scheduler measured another
+part of the stream than a run that did not. Such a benchmark is combined
+chunk by chunk: the median of every chunk over the runs that kept it, then
+the total over all chunks.
+
 Example (the canonical baseline of the pristine reference):
 
     cmake -S . -B build-bench -DCMAKE_BUILD_TYPE=Release
@@ -33,6 +39,7 @@ def parse_arguments():
     parser.add_argument("--overhead", action="store_true",
                         help="also measure the harness overhead (implementation 'overhead' on uniform)")
     parser.add_argument("--runs", type=int, default=10, help="fresh processes per implementation (default 10)")
+    benchlib.add_suite_arguments(parser)
     parser.add_argument("--pred", help="comma-separated predicates (default: all)")
     parser.add_argument("--workload", help="comma-separated workloads (default: all)")
     parser.add_argument("--scale", type=float, default=1.0, help="multiply every workload's calls")
@@ -86,10 +93,79 @@ def aggregate(name, samples, runs, metric):
     return entry
 
 
+# A benchmark that is combined chunk by chunk needs every chunk kept by this
+# many runs (by every run, if there are fewer).
+MIN_RUNS_PER_CHUNK = 3
+
+
+def aggregate_by_chunk(name, samples, runs, metric):
+    """Like aggregate(), for a benchmark whose chunks differ from each other."""
+    first = samples[0]
+    chunks = first["chunks"]
+    calls = chunks * first["chunk_calls"]
+    # Per chunk: how many runs kept it.
+    kept = [sum(1 for sample in samples if sample["chunk_kept"][i]) for i in range(chunks)]
+    entry = {
+        "name": name,
+        "run_name": name,
+        "run_type": "aggregate",
+        "aggregate_name": "median per chunk",
+        "repetitions": runs,
+        "threads": 1,
+        "time_unit": "ns",
+        "implementation": first["implementation"],
+        "predicate": first["predicate"],
+        "workload": first["workload"],
+        "calls": first["calls"],
+        "runs": runs,
+        "runs_valid": sum(1 for sample in samples if sample["valid"]),
+        "chunks": chunks,
+        # The weakest chunk: how many runs kept it.
+        "chunk_runs_min": min(kept),
+        "checksum": first["checksum"],
+        "checksum_checked": all(sample.get("checksum_checked", True) for sample in samples),
+        "checksum_ok": all(sample.get("checksum_ok", True) for sample in samples),
+        "input_hash": first["input_hash"],
+    }
+    if entry["chunk_runs_min"] == 0:
+        return entry
+
+    def combine(key):
+        """(total per call, [each run's total over its kept chunks / the medians' total])."""
+        medians = [benchlib.median([sample[key][i] for sample in samples if sample["chunk_kept"][i]])
+                   for i in range(chunks)]
+        ratios = []
+        for sample in samples:
+            mine = sum(sample[key][i] for i in range(chunks) if sample["chunk_kept"][i])
+            theirs = sum(medians[i] for i in range(chunks) if sample["chunk_kept"][i])
+            if theirs > 0:
+                ratios.append(mine / theirs)
+        return sum(medians) / calls, ratios
+
+    entry["iterations"] = calls
+    ns, ratios = combine("chunk_ns")
+    entry["real_time"] = entry["cpu_time"] = ns
+    entry["ns_min"] = ns * min(ratios)
+    entry["ns_cv_percent"] = benchlib.cv_percent(ratios)
+    if metric == "cycles":
+        cycles, ratios = combine("chunk_cycles")
+        entry["cycles"] = cycles
+        entry["cycles_min"] = cycles * min(ratios)
+        entry["cycles_max"] = cycles * max(ratios)
+        entry["cycles_cv_percent"] = benchlib.cv_percent(ratios)
+        instructions, ratios = combine("chunk_instructions")
+        entry["instructions"] = instructions
+        entry["instructions_cv_percent"] = benchlib.cv_percent(ratios)
+    return entry
+
+
 def main():
     options = parse_arguments()
     if options.runs < 1:
         sys.exit("--runs must be at least 1")
+    if options.end_to_end and (options.suite != "delaunay" or options.overhead or options.pred
+                               or options.latency):
+        sys.exit("--end-to-end needs --suite delaunay and takes no --overhead, --pred or --latency")
     try:
         binary = options.binary or benchlib.find_binary(options.build_dir)
         jobs = [(options.impl, benchlib.selection_arguments(options))]
@@ -126,7 +202,10 @@ def main():
         for workload in data["workloads"]:
             workloads[(workload["predicate"], workload["workload"])] = workload
 
-    benchmarks = [aggregate(name, samples[name], options.runs, metric) for name in order]
+    benchmarks = [
+        (aggregate if samples[name][0].get("chunks_identically_distributed", True)
+         else aggregate_by_chunk)(name, samples[name], options.runs, metric)
+        for name in order]
 
     # "implementation" and "implementation_description" stay: they are the
     # measured implementation's (for a comparator: its version and flags).
@@ -136,6 +215,11 @@ def main():
     context["suite_command"] = "tools/bench_suite.py " + " ".join(sys.argv[1:])
     context["runs"] = options.runs
     context["aggregate"] = "median over fresh processes; *_cv_percent is the run-to-run variation"
+    if any("chunk_runs_min" in entry for entry in benchmarks):
+        context["aggregate"] += (
+            ". A Delaunay stream or triangulation (aggregate_name 'median per chunk'): the median "
+            "of every chunk over the runs that kept it, summed over the chunks; its *_cv_percent "
+            "is the variation, between runs, of a run's kept chunks relative to those medians")
     context["load_avg_1min_before"] = load_before
     context["load_avg_1min_after"] = load_after
     result = {"context": context, "workloads": list(workloads.values()), "benchmarks": benchmarks}
@@ -150,17 +234,23 @@ def main():
     needed = options.runs // 2 + 1
     too_few, noise = [], []
     for entry in benchmarks:
-        if entry["runs_valid"] < needed:
+        valid_runs = f"{entry['runs_valid']}/{options.runs}"
+        if "chunk_runs_min" in entry:
+            # Combined chunk by chunk: what counts is the weakest chunk.
+            valid_runs = f"{entry['chunk_runs_min']}/{options.runs} for the weakest chunk"
+            if entry["chunk_runs_min"] < min(MIN_RUNS_PER_CHUNK, options.runs):
+                too_few.append(entry["name"])
+        elif entry["runs_valid"] < needed:
             too_few.append(entry["name"])
-        if entry["runs_valid"] == 0:
-            print(f"| `{entry['name']}` | - | - | - | - | 0/{options.runs} |")
+        if key not in entry:
+            print(f"| `{entry['name']}` | - | - | - | - | {valid_runs} |")
             continue
         cv = entry["cycles_cv_percent"] if metric == "cycles" else entry["ns_cv_percent"]
         if entry["implementation"] != "overhead":
             noise.append((cv, entry["name"]))
         print(f"| `{entry['name']}` | {benchlib.format_number(entry[key])} | {cv:.2f}% | "
               f"{benchlib.format_number(entry['real_time'])} | {benchlib.format_number(entry['ns_min'])} | "
-              f"{entry['runs_valid']}/{options.runs} |")
+              f"{valid_runs} |")
     print()
     if noise and options.runs > 1:
         noise.sort()
@@ -175,7 +265,9 @@ def main():
         print(f"Load average (1 min): {load_before:.2f} before, {load_after:.2f} after.")
 
     if too_few and not options.allow_invalid:
-        print(f"ERROR: fewer than {needed} of {options.runs} runs were valid for: {', '.join(too_few)}.\n"
+        print(f"ERROR: fewer than {needed} of {options.runs} runs were valid (for a Delaunay stream or "
+              f"triangulation: fewer than {min(MIN_RUNS_PER_CHUNK, options.runs)} runs kept some "
+              f"chunk) for: {', '.join(too_few)}.\n"
               "The machine is too busy (chunks were scheduled off the performance cores). "
               "Nothing was written.", file=sys.stderr)
         return 1
