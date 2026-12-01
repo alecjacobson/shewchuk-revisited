@@ -4,7 +4,7 @@
     tools/delaunay_table.py            # rewrite the tables
     tools/delaunay_table.py --check    # fail if they are out of date
 
-Four tables, each between its own pair of markers, from committed files in
+Five tables, each between its own pair of markers, from committed files in
 bench/results:
 
   delaunay-decided      who decides the calls of each stream (the stages of
@@ -16,6 +16,12 @@ bench/results:
                         delaunay-baseline-<machine>-<compiler>.json and
                         delaunay-library-<machine>-<compiler>.json
                         (tools/bench_suite.py --suite delaunay)
+  delaunay-latency      the same for the streams the first filter decides, when
+                        each call waits for the result of the one before, from
+                        delaunay-latency-{baseline,library}-<machine>-
+                        <compiler>.json (bench_suite.py --suite delaunay
+                        --latency --workload uniform,delaunay2d_uniform,
+                        delaunay3d_uniform)
   delaunay-end-to-end   CPU cycles per inserted point of whole triangulations
                         and the share of the predicates, per compiler, from
                         delaunay-end-to-end-{baseline,library,recorded}-
@@ -41,8 +47,9 @@ TABLE_FILE = os.path.join("docs", "benchmarking.md")
 # The fast tiers of the integer stage by the widest W they hold
 # (docs/proofs/integer-stage.md).
 TIER_1, TIER_2 = 61, 125
-# The replayed stream leaves out the calls that do not fill a chunk.
-MAX_CHUNKS = 64
+# The replayed stream leaves out the calls that do not fill a chunk
+# (DELAUNAY_MAX_CHUNKS in bench/bench_predicates.cpp).
+MAX_CHUNKS = 256
 
 
 def load(name):
@@ -150,19 +157,20 @@ def check_same_streams(streams, manifest, where):
                      "in delaunay-streams.json: regenerate both")
 
 
-def replay_table(streams, compilers):
-    lines = ["CPU cycles per call, 1996 code → this library:", "",
+def cycles_table(heading, streams, compilers, old_kind, new_kind):
+    """1996 code → library per predicate and workload, for the workloads of the files."""
+    lines = [heading, "",
              "| predicate | calls | " + " | ".join(label for _, label, _ in compilers) + " |",
              "|---|---|" + "--:|" * len(compilers)]
     workloads = ["uniform"] + [stream["workload"] for stream in streams["streams"]]
     for predicate in PREDICATES:
         for workload in workloads:
-            if not all((predicate, workload) in data["baseline"][0] for _, _, data in compilers):
+            if not all((predicate, workload) in data[old_kind][0] for _, _, data in compilers):
                 continue
             cells = []
             for _, _, data in compilers:
-                old = data["baseline"][0][(predicate, workload)]["cycles"]
-                new = data["library"][0][(predicate, workload)]["cycles"]
+                old = data[old_kind][0][(predicate, workload)]["cycles"]
+                new = data[new_kind][0][(predicate, workload)]["cycles"]
                 cells.append(f"{number(old)} → {number(new)} (**{old / new:.1f}x**)")
             name = ("independent random points (`uniform`)" if workload == "uniform"
                     else f"`{workload}`")
@@ -175,18 +183,21 @@ def end_to_end_table(streams, compilers):
     for _, label, data in compilers:
         lines += [f"**{label}**, CPU cycles per inserted point:", "",
                   "| triangulation | predicate calls per point | no predicate | 1996 code | "
-                  "this library | times faster | share of the predicates: 1996 code | this library |",
-                  "|---|--:|--:|--:|--:|--:|--:|--:|"]
+                  "this library | times faster | share of the predicates: 1996 code | "
+                  "this library | cycles per call inside: 1996 code | this library |",
+                  "|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|"]
         for stream in streams["streams"]:
             key = ("triangulation", stream["workload"])
             none = data["end-to-end-recorded"][0][key]["cycles"]
             old = data["end-to-end-baseline"][0][key]["cycles"]
             new = data["end-to-end-library"][0][key]["cycles"]
-            calls = sum(counts["calls"] for counts in stream["predicates"].values())
+            calls = (sum(counts["calls"] for counts in stream["predicates"].values())
+                     / stream["points"])
             lines.append(
-                f"| `{stream['workload']}` | {calls / stream['points']:.1f} | {number(none)} | "
+                f"| `{stream['workload']}` | {calls:.1f} | {number(none)} | "
                 f"{number(old)} | {number(new)} | **{old / new:.2f}x** | "
-                f"{100.0 * (old - none) / old:.0f}% | {100.0 * (new - none) / new:.0f}% |")
+                f"{100.0 * (old - none) / old:.0f}% | {100.0 * (new - none) / new:.0f}% | "
+                f"{number((old - none) / calls)} | {number((new - none) / calls)} |")
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
 
@@ -196,7 +207,8 @@ def tables():
     streams = load("delaunay-streams.json")
     if streams is None:
         sys.exit("bench/results/delaunay-streams.json is missing")
-    kinds = ["baseline", "library", "end-to-end-baseline", "end-to-end-library", "end-to-end-recorded"]
+    kinds = ["baseline", "library", "latency-baseline", "latency-library",
+             "end-to-end-baseline", "end-to-end-library", "end-to-end-recorded"]
     compilers = []
     for index, (compiler, label) in enumerate(COMPILERS):
         data = {kind: timed(kind, compiler) for kind in kinds}
@@ -212,7 +224,12 @@ def tables():
     return {
         "delaunay-decided": decided_table(streams),
         "delaunay-widths": widths_table(streams),
-        "delaunay-replay": replay_table(streams, compilers),
+        "delaunay-replay": cycles_table(
+            "CPU cycles per call, 1996 code → this library:", streams, compilers,
+            "baseline", "library"),
+        "delaunay-latency": cycles_table(
+            "CPU cycles per call when each call waits for the result of the one before, "
+            "1996 code → this library:", streams, compilers, "latency-baseline", "latency-library"),
         "delaunay-end-to-end": end_to_end_table(streams, compilers),
     }
 

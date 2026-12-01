@@ -68,12 +68,18 @@ const long WARM_CALLS = 2048;
 const std::uint64_t WARM_CYCLES = 2'000'000;
 // Warm-up calls right before every chunk (at most a quarter of the chunk).
 const long MAX_SLICE_CALLS = 512;
+// A Delaunay stream has as many calls as its triangulation makes, and where
+// most of them are nearly degenerate the 1996 code needs thousands of cycles
+// for each. So that a chunk still takes a few milliseconds at most (the
+// longer it takes, the more likely the scheduler disturbs it), such a stream
+// is split into more chunks than a synthetic workload.
+const long DELAUNAY_MAX_CHUNKS = 256;
 // A Delaunay stream is produced by running the triangulation, which takes
 // several times as long as timing the chunk. So that the scheduler has fewer
 // occasions to move the process between producing and timing, its chunks are
 // produced this many at a time and then timed one after the other, each
 // behind its own warm-up slice.
-const long DELAUNAY_BATCH_CHUNKS = 8;
+const long DELAUNAY_BATCH_CHUNKS = 32;
 // --end-to-end: a triangulation is split into this many chunks at most, of
 // at least MIN_CHUNK_CALLS inserted points.
 const long MAX_END_TO_END_CHUNKS = 256;
@@ -568,15 +574,15 @@ bool measure(const Settings& settings, const CounterInfo& counters,
                           chunk_calls, stream, warm_up, buffer, result, error);
   }
   // A Delaunay replay workload: the number of calls comes from the
-  // triangulation. The calls that do not fill a chunk (fewer than 64, at
-  // the end) are left out.
+  // triangulation. The calls that do not fill a chunk (fewer than
+  // DELAUNAY_MAX_CHUNKS, at the end) are left out.
   DelaunayStream stream(workload, pred, settings.seed, settings.scale, true);
   DelaunayStream warm_up(workload, pred, settings.seed ^ WARM_UP_SEED_TAG, settings.scale, false);
   if (!stream.trace()) {
     *error = stream.error();
     return false;
   }
-  plan_chunks(stream.available(), MAX_CHUNKS, &num_chunks, &chunk_calls);
+  plan_chunks(stream.available(), DELAUNAY_MAX_CHUNKS, &num_chunks, &chunk_calls);
   if (!stream.prepare(static_cast<std::size_t>(num_chunks * chunk_calls))) {
     *error = stream.error();
     return false;
