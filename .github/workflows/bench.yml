@@ -9,21 +9,28 @@ name: Benchmark on hosted runners
 # harness once per target, then runs every side (reference and library of
 # every target) once per round in fresh processes, the order rotating
 # (tools/bench_rounds.py), pinned to one CPU. What it uploads:
-#   paired-<machine>-<compiler>-<run>.json   per-call values of every side in every round
-#   raw/                                     the complete output of every process
-#   machine.txt                              processor, kernel, image, compilers, counters
+#   paired-github-hosted-<machine>-<compiler>-<run>.json
+#                 per-call values of every side in every round
+#                 (selfcheck-... with the self_check input)
+#   raw/          the complete output of every process
+#   machine.txt   processor, kernel, image, compilers, counters
 
 on:
   workflow_dispatch:
     inputs:
       rounds:
         description: Rounds per job (every side runs once per round)
-        default: "16"
+        default: "20"
       max_minutes:
         description: Start no round that would end later than this many minutes into the measurement
-        default: "19"
+        default: "22"
+      self_check:
+        description: Measure every binary against itself instead (what the method reports where there is nothing to find)
+        type: boolean
+        default: false
   # TEMPORARY, while this workflow is developed on a branch (workflow_dispatch
-  # needs the file on the default branch).
+  # needs the file on the default branch). A branch name that contains
+  # "self-check" selects that mode.
   push:
     branches: ["bench-run/**"]
 
@@ -47,12 +54,15 @@ jobs:
           # separately, x86-64-v3 (AVX2, BMI2, FMA; the library's own flags
           # keep contraction off), as in the linux-targets job of ci.yml.
           - {name: x86-64, runner: ubuntu-latest, targets: "x86-64 x86-64-v3"}
+          - {name: arm64, runner: ubuntu-26.04-arm, targets: "arm64"}
         compiler:
           - {name: gcc, cc: gcc, cxx: g++}
+          - {name: clang, cc: clang, cxx: clang++}
     env:
       CC: ${{ matrix.compiler.cc }}
       CXX: ${{ matrix.compiler.cxx }}
       TARGETS: ${{ matrix.machine.targets }}
+      SELF_CHECK: ${{ inputs.self_check || contains(github.ref_name, 'self-check') }}
     steps:
       - uses: actions/checkout@v4
 
@@ -101,17 +111,28 @@ jobs:
       - name: Measure
         run: |
           sides=() ratios=()
-          for target in $TARGETS; do
-            sides+=(--side "reference@$target" "build-$target" reference
-                    --side "library@$target" "build-$target" library)
-            ratios+=(--ratio "reference@$target" "library@$target")
-          done
+          if [ "$SELF_CHECK" = true ]; then
+            # Two sides per binary of the first target: every ratio should be 1.
+            kind=selfcheck target=${TARGETS%% *}
+            for implementation in reference library; do
+              sides+=(--side "$implementation@$target" "build-$target" "$implementation"
+                      --side "$implementation-again@$target" "build-$target" "$implementation")
+              ratios+=(--ratio "$implementation@$target" "$implementation-again@$target")
+            done
+          else
+            kind=paired
+            for target in $TARGETS; do
+              sides+=(--side "reference@$target" "build-$target" reference
+                      --side "library@$target" "build-$target" library)
+              ratios+=(--ratio "reference@$target" "library@$target")
+            done
+          fi
           version=$($CC -dumpversion | cut -d. -f1)
-          name="paired-github-hosted-${{ matrix.machine.name }}-${{ matrix.compiler.name }}-$version-$GITHUB_RUN_ID"
+          name="$kind-github-hosted-${{ matrix.machine.name }}-${{ matrix.compiler.name }}-$version-$GITHUB_RUN_ID"
           # One CPU for the whole measurement: no migration between cores.
           cpu=$(( $(nproc) - 1 ))
           taskset -c "$cpu" python3 tools/bench_rounds.py "${sides[@]}" "${ratios[@]}" \
-            --rounds "${{ inputs.rounds || '16' }}" --max-minutes "${{ inputs.max_minutes || '19' }}" \
+            --rounds "${{ inputs.rounds || '20' }}" --max-minutes "${{ inputs.max_minutes || '22' }}" \
             --raw-dir results/raw --out "results/$name.json" --allow-invalid \
             --note "runner_image=$ImageOS $ImageVersion" --note "run_id=$GITHUB_RUN_ID" \
             --note "run_attempt=$GITHUB_RUN_ATTEMPT" --note "job=${{ matrix.machine.name }} ${{ matrix.compiler.name }}" \
