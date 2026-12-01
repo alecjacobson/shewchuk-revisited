@@ -47,10 +47,8 @@ jobs:
           # separately, x86-64-v3 (AVX2, BMI2, FMA; the library's own flags
           # keep contraction off), as in the linux-targets job of ci.yml.
           - {name: x86-64, runner: ubuntu-latest, targets: "x86-64 x86-64-v3"}
-          - {name: arm64, runner: ubuntu-26.04-arm, targets: "arm64"}
         compiler:
           - {name: gcc, cc: gcc, cxx: g++}
-          - {name: clang, cc: clang, cxx: clang++}
     env:
       CC: ${{ matrix.compiler.cc }}
       CXX: ${{ matrix.compiler.cxx }}
