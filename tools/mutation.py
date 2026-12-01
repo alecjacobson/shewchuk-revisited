@@ -18,7 +18,11 @@ tree, never to the working tree, and records for each one
      the next step can say what the tests alone would have noticed;
   2. which tests of the quick tier fail that pass on the unmutated tree
      ("killed", with the first such test in ctest's order), or that none
-     does ("survives");
+     does ("survives"); and of the failing tests, which saw a predicate
+     return a wrong result (a sign that is not the exact one, or a value
+     that is not finite) and which crashed. A test can also fail because a
+     value, a route, a count or a restated constant is not what it expects,
+     which pins the code without showing that the mutant is wrong;
   3. whether the object code of the shipped library changed at all.
 
 `merge` joins the result files of the shards of one run into
@@ -636,13 +640,14 @@ class Scratch:
                 raise HarnessError(f"the tests were stopped by {cap} before one of them failed")
         return result
 
-    def object_changed(self, kind, base, before):
+    def object_changed(self, kind, base, written):
         """Whether the object code of the shipped library differs from the
         unmutated build's (None if this compiler's object code is not a
-        function of the source alone). The build must have compiled it again:
-        a stale object would make every mutant look like a survivor."""
+        function of the source alone). The object must be younger than the
+        mutated files, written at `written`: a stale object would make every
+        mutant look like a survivor."""
         path, digest = self.library_object(kind)
-        if os.stat(path).st_mtime_ns == before:
+        if os.stat(path).st_mtime_ns < written:
             raise HarnessError("the library was not compiled again after the mutant was applied")
         return digest != base["object"] if base["object_reproducible"] else None
 
@@ -651,12 +656,12 @@ class Scratch:
         that kind, going on after errors so that the compiler's whole verdict
         is seen. Returns (built, output, object changed, deadline)."""
         base = self.prepare(kind)
-        stamp = os.stat(self.library_object(kind)[0]).st_mtime_ns
         deadline = time.monotonic() + self.options.time_limit
         for file, text in mutated.items():
             write_text(os.path.join(self.source, file), text)
+        written = max(os.stat(os.path.join(self.source, file)).st_mtime_ns for file in mutated)
         built, output = self.build(kind, log, deadline, keep_going=True)
-        changed = self.object_changed(kind, base, stamp) if built else None
+        changed = self.object_changed(kind, base, written) if built else None
         return built, output, changed, deadline
 
     def judge(self, mutant):

@@ -1,3 +1,3 @@
-
+const.*,bound.orient2d.A.*,guard.orient2d.*,tier.limit-formula,tier.?.one-bit-more
 clang
-full run 1
+calibration 3: sequences

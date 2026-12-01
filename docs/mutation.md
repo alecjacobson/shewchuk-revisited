@@ -35,13 +35,14 @@ from that for a change to such code is in [CONTRIBUTING.md](../CONTRIBUTING.md).
   failing test saw a predicate return, for finite coordinates, a sign that is
   not the exact one or a value that is not finite: a disagreement with the
   oracle in `differential.*`, `library.input_domain`,
-  `library.orient2d_first_test` or `library.lto_fast_math_caller`. It is
-  marked `no wrong result` if the tests failed for other reasons only: a
-  returned value that is not the one the 1996 reference fixes, a call that
-  took another route or stage than the tests expect, a count of calls per
-  route, a constant the tests restate, a failed check of the integer stage on
-  its own. Such a test pins the code to what it is; it does not show that
-  the mutant is wrong.
+  `library.orient2d_first_test` or `library.lto_fast_math_caller`. Those
+  tests are in bold in the table. Otherwise it is marked `crash` if a test
+  process died, and `no wrong result` if the tests failed for other reasons
+  only: a returned value that is not the one the 1996 reference fixes, a
+  call that took another route or stage than the tests expect, a count of
+  calls per route, a constant the tests restate, a failed check of the
+  integer stage on its own. Such a test pins the code to what it is; it does
+  not show that the mutant is wrong.
 - **Same object code.** The object file of the shipped library is byte for
   byte the unmutated one: the mutant is in code that this compiler does not
   put into the library (the portable limb arithmetic, the scalar form of
