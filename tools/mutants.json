@@ -1,0 +1,1996 @@
+{
+  "groups": [
+    {
+      "id": "constants",
+      "title": "Error-bound constants",
+      "text": "The constants of `src/constants.h` that the first filters and the stages of `orient2d` use. Each is guarded by a `static_assert` against the formula of the 1996 `exactinit()`."
+    },
+    {
+      "id": "filters",
+      "title": "Filter comparisons and error bounds",
+      "text": "The same loosening where the bound is used, which no `static_assert` sees, and the comparisons themselves."
+    },
+    {
+      "id": "guard",
+      "title": "The guard of the first filter",
+      "text": "Floors, ceilings and the mechanism of `src/filter_guard.h`, and where `src/predicates.cpp` applies them."
+    },
+    {
+      "id": "domain",
+      "title": "The floating-point domain",
+      "text": "The limits of `in_floating_point_domain()` in `src/integer_stage.h`."
+    },
+    {
+      "id": "tiers",
+      "title": "Integer stage: tier limits and limb counts"
+    },
+    {
+      "id": "routing",
+      "title": "Routing",
+      "text": "Which stage is asked, and what is done with its answer."
+    },
+    {
+      "id": "limbs",
+      "title": "Integer stage: carries, signs and conversion"
+    },
+    {
+      "id": "orient2d",
+      "title": "orient2d behind its first test",
+      "text": "Stages B, Bx, C and D of `orient2d` and the error-free transformations they are made of."
+    }
+  ],
+  "mutants": [
+    {
+      "id": "const.ccwerrboundA.half",
+      "group": "constants",
+      "description": "`ccwerrboundA` halved",
+      "edits": [
+        {
+          "file": "src/constants.h",
+          "find": "ccwerrboundA = 0x1.8000000000004p-52",
+          "replace": "ccwerrboundA = 0x1.8000000000004p-53"
+        }
+      ]
+    },
+    {
+      "id": "const.ccwerrboundA.ulp",
+      "group": "constants",
+      "description": "`ccwerrboundA` one unit in the last place smaller",
+      "edits": [
+        {
+          "file": "src/constants.h",
+          "find": "ccwerrboundA = 0x1.8000000000004p-52",
+          "replace": "ccwerrboundA = 0x1.8000000000003p-52"
+        }
+      ]
+    },
+    {
+      "id": "const.ccwerrboundB.half",
+      "group": "constants",
+      "description": "`ccwerrboundB` halved",
+      "edits": [
+        {
+          "file": "src/constants.h",
+          "find": "ccwerrboundB = 0x1.0000000000003p-52",
+          "replace": "ccwerrboundB = 0x1.0000000000003p-53"
+        }
+      ]
+    },
+    {
+      "id": "const.ccwerrboundC.half",
+      "group": "constants",
+      "description": "`ccwerrboundC` halved",
+      "from": "issue #11",
+      "edits": [
+        {
+          "file": "src/constants.h",
+          "find": "ccwerrboundC = 0x1.2000000000004p-103",
+          "replace": "ccwerrboundC = 0x1.2000000000004p-104"
+        }
+      ]
+    },
+    {
+      "id": "const.resulterrbound.half",
+      "group": "constants",
+      "description": "`resulterrbound` halved",
+      "edits": [
+        {
+          "file": "src/constants.h",
+          "find": "resulterrbound = 0x1.8000000000002p-52",
+          "replace": "resulterrbound = 0x1.8000000000002p-53"
+        }
+      ]
+    },
+    {
+      "id": "const.o3derrboundA.half",
+      "group": "constants",
+      "description": "`o3derrboundA` halved",
+      "edits": [
+        {
+          "file": "src/constants.h",
+          "find": "o3derrboundA = 0x1.c000000000007p-51",
+          "replace": "o3derrboundA = 0x1.c000000000007p-52"
+        }
+      ]
+    },
+    {
+      "id": "const.iccerrboundA.half",
+      "group": "constants",
+      "description": "`iccerrboundA` halved",
+      "edits": [
+        {
+          "file": "src/constants.h",
+          "find": "iccerrboundA = 0x1.4000000000006p-50",
+          "replace": "iccerrboundA = 0x1.4000000000006p-51"
+        }
+      ]
+    },
+    {
+      "id": "const.iccerrboundA.6",
+      "group": "constants",
+      "description": "`iccerrboundA` with 6 in place of 10: (6 + 96ε)ε",
+      "from": "issue #11",
+      "edits": [
+        {
+          "file": "src/constants.h",
+          "find": "iccerrboundA = 0x1.4000000000006p-50",
+          "replace": "iccerrboundA = 0x1.800000000000cp-51"
+        }
+      ]
+    },
+    {
+      "id": "const.isperrboundA.half",
+      "group": "constants",
+      "description": "`isperrboundA` halved",
+      "edits": [
+        {
+          "file": "src/constants.h",
+          "find": "isperrboundA = 0x1.0000000000007p-49",
+          "replace": "isperrboundA = 0x1.0000000000007p-50"
+        }
+      ]
+    },
+    {
+      "id": "const.splitter",
+      "group": "constants",
+      "description": "`splitter` 2^27 in place of 2^27 + 1",
+      "edits": [
+        {
+          "file": "src/constants.h",
+          "find": "splitter = 134217729.0;",
+          "replace": "splitter = 134217728.0;"
+        }
+      ]
+    },
+    {
+      "id": "bound.orient2d.A.half",
+      "group": "filters",
+      "description": "`orient2d` first test: the error bound is half of `ccwerrboundA * detsum`",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "errbound = ccwerrboundA * detsum;",
+          "replace": "errbound = 0.5 * (ccwerrboundA * detsum);"
+        }
+      ]
+    },
+    {
+      "id": "bound.orient2d.A.1024th",
+      "group": "filters",
+      "description": "`orient2d` first test: the error bound is 1/1024 of `ccwerrboundA * detsum`",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "errbound = ccwerrboundA * detsum;",
+          "replace": "errbound = 0x1p-10 * (ccwerrboundA * detsum);"
+        }
+      ]
+    },
+    {
+      "id": "bound.orient2d.B.half",
+      "group": "filters",
+      "description": "`orient2d` stage B: the error bound is half of `ccwerrboundB * detsum`",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "errbound = ccwerrboundB * detsum;",
+          "replace": "errbound = 0.5 * (ccwerrboundB * detsum);"
+        }
+      ]
+    },
+    {
+      "id": "bound.orient2d.C.half",
+      "group": "filters",
+      "description": "`orient2d` stage C: the error bound halved",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "errbound = ccwerrboundC * detsum + resulterrbound * std::fabs(det);",
+          "replace": "errbound = 0.5 * (ccwerrboundC * detsum + resulterrbound * std::fabs(det));"
+        }
+      ]
+    },
+    {
+      "id": "bound.orient2d.C.no-result-term",
+      "group": "filters",
+      "description": "`orient2d` stage C: the error bound without its term `resulterrbound * |det|`",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "errbound = ccwerrboundC * detsum + resulterrbound * std::fabs(det);",
+          "replace": "errbound = ccwerrboundC * detsum;"
+        }
+      ]
+    },
+    {
+      "id": "bound.orient3d.A.half",
+      "group": "filters",
+      "description": "`orient3d` first filter: the error bound is half of `o3derrboundA * permanent`",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "errbound = o3derrboundA * permanent;",
+          "replace": "errbound = 0.5 * (o3derrboundA * permanent);"
+        }
+      ]
+    },
+    {
+      "id": "bound.orient3d.A.1024th",
+      "group": "filters",
+      "description": "`orient3d` first filter: the error bound is 1/1024 of `o3derrboundA * permanent`",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "errbound = o3derrboundA * permanent;",
+          "replace": "errbound = 0x1p-10 * (o3derrboundA * permanent);"
+        }
+      ]
+    },
+    {
+      "id": "bound.incircle.A.half",
+      "group": "filters",
+      "description": "`incircle` first filter: the error bound is half of `iccerrboundA * permanent`",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "errbound = iccerrboundA * permanent;",
+          "replace": "errbound = 0.5 * (iccerrboundA * permanent);"
+        }
+      ]
+    },
+    {
+      "id": "bound.incircle.A.1024th",
+      "group": "filters",
+      "description": "`incircle` first filter: the error bound is 1/1024 of `iccerrboundA * permanent`",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "errbound = iccerrboundA * permanent;",
+          "replace": "errbound = 0x1p-10 * (iccerrboundA * permanent);"
+        }
+      ]
+    },
+    {
+      "id": "bound.insphere.A.half",
+      "group": "filters",
+      "description": "`insphere` first filter: the error bound is half of `isperrboundA * permanent`",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "errbound = isperrboundA * permanent;",
+          "replace": "errbound = 0.5 * (isperrboundA * permanent);"
+        }
+      ]
+    },
+    {
+      "id": "bound.insphere.A.1024th",
+      "group": "filters",
+      "description": "`insphere` first filter: the error bound is 1/1024 of `isperrboundA * permanent`",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "errbound = isperrboundA * permanent;",
+          "replace": "errbound = 0x1p-10 * (isperrboundA * permanent);"
+        }
+      ]
+    },
+    {
+      "id": "cmp.orient2d.A.strict",
+      "group": "filters",
+      "description": "`orient2d` first test: `>` in place of `>=`",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "(guard::bits_of(det) & guard::magnitude_mask) >= bound",
+          "replace": "(guard::bits_of(det) & guard::magnitude_mask) > bound"
+        }
+      ]
+    },
+    {
+      "id": "cmp.orient2d.A.always",
+      "group": "filters",
+      "description": "`orient2d` first test: the comparison dropped (inside the window `det` is always returned)",
+      "from": "PR #75",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "if (in_window & ((guard::bits_of(det) & guard::magnitude_mask) >= bound)) [[likely]] {",
+          "replace": "if (in_window) [[likely]] {"
+        }
+      ]
+    },
+    {
+      "id": "cmp.orient2d.B.strict",
+      "group": "filters",
+      "description": "`orient2d` stage B: `>` in place of `>=`",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "if (magnitude >= guard::bits_of(errbound)) {",
+          "replace": "if (magnitude > guard::bits_of(errbound)) {"
+        }
+      ]
+    },
+    {
+      "id": "cmp.orient2d.B.always",
+      "group": "filters",
+      "description": "`orient2d` stage B: the comparison dropped (its estimate is always returned)",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "if (magnitude >= guard::bits_of(errbound)) {",
+          "replace": "if (true) {"
+        }
+      ]
+    },
+    {
+      "id": "cmp.orient2d.C.strict",
+      "group": "filters",
+      "description": "`orient2d` stage C: `>` in place of `>=`",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "after": "det += correction_left - correction_right;",
+          "before": "return orient2d_after_stage_c(pa[0]",
+          "find": "if (std::fabs(det) >= errbound) {",
+          "replace": "if (std::fabs(det) > errbound) {"
+        }
+      ]
+    },
+    {
+      "id": "cmp.orient2d.C.always",
+      "group": "filters",
+      "description": "`orient2d` stage C: the comparison dropped (its estimate is always returned)",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "after": "det += correction_left - correction_right;",
+          "before": "return orient2d_after_stage_c(pa[0]",
+          "find": "if (std::fabs(det) >= errbound) {",
+          "replace": "if (true) {"
+        }
+      ]
+    },
+    {
+      "id": "cmp.orient2d.Bx.one-tail",
+      "group": "filters",
+      "description": "`orient2d` stage Bx: the tail of `acx` is not tested",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "if ((acxtail == 0.0) && (acytail == 0.0)",
+          "replace": "if ((acytail == 0.0)"
+        }
+      ]
+    },
+    {
+      "id": "cmp.filter.nonstrict",
+      "group": "filters",
+      "description": "first filter of `orient3d`, `incircle`, `insphere`: `>=` in place of `>`",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "return (a > bits_of(errbound)) & (a < infinity_bits);",
+          "replace": "return (a >= bits_of(errbound)) & (a < infinity_bits);"
+        }
+      ]
+    },
+    {
+      "id": "cmp.filter.not-finite",
+      "group": "filters",
+      "description": "first filter of `orient3d`, `incircle`, `insphere`: `det` is not required to be finite",
+      "from": "input-domain.md, section 10",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "return (a > bits_of(errbound)) & (a < infinity_bits);",
+          "replace": "return (a > bits_of(errbound));"
+        }
+      ]
+    },
+    {
+      "id": "cmp.filter.always",
+      "group": "filters",
+      "description": "first filter of `orient3d`, `incircle`, `insphere`: the comparison dropped (every finite `det` is certified)",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "return (a > bits_of(errbound)) & (a < infinity_bits);",
+          "replace": "return (a < infinity_bits);"
+        }
+      ]
+    },
+    {
+      "id": "guard.removed",
+      "group": "guard",
+      "description": "guard removed from the first filter of `orient3d` and `incircle` (`holds()` is always true)",
+      "from": "input-domain.md, section 10",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "return (e >= floor_bits) & (... & ((coordinates & magnitude_mask) < limit));",
+          "replace": "return true;"
+        }
+      ]
+    },
+    {
+      "id": "guard.removed.squares",
+      "group": "guard",
+      "description": "guard removed from the first filter of `insphere` (`holds_for_squares()` is always true)",
+      "from": "input-domain.md, section 10",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "return (e >= floor_bits) & (... & (bits_through_memory(squares) < limit));",
+          "replace": "return true;"
+        }
+      ]
+    },
+    {
+      "id": "guard.no-coordinate-test",
+      "group": "guard",
+      "description": "the coordinate test dropped from the guard of `orient3d` and `incircle` (floor kept, i.e. D = 1)",
+      "from": "input-domain.md, section 10",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "return (e >= floor_bits) & (... & ((coordinates & magnitude_mask) < limit));",
+          "replace": "return (e >= floor_bits);"
+        }
+      ]
+    },
+    {
+      "id": "guard.no-lift-test",
+      "group": "guard",
+      "description": "the test of the lifted coordinates dropped from the guard of `insphere` (floor kept, i.e. D = 1)",
+      "from": "input-domain.md, section 10",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "return (e >= floor_bits) & (... & (bits_through_memory(squares) < limit));",
+          "replace": "return (e >= floor_bits);"
+        }
+      ]
+    },
+    {
+      "id": "guard.no-floor-test",
+      "group": "guard",
+      "description": "the floor test dropped from the guard of `orient3d` and `incircle`",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "return (e >= floor_bits) & (... & ((coordinates & magnitude_mask) < limit));",
+          "replace": "return (... & ((coordinates & magnitude_mask) < limit));"
+        }
+      ]
+    },
+    {
+      "id": "guard.no-floor-test.squares",
+      "group": "guard",
+      "description": "the floor test dropped from the guard of `insphere`",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "return (e >= floor_bits) & (... & (bits_through_memory(squares) < limit));",
+          "replace": "return (... & (bits_through_memory(squares) < limit));"
+        }
+      ]
+    },
+    {
+      "id": "guard.orient3d.reads-x",
+      "group": "guard",
+      "description": "`orient3d`'s guard reads the x coordinates instead of z",
+      "from": "input-domain.md, section 10",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "guard::bits_at(qa, 2),",
+          "replace": "guard::bits_at(qa, 0),"
+        },
+        {
+          "file": "src/predicates.cpp",
+          "find": "guard::bits_at(qb, 2), guard::bits_at(qc, 2), guard::bits_at(qd, 2)))",
+          "replace": "guard::bits_at(qb, 0), guard::bits_at(qc, 0), guard::bits_at(qd, 0)))"
+        }
+      ]
+    },
+    {
+      "id": "guard.orient3d.floor-100",
+      "group": "guard",
+      "description": "floor of the `orient3d` guard lowered by 100: 2^-953 in place of 2^-853",
+      "from": "input-domain.md, section 10",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "orient3d_guard = {-853, 1}",
+          "replace": "orient3d_guard = {-953, 1}"
+        }
+      ]
+    },
+    {
+      "id": "guard.orient3d.floor-1022",
+      "group": "guard",
+      "description": "floor of the `orient3d` guard at 2^-1022, the lowest the bit arithmetic allows",
+      "from": "input-domain.md, section 10",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "orient3d_guard = {-853, 1}",
+          "replace": "orient3d_guard = {-1022, 1}"
+        }
+      ]
+    },
+    {
+      "id": "guard.incircle.floor-100",
+      "group": "guard",
+      "description": "floor of the `incircle` guard lowered by 100: 2^-952 in place of 2^-852",
+      "from": "input-domain.md, section 10",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "incircle_guard = {-852, 2}",
+          "replace": "incircle_guard = {-952, 2}"
+        }
+      ]
+    },
+    {
+      "id": "guard.incircle.floor-1022",
+      "group": "guard",
+      "description": "floor of the `incircle` guard at 2^-1022, the lowest the bit arithmetic allows",
+      "from": "input-domain.md, section 10",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "incircle_guard = {-852, 2}",
+          "replace": "incircle_guard = {-1022, 2}"
+        }
+      ]
+    },
+    {
+      "id": "guard.insphere.floor-100",
+      "group": "guard",
+      "description": "floor of the `insphere` guard lowered by 100: 2^-783 in place of 2^-683",
+      "from": "input-domain.md, section 10",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "insphere_guard = {-683, 3}",
+          "replace": "insphere_guard = {-783, 3}"
+        }
+      ]
+    },
+    {
+      "id": "guard.insphere.floor-1022",
+      "group": "guard",
+      "description": "floor of the `insphere` guard at 2^-1022, the lowest the bit arithmetic allows",
+      "from": "input-domain.md, section 10",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "insphere_guard = {-683, 3}",
+          "replace": "insphere_guard = {-1022, 3}"
+        }
+      ]
+    },
+    {
+      "id": "guard.orient3d.floor+100",
+      "group": "guard",
+      "description": "floor of the `orient3d` guard raised by 100: 2^-753 (stricter than the proof needs; still exact)",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "orient3d_guard = {-853, 1}",
+          "replace": "orient3d_guard = {-753, 1}"
+        }
+      ]
+    },
+    {
+      "id": "guard.incircle.power-1",
+      "group": "guard",
+      "description": "`incircle` guard: D in place of D²",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "incircle_guard = {-852, 2}",
+          "replace": "incircle_guard = {-852, 1}"
+        }
+      ]
+    },
+    {
+      "id": "guard.insphere.power-2",
+      "group": "guard",
+      "description": "`insphere` guard: D² in place of D³",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "insphere_guard = {-683, 3}",
+          "replace": "insphere_guard = {-683, 2}"
+        }
+      ]
+    },
+    {
+      "id": "guard.incircle.no-halving",
+      "group": "guard",
+      "description": "`incircle` guard: the exponent of D is q in place of floor(q / 2)",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "((e - floor_bits) >> (g.power - 1))",
+          "replace": "((e - floor_bits) >> 0)"
+        }
+      ]
+    },
+    {
+      "id": "guard.insphere.no-third",
+      "group": "guard",
+      "description": "`insphere` guard: the exponent of D is q in place of floor(q / 3)",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "return g.power == 3 ? third(q) : g.power == 2 ? q >> 1 : q;",
+          "replace": "return q;"
+        }
+      ]
+    },
+    {
+      "id": "guard.limit.one-binade",
+      "group": "guard",
+      "description": "guard of `orient3d` and `incircle`: the coordinates may be one binade larger than the proof allows",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "limit = power_of_two_bits(-2) + ((e - floor_bits) >> (g.power - 1));",
+          "replace": "limit = power_of_two_bits(-1) + ((e - floor_bits) >> (g.power - 1));"
+        }
+      ]
+    },
+    {
+      "id": "guard.limit.squares.one-binade",
+      "group": "guard",
+      "description": "guard of `insphere`: the lifted coordinates may be one binade larger than the proof allows",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "const bits64 limit = (1022 + 2 * difference_bound_exponent(g, e)) << 52;",
+          "replace": "const bits64 limit = (1023 + 2 * difference_bound_exponent(g, e)) << 52;"
+        }
+      ]
+    },
+    {
+      "id": "guard.third",
+      "group": "guard",
+      "description": "floor(q / 3) computed with a multiplier one too small",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "(q * 43691) >> 17",
+          "replace": "(q * 43690) >> 17"
+        }
+      ]
+    },
+    {
+      "id": "guard.absorb-55",
+      "group": "guard",
+      "description": "derivation: 2^55 in place of 2^56 per addition after an unclean value (Lemma S)",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "absorb = 56;",
+          "replace": "absorb = 55;"
+        }
+      ]
+    },
+    {
+      "id": "guard.tiny-product",
+      "group": "guard",
+      "description": "derivation: a product is called clean above 2^-1023 in place of 2^-1022 (Lemma P)",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "tiny_product = -1022;",
+          "replace": "tiny_product = -1023;"
+        }
+      ]
+    },
+    {
+      "id": "guard.orient2d.floor-800",
+      "group": "guard",
+      "description": "`orient2d` window: floor 2^-800 in place of 2^-600",
+      "from": "input-domain.md, section 10",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "orient2d_floor_exponent = -600;",
+          "replace": "orient2d_floor_exponent = -800;"
+        }
+      ]
+    },
+    {
+      "id": "guard.orient2d.floor-1000",
+      "group": "guard",
+      "description": "`orient2d` window: floor 2^-1000 in place of 2^-600",
+      "from": "input-domain.md, section 10",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "orient2d_floor_exponent = -600;",
+          "replace": "orient2d_floor_exponent = -1000;"
+        }
+      ]
+    },
+    {
+      "id": "guard.orient2d.floor-1022",
+      "group": "guard",
+      "description": "`orient2d` window: floor 2^-1022 in place of 2^-600",
+      "from": "input-domain.md, section 10",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "orient2d_floor_exponent = -600;",
+          "replace": "orient2d_floor_exponent = -1022;"
+        }
+      ]
+    },
+    {
+      "id": "guard.orient2d.ceiling-1024",
+      "group": "guard",
+      "description": "`orient2d` window: ceiling 2^1024 in place of 2^950",
+      "from": "input-domain.md, section 10",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "orient2d_ceiling_exponent = 950;",
+          "replace": "orient2d_ceiling_exponent = 1024;"
+        }
+      ]
+    },
+    {
+      "id": "guard.orient2d.no-window",
+      "group": "guard",
+      "description": "`orient2d`: window removed (any finite error bound)",
+      "from": "input-domain.md, section 10",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "const bool in_window = bound - floor_bits < ceiling_bits - floor_bits;",
+          "replace": "const bool in_window = bound < guard::infinity_bits;"
+        }
+      ]
+    },
+    {
+      "id": "guard.orient2d.window-not-in-test",
+      "group": "guard",
+      "description": "`orient2d`: the window dropped from the first condition (still tested before stage B)",
+      "from": "PR #75",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "if (in_window & (",
+          "replace": "if (("
+        }
+      ]
+    },
+    {
+      "id": "guard.orient2d.adapt-outside-window",
+      "group": "guard",
+      "description": "`orient2d`: stages B and C entered outside the window",
+      "from": "PR #75",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "if (in_window) {",
+          "replace": "if (true) {"
+        }
+      ]
+    },
+    {
+      "id": "domain.always-inside",
+      "group": "domain",
+      "description": "floating-point domain: every input counts as inside",
+      "from": "input-domain.md, section 10",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "floating_point_max_exponent = 201;",
+          "replace": "floating_point_max_exponent = 1 << 20;"
+        },
+        {
+          "file": "src/integer_stage.h",
+          "find": "floating_point_min_grid = -1074 + error_constant_grid;",
+          "replace": "floating_point_min_grid = -(1 << 20);"
+        }
+      ]
+    },
+    {
+      "id": "domain.max-exponent-202",
+      "group": "domain",
+      "description": "floating-point domain: largest exponent 202 in place of 201",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "floating_point_max_exponent = 201;",
+          "replace": "floating_point_max_exponent = 202;"
+        }
+      ]
+    },
+    {
+      "id": "domain.max-exponent-210",
+      "group": "domain",
+      "description": "floating-point domain: largest exponent 210 in place of 201",
+      "from": "input-domain.md, section 10",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "floating_point_max_exponent = 201;",
+          "replace": "floating_point_max_exponent = 210;"
+        }
+      ]
+    },
+    {
+      "id": "domain.max-exponent-260",
+      "group": "domain",
+      "description": "floating-point domain: largest exponent 260 in place of 201",
+      "from": "input-domain.md, section 10",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "floating_point_max_exponent = 201;",
+          "replace": "floating_point_max_exponent = 260;"
+        }
+      ]
+    },
+    {
+      "id": "domain.min-grid-1200",
+      "group": "domain",
+      "description": "floating-point domain: `d L >= -1200` in place of -914",
+      "from": "input-domain.md, section 10",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "floating_point_min_grid = -1074 + error_constant_grid;",
+          "replace": "floating_point_min_grid = -1200;"
+        }
+      ]
+    },
+    {
+      "id": "domain.min-grid-1074",
+      "group": "domain",
+      "description": "floating-point domain: `d L >= -1074` in place of -914 (no margin for the error-bound constants)",
+      "from": "input-domain.md, section 10",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "floating_point_min_grid = -1074 + error_constant_grid;",
+          "replace": "floating_point_min_grid = -1074;"
+        }
+      ]
+    },
+    {
+      "id": "domain.degree-ignored",
+      "group": "domain",
+      "description": "floating-point domain: `L >= -914` whatever the degree d",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "degree * (low - 1075) >= floating_point_min_grid;",
+          "replace": "(low - 1075) >= floating_point_min_grid;"
+        }
+      ]
+    },
+    {
+      "id": "domain.high-off-by-one",
+      "group": "domain",
+      "description": "floating-point domain: the largest exponent is read one too low (H <= 202 passes)",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "return high - 1076 <= floating_point_max_exponent &&",
+          "replace": "return high - 1077 <= floating_point_max_exponent &&"
+        }
+      ]
+    },
+    {
+      "id": "domain.low-off-by-one",
+      "group": "domain",
+      "description": "floating-point domain: the lowest set bit is read one too high",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "degree * (low - 1075) >= floating_point_min_grid;",
+          "replace": "degree * (low - 1074) >= floating_point_min_grid;"
+        }
+      ]
+    },
+    {
+      "id": "tier.limit-formula",
+      "group": "tiers",
+      "description": "tier limit `64 D - 2` in place of `64 D - 3`",
+      "from": "PR #60",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "return 64 * tier - 3; }",
+          "replace": "return 64 * tier - 2; }"
+        }
+      ]
+    },
+    {
+      "id": "tier.1.one-bit-more",
+      "group": "tiers",
+      "description": "tier 1 takes widths one bit beyond its limit",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "if (s.width <= Tier<1>::limit) {",
+          "replace": "if (s.width <= Tier<1>::limit + 1) {"
+        }
+      ]
+    },
+    {
+      "id": "tier.2.one-bit-more",
+      "group": "tiers",
+      "description": "tier 2 takes widths one bit beyond its limit",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "if (s.width <= Tier<2>::limit) {",
+          "replace": "if (s.width <= Tier<2>::limit + 1) {"
+        }
+      ]
+    },
+    {
+      "id": "tier.3.one-bit-more",
+      "group": "tiers",
+      "description": "tier 3 takes widths one bit beyond its limit",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "if (s.width <= Tier<3>::limit) {",
+          "replace": "if (s.width <= Tier<3>::limit + 1) {"
+        }
+      ]
+    },
+    {
+      "id": "tier.4.one-bit-more",
+      "group": "tiers",
+      "description": "tier 4 takes widths one bit beyond its limit",
+      "from": "PR #76",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "if (s.width <= Tier<4>::limit) {",
+          "replace": "if (s.width <= Tier<4>::limit + 1) {"
+        }
+      ]
+    },
+    {
+      "id": "tier.5.one-bit-more",
+      "group": "tiers",
+      "description": "tier 5 takes widths one bit beyond its limit",
+      "from": "PR #76",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "if (s.width <= Tier<5>::limit) {",
+          "replace": "if (s.width <= Tier<5>::limit + 1) {"
+        }
+      ]
+    },
+    {
+      "id": "tier.5.eight-bits-more",
+      "group": "tiers",
+      "description": "tier 5 takes widths eight bits beyond its limit",
+      "from": "PR #76",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "if (s.width <= Tier<5>::limit) {",
+          "replace": "if (s.width <= Tier<5>::limit + 8) {"
+        }
+      ]
+    },
+    {
+      "id": "tier.2.runs-tier-1",
+      "group": "tiers",
+      "description": "tier 2 computes with one limb per difference",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "return Tier<2>::predicate(s);",
+          "replace": "return Tier<1>::predicate(s);"
+        }
+      ]
+    },
+    {
+      "id": "tier.3.runs-tier-2",
+      "group": "tiers",
+      "description": "tier 3 computes with two limbs per difference",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "return Tier<3>::predicate(s);",
+          "replace": "return Tier<2>::predicate(s);"
+        }
+      ]
+    },
+    {
+      "id": "tier.4.runs-tier-3",
+      "group": "tiers",
+      "description": "tier 4 computes with three limbs per difference",
+      "from": "PR #76",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "return OutOfLine<4>::predicate(s);",
+          "replace": "return OutOfLine<3>::predicate(s);"
+        }
+      ]
+    },
+    {
+      "id": "tier.5.runs-tier-4",
+      "group": "tiers",
+      "description": "tier 5 computes with four limbs per difference",
+      "from": "PR #76",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "return OutOfLine<5>::predicate(s);",
+          "replace": "return OutOfLine<4>::predicate(s);"
+        }
+      ]
+    },
+    {
+      "id": "tier.5.dropped",
+      "group": "tiers",
+      "description": "tier 5 dropped: its widths are refused or go to the wide tier (exact, another route)",
+      "from": "PR #76",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "if (s.width <= Tier<5>::limit) {",
+          "replace": "if (false) {"
+        }
+      ]
+    },
+    {
+      "id": "tier.out-of-line.orient3d",
+      "group": "tiers",
+      "description": "the out-of-line `orient3d` of tier D computes in tier D - 1",
+      "from": "PR #76",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "return Tier<D>::orient3d(s);",
+          "replace": "return Tier<D - 1>::orient3d(s);"
+        }
+      ]
+    },
+    {
+      "id": "tier.always-exact.wide",
+      "group": "tiers",
+      "description": "under `always_exact`, widths of tiers 4 and 5 go to the wide tier (exact, another route)",
+      "from": "PR #76",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "} else if (s.width > max_width(num_tiers)) {",
+          "replace": "} else if (s.width > max_width(3)) {"
+        }
+      ]
+    },
+    {
+      "id": "wide.32-limbs",
+      "group": "tiers",
+      "description": "wide tier with 32 limbs per difference in place of 33",
+      "from": "input-domain.md, section 10",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "wide_tier = 33;",
+          "replace": "wide_tier = 32;"
+        }
+      ]
+    },
+    {
+      "id": "wide.runs-tier-3",
+      "group": "tiers",
+      "description": "wide tier replaced by tier 3",
+      "from": "input-domain.md, section 10",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "return Tier<wide_tier>::orient2d(s);",
+          "replace": "return Tier<3>::orient2d(s);"
+        },
+        {
+          "file": "src/integer_stage.h",
+          "find": "return Tier<wide_tier>::orient3d(s);",
+          "replace": "return Tier<3>::orient3d(s);"
+        },
+        {
+          "file": "src/integer_stage.h",
+          "find": "return Tier<wide_tier>::incircle(s);",
+          "replace": "return Tier<3>::incircle(s);"
+        },
+        {
+          "file": "src/integer_stage.h",
+          "find": "return Tier<wide_tier>::insphere(s);",
+          "replace": "return Tier<3>::insphere(s);"
+        }
+      ]
+    },
+    {
+      "id": "wide.limbs-for-width.late",
+      "group": "tiers",
+      "description": "wide tier: the limb count grows one bit of width too late",
+      "from": "PR #77",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "return (W + 3 + 63) / 64; }",
+          "replace": "return (W + 2 + 63) / 64; }"
+        }
+      ]
+    },
+    {
+      "id": "wide.limbs-for-width.more",
+      "group": "tiers",
+      "description": "wide tier: one limb more than the width needs",
+      "from": "PR #77",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "return (W + 3 + 63) / 64; }",
+          "replace": "return (W + 3 + 127) / 64; }"
+        }
+      ]
+    },
+    {
+      "id": "bits.lift3",
+      "group": "tiers",
+      "description": "derivation: the bound of the sum of three squares one bit too small",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "case LIFT3: return 2 * W + 4;",
+          "replace": "case LIFT3: return 2 * W + 3;"
+        }
+      ]
+    },
+    {
+      "id": "bits.insphere-det",
+      "group": "tiers",
+      "description": "derivation: the bound of the `insphere` determinant one bit too small",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "case INSPHERE_DET: return 5 * W + 12;",
+          "replace": "case INSPHERE_DET: return 5 * W + 11;"
+        }
+      ]
+    },
+    {
+      "id": "route.not-finite",
+      "group": "routing",
+      "description": "integer stage: a coordinate that is not finite is not reported",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "if (high >= 2047 + 53) return false;",
+          "replace": "if (high > 2047 + 53) return false;"
+        }
+      ]
+    },
+    {
+      "id": "route.prefer-fp.all-zero",
+      "group": "routing",
+      "description": "integer stage, `prefer_floating_point`: all coordinates zero is refused instead of decided",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "if (s.width != 0 && in_floating_point_domain(degree, extent.low, extent.high)) {",
+          "replace": "if (in_floating_point_domain(degree, extent.low, extent.high)) {"
+        }
+      ]
+    },
+    {
+      "id": "route.refusal-inverted",
+      "group": "routing",
+      "description": "integer stage: a wide input is refused outside the floating-point domain instead of inside",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "if (in_floating_point_domain(degree, low, high)) {",
+          "replace": "if (!in_floating_point_domain(degree, low, high)) {"
+        }
+      ]
+    },
+    {
+      "id": "route.never-refuses",
+      "group": "routing",
+      "description": "integer stage: never refuses; wide inputs inside the floating-point domain go to the wide tier (exact, another route)",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "if (in_floating_point_domain(degree, low, high)) {",
+          "replace": "if (false) {"
+        }
+      ]
+    },
+    {
+      "id": "route.requests-ignored",
+      "group": "routing",
+      "description": "integer stage: `prefer_floating_point` and `always_exact` are treated as the default request",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "if (request != Request::exact_or_floating_point) {",
+          "replace": "if (false) {"
+        }
+      ]
+    },
+    {
+      "id": "route.orient2d.zero-products",
+      "group": "routing",
+      "description": "`orient2d`: two zero products trusted without a zero factor",
+      "from": "input-domain.md, section 10",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "if ((bound == 0) & ((acx == 0.0) | (bcy == 0.0)) & ((acy == 0.0) | (bcx == 0.0))) {",
+          "replace": "if (bound == 0) {"
+        }
+      ]
+    },
+    {
+      "id": "route.orient2d.stage-b-nan",
+      "group": "routing",
+      "description": "`orient2d` stage B: the estimate is not tested for NaN or infinity",
+      "from": "input-domain.md, section 10",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "if (magnitude >= guard::infinity_bits) {",
+          "replace": "if (false) {"
+        }
+      ]
+    },
+    {
+      "id": "route.orient2d.exact-may-refuse",
+      "group": "routing",
+      "description": "`orient2d`: the exact route asks the integer stage with the default request, which may refuse",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "integer_stage::orient2d(a, b, c, integer_stage::Request::always_exact)",
+          "replace": "integer_stage::orient2d(a, b, c, integer_stage::Request::exact_or_floating_point)"
+        }
+      ]
+    },
+    {
+      "id": "route.orient2d.outside-window.request",
+      "group": "routing",
+      "description": "`orient2d` outside the window: the integer stage is asked with the default request (exact, another route)",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "integer_stage::orient2d(pa, pb, pc, integer_stage::Request::prefer_floating_point)",
+          "replace": "integer_stage::orient2d(pa, pb, pc, integer_stage::Request::exact_or_floating_point)"
+        }
+      ]
+    },
+    {
+      "id": "route.orient2d.after-c.refusal-returned",
+      "group": "routing",
+      "description": "`orient2d` behind stage C: a refusal of the integer stage is returned as a sign",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "after": "SHEWCHUK_NOINLINE double orient2d_after_stage_c(double ax, double ay, double bx, double by,",
+          "before": "return orient2d_stage_d(ax, ay, bx, by, cx, cy);",
+          "find": "if (sign != integer_stage::refused) {",
+          "replace": "if (true) {"
+        }
+      ]
+    },
+    {
+      "id": "route.orient2d.outside-window.refusal-returned",
+      "group": "routing",
+      "description": "`orient2d` outside the window: a refusal of the integer stage is returned as a sign",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "after": "SHEWCHUK_NOINLINE double orient2d_outside_window(",
+          "before": "// Inside the floating-point domain no operation of the 1996 code overflows",
+          "find": "if (sign != integer_stage::refused) {",
+          "replace": "if (true) {"
+        }
+      ]
+    },
+    {
+      "id": "route.orient2d.exact.swapped",
+      "group": "routing",
+      "description": "`orient2d`: the exact route gets two points exchanged",
+      "from": "PR #75",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return orient2d_exact(pa[0], pa[1], pb[0], pb[1], pc[0], pc[1]);",
+          "replace": "return orient2d_exact(pb[0], pb[1], pa[0], pa[1], pc[0], pc[1]);"
+        }
+      ]
+    },
+    {
+      "id": "route.orient2d.after-c.swapped",
+      "group": "routing",
+      "description": "`orient2d` behind stage C: the integer stage gets two points exchanged",
+      "from": "PR #75",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "after": "SHEWCHUK_NOINLINE double orient2d_after_stage_c(double ax, double ay, double bx, double by,",
+          "before": "return orient2d_stage_d(ax, ay, bx, by, cx, cy);",
+          "find": "const double a[2] = {ax, ay}, b[2] = {bx, by}, c[2] = {cx, cy};",
+          "replace": "const double a[2] = {bx, by}, b[2] = {ax, ay}, c[2] = {cx, cy};"
+        }
+      ]
+    },
+    {
+      "id": "route.orient2d.stage-d.swapped",
+      "group": "routing",
+      "description": "`orient2d`: stage D gets two points exchanged",
+      "from": "PR #75",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return orient2d_stage_d(ax, ay, bx, by, cx, cy);",
+          "replace": "return orient2d_stage_d(bx, by, ax, ay, cx, cy);"
+        }
+      ]
+    },
+    {
+      "id": "limb.add-carry",
+      "group": "limbs",
+      "description": "the carry of a limb addition is dropped",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "carry = static_cast<limb>(sum >> 64);",
+          "replace": "carry = 0;"
+        }
+      ]
+    },
+    {
+      "id": "limb.sub-borrow",
+      "group": "limbs",
+      "description": "the borrow of a limb subtraction is dropped",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "borrow = static_cast<limb>(difference >> 64) & 1;",
+          "replace": "borrow = 0;"
+        }
+      ]
+    },
+    {
+      "id": "limb.multiply-add.carry-in",
+      "group": "limbs",
+      "description": "limb multiplication: the carry coming in is not added",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "const wide value = static_cast<wide>(a) * b + c + d;",
+          "replace": "const wide value = static_cast<wide>(a) * b + c;"
+        }
+      ]
+    },
+    {
+      "id": "limb.multiply-add.high",
+      "group": "limbs",
+      "description": "limb multiplication: the top bit of the high limb is dropped",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "high = static_cast<limb>(value >> 64);",
+          "replace": "high = static_cast<limb>(value >> 64) & (~limb{0} >> 1);"
+        }
+      ]
+    },
+    {
+      "id": "limb.portable.add-carry",
+      "group": "limbs",
+      "description": "portable limb addition: the carry of the second addition is dropped",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "carry = carry1 | carry2;",
+          "replace": "carry = carry1;"
+        }
+      ]
+    },
+    {
+      "id": "limb.portable.sub-borrow",
+      "group": "limbs",
+      "description": "portable limb subtraction: the borrow of the second subtraction is dropped",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "borrow = borrow1 | borrow2;",
+          "replace": "borrow = borrow1;"
+        }
+      ]
+    },
+    {
+      "id": "limb.portable.multiply",
+      "group": "limbs",
+      "description": "portable 64x64 multiplication: the carry out of the middle sum is dropped",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "high = p11 + (p01 >> 32) + (p10 >> 32) + (middle >> 32);",
+          "replace": "high = p11 + (p01 >> 32) + (p10 >> 32);"
+        }
+      ]
+    },
+    {
+      "id": "limb.portable.multiply-add",
+      "group": "limbs",
+      "description": "portable limb multiplication: the carry of the first addend is dropped",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "top += low < c;",
+          "replace": "top += 0;"
+        }
+      ]
+    },
+    {
+      "id": "limb.portable.bit-length",
+      "group": "limbs",
+      "description": "portable bit count: the search starts at 16 bits in place of 32",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "for (int step = 32; step > 0; step >>= 1) {",
+          "replace": "for (int step = 16; step > 0; step >>= 1) {"
+        }
+      ]
+    },
+    {
+      "id": "limb.is-negative",
+      "group": "limbs",
+      "description": "fast tiers: the sign is read from the lowest limb",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "return (a.w[N - 1] >> 63) != 0;",
+          "replace": "return (a.w[0] >> 63) != 0;"
+        }
+      ]
+    },
+    {
+      "id": "limb.mul.carry",
+      "group": "limbs",
+      "description": "fast tiers, product: the last carry of a row is dropped",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "r.w[i + M] = carry;",
+          "replace": "r.w[i + M] = 0;"
+        }
+      ]
+    },
+    {
+      "id": "limb.mul.sign-a",
+      "group": "limbs",
+      "description": "fast tiers, product: no sign correction for the first factor",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "const limb a_negative = limb{0} - (a.w[N - 1] >> 63);",
+          "replace": "const limb a_negative = 0;"
+        }
+      ]
+    },
+    {
+      "id": "limb.mul.sign-b",
+      "group": "limbs",
+      "description": "fast tiers, product: no sign correction for the second factor",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "const limb b_negative = limb{0} - (b.w[M - 1] >> 63);",
+          "replace": "const limb b_negative = 0;"
+        }
+      ]
+    },
+    {
+      "id": "limb.sign.low-limb",
+      "group": "limbs",
+      "description": "fast tiers: the sign ignores the lowest limb (a small determinant is zero)",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "for (int i = 0; i < N; i++) any |= a.w[i];",
+          "replace": "for (int i = 1; i < N; i++) any |= a.w[i];"
+        }
+      ]
+    },
+    {
+      "id": "limb.sign.zero",
+      "group": "limbs",
+      "description": "fast tiers: a zero determinant is reported as positive",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "after": "SHEWCHUK_INTEGER_STAGE_INLINE int sign(const Int<N>& a) noexcept {",
+          "before": "struct Var {",
+          "find": "return is_negative(a) ? -1 : (any != 0 ? 1 : 0);",
+          "replace": "return is_negative(a) ? -1 : 1;"
+        }
+      ]
+    },
+    {
+      "id": "limb.coordinate.not-negated",
+      "group": "limbs",
+      "description": "fast tiers: a negative coordinate is not negated",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "for (int k = 0; k < D; k++) r.w[k] = sub_borrow(magnitude.w[k] ^ mask, mask, borrow);",
+          "replace": "for (int k = 0; k < D; k++) r.w[k] = magnitude.w[k];"
+        }
+      ]
+    },
+    {
+      "id": "limb.coordinate.high-part",
+      "group": "limbs",
+      "description": "fast tiers: the part of a coordinate that crosses a limb is shifted one bit too far",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "after": "SHEWCHUK_INTEGER_STAGE_INLINE Int<D> coordinate(const Scaled<K>& s, int i) noexcept {",
+          "before": "// The same for the wide tier, in D = limbs_for_width(s.width) limbs.",
+          "find": "const limb high_part = (m >> 1) >> (63 - bit);",
+          "replace": "const limb high_part = (m >> 1) >> (62 - bit);"
+        }
+      ]
+    },
+    {
+      "id": "limb.scale.sign",
+      "group": "limbs",
+      "description": "scaling: every coordinate is taken as positive",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "out.negative[i] = limb{0} - (bits[i] >> 63);",
+          "replace": "out.negative[i] = 0;"
+        }
+      ]
+    },
+    {
+      "id": "limb.scale.implicit-bit",
+      "group": "limbs",
+      "description": "scaling: a subnormal coordinate gets the implicit leading bit",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "const limb m = fraction | (static_cast<limb>(biased != 0) << 52);",
+          "replace": "const limb m = fraction | (limb{1} << 52);"
+        }
+      ]
+    },
+    {
+      "id": "limb.scale.subnormal-exponent",
+      "group": "limbs",
+      "description": "scaling: the exponent of a subnormal coordinate is one too low",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "const int exponent = biased + (biased == 0);",
+          "replace": "const int exponent = biased;"
+        }
+      ]
+    },
+    {
+      "id": "limb.scale.width",
+      "group": "limbs",
+      "description": "scaling: the width is one bit too small",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "out.width = high > low ? high - low : 0;",
+          "replace": "out.width = high > low ? high - low - 1 : 0;"
+        }
+      ]
+    },
+    {
+      "id": "wide.mul.sign-a",
+      "group": "limbs",
+      "description": "wide tier, product: no sign correction for the first factor",
+      "from": "PR #77",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "const limb a_negative = limb{0} - (a[n - 1] >> 63);",
+          "replace": "const limb a_negative = 0;"
+        }
+      ]
+    },
+    {
+      "id": "wide.mul.sign-b",
+      "group": "limbs",
+      "description": "wide tier, product: no sign correction for the second factor",
+      "from": "PR #77",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "const limb b_negative = limb{0} - (b[m - 1] >> 63);",
+          "replace": "const limb b_negative = 0;"
+        }
+      ]
+    },
+    {
+      "id": "wide.mul.carry",
+      "group": "limbs",
+      "description": "wide tier, product: the last carry of a row is dropped",
+      "from": "PR #77",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "r[i + m] = carry;",
+          "replace": "r[i + m] = 0;"
+        }
+      ]
+    },
+    {
+      "id": "wide.mul.limb-count",
+      "group": "limbs",
+      "description": "wide tier: a product reports one limb fewer than it has",
+      "from": "PR #77",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "r.n = a.n + b.n;",
+          "replace": "r.n = a.n + b.n - 1;"
+        }
+      ]
+    },
+    {
+      "id": "wide.add.early",
+      "group": "limbs",
+      "description": "wide tier: a sum stops one limb early",
+      "from": "PR #77",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "for (int i = 0; i < a.n; i++) r.w[i] = add_carry(a.w[i], b.w[i], carry);",
+          "replace": "for (int i = 0; i < a.n - 1; i++) r.w[i] = add_carry(a.w[i], b.w[i], carry);"
+        }
+      ]
+    },
+    {
+      "id": "wide.sub.early",
+      "group": "limbs",
+      "description": "wide tier: a difference stops one limb early",
+      "from": "PR #77",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "for (int i = 0; i < a.n; i++) r.w[i] = sub_borrow(a.w[i], b.w[i], borrow);",
+          "replace": "for (int i = 0; i < a.n - 1; i++) r.w[i] = sub_borrow(a.w[i], b.w[i], borrow);"
+        }
+      ]
+    },
+    {
+      "id": "wide.sign.low-limbs",
+      "group": "limbs",
+      "description": "wide tier: the sign looks at the highest limb only",
+      "from": "PR #77",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "for (int i = 0; i < a.n; i++) any |= a.w[i];",
+          "replace": "for (int i = a.n - 1; i < a.n; i++) any |= a.w[i];"
+        }
+      ]
+    },
+    {
+      "id": "wide.coordinate.high-part",
+      "group": "limbs",
+      "description": "wide tier: the part of a coordinate that crosses a limb lands one limb too high",
+      "from": "PR #77",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "const limb magnitude = (k == word ? low_part : 0) | (k == word + 1 ? high_part : 0);",
+          "replace": "const limb magnitude = (k == word ? low_part : 0) | (k == word + 2 ? high_part : 0);"
+        }
+      ]
+    },
+    {
+      "id": "wide.coordinate.not-negated",
+      "group": "limbs",
+      "description": "wide tier: a negative coordinate is not negated",
+      "from": "PR #77",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "r.w[k] = sub_borrow(magnitude ^ mask, mask, borrow);",
+          "replace": "r.w[k] = magnitude;"
+        }
+      ]
+    },
+    {
+      "id": "det.orient2d.sign",
+      "group": "limbs",
+      "description": "integer `orient2d`: the two products exchanged (opposite sign)",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "return sign(minor2(W, acx, bcy, acy, bcx));",
+          "replace": "return sign(minor2(W, acy, bcx, acx, bcy));"
+        }
+      ]
+    },
+    {
+      "id": "det.minor2.sum",
+      "group": "limbs",
+      "description": "integer stage: a 2x2 minor adds its two products",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "return is(MINOR2, W, sub(product2(W, p, q), product2(W, r, t)));",
+          "replace": "return is(MINOR2, W, add(product2(W, p, q), product2(W, r, t)));"
+        }
+      ]
+    },
+    {
+      "id": "det.orient3d.term",
+      "group": "limbs",
+      "description": "integer `orient3d`: the third term is subtracted",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "return sign(is(MINOR3, W, add(partial, product3(W, cdz, ab))));",
+          "replace": "return sign(is(MINOR3, W, sub(partial, product3(W, cdz, ab))));"
+        }
+      ]
+    },
+    {
+      "id": "det.incircle.term",
+      "group": "limbs",
+      "description": "integer `incircle`: the third term is subtracted",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "return sign(is(INCIRCLE_DET, W, add(partial, c)));",
+          "replace": "return sign(is(INCIRCLE_DET, W, sub(partial, c)));"
+        }
+      ]
+    },
+    {
+      "id": "det.insphere.minor3-sign",
+      "group": "limbs",
+      "description": "integer `insphere`: one term of the 3x3 minor `cda` has the opposite sign",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "minor3(W, product3(W, cez, da), false, product3(W, dez, ac), product3(W, aez, cd));",
+          "replace": "minor3(W, product3(W, cez, da), true, product3(W, dez, ac), product3(W, aez, cd));"
+        }
+      ]
+    },
+    {
+      "id": "det.lift3",
+      "group": "limbs",
+      "description": "integer `insphere`: the lifted coordinate is x² - y² + z²",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "const Number<2> partial = is(LIFT3, W, add(product2(W, x, x), product2(W, y, y)));",
+          "replace": "const Number<2> partial = is(LIFT3, W, sub(product2(W, x, x), product2(W, y, y)));"
+        }
+      ]
+    },
+    {
+      "id": "o2d.estimate-order",
+      "group": "orient2d",
+      "description": "stage B: the estimate is summed from the largest component down, `((B3 + B2) + B1) + B0`",
+      "from": "PR #75",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "det = ((B0 + B1) + B2) + B3;",
+          "replace": "det = ((B3 + B2) + B1) + B0;"
+        }
+      ]
+    },
+    {
+      "id": "o2d.pair.b-not-swapped",
+      "group": "orient2d",
+      "description": "stage B on pairs: the lanes of `b` are not exchanged",
+      "from": "PR #75",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "const Pair b_yx = swap_pair(load_pair(pb)), c_yx = swap_pair(c_xy);",
+          "replace": "const Pair b_yx = load_pair(pb), c_yx = swap_pair(c_xy);"
+        }
+      ]
+    },
+    {
+      "id": "o2d.pair.split",
+      "group": "orient2d",
+      "description": "stage B on pairs: the low part of a split has the opposite sign",
+      "from": "PR #75",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "const Pair alo = ac - ahi;",
+          "replace": "const Pair alo = ahi - ac;"
+        }
+      ]
+    },
+    {
+      "id": "o2d.pair.tail-operand",
+      "group": "orient2d",
+      "description": "stages Bx and C on pairs: the tail of `bc` is computed with the wrong operand",
+      "from": "PR #75",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "bround2 = bvirt2 - c_yx;",
+          "replace": "bround2 = bvirt2 - c_xy;"
+        }
+      ]
+    },
+    {
+      "id": "o2d.pair.correction",
+      "group": "orient2d",
+      "description": "stage C on pairs: the two tails of the correction are exchanged",
+      "from": "PR #75",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "const Pair correction = ac * bc_tail + bc * ac_tail;",
+          "replace": "const Pair correction = ac * ac_tail + bc * bc_tail;"
+        }
+      ]
+    },
+    {
+      "id": "o2d.pair.tail-lanes",
+      "group": "orient2d",
+      "description": "stage Bx on pairs: the two lanes of the tail of `ac` are exchanged",
+      "from": "PR #75",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "acxtail = ac_tail[0], acytail = ac_tail[1];",
+          "replace": "acxtail = ac_tail[1], acytail = ac_tail[0];"
+        }
+      ]
+    },
+    {
+      "id": "o2d.stage-c.sign",
+      "group": "orient2d",
+      "description": "stage C: the correction of the right product is added",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "det += correction_left - correction_right;",
+          "replace": "det += correction_left + correction_right;"
+        }
+      ]
+    },
+    {
+      "id": "o2d.scalar-only",
+      "group": "orient2d",
+      "description": "stage C, scalar code only (compilers without the two-lane vector type): a wrong sign in the correction",
+      "from": "PR #75",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "correction_right = acy * bcxtail + bcx * acytail;",
+          "replace": "correction_right = acy * bcxtail - bcx * acytail;"
+        }
+      ]
+    },
+    {
+      "id": "o2d.stage-d.tail",
+      "group": "orient2d",
+      "description": "stage D: one difference tail is not recomputed (taken as zero)",
+      "from": "PR #75",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "Two_Diff_Tail(by, cy, bcy, bcytail);",
+          "replace": "bcytail = 0.0;"
+        }
+      ]
+    },
+    {
+      "id": "o2d.stage-d.coordinate",
+      "group": "orient2d",
+      "description": "stage D: one difference uses the wrong coordinate",
+      "from": "PR #75",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "acy = (double) (ay - cy);",
+          "replace": "acy = (double) (ay - cx);"
+        }
+      ]
+    },
+    {
+      "id": "o2d.stage-d.no-tail-products",
+      "group": "orient2d",
+      "description": "stage D: the sign is taken before the products of two tails are added",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return(D[Dlength - 1]);",
+          "replace": "return(C2[C2length - 1]);"
+        }
+      ]
+    },
+    {
+      "id": "kernel.two-product",
+      "group": "orient2d",
+      "description": "`Two_Product_Tail`: one term of the error has the opposite sign",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "after": "#define Two_Product_Tail(a, b, x, y) \\",
+          "before": "#define Two_Product(a, b, x, y) \\",
+          "find": "err3 = err2 - (ahi * blo); \\",
+          "replace": "err3 = err2 + (ahi * blo); \\"
+        }
+      ]
+    },
+    {
+      "id": "kernel.two-diff-tail",
+      "group": "orient2d",
+      "description": "`Two_Diff_Tail`: the roundoff of `b` has the opposite sign",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "bround = bvirt - b; \\",
+          "replace": "bround = b - bvirt; \\"
+        }
+      ]
+    },
+    {
+      "id": "kernel.fast-two-sum",
+      "group": "orient2d",
+      "description": "`Fast_Two_Sum_Tail`: the tail has the opposite sign",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "y = b - bvirt\n",
+          "replace": "y = bvirt - b\n"
+        }
+      ]
+    }
+  ]
+}

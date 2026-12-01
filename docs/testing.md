@@ -66,6 +66,7 @@ Tests of the library (`src/predicates.cpp`):
 | `library.no_fma` | the library's object code contains no fused multiply-add and no call to `fma()` (skipped if no disassembler is found or the architecture is not arm64 / x86-64) |
 | `negative_control.no_fma` | that check IS triggered by the contracted reference build |
 | `library.refuses_x87` | compiled for x87 extended-precision arithmetic (the build's flags plus `-mfpmath=387`), `src/predicates.cpp` stops at its `#error` on `FLT_EVAL_METHOD` (skipped where the compiler has no such mode: not x86, or clang on x86-64) |
+| `mutation.table` | the published mutation table ([mutation.md](mutation.md)) is what `tools/mutation.py report` makes of the committed results, and both name exactly the mutants of `tools/mutants.json`. It does not run the mutants: see [What the suite notices](#what-the-suite-notices-and-what-it-cannot) |
 
 Tests of third-party code ([comparators.md](comparators.md)), registered with
 `-DSHEWCHUK_BUILD_COMPARATORS=ON` (`comparator.gmp_rational` whenever GMP is
@@ -137,6 +138,16 @@ What it requires:
 
 What these tests cannot do is validate the guard's thresholds; see the
 mutation table in [proofs/input-domain.md](proofs/input-domain.md).
+
+## What the suite notices, and what it cannot
+
+[mutation.md](mutation.md) records what happens to wrong versions of the
+library: for each mutant of `tools/mutants.json` (error bounds, comparisons,
+guard floors, domain limits, tier limits, routing, limb arithmetic), whether
+a `static_assert` stops it, which test fails first, or that nothing does.
+The mutants are run by `tools/mutation.py` on hosted runners (the workflow
+`Mutation`, started by hand), not by the test tiers. What a change to such
+code needs besides passing tests is in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## The integer stage and the value contract
 

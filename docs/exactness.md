@@ -392,11 +392,14 @@ every non-finite call of the input-domain test, by `library.input_domain`.
   test cannot validate a threshold: loosened guard floors pass every test).
 - Not established by test, and not re-proved here: that each error-bound
   constant is large enough. A loosened constant can pass every sign test
-  (issue #11). Until independent derivations exist under `docs/proofs/`, the
-  constants rest on the paper and on decades of use.
+  (issue #11; [mutation.md](mutation.md) lists, mutant by mutant, what the
+  tests, the `static_assert`s or nothing stops). Until independent derivations
+  exist under `docs/proofs/`, the constants rest on the paper and on decades
+  of use.
 - Any future change to a constant, a filter expression, a guard, an expansion
   routine or a buffer capacity must update this ledger and add its derivation
-  (issue #11).
+  (issue #11). What such a change has to bring with it is in
+  [CONTRIBUTING.md](../CONTRIBUTING.md), "The proof gate".
 
 ## Differences from the 1996 code
 
