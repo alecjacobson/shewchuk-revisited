@@ -50,9 +50,10 @@ jobs:
       fail-fast: false
       matrix:
         machine:
-          # x86-64: the baseline target (the default of both compilers) and,
-          # separately, x86-64-v3 (AVX2, BMI2, FMA; the library's own flags
-          # keep contraction off), as in the linux-targets job of ci.yml.
+          # x86-64: the baseline target (-march=x86-64, which is also the
+          # default of both compilers) and, separately, x86-64-v3 (AVX2,
+          # BMI2, FMA; the library's own flags keep contraction off), as in
+          # the linux-targets job of ci.yml.
           - {name: x86-64, runner: ubuntu-latest, targets: "x86-64 x86-64-v3"}
           - {name: arm64, runner: ubuntu-26.04-arm, targets: "arm64"}
         compiler:
@@ -66,9 +67,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # Everything the job produces goes to out/, which the repository's
+      # .gitignore names: an untracked directory in the checkout would make
+      # the harness record the sources as modified.
       - name: Machine
         run: |
-          mkdir -p results
+          mkdir -p out
           {
             echo "== runner image: $ImageOS $ImageVersion ($RUNNER_ENVIRONMENT, $RUNNER_ARCH)"
             echo "== uname: $(uname -srvm)"
@@ -78,7 +82,7 @@ jobs:
             echo "== kernel.perf_event_paranoid: $(cat /proc/sys/kernel/perf_event_paranoid)"
             echo "== perf event sources: $(ls /sys/bus/event_source/devices | tr '\n' ' ')"
             echo "== compilers"; $CC --version; $CXX --version; cmake --version | head -1; python3 --version
-          } 2>&1 | tee results/machine.txt
+          } 2>&1 | tee out/machine.txt
 
       - name: Build
         run: |
@@ -101,12 +105,16 @@ jobs:
           sudo sysctl -w kernel.perf_event_paranoid=1 || true
           first=${TARGETS%% *}
           "build-$first/bench/bench_predicates" --impl library --pred orient3d --workload uniform \
-            --smoke --out results/counter-probe.json
+            --smoke --out out/counter-probe.json
           {
             echo "== kernel.perf_event_paranoid now: $(cat /proc/sys/kernel/perf_event_paranoid)"
             echo "== harness counter backend:"
-            grep -E '"(counters|counters_fallback_reason|primary_metric|read_overhead)"' results/counter-probe.json
-          } | tee -a results/machine.txt
+            grep -E '"(counters|counters_fallback_reason|primary_metric|read_overhead|git_revision|git_dirty)"' out/counter-probe.json
+          } | tee -a out/machine.txt
+          if ! grep -q '"git_dirty": false' out/counter-probe.json; then
+            echo "::warning::the harness recorded the checkout as modified; git status says:"
+            git status --porcelain
+          fi
 
       - name: Measure
         run: |
@@ -133,7 +141,7 @@ jobs:
           cpu=$(( $(nproc) - 1 ))
           taskset -c "$cpu" python3 tools/bench_rounds.py "${sides[@]}" "${ratios[@]}" \
             --rounds "${{ inputs.rounds || '20' }}" --max-minutes "${{ inputs.max_minutes || '22' }}" \
-            --raw-dir results/raw --out "results/$name.json" --allow-invalid \
+            --raw-dir out/raw --out "out/$name.json" --allow-invalid \
             --note "runner_image=$ImageOS $ImageVersion" --note "run_id=$GITHUB_RUN_ID" \
             --note "run_attempt=$GITHUB_RUN_ATTEMPT" --note "job=${{ matrix.machine.name }} ${{ matrix.compiler.name }}" \
             --note "pinned_cpu=$cpu" | tee -a "$GITHUB_STEP_SUMMARY"
@@ -143,5 +151,5 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: bench-${{ matrix.machine.name }}-${{ matrix.compiler.name }}
-          path: results/
+          path: out/
           if-no-files-found: error
