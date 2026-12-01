@@ -93,8 +93,11 @@ class DelaunayStream : private shewchuk_test::PredicateTap {
 
   // Traces the triangulation. Call once, first.
   bool trace();
-  // The number of calls of the predicate in the whole triangulation.
+  // The number of calls of the predicate in the whole triangulation, and how
+  // many of them the first filter of the 1996 code does not decide (0 for a
+  // stream that does not classify).
   long available() const { return trace_ ? trace_->calls[pred_] : 0; }
+  long behind_first_filter() const { return behind_first_filter_; }
   // The points triangulated, and how many of them became vertices.
   long points() const { return trace_ ? static_cast<long>(trace_->order.size()) : 0; }
   long vertices() const { return trace_ ? trace_->counts.vertices : 0; }
@@ -135,6 +138,7 @@ class DelaunayStream : private shewchuk_test::PredicateTap {
   std::size_t buffer_begin_ = 0;
   std::size_t to_skip_ = 0;
   std::string error_;
+  long behind_first_filter_ = 0;
   long cases_ = 0;
   long handed_out_ = 0;
   long stage_counts_[shewchuk_test::NUM_STAGES] = {};

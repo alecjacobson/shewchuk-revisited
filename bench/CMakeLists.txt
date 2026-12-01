@@ -100,8 +100,8 @@ if(Python3_FOUND)
   add_test(NAME bench.delaunay_suite_smoke COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/bench_suite.py"
     --binary "$<TARGET_FILE:bench_predicates>" --suite delaunay --runs 3 --scale 0.002
-    --allow-invalid --pred orient2d,insphere
-    --out "${CMAKE_CURRENT_BINARY_DIR}/delaunay_suite_smoke.json")
+    --allow-invalid --pred orient2d,insphere --impl reference,library
+    --out "${CMAKE_CURRENT_BINARY_DIR}/delaunay_suite_smoke_{impl}.json")
   add_test(NAME bench.delaunay_compare_smoke COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/compare_revs.py"
     --binary-a "$<TARGET_FILE:bench_predicates>" --binary-b "$<TARGET_FILE:bench_predicates>"

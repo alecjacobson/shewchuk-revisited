@@ -13,20 +13,21 @@ bench/results:
   delaunay-widths       the width W of the coordinates, from the same file
   delaunay-replay       CPU cycles per call of the replayed streams, 1996 code
                         and library, per compiler, from
-                        delaunay-baseline-<machine>-<compiler>.json and
+                        delaunay-reference-<machine>-<compiler>.json and
                         delaunay-library-<machine>-<compiler>.json
                         (tools/bench_suite.py --suite delaunay)
   delaunay-latency      the same for the streams the first filter decides, when
                         each call waits for the result of the one before, from
-                        delaunay-latency-{baseline,library}-<machine>-
+                        delaunay-latency-{reference,library}-<machine>-
                         <compiler>.json (bench_suite.py --suite delaunay
                         --latency --workload uniform,delaunay2d_uniform,
                         delaunay3d_uniform)
   delaunay-end-to-end   CPU cycles per inserted point of whole triangulations
                         and the share of the predicates, per compiler, from
-                        delaunay-end-to-end-{baseline,library,recorded}-
+                        delaunay-end-to-end-{reference,library,recorded}-
                         <machine>-<compiler>.json
-                        (tools/bench_suite.py --suite delaunay --end-to-end)
+                        (tools/bench_suite.py --suite delaunay --end-to-end
+                        --impl reference,library,recorded)
 
 The check also fails if the timed files do not describe the streams of
 delaunay-streams.json, or if a checksum of a timed file did not match.
@@ -49,7 +50,7 @@ TABLE_FILE = os.path.join("docs", "benchmarking.md")
 TIER_1, TIER_2 = 61, 125
 # The replayed stream leaves out the calls that do not fill a chunk
 # (DELAUNAY_MAX_CHUNKS in bench/bench_predicates.cpp).
-MAX_CHUNKS = 256
+MAX_CHUNKS = 1024
 
 
 def load(name):
@@ -189,7 +190,7 @@ def end_to_end_table(streams, compilers):
         for stream in streams["streams"]:
             key = ("triangulation", stream["workload"])
             none = data["end-to-end-recorded"][0][key]["cycles"]
-            old = data["end-to-end-baseline"][0][key]["cycles"]
+            old = data["end-to-end-reference"][0][key]["cycles"]
             new = data["end-to-end-library"][0][key]["cycles"]
             calls = (sum(counts["calls"] for counts in stream["predicates"].values())
                      / stream["points"])
@@ -207,8 +208,8 @@ def tables():
     streams = load("delaunay-streams.json")
     if streams is None:
         sys.exit("bench/results/delaunay-streams.json is missing")
-    kinds = ["baseline", "library", "latency-baseline", "latency-library",
-             "end-to-end-baseline", "end-to-end-library", "end-to-end-recorded"]
+    kinds = ["reference", "library", "latency-reference", "latency-library",
+             "end-to-end-reference", "end-to-end-library", "end-to-end-recorded"]
     compilers = []
     for index, (compiler, label) in enumerate(COMPILERS):
         data = {kind: timed(kind, compiler) for kind in kinds}
@@ -218,7 +219,7 @@ def tables():
                      ", ".join(f"delaunay-{kind}-{MACHINE}-{compiler}.json" for kind in missing))
         if missing:
             continue
-        for kind in ("baseline", "library"):
+        for kind in ("reference", "library"):
             check_same_streams(streams, data[kind][1], f"delaunay-{kind}-{MACHINE}-{compiler}.json")
         compilers.append((compiler, label, data))
     return {
@@ -226,10 +227,10 @@ def tables():
         "delaunay-widths": widths_table(streams),
         "delaunay-replay": cycles_table(
             "CPU cycles per call, 1996 code → this library:", streams, compilers,
-            "baseline", "library"),
+            "reference", "library"),
         "delaunay-latency": cycles_table(
             "CPU cycles per call when each call waits for the result of the one before, "
-            "1996 code → this library:", streams, compilers, "latency-baseline", "latency-library"),
+            "1996 code → this library:", streams, compilers, "latency-reference", "latency-library"),
         "delaunay-end-to-end": end_to_end_table(streams, compilers),
     }
 

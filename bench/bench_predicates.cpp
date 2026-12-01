@@ -69,20 +69,26 @@ const std::uint64_t WARM_CYCLES = 2'000'000;
 // Warm-up calls right before every chunk (at most a quarter of the chunk).
 const long MAX_SLICE_CALLS = 512;
 // A Delaunay stream has as many calls as its triangulation makes, and where
-// most of them are nearly degenerate the 1996 code needs thousands of cycles
-// for each. So that a chunk still takes a few milliseconds at most (the
-// longer it takes, the more likely the scheduler disturbs it), such a stream
-// is split into more chunks than a synthetic workload.
-const long DELAUNAY_MAX_CHUNKS = 256;
+// many of them are degenerate the 1996 code needs thousands of cycles for
+// each. The longer a chunk takes, the more likely the scheduler disturbs it,
+// so such a stream is split into more chunks than a synthetic workload: as
+// many as bring a chunk down to about DELAUNAY_CHUNK_CYCLES, by the estimate
+// that the 1996 code needs FILTER_CYCLES for a call its first filter decides
+// and BEHIND_FILTER_CYCLES for any other. The estimate comes from the trace,
+// not from a clock: every run of every implementation has the same chunks.
+const long DELAUNAY_MAX_CHUNKS = 1024;
+const double DELAUNAY_CHUNK_CYCLES = 4e6, FILTER_CYCLES = 40, BEHIND_FILTER_CYCLES = 4000;
 // A Delaunay stream is produced by running the triangulation, which takes
 // several times as long as timing the chunk. So that the scheduler has fewer
 // occasions to move the process between producing and timing, its chunks are
 // produced this many at a time and then timed one after the other, each
-// behind its own warm-up slice.
+// behind its own warm-up slice. A batch holds at most BATCH_DOUBLES
+// coordinates (64 MB).
 const long DELAUNAY_BATCH_CHUNKS = 32;
+const std::size_t BATCH_DOUBLES = std::size_t{1} << 23;
 // --end-to-end: a triangulation is split into this many chunks at most, of
 // at least MIN_CHUNK_CALLS inserted points.
-const long MAX_END_TO_END_CHUNKS = 256;
+const long MAX_END_TO_END_CHUNKS = 1024;
 const std::uint64_t WARM_UP_SEED_TAG = 0x5741524D5550ull;
 
 void usage() {
@@ -365,16 +371,27 @@ bool measure_stream(const Settings& settings, const CounterInfo& counters,
   // caches and the branch predictor back to the steady state being measured.
   const long warm_calls = std::min(WARM_CALLS, std::max(1L, num_chunks * chunk_calls / 16));
   const long slice_calls = std::clamp(chunk_calls / 4, 1L, MAX_SLICE_CALLS);
-  // The buffer holds the chunks of one batch, each followed by its warm-up
-  // slice.
-  const long batch = std::min(batch_chunks(stream), num_chunks);
-  const std::size_t spacing = needed + static_cast<std::size_t>(slice_calls) * NUM_COORDS[pred];
+  // Where chunks are produced several at a time, producing them takes long
+  // enough for the scheduler to move the process to another core, which a
+  // slice does not make warm: the first chunk of every batch gets the whole
+  // warm-up in place of its slice.
+  const long batch =
+      std::min({batch_chunks(stream), num_chunks,
+                std::max(1L, static_cast<long>(BATCH_DOUBLES / std::max<std::size_t>(needed, 1)))});
+  const long batch_warm_calls = batch > 1 ? std::max(warm_calls, slice_calls) : slice_calls;
+  const long num_batches = (num_chunks + batch - 1) / batch;
+  // The buffer holds the chunks of one batch, each followed by its warm-up.
+  const std::size_t spacing =
+      needed + static_cast<std::size_t>(batch_warm_calls) * NUM_COORDS[pred];
   if (buffer.size() < static_cast<std::size_t>(batch) * spacing) {
     std::vector<double>().swap(buffer);  // release first: never two buffers at once
     buffer.resize(static_cast<std::size_t>(batch) * spacing);
   }
   long stride = 0;
-  if (!prepare_warm_up(warm_up, warm_calls + num_chunks * slice_calls, num_chunks, &stride)) {
+  if (!prepare_warm_up(warm_up,
+                       warm_calls + num_chunks * slice_calls +
+                           num_batches * (batch_warm_calls - slice_calls),
+                       num_chunks, &stride)) {
     *error = "warm-up stream: " + warm_up.error();
     return false;
   }
@@ -437,7 +454,8 @@ bool measure_stream(const Settings& settings, const CounterInfo& counters,
     for (long g = 0; g < group; g++) {
       double* const cases = buffer.data() + static_cast<std::size_t>(g) * spacing;
       if (!stream.fill(cases, static_cast<std::size_t>(chunk_calls)) ||
-          !warm_up.fill(cases + needed, static_cast<std::size_t>(slice_calls)) ||
+          !warm_up.fill(cases + needed,
+                        static_cast<std::size_t>(g == 0 ? batch_warm_calls : slice_calls)) ||
           !advance_warm_up(warm_up, stride)) {
         *error = stream.ok() ? warm_up.error() : stream.error();
         return false;
@@ -445,7 +463,7 @@ bool measure_stream(const Settings& settings, const CounterInfo& counters,
     }
     for (long g = 0; g < group; g++) {
       const double* const cases = buffer.data() + static_cast<std::size_t>(g) * spacing;
-      run(cases + needed, slice_calls, &untimed, &untimed_checksum);
+      run(cases + needed, g == 0 ? batch_warm_calls : slice_calls, &untimed, &untimed_checksum);
       Chunk chunk;
       chunk.kept = run(cases, chunk_calls, &chunk, &result->checksum);
       result->chunks.push_back(chunk);
@@ -574,15 +592,22 @@ bool measure(const Settings& settings, const CounterInfo& counters,
                           chunk_calls, stream, warm_up, buffer, result, error);
   }
   // A Delaunay replay workload: the number of calls comes from the
-  // triangulation. The calls that do not fill a chunk (fewer than
-  // DELAUNAY_MAX_CHUNKS, at the end) are left out.
+  // triangulation, the number of chunks from the estimated cost of the calls.
+  // The calls that do not fill a chunk (fewer than DELAUNAY_MAX_CHUNKS, at
+  // the end) are left out.
   DelaunayStream stream(workload, pred, settings.seed, settings.scale, true);
   DelaunayStream warm_up(workload, pred, settings.seed ^ WARM_UP_SEED_TAG, settings.scale, false);
   if (!stream.trace()) {
     *error = stream.error();
     return false;
   }
-  plan_chunks(stream.available(), DELAUNAY_MAX_CHUNKS, &num_chunks, &chunk_calls);
+  const double estimated_cycles =
+      FILTER_CYCLES * static_cast<double>(stream.available() - stream.behind_first_filter()) +
+      BEHIND_FILTER_CYCLES * static_cast<double>(stream.behind_first_filter());
+  plan_chunks(stream.available(),
+              std::clamp(std::lround(estimated_cycles / DELAUNAY_CHUNK_CYCLES), MAX_CHUNKS,
+                         DELAUNAY_MAX_CHUNKS),
+              &num_chunks, &chunk_calls);
   if (!stream.prepare(static_cast<std::size_t>(num_chunks * chunk_calls))) {
     *error = stream.error();
     return false;

@@ -206,6 +206,12 @@ bool DelaunayStream::trace() {
   if (trace_ && trace_->calls[pred_] == 0) {
     error_ = std::string("workload ") + spec_.name + " makes no " + PRED_NAME[pred_] + " call";
   }
+  behind_first_filter_ = 0;
+  for (std::size_t i = 0; classify_ && trace_ && i < trace_->tape.size(); i++) {
+    const std::uint8_t entry = trace_->tape[i];
+    const int stage = tape_stage(entry);
+    if (tape_pred(entry) == pred_ && stage != STAGE_A0 && stage != STAGE_A) behind_first_filter_++;
+  }
   return ok();
 }
 

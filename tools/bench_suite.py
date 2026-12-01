@@ -13,6 +13,12 @@ part of the stream than a run that did not. Such a benchmark is combined
 chunk by chunk: the median of every chunk over the runs that kept it, then
 the total over all chunks.
 
+Several implementations (--impl a,b,c) are run in turn, round after round,
+so that a change of the machine's load during the measurement meets all of
+them alike; one file per implementation is written, and --out needs {impl}
+in its name. That matters for whole triangulations, which use tens of
+megabytes and slow down when other programs compete for the caches.
+
 Example (the canonical baseline of the pristine reference):
 
     cmake -S . -B build-bench -DCMAKE_BUILD_TYPE=Release
@@ -35,7 +41,9 @@ def parse_arguments():
     where = parser.add_mutually_exclusive_group(required=True)
     where.add_argument("--build-dir", help="CMake build directory containing bench_predicates")
     where.add_argument("--binary", help="path of a bench_predicates executable")
-    parser.add_argument("--impl", default="reference", help="implementation (default: reference)")
+    parser.add_argument("--impl", default="reference",
+                        help="implementation, or several separated by commas, run in turn "
+                             "(default: reference)")
     parser.add_argument("--overhead", action="store_true",
                         help="also measure the harness overhead (implementation 'overhead' on uniform)")
     parser.add_argument("--runs", type=int, default=10, help="fresh processes per implementation (default 10)")
@@ -47,7 +55,8 @@ def parse_arguments():
     parser.add_argument("--latency", action="store_true", help="latency mode instead of throughput")
     parser.add_argument("--allow-invalid", action="store_true",
                         help="report benchmarks with too few valid runs instead of failing")
-    parser.add_argument("--out", help="write the aggregated JSON here")
+    parser.add_argument("--out", help="write the aggregated JSON here; with several "
+                                      "implementations, {impl} stands for the implementation")
     return parser.parse_args()
 
 
@@ -166,9 +175,13 @@ def main():
     if options.end_to_end and (options.suite != "delaunay" or options.overhead or options.pred
                                or options.latency):
         sys.exit("--end-to-end needs --suite delaunay and takes no --overhead, --pred or --latency")
+    implementations = options.impl.split(",")
+    if len(implementations) > 1 and options.out and "{impl}" not in options.out:
+        sys.exit("with several implementations --out needs {impl} in its name")
     try:
         binary = options.binary or benchlib.find_binary(options.build_dir)
-        jobs = [(options.impl, benchlib.selection_arguments(options))]
+        jobs = [(implementation, benchlib.selection_arguments(options))
+                for implementation in implementations]
         if options.overhead:
             overhead_options = argparse.Namespace(**vars(options))
             overhead_options.workload = "uniform"
@@ -185,6 +198,18 @@ def main():
         print(f"ERROR: {error}", file=sys.stderr)
         return 2
 
+    # One report and one file per implementation; the overhead goes with the first.
+    status = 0
+    for index, implementation in enumerate(implementations):
+        selected = [(name, data) for name, data in runs
+                    if name == implementation or (index == 0 and name == "overhead")]
+        out = options.out.replace("{impl}", implementation) if options.out else None
+        status = max(status, report(options, selected, load_before, load_after, out))
+    return status
+
+
+def report(options, runs, load_before, load_after, out):
+    """Aggregates the runs of one implementation, prints the table, writes `out`."""
     context = dict(runs[0][1]["context"])
     metric, metric_label = benchlib.metric_of(context)
     # Inputs are deterministic: every run must have seen the same ones.
@@ -271,11 +296,11 @@ def main():
               "The machine is too busy (chunks were scheduled off the performance cores). "
               "Nothing was written.", file=sys.stderr)
         return 1
-    if options.out:
-        with open(options.out, "w") as file:
+    if out:
+        with open(out, "w") as file:
             json.dump(result, file, indent=1)
             file.write("\n")
-        print(f"Wrote {options.out}", file=sys.stderr)
+        print(f"Wrote {out}", file=sys.stderr)
     return 0
 
 
