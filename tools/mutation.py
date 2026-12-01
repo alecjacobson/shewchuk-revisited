@@ -375,12 +375,14 @@ def first_error(output, source):
 
 
 def test_verdicts(output):
-    """{test name: (number, "passed" | "skipped" | "failed")} from ctest's output."""
+    """{test name: (number, "passed" | "skipped" | "failed" | "crashed")} from
+    ctest's output. "crashed": the test process was ended by a signal."""
     verdicts = {}
     for number, name, status in TEST_LINE.findall(output):
-        status = status.lstrip("*").strip()
+        status = status.replace("*", " ").strip()
         verdicts[name] = (int(number), "passed" if status == "Passed" else
-                          "skipped" if status.startswith("Skipped") else "failed")
+                          "skipped" if status.startswith("Skipped") else
+                          "crashed" if "Exception" in status or "aborted" in status else "failed")
     return verdicts
 
 
@@ -502,14 +504,15 @@ class Scratch:
         verdicts = test_verdicts(output)
         total = TEST_TOTAL.search(output)
         if not cap and (not total or int(total.group(1)) != len(verdicts) or
-                        (status == 0) != all(v != "failed" for _, v in verdicts.values())):
+                        (status == 0) != all(v in ("passed", "skipped")
+                                             for _, v in verdicts.values())):
             raise HarnessError("ctest's output was not understood; see "
                                + os.path.join(self.logs, log + ".log"))
         printed = {}
         if os.path.isfile(last):
             with open(last, "rb") as file:
                 for name, text in TEST_SECTION.findall(file.read().decode(errors="replace")):
-                    if verdicts.get(name, (0, "failed"))[1] == "failed":
+                    if verdicts.get(name, (0, "failed"))[1] not in ("passed", "skipped"):
                         printed[name] = text
         with open(os.path.join(self.logs, log + ".log"), "a", encoding="utf-8") as out:
             for name, text in printed.items():
@@ -581,7 +584,8 @@ class Scratch:
         record = state.get(kind)
         if not record:
             verdicts, _, cap = self.test(kind, log, deadline)
-            failed = sorted(name for name, (_, verdict) in verdicts.items() if verdict == "failed")
+            failed = sorted(name for name, (_, verdict) in verdicts.items()
+                            if verdict not in ("passed", "skipped"))
             if cap or failed:
                 raise HarnessError(f"the unmutated tree fails its tests ({kind}): "
                                    + (f"stopped by {cap}" if cap else ", ".join(failed)))
@@ -620,9 +624,12 @@ class Scratch:
         verdicts, printed, cap = self.test(kind, log, deadline)
         failed = [name for name in base["passed"] if verdicts.get(name, (0, ""))[1] != "passed"]
         result = {"build": kind, "outcome": "killed" if failed else "survives", "failed": failed,
-                  # The failed tests that saw a predicate return a wrong result.
+                  # The failed tests that saw a predicate return a wrong result,
+                  # and those that crashed.
                   "wrong_results": [name for name in failed
-                                    if WRONG_RESULT.search(printed.get(name, ""))]}
+                                    if WRONG_RESULT.search(printed.get(name, ""))],
+                  "crashed": [name for name in failed
+                              if verdicts.get(name, (0, ""))[1] == "crashed"]}
         if cap:
             result["stopped_by"] = cap
             if not failed:
@@ -707,7 +714,8 @@ def describe(result):
     tests = result["tests"]
     if tests["outcome"] == "killed":
         more = f" and {len(tests['failed']) - 1} more" if len(tests["failed"]) > 1 else ""
-        seen = "wrong results seen" if tests["wrong_results"] else "no wrong result seen"
+        seen = ("wrong results seen" if tests["wrong_results"] else
+                "a test crashed" if tests["crashed"] else "no wrong result seen")
         parts.append(f"killed by {tests['failed'][0]}{more} ({seen})")
     elif tests["outcome"] == "survives":
         parts.append("SURVIVES the tests")
@@ -874,8 +882,11 @@ def code(text):
     return f"`{text}`" if "`" not in text else f"`` {text} ``"
 
 
-def tests_cell(tests, limit=3):
-    names = [code(name) for name in tests["failed"][:limit]]
+def tests_cell(tests, limit=6):
+    """The failing tests in ctest's order; in bold those that saw a wrong result."""
+    names = [f"**{code(name)}**" if name in tests["wrong_results"] else
+             f"{code(name)} (crashed)" if name in tests["crashed"] else code(name)
+             for name in tests["failed"][:limit]]
     more = len(tests["failed"]) - len(names)
     return ", ".join(names) + (f" and {more} more" if more > 0 else "")
 
@@ -891,6 +902,7 @@ def render(data, document):
     stopped = [r for r in rows if r["compile"]]
     killed = [r for r in rows if r["tests"]["outcome"] == "killed"]
     killed_wrong = [r for r in killed if r["tests"]["wrong_results"]]
+    killed_crash = [r for r in killed if r["tests"]["crashed"] and not r["tests"]["wrong_results"]]
     unjudged = [r for r in rows if r["tests"]["outcome"] == "not_built"]
     alive = [r for r in rows if r["tests"]["outcome"] == "survives"]
     alive_stopped = [r for r in alive if r["compile"]]
@@ -921,8 +933,10 @@ def render(data, document):
         f"| stopped at compile time by a `static_assert` | {len(stopped)} |",
         f"| killed by the tests | {len(killed)} |",
         f"| &nbsp;&nbsp;of those, a test saw a wrong result | {len(killed_wrong)} |",
-        "| &nbsp;&nbsp;of those, no test saw a wrong result (another value, another route, "
-        f"a count or a restated constant) | {len(killed) - len(killed_wrong)} |",
+        f"| &nbsp;&nbsp;of those, no wrong result seen, but a test crashed | {len(killed_crash)} |",
+        "| &nbsp;&nbsp;of those, neither (another value, another route, a count, a restated "
+        f"constant, a check of the integer stage on its own) | "
+        f"{len(killed) - len(killed_wrong) - len(killed_crash)} |",
         f"| not killed by any test | {len(alive)} |",
         f"| &nbsp;&nbsp;of those, stopped by a `static_assert` | {len(alive_stopped)} |",
         f"| &nbsp;&nbsp;of those, stopped by nothing | {len(alive_free)} |",
@@ -956,7 +970,8 @@ def render(data, document):
             tests = r["tests"]
             same = " (same object code)" if r.get("object_changed") is False else ""
             if tests["outcome"] == "killed":
-                seen = "wrong results" if tests["wrong_results"] else "no wrong result"
+                seen = ("wrong results" if tests["wrong_results"] else
+                        "crash" if tests["crashed"] else "no wrong result")
                 verdict, failing = f"killed, {seen}{same}", tests_cell(tests)
             elif tests["outcome"] == "survives":
                 verdict, failing = "**survives**" + same, ""

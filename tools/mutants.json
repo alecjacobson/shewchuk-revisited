@@ -997,6 +997,19 @@
       ]
     },
     {
+      "id": "tier.4.eight-bits-more",
+      "group": "tiers",
+      "description": "tier 4 takes widths eight bits beyond its limit",
+      "from": "PR #76",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "if (s.width <= Tier<4>::limit) {",
+          "replace": "if (s.width <= Tier<4>::limit + 8) {"
+        }
+      ]
+    },
+    {
       "id": "tier.5.eight-bits-more",
       "group": "tiers",
       "description": "tier 5 takes widths eight bits beyond its limit",
@@ -1006,6 +1019,19 @@
           "file": "src/integer_stage.h",
           "find": "if (s.width <= Tier<5>::limit) {",
           "replace": "if (s.width <= Tier<5>::limit + 8) {"
+        }
+      ]
+    },
+    {
+      "id": "tier.4.stops-early",
+      "group": "tiers",
+      "description": "tier 4 stops 32 bits above the limit of tier 3; tier 5 takes the rest (exact, another route)",
+      "from": "PR #76",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "if (s.width <= Tier<4>::limit) {",
+          "replace": "if (s.width <= Tier<3>::limit + 32) {"
         }
       ]
     },
@@ -1677,28 +1703,28 @@
       ]
     },
     {
-      "id": "wide.add.early",
+      "id": "wide.add.top-carry",
       "group": "limbs",
-      "description": "wide tier: a sum stops one limb early",
+      "description": "wide tier: the carry into the highest limb of a sum is dropped",
       "from": "PR #77",
       "edits": [
         {
           "file": "src/integer_stage.h",
           "find": "for (int i = 0; i < a.n; i++) r.w[i] = add_carry(a.w[i], b.w[i], carry);",
-          "replace": "for (int i = 0; i < a.n - 1; i++) r.w[i] = add_carry(a.w[i], b.w[i], carry);"
+          "replace": "for (int i = 0; i < a.n; i++) r.w[i] = add_carry(a.w[i], b.w[i], carry), carry *= (i + 2 < a.n);"
         }
       ]
     },
     {
-      "id": "wide.sub.early",
+      "id": "wide.sub.top-borrow",
       "group": "limbs",
-      "description": "wide tier: a difference stops one limb early",
+      "description": "wide tier: the borrow from the highest limb of a difference is dropped",
       "from": "PR #77",
       "edits": [
         {
           "file": "src/integer_stage.h",
           "find": "for (int i = 0; i < a.n; i++) r.w[i] = sub_borrow(a.w[i], b.w[i], borrow);",
-          "replace": "for (int i = 0; i < a.n - 1; i++) r.w[i] = sub_borrow(a.w[i], b.w[i], borrow);"
+          "replace": "for (int i = 0; i < a.n; i++) r.w[i] = sub_borrow(a.w[i], b.w[i], borrow), borrow *= (i + 2 < a.n);"
         }
       ]
     },
