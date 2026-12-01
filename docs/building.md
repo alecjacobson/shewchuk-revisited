@@ -115,9 +115,11 @@ the tested ones compute.
   `clang-cl`).
 
 **At compile time**, by `#error` and `static_assert` in `src/predicates.cpp`.
-The first three rows are for the source compiled without the project's
+The first two rows are for the source compiled without the project's
 options: the project's own build never gets there, because its options undo
-those flags. The other two stop the project's build as well.
+those flags. The other three stop the project's build as well: MSVC's
+`/fp:contract` is a switch of its own, which the project's `/fp:precise`
+behind it does not take back.
 
 | What | Guard | Test |
 |---|---|---|

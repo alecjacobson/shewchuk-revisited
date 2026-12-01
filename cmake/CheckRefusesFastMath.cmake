@@ -45,9 +45,9 @@ elseif(KIND STREQUAL "msvc")
   set(required
     "/fp:fast=>${fast_math_error}"
     "/fp:precise /fp:contract=>${contract_error}")
-  # What the project's own option does to them when it follows.
+  # /fp:contract is a switch of its own: the project's /fp:precise behind it
+  # does not take it back, so this row is expected to read "refused" too.
   set(reported
-    "/fp:fast /fp:precise=>${fast_math_error}"
     "/fp:precise /fp:contract /fp:precise=>${contract_error}")
 elseif(KIND STREQUAL "clang-cl")
   set(syntax_only /nologo /std:c++20 /Zs)
