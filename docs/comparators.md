@@ -3,8 +3,11 @@
 Other exact implementations of the four predicates, plugged into the same
 harness as the 1996 reference and this library: the differential test checks
 their signs against the exact oracle, and `bench_predicates --impl NAME`
-measures them on the same workloads. The speed table is in
-[benchmarking.md](benchmarking.md#comparators).
+measures them on the same workloads.
+
+**Timings:** a chart of every library against the 1996 code is at the top of
+[benchmarking.md](benchmarking.md), and the table of cycles per call is in
+its section [Comparators](benchmarking.md#comparators).
 
 Nothing of the comparators is in this repository. They are downloaded when
 the build is configured with the option below, at the pinned versions of the
