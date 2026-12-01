@@ -76,8 +76,8 @@ const long MAX_SLICE_CALLS = 512;
 // that the 1996 code needs FILTER_CYCLES for a call its first filter decides
 // and BEHIND_FILTER_CYCLES for any other. The estimate comes from the trace,
 // not from a clock: every run of every implementation has the same chunks.
-const long DELAUNAY_MAX_CHUNKS = 1024;
-const double DELAUNAY_CHUNK_CYCLES = 4e6, FILTER_CYCLES = 40, BEHIND_FILTER_CYCLES = 4000;
+const long DELAUNAY_MAX_CHUNKS = 4096;
+const double DELAUNAY_CHUNK_CYCLES = 1e6, FILTER_CYCLES = 40, BEHIND_FILTER_CYCLES = 4000;
 // A Delaunay stream is produced by running the triangulation, which takes
 // several times as long as timing the chunk. So that the scheduler has fewer
 // occasions to move the process between producing and timing, its chunks are
@@ -88,7 +88,7 @@ const long DELAUNAY_BATCH_CHUNKS = 32;
 const std::size_t BATCH_DOUBLES = std::size_t{1} << 23;
 // --end-to-end: a triangulation is split into this many chunks at most, of
 // at least MIN_CHUNK_CALLS inserted points.
-const long MAX_END_TO_END_CHUNKS = 1024;
+const long MAX_END_TO_END_CHUNKS = 4096;
 const std::uint64_t WARM_UP_SEED_TAG = 0x5741524D5550ull;
 
 void usage() {

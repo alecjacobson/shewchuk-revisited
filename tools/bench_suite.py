@@ -11,7 +11,9 @@ The chunks of a Delaunay stream or triangulation (--suite delaunay) differ
 from each other, so a run that lost chunks to the scheduler measured another
 part of the stream than a run that did not. Such a benchmark is combined
 chunk by chunk: the median of every chunk over the runs that kept it, then
-the total over all chunks.
+the total over all chunks. A chunk that no run kept takes the mean of its
+nearest kept neighbours; nothing is written if more than 5% of the chunks
+are such.
 
 Several implementations (--impl a,b,c) are run in turn, round after round,
 so that a change of the machine's load during the measurement meets all of
@@ -102,9 +104,10 @@ def aggregate(name, samples, runs, metric):
     return entry
 
 
-# A benchmark that is combined chunk by chunk needs every chunk kept by this
-# many runs (by every run, if there are fewer).
-MIN_RUNS_PER_CHUNK = 3
+# A benchmark that is combined chunk by chunk may have at most this share of
+# chunks that no run kept. Such a chunk takes the mean of its nearest kept
+# neighbours on either side: the cost of a stream changes slowly along it.
+MAX_NEVER_KEPT = 0.05
 
 
 def aggregate_by_chunk(name, samples, runs, metric):
@@ -129,27 +132,40 @@ def aggregate_by_chunk(name, samples, runs, metric):
         "runs": runs,
         "runs_valid": sum(1 for sample in samples if sample["valid"]),
         "chunks": chunks,
-        # The weakest chunk: how many runs kept it.
+        # How many runs kept the weakest chunk, the median chunk, and how
+        # many chunks no run kept (their cost is interpolated).
         "chunk_runs_min": min(kept),
+        "chunk_runs_median": benchlib.median(kept),
+        "chunks_never_kept": kept.count(0),
         "checksum": first["checksum"],
         "checksum_checked": all(sample.get("checksum_checked", True) for sample in samples),
         "checksum_ok": all(sample.get("checksum_ok", True) for sample in samples),
         "input_hash": first["input_hash"],
     }
-    if entry["chunk_runs_min"] == 0:
+    if entry["chunks_never_kept"] > MAX_NEVER_KEPT * chunks:
         return entry
 
     def combine(key):
         """(total per call, [each run's total over its kept chunks / the medians' total])."""
         medians = [benchlib.median([sample[key][i] for sample in samples if sample["chunk_kept"][i]])
-                   for i in range(chunks)]
+                   if kept[i] else None for i in range(chunks)]
         ratios = []
         for sample in samples:
             mine = sum(sample[key][i] for i in range(chunks) if sample["chunk_kept"][i])
             theirs = sum(medians[i] for i in range(chunks) if sample["chunk_kept"][i])
             if theirs > 0:
                 ratios.append(mine / theirs)
-        return sum(medians) / calls, ratios
+        # A chunk no run kept: the mean of the nearest kept chunk on each side.
+        known = [i for i in range(chunks) if kept[i]]
+        total = 0.0
+        for i in range(chunks):
+            if kept[i]:
+                total += medians[i]
+            else:
+                sides = ([medians[max(k for k in known if k < i)]] if known[0] < i else []) + \
+                        ([medians[min(k for k in known if k > i)]] if known[-1] > i else [])
+                total += sum(sides) / len(sides)
+        return total / calls, ratios
 
     entry["iterations"] = calls
     ns, ratios = combine("chunk_ns")
@@ -243,8 +259,10 @@ def report(options, runs, load_before, load_after, out):
     if any("chunk_runs_min" in entry for entry in benchmarks):
         context["aggregate"] += (
             ". A Delaunay stream or triangulation (aggregate_name 'median per chunk'): the median "
-            "of every chunk over the runs that kept it, summed over the chunks; its *_cv_percent "
-            "is the variation, between runs, of a run's kept chunks relative to those medians")
+            "of every chunk over the runs that kept it, summed over the chunks (a chunk no run "
+            "kept, counted in chunks_never_kept, takes the mean of its nearest kept neighbours); "
+            "its *_cv_percent is the variation, between runs, of a run's kept chunks relative to "
+            "those medians")
     context["load_avg_1min_before"] = load_before
     context["load_avg_1min_after"] = load_after
     result = {"context": context, "workloads": list(workloads.values()), "benchmarks": benchmarks}
@@ -261,9 +279,10 @@ def report(options, runs, load_before, load_after, out):
     for entry in benchmarks:
         valid_runs = f"{entry['runs_valid']}/{options.runs}"
         if "chunk_runs_min" in entry:
-            # Combined chunk by chunk: what counts is the weakest chunk.
-            valid_runs = f"{entry['chunk_runs_min']}/{options.runs} for the weakest chunk"
-            if entry["chunk_runs_min"] < min(MIN_RUNS_PER_CHUNK, options.runs):
+            # Combined chunk by chunk: what counts is how often a chunk was kept.
+            valid_runs = (f"{entry['chunk_runs_median']:g}/{options.runs} for the median chunk, "
+                          f"{entry['chunks_never_kept']} of {entry['chunks']} chunks never")
+            if entry["chunks_never_kept"] > MAX_NEVER_KEPT * entry["chunks"]:
                 too_few.append(entry["name"])
         elif entry["runs_valid"] < needed:
             too_few.append(entry["name"])
@@ -291,8 +310,8 @@ def report(options, runs, load_before, load_after, out):
 
     if too_few and not options.allow_invalid:
         print(f"ERROR: fewer than {needed} of {options.runs} runs were valid (for a Delaunay stream or "
-              f"triangulation: fewer than {min(MIN_RUNS_PER_CHUNK, options.runs)} runs kept some "
-              f"chunk) for: {', '.join(too_few)}.\n"
+              f"triangulation: more than {100 * MAX_NEVER_KEPT:.0f}% of the chunks were kept by no run) "
+              f"for: {', '.join(too_few)}.\n"
               "The machine is too busy (chunks were scheduled off the performance cores). "
               "Nothing was written.", file=sys.stderr)
         return 1

@@ -50,7 +50,7 @@ TABLE_FILE = os.path.join("docs", "benchmarking.md")
 TIER_1, TIER_2 = 61, 125
 # The replayed stream leaves out the calls that do not fill a chunk
 # (DELAUNAY_MAX_CHUNKS in bench/bench_predicates.cpp).
-MAX_CHUNKS = 1024
+MAX_CHUNKS = 4096
 
 
 def load(name):
