@@ -1,0 +1,128 @@
+name: Benchmark on hosted runners
+
+# The 1996 reference against the library on GitHub-hosted Linux runners, the
+# only x86-64 hardware this project has. Started by hand; nothing here gates a
+# pull request. The method, and how far its numbers can be trusted, is in
+# docs/benchmarking.md under "x86-64".
+#
+# A job is one runner (one virtual machine) and one compiler. It builds the
+# harness once per target, then runs every side (reference and library of
+# every target) once per round in fresh processes, the order rotating
+# (tools/bench_rounds.py), pinned to one CPU. What it uploads:
+#   paired-<machine>-<compiler>-<run>.json   per-call values of every side in every round
+#   raw/                                     the complete output of every process
+#   machine.txt                              processor, kernel, image, compilers, counters
+
+on:
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: Rounds per job (every side runs once per round)
+        default: "16"
+      max_minutes:
+        description: Start no round that would end later than this many minutes into the measurement
+        default: "19"
+  # TEMPORARY, while this workflow is developed on a branch (workflow_dispatch
+  # needs the file on the default branch).
+  push:
+    branches: ["bench-run/**"]
+
+# No concurrency group: several runs at once are several runners, which is
+# how the variation between machines is sampled.
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  bench:
+    name: ${{ matrix.machine.name }} ${{ matrix.compiler.name }}
+    runs-on: ${{ matrix.machine.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        machine:
+          # x86-64: the baseline target (the default of both compilers) and,
+          # separately, x86-64-v3 (AVX2, BMI2, FMA; the library's own flags
+          # keep contraction off), as in the linux-targets job of ci.yml.
+          - {name: x86-64, runner: ubuntu-latest, targets: "x86-64 x86-64-v3"}
+          - {name: arm64, runner: ubuntu-26.04-arm, targets: "arm64"}
+        compiler:
+          - {name: gcc, cc: gcc, cxx: g++}
+          - {name: clang, cc: clang, cxx: clang++}
+    env:
+      CC: ${{ matrix.compiler.cc }}
+      CXX: ${{ matrix.compiler.cxx }}
+      TARGETS: ${{ matrix.machine.targets }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Machine
+        run: |
+          mkdir -p results
+          {
+            echo "== runner image: $ImageOS $ImageVersion ($RUNNER_ENVIRONMENT, $RUNNER_ARCH)"
+            echo "== uname: $(uname -srvm)"
+            echo "== lscpu"; lscpu
+            echo "== /proc/cpuinfo, first processor"; sed '/^$/q' /proc/cpuinfo
+            echo "== clocksource: $(cat /sys/devices/system/clocksource/clocksource0/current_clocksource)"
+            echo "== kernel.perf_event_paranoid: $(cat /proc/sys/kernel/perf_event_paranoid)"
+            echo "== perf event sources: $(ls /sys/bus/event_source/devices | tr '\n' ' ')"
+            echo "== compilers"; $CC --version; $CXX --version; cmake --version | head -1; python3 --version
+          } 2>&1 | tee results/machine.txt
+
+      - name: Build
+        run: |
+          for target in $TARGETS; do
+            case $target in
+              x86-64*) flags="-march=$target" ;;
+              *) flags="" ;;
+            esac
+            cmake -S . -B "build-$target" -DCMAKE_BUILD_TYPE=Release \
+              "-DCMAKE_C_FLAGS=$flags" "-DCMAKE_CXX_FLAGS=$flags"
+            cmake --build "build-$target" -j 4 --target bench_predicates
+          done
+
+      # The harness counts cycles with perf_event_open. The image forbids that
+      # to unprivileged processes (kernel.perf_event_paranoid); lift that, and
+      # let the harness say whether this virtual machine has a counter at all.
+      # Without one it measures wall-clock time and says so in every output.
+      - name: Counters
+        run: |
+          sudo sysctl -w kernel.perf_event_paranoid=1 || true
+          first=${TARGETS%% *}
+          "build-$first/bench/bench_predicates" --impl library --pred orient3d --workload uniform \
+            --smoke --out results/counter-probe.json
+          {
+            echo "== kernel.perf_event_paranoid now: $(cat /proc/sys/kernel/perf_event_paranoid)"
+            echo "== harness counter backend:"
+            grep -E '"(counters|counters_fallback_reason|primary_metric|read_overhead)"' results/counter-probe.json
+          } | tee -a results/machine.txt
+
+      - name: Measure
+        run: |
+          sides=() ratios=()
+          for target in $TARGETS; do
+            sides+=(--side "reference@$target" "build-$target" reference
+                    --side "library@$target" "build-$target" library)
+            ratios+=(--ratio "reference@$target" "library@$target")
+          done
+          version=$($CC -dumpversion | cut -d. -f1)
+          name="paired-github-hosted-${{ matrix.machine.name }}-${{ matrix.compiler.name }}-$version-$GITHUB_RUN_ID"
+          # One CPU for the whole measurement: no migration between cores.
+          cpu=$(( $(nproc) - 1 ))
+          taskset -c "$cpu" python3 tools/bench_rounds.py "${sides[@]}" "${ratios[@]}" \
+            --rounds "${{ inputs.rounds || '16' }}" --max-minutes "${{ inputs.max_minutes || '19' }}" \
+            --raw-dir results/raw --out "results/$name.json" --allow-invalid \
+            --note "runner_image=$ImageOS $ImageVersion" --note "run_id=$GITHUB_RUN_ID" \
+            --note "run_attempt=$GITHUB_RUN_ATTEMPT" --note "job=${{ matrix.machine.name }} ${{ matrix.compiler.name }}" \
+            --note "pinned_cpu=$cpu" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-${{ matrix.machine.name }}-${{ matrix.compiler.name }}
+          path: results/
+          if-no-files-found: error

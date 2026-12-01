@@ -23,15 +23,19 @@ def find_binary(build_dir):
     raise BenchError(f"no bench_predicates executable under {build_dir} (was it built?)")
 
 
-def run_bench(binary, arguments):
+def run_bench(binary, arguments, keep=None):
     """Run one fresh bench_predicates process and return its parsed JSON.
 
     Results flagged invalid by the harness (too few chunks on performance
     cores) are kept in the returned data with "valid": false; callers decide.
     Any other failure (checksum mismatch, unknown name, crash) raises.
+    With `keep`, the process writes its JSON to that path and the file stays.
     """
-    handle, path = tempfile.mkstemp(prefix="bench-", suffix=".json")
-    os.close(handle)
+    if keep:
+        path = keep
+    else:
+        handle, path = tempfile.mkstemp(prefix="bench-", suffix=".json")
+        os.close(handle)
     try:
         process = subprocess.run(
             [binary, *arguments, "--out", path],
@@ -43,7 +47,8 @@ def run_bench(binary, arguments):
         with open(path) as file:
             return json.load(file)
     finally:
-        os.unlink(path)
+        if not keep:
+            os.unlink(path)
 
 
 def selection_arguments(options):
