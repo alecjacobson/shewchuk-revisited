@@ -74,12 +74,24 @@ if(Python3_FOUND)
     "${PROJECT_SOURCE_DIR}/tools/bench_suite.py"
     --binary "$<TARGET_FILE:bench_predicates>" --runs 3 --scale 0.002 --allow-invalid
     --out "${CMAKE_CURRENT_BINARY_DIR}/suite_smoke.json")
-  set_tests_properties(bench.compare_smoke bench.suite_smoke PROPERTIES TIMEOUT 600)
+  add_test(NAME bench.rounds_smoke COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/bench_rounds.py"
+    --side reference "$<TARGET_FILE:bench_predicates>" reference
+    --side library "$<TARGET_FILE:bench_predicates>" library
+    --ratio reference library
+    --rounds 6 --scale 0.002 --pred orient2d,incircle --allow-invalid
+    --out "${CMAKE_CURRENT_BINARY_DIR}/rounds_smoke.json")
+  set_tests_properties(bench.compare_smoke bench.suite_smoke bench.rounds_smoke
+    PROPERTIES TIMEOUT 600)
   add_test(NAME bench.readme_chart COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/readme_chart.py" --check)
   add_test(NAME bench.comparator_table COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/comparator_table.py" --check)
-  set_tests_properties(bench.readme_chart bench.comparator_table PROPERTIES TIMEOUT 60)
+  add_test(NAME bench.hosted_table COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/hosted_table.py" --check)
+  set_tests_properties(bench.readme_chart bench.comparator_table bench.hosted_table
+    PROPERTIES TIMEOUT 60)
 else()
-  message(STATUS "Python 3 not found: bench.compare_smoke and bench.suite_smoke are not registered")
+  message(STATUS "Python 3 not found: the bench.*_smoke tests of the Python tools and the "
+    "checks of the generated tables are not registered")
 endif()

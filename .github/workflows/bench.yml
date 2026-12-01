@@ -28,11 +28,6 @@ on:
         description: Measure every binary against itself instead (what the method reports where there is nothing to find)
         type: boolean
         default: false
-  # TEMPORARY, while this workflow is developed on a branch (workflow_dispatch
-  # needs the file on the default branch). A branch name that contains
-  # "self-check" selects that mode.
-  push:
-    branches: ["bench-run/**"]
 
 # No concurrency group: several runs at once are several runners, which is
 # how the variation between machines is sampled.
@@ -63,7 +58,7 @@ jobs:
       CC: ${{ matrix.compiler.cc }}
       CXX: ${{ matrix.compiler.cxx }}
       TARGETS: ${{ matrix.machine.targets }}
-      SELF_CHECK: ${{ inputs.self_check || contains(github.ref_name, 'self-check') }}
+      SELF_CHECK: ${{ inputs.self_check }}
     steps:
       - uses: actions/checkout@v4
 
