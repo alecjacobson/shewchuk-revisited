@@ -498,6 +498,21 @@ if(reassociated_flags)
     SKIP_REGULAR_EXPRESSION "SKIPPED:")
 endif()
 
+# The contraction control (negative_control.fp_contract, the build with
+# contracted_flags at the top of this file) with clang on arm64. clang
+# contracts the 1996 file in a way that changes signs only where it tunes for
+# an Apple core, which is its default on macOS. Tuned for any other core, its
+# default on Linux, the contracted code returns about 100,000 other values on
+# the quick corpus and not one wrong sign (clang 16, 17 and 18 at -O1, -O2
+# and -O3, with and without the vectorizers; clang 18 and 21 at -O2 and -Os):
+# such a build would not be a negative control for the sign test. The same
+# reason as -mno-avx2 on x86-64. -mtune changes cost models only; the code
+# runs on every arm64 processor.
+if(TARGET shewchuk_ref_contracted AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
+    AND target_arch MATCHES "^(aarch64|arm64|ARM64)$")
+  target_compile_options(shewchuk_ref_contracted PRIVATE -mtune=apple-m1)
+endif()
+
 # Negative control for the other half of cmake/CheckNoFma.cmake: a call to the
 # C library's fma() is found in an object that makes one (fma_call.c).
 add_library(shewchuk_fma_call OBJECT fma_call.c)
