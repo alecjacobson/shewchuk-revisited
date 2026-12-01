@@ -74,6 +74,14 @@ struct Generator {
 // stage and sign boundaries.
 const std::vector<Generator>& all_generators();
 
+// Generators that are NOT part of the corpus: for_each_case() does not visit
+// them and no recorded hash depends on them. The benchmark harness looks them
+// up by name next to the corpus's (bench/workloads.cpp). They are the
+// "widest_span" families: near-degenerate cases whose coordinates are spread
+// as widely as the library's floating-point domain (width.h) allows, which
+// for orient2d, orient3d and incircle is below the 2^-142 of the corpus.
+const std::vector<Generator>& widest_span_generators();
+
 // 64-bit FNV-1a over 64-bit words, byte order independent.
 class Hash64 {
  public:

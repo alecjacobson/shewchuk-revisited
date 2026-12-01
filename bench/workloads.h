@@ -12,6 +12,12 @@
 //   mixture   cases drawn at random from several families with stated
 //             probabilities, e.g. `mix_easy`.
 //
+// Those are the standard workloads, which every run measures. The opt-in
+// workloads (`sliver...`, measured only when named) are a micro-benchmark of
+// one class of input that no standard workload reaches: near-degenerate
+// cases whose coordinates span more bits than the fast tiers of the
+// library's integer stage hold (docs/benchmarking.md, "The sliver").
+//
 // Streams are deterministic (seeded from the workload name) and are produced
 // chunk by chunk into a caller-owned buffer: no array of all inputs is ever
 // stored, and no input is ever produced twice.
@@ -33,19 +39,42 @@ struct Component {
   double probability;  // of drawing the next candidate from this family
 };
 
+// A value of WorkloadSpec::stage_filter that is not a stage: keep the cases
+// the library hands to its exact integer stage, that is, the cases the
+// reference decides in a stage the integer stage comes before
+// (integer_stage_precedes() in tests/width.h: B, Bx, C and D; for orient2d,
+// D).
+inline constexpr int REACHES_INTEGER_STAGE = -2;
+
 struct WorkloadSpec {
   const char* name;
   const char* description;
-  // Keep only the cases decided by this stage; -1 keeps every case.
+  // Keep only the cases decided by this stage; -1 keeps every case;
+  // REACHES_INTEGER_STAGE as above.
   int stage_filter;
   std::vector<Component> components;
   // Timed calls per predicate at scale 1 (0: not defined for the predicate).
   // Cheap stages get many calls; stages that cost thousands of cycles get
   // fewer, so that every workload takes a comparable time.
   long calls[shewchuk_test::NUM_PREDS];
+  // Keep only the cases whose width (tests/width.h) is at least this.
+  int min_width = 0;
+  // After a case has been classified, every coordinate is multiplied by
+  // 2^exponent_shift (exactly: a workload with a shift must draw from families
+  // whose coordinates stay finite and normal under it). The sign of the
+  // determinant is unchanged, so the checksum is still the reference's on the
+  // unshifted case; the shifted case itself may be outside the range in which
+  // the reference is exact.
+  int exponent_shift = 0;
+  // Not one of the standard workloads: measured only when named with
+  // --workload.
+  bool opt_in = false;
+  // The workload whose stream of candidates this one draws (its own if
+  // null): with the same components and filters, the same cases.
+  const char* same_cases_as = nullptr;
 };
 
-// All workloads, in a fixed order.
+// All workloads, in a fixed order: the standard ones, then the opt-in ones.
 const std::vector<WorkloadSpec>& all_workloads();
 
 // Deterministic stream of the cases of one workload for one predicate.
@@ -84,18 +113,27 @@ class WorkloadStream {
   long long reference_checksum() const { return reference_checksum_; }
   // Hash of every coordinate, in order.
   std::uint64_t input_hash() const { return input_hash_; }
+  // For a workload with a minimum width: the narrowest and the widest case
+  // (tests/width.h); 0 otherwise.
+  int narrowest() const { return narrowest_; }
+  int widest() const { return widest_; }
 
  private:
   // Draws the next candidate into c.
   void draw(shewchuk_test::Rng& rng, double* c) const;
 
+  // Whether the workload keeps a candidate the reference decides in `stage`.
+  bool keeps(const double* c, int stage) const;
+
   shewchuk_test::Pred pred_;
   int stage_filter_;
+  int min_width_;
+  int exponent_shift_;
   std::vector<const shewchuk_test::Generator*> generators_;
   std::vector<double> cumulative_;
   shewchuk_test::Rng rng_;  // state of the fill() pass
   std::string error_;
-  // With a stage filter: whether each candidate, in order, is kept.
+  // With a filter: whether each candidate, in order, is kept.
   std::vector<bool> kept_;
   std::size_t next_candidate_ = 0;
   long filled_ = 0;
@@ -104,6 +142,7 @@ class WorkloadStream {
   long stage_counts_[shewchuk_test::NUM_STAGES] = {};
   long long reference_checksum_ = 0;
   std::uint64_t input_hash_ = 0x9E3779B97F4A7C15ull;
+  int narrowest_ = 0, widest_ = 0;
 };
 
 }  // namespace shewchuk_bench

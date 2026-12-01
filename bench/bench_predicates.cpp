@@ -74,7 +74,8 @@ void usage() {
       "usage: bench_predicates [options]\n"
       "  --impl NAME        implementation to measure (default: reference)\n"
       "  --pred LIST        comma-separated predicates (default: all)\n"
-      "  --workload LIST    comma-separated workloads (default: all)\n"
+      "  --workload LIST    comma-separated workloads (default: every standard one;\n"
+      "                     the opt-in ones only when named, see --list)\n"
       "  --scale F          multiply the number of calls of every workload by F\n"
       "  --seed N           seed of the input streams (default 0; same seed, same inputs)\n"
       "  --latency          make each call wait for the previous result\n"
@@ -206,6 +207,8 @@ struct Result {
   long stage_counts[NUM_STAGES] = {};
   long long checksum = 0, reference_checksum = 0;
   std::uint64_t input_hash = 0;
+  // For a workload with a minimum width: the narrowest and the widest case.
+  int narrowest = 0, widest = 0;
   bool checksum_checked = true, checksum_ok = true, valid = true;
 };
 
@@ -266,6 +269,8 @@ bool measure(const Settings& settings, const CounterInfo& counters,
   std::copy(stream.stage_counts(), stream.stage_counts() + NUM_STAGES, result->stage_counts);
   result->reference_checksum = stream.reference_checksum();
   result->input_hash = stream.input_hash();
+  result->narrowest = stream.narrowest();
+  result->widest = stream.widest();
   if (settings.manifest_only) return true;
 
   // Warm-up inputs come from a different stream (no timed input is ever seen
@@ -442,6 +447,17 @@ void print_manifest(const std::vector<Result>& results) {
     print_stage_shares(stdout, result, " | ");
     std::printf(" |\n");
   }
+  // The workloads with a minimum width: how wide their cases are.
+  bool any_width = false;
+  for (const Result& result : results) any_width = any_width || result.widest != 0;
+  if (!any_width) return;
+  std::printf("\n| predicate | workload | narrowest case, bits | widest case, bits |\n");
+  std::printf("|---|---|--:|--:|\n");
+  for (const Result& result : results) {
+    if (result.widest == 0) continue;
+    std::printf("| %s | `%s` | %d | %d |\n", PRED_NAME[result.pred], result.workload->name,
+                result.narrowest, result.widest);
+  }
 }
 
 void write_json(std::FILE* out, const Settings& settings, const CounterInfo& counters,
@@ -506,10 +522,19 @@ void write_json(std::FILE* out, const Settings& settings, const CounterInfo& cou
     const WorkloadSpec& workload = *result.workload;
     std::fprintf(out, "    {\"predicate\": \"%s\", \"workload\": \"%s\", \"description\": \"%s\", ",
                  PRED_NAME[result.pred], workload.name, json_escape(workload.description).c_str());
-    std::fprintf(out, "\"stage_filter\": %s%s%s, \"components\": [",
-                 workload.stage_filter < 0 ? "" : "\"",
-                 workload.stage_filter < 0 ? "null" : STAGE_NAME[workload.stage_filter],
-                 workload.stage_filter < 0 ? "" : "\"");
+    if (workload.stage_filter == REACHES_INTEGER_STAGE) {
+      std::fprintf(out, "\"stage_filter\": \"reaches the integer stage\", ");
+    } else if (workload.stage_filter < 0) {
+      std::fprintf(out, "\"stage_filter\": null, ");
+    } else {
+      std::fprintf(out, "\"stage_filter\": \"%s\", ", STAGE_NAME[workload.stage_filter]);
+    }
+    if (workload.opt_in) {
+      std::fprintf(out, "\"opt_in\": true, \"min_width\": %d, \"exponent_shift\": %d, "
+                        "\"narrowest\": %d, \"widest\": %d, ",
+                   workload.min_width, workload.exponent_shift, result.narrowest, result.widest);
+    }
+    std::fprintf(out, "\"components\": [");
     for (std::size_t c = 0; c < workload.components.size(); c++) {
       std::fprintf(out, "%s{\"generator\": \"%s/%s\", \"probability\": %g}", c ? ", " : "",
                    PRED_NAME[result.pred], workload.components[c].family,
@@ -598,9 +623,13 @@ void list_everything() {
   std::printf("predicates:\n ");
   for (int p = 0; p < NUM_PREDS; p++) std::printf(" %s", PRED_NAME[p]);
   std::printf("\nworkloads (calls at scale 1 for orient2d, orient3d, incircle, insphere):\n");
-  for (const WorkloadSpec& workload : all_workloads()) {
-    std::printf("  %-20s %8ld %8ld %8ld %8ld  %s\n", workload.name, workload.calls[0],
-                workload.calls[1], workload.calls[2], workload.calls[3], workload.description);
+  for (const bool opt_in : {false, true}) {
+    if (opt_in) std::printf("opt-in workloads (measured only when named with --workload):\n");
+    for (const WorkloadSpec& workload : all_workloads()) {
+      if (workload.opt_in != opt_in) continue;
+      std::printf("  %-22s %8ld %8ld %8ld %8ld  %s\n", workload.name, workload.calls[0],
+                  workload.calls[1], workload.calls[2], workload.calls[3], workload.description);
+    }
   }
 }
 
@@ -700,6 +729,8 @@ int main(int argc, char** argv) {
     if (!contains(preds, PRED_NAME[p])) continue;
     for (const WorkloadSpec& workload : all_workloads()) {
       if (workload.calls[p] == 0 || !contains(workloads, workload.name)) continue;
+      // An opt-in workload runs only when it is named.
+      if (workload.opt_in && workloads.empty()) continue;
       Result result;
       std::string error;
       if (!measure(settings, counters, read_overhead, static_cast<Pred>(p), workload, buffer,
