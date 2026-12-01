@@ -56,14 +56,17 @@ was written; they move with the images.
 
 | Leg | Compiler | Target | Build types |
 |---|---|---|---|
-| linux gcc | GCC 15.2 | x86-64 (baseline, no FMA) | Release with the deep tier, Debug |
-| linux clang | clang 21.1 | x86-64 (baseline) | Release with the deep tier, Debug |
-| linux gcc x86-64-v3, linux clang x86-64-v3 | GCC 15.2, clang 21.1 | x86-64 with `-march=x86-64-v3` (AVX2 and FMA available to the whole build) | Release |
-| linux gcc i386 sse2 | GCC 15.2 | 32-bit x86 with `-m32 -msse2 -mfpmath=sse` | Release |
+| linux gcc, linux clang | GCC 15.2, clang 21.1 | x86-64 (baseline, no FMA) | Release (`-O3`) with the deep tier, RelWithDebInfo (`-O2`), Debug (`-O0`) |
+| linux gcc x86-64-v3, linux clang x86-64-v3 | GCC 15.2, clang 21.1 | x86-64 with `-march=x86-64-v3` (AVX2 and FMA available to the whole build) | Release, RelWithDebInfo (`-O2`); clang also Debug |
+| linux gcc i386 sse2, linux clang i386 sse2 | GCC 15.2, clang 21.1 | 32-bit x86 with `-m32 -msse2 -mfpmath=sse` | Release |
+| linux gcc arm64, linux clang arm64 | GCC 13.3, clang 18.1 | arm64 (FMA always available) | Release |
 | linux clang asan+ubsan, tsan | clang 21.1 | x86-64, library and tests instrumented | RelWithDebInfo |
 | comparators linux gcc, linux clang, macos | GCC 15.2, clang 21.1, Apple clang 21 | x86-64, arm64 | Release, with the third-party comparators |
 | macos apple-clang | Apple clang 21 | arm64 (FMA always available) | Release |
-| windows msvc `/fp:precise`, `/fp:strict` | MSVC 19.52 (Visual Studio 2026) | x86-64 (baseline) | Release |
+| windows msvc `/fp:precise`, `/fp:strict`, `/fp:precise /arch:AVX2` | MSVC 19.52 (Visual Studio 2026) | x86-64, baseline and with AVX2 and FMA | Release |
+
+One more job, `all legs`, succeeds exactly if every leg did, so that one
+status check can be made a requirement for merging.
 
 Also run by hand on the development machine, an arm64 Mac, but not in CI:
 GCC 16 and LLVM clang 22.
@@ -75,14 +78,13 @@ known. Run the test suite: `differential.library` (the value hashes) and
 `library.no_fma` are the tests that show whether such a build computes what
 the tested ones compute.
 
-- GCC and clang on other architectures and operating systems, including
-  Linux on arm64. `library.no_fma` knows the fused multiply-add instructions
-  of x86-64 and arm64 only and reports itself as skipped elsewhere; the value
-  hashes still apply.
-- MSVC for other targets than x86-64, and MSVC with `/arch:AVX2`. The CI legs
-  target baseline x86-64, which has no fused multiply-add instruction: on
-  them `library.no_fma` and the hashes cannot show that MSVC does not
-  contract when it could.
+- GCC and clang on other architectures and operating systems.
+  `library.no_fma` knows the fused multiply-add instructions of x86-64 and
+  arm64 only and reports itself as skipped elsewhere; the value hashes still
+  apply.
+- MSVC for other targets than x86-64. (On x86-64 the `/arch:AVX2` leg is the
+  one that counts: baseline x86-64 has no fused multiply-add instruction, so
+  only there could `library.no_fma` and the hashes see MSVC contract.)
 - clang-cl. With the options of the table the whole suite passed once on a
   hosted Windows runner (the ClangCL toolset of Visual Studio 2026, clang
   22.1, baseline x86-64), every value hash equal to the recorded one. It is
@@ -90,8 +92,8 @@ the tested ones compute.
   `dumpbin` next to its linker), and it has no reassociation control.
   Without those options clang-cl contracts, also under `/fp:precise`, and
   says so with `_M_FP_CONTRACT`: the library's `#error` stops such a build.
-- `-O2` and the other optimization levels between `-O0` (Debug) and `-O3`
-  (Release). The only `-O2` legs are the two sanitizer legs.
+- Optimization levels other than `-O0`, `-O2` and `-O3` (`-O1`, `-Os`,
+  `-Og`, ...).
 - `-frounding-math`, GCC's `-ffloat-store` and clang's `-ffp-model=strict` in
   the user's flags: the project's options do not undo them and the generated
   code differs. All three ask for stricter semantics, not looser ones.
