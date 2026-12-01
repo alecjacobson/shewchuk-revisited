@@ -491,6 +491,12 @@ class Scratch:
         if keep_going:
             command += ["--", "-k"]
         status, output, cap = self.command(command, self.work, log, deadline)
+        if status != 0 and keep_going and not cap:
+            # Compilers that run side by side write their diagnostics into
+            # each other's lines. What failed is built once more, one job at
+            # a time, and that output is the one that is read.
+            command[command.index("-j") + 1] = "1"
+            status, output, cap = self.command(command, self.work, log, deadline)
         if cap:
             raise HarnessError(f"a build was stopped by {cap}")
         return status == 0, output
