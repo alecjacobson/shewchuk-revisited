@@ -40,13 +40,15 @@ if(KIND STREQUAL "gnu")
 elseif(KIND STREQUAL "msvc")
   set(syntax_only /nologo /std:c++20 /Zs)
   set(include_flag "/I")
+  # /fp:contract goes with /fp:precise only: the compiler itself rejects it
+  # next to /fp:strict, which the build's flags may contain.
   set(required
     "/fp:fast=>${fast_math_error}"
-    "/fp:contract=>${contract_error}")
+    "/fp:precise /fp:contract=>${contract_error}")
   # What the project's own option does to them when it follows.
   set(reported
     "/fp:fast /fp:precise=>${fast_math_error}"
-    "/fp:contract /fp:precise=>${contract_error}")
+    "/fp:precise /fp:contract /fp:precise=>${contract_error}")
 elseif(KIND STREQUAL "clang-cl")
   set(syntax_only /nologo /std:c++20 /Zs)
   set(include_flag "/I")
