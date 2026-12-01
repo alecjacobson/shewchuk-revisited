@@ -47,8 +47,8 @@ kind above needs all of this:
    The gates `library.stages` and `library.input_domain` require each stage
    and each route to be taken, so a new one needs inputs that reach it.
 4. **An independent adversarial review before it merges.** For #76 and #77
-   the review ran about 4.1 million cases against an exact reference that
-   shares nothing with the project's oracle.
+   the review ran about 4.1 million cases against an independent exact
+   reference.
 
 The pull requests that changed such code report which wrong versions of it
 the tests catch (#60, #71, #75, #76, #77). `tools/mutation.py` runs such a
@@ -74,8 +74,8 @@ measurement protocol of that page; wall-clock numbers are never evidence.
 ## Refactoring only
 
 A change is refactoring only if every call takes the route it took and
-returns the value it returned, bit for bit. It needs no new derivation. It is
-checked, not assumed:
+returns the value it returned, bit for bit. No bound has to be derived again;
+what it needs is the evidence that nothing changed:
 
 - `tests/corpus.h` is untouched, and the recorded value hashes are reproduced
   by `differential.library`, `differential.library_hooked` and
@@ -100,7 +100,7 @@ the same for every compiler, optimization level and platform tested.
 
 - They change only on purpose: when the generators change, and the library's
   also when a change to the library is meant to change returned values, which
-  needs its own justification in the pull request.
+  needs its own justification.
 - A different hash on a new platform or compiler is a finding to report, not
   a number to update.
 

@@ -321,7 +321,9 @@ ERROR_LINE = re.compile(r"^(?P<file>[^\s:][^:\n]*):(?P<line>\d+):(?:\d+:)? (?:fa
                         r"(?P<text>.*)$", re.M)
 TEST_LINE = re.compile(
     r"^\s*(?:\d+/\d+\s+)?Test\s+#(\d+):\s+(\S+)\s+\.*\s*(.*?)\s+[0-9.]+\s+sec\s*$", re.M)
-TEST_TOTAL = re.compile(r"tests failed out of (\d+)")
+# "100% tests passed, 0 tests failed out of 34"; some versions of ctest leave
+# the middle part out when nothing failed.
+TEST_TOTAL = re.compile(r"tests passed(?:, \d+ tests failed)? out of (\d+)")
 TEST_SECTION = re.compile(r"^\d+/\d+ Testing: (\S+)\n(.*?)^<end of output>$", re.M | re.S)
 
 
