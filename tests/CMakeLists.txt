@@ -424,6 +424,93 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT MSVC)
   set_tests_properties(library.refuses_x87 PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
 endif()
 
+# --- Build configurations (docs/building.md) ---------------------------------
+# What the build refuses, and the negative control for the part of fast-math
+# that is not contraction. This block depends on nothing below it.
+
+# The library refuses to compile under fast-math flags when the project's
+# strict flags are not there to undo them (cmake/CheckRefusesFastMath.cmake).
+shewchuk_add_test(library.refuses_fast_math
+  "${CMAKE_COMMAND}" "-DCXX=${CMAKE_CXX_COMPILER}" "-DFLAGS=${CMAKE_CXX_FLAGS}"
+  "-DKIND=${SHEWCHUK_FP_COMPILER_KIND}" "-DROOT=${PROJECT_SOURCE_DIR}"
+  "-DSYSROOT=${CMAKE_OSX_SYSROOT}"
+  -P "${PROJECT_SOURCE_DIR}/cmake/CheckRefusesFastMath.cmake")
+set_tests_properties(library.refuses_fast_math PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
+
+# A compiler whose floating-point flags the project does not know is refused
+# at configure time (cmake/CheckRefusesUnknownCompiler.cmake).
+shewchuk_add_test(library.refuses_unknown_compiler
+  "${CMAKE_COMMAND}" "-DROOT=${PROJECT_SOURCE_DIR}"
+  "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/refuses_unknown_compiler"
+  "-DGENERATOR=${CMAKE_GENERATOR}" "-DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
+  -P "${PROJECT_SOURCE_DIR}/cmake/CheckRefusesUnknownCompiler.cmake")
+
+# Negative control: the pristine file with reassociation allowed and
+# contraction off (test_negative_control_fast_math.cpp). The flags are the
+# three that make up -fassociative-math, the member of the fast-math family
+# that breaks the error-free transformations without a fused multiply-add;
+# -O2 is forced as for the other controls. MSVC has one switch for the whole
+# family, /fp:fast; contraction is taken out of it again by a pragma in
+# baseline/shewchuk_ref.c. Its optimization level is the configuration's: /O2
+# cannot be combined with the Debug flags, and without optimization /fp:fast
+# changes nothing, so in the Debug configuration the test reports itself as
+# skipped if the control is not caught.
+set(reassociated_flags "")
+if(SHEWCHUK_FP_COMPILER_KIND STREQUAL "gnu")
+  set(reassociated_flags
+    -O2 -fassociative-math -fno-signed-zeros -fno-trapping-math -ffp-contract=off)
+elseif(SHEWCHUK_FP_COMPILER_KIND STREQUAL "msvc")
+  set(reassociated_flags /fp:fast)
+endif()
+add_executable(test_negative_control_fast_math test_negative_control_fast_math.cpp)
+target_link_libraries(test_negative_control_fast_math PRIVATE shewchuk_test_support)
+if(MSVC)
+  target_link_options(test_negative_control_fast_math PRIVATE /STACK:8388608)
+endif()
+if(SHEWCHUK_FP_COMPILER_KIND STREQUAL "msvc")
+  target_compile_definitions(test_negative_control_fast_math PRIVATE
+    $<$<CONFIG:Debug>:SHEWCHUK_REASSOCIATED_REFERENCE_UNOPTIMIZED=1>)
+endif()
+if(reassociated_flags)
+  shewchuk_add_reference(shewchuk_ref_reassociated shewchuk_reassociated_)
+  target_compile_definitions(shewchuk_ref_reassociated PRIVATE
+    SHEWCHUK_REF_NEGATIVE_CONTROL_FAST_MATH)
+  target_compile_options(shewchuk_ref_reassociated PRIVATE ${reassociated_flags})
+  target_link_libraries(test_negative_control_fast_math PRIVATE shewchuk_ref_reassociated)
+  string(REPLACE ";" " " reassociated_flags_text "${reassociated_flags}")
+  target_compile_definitions(test_negative_control_fast_math PRIVATE
+    SHEWCHUK_HAVE_REASSOCIATED_REFERENCE=1
+    "SHEWCHUK_REASSOCIATED_FLAGS=\"${reassociated_flags_text}\"")
+else()
+  # The test is still registered and reports itself as skipped.
+  message(STATUS "The reassociation negative control is not available for a compiler of kind "
+    "'${SHEWCHUK_FP_COMPILER_KIND}': negative_control.fast_math will be skipped")
+endif()
+shewchuk_add_test(negative_control.fast_math test_negative_control_fast_math)
+if(reassociated_flags)
+  # ... and its object code has no fused multiply-add, so that what the control
+  # shows is reassociation.
+  shewchuk_add_test(negative_control.fast_math_isolates_reassociation
+    "${CMAKE_COMMAND}" "-DOBJECT=$<TARGET_OBJECTS:shewchuk_ref_reassociated>"
+    "-DARCH=${target_arch}" ${disassembler_args}
+    -P "${PROJECT_SOURCE_DIR}/cmake/CheckNoFma.cmake")
+  set_tests_properties(negative_control.fast_math_isolates_reassociation PROPERTIES
+    SKIP_REGULAR_EXPRESSION "SKIPPED:")
+endif()
+
+# Negative control for the other half of cmake/CheckNoFma.cmake: a call to the
+# C library's fma() is found in an object that makes one (fma_call.c).
+add_library(shewchuk_fma_call OBJECT fma_call.c)
+if(MSVC)
+  target_compile_options(shewchuk_fma_call PRIVATE /Oi-)
+else()
+  target_compile_options(shewchuk_fma_call PRIVATE -fno-builtin)
+endif()
+shewchuk_add_test(negative_control.no_fma_call
+  "${CMAKE_COMMAND}" "-DOBJECT=$<TARGET_OBJECTS:shewchuk_fma_call>" "-DARCH=${target_arch}"
+  ${disassembler_args} -DEXPECT_FMA_CALL=ON -P "${PROJECT_SOURCE_DIR}/cmake/CheckNoFma.cmake")
+set_tests_properties(negative_control.no_fma_call PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
+
 if(SHEWCHUK_DEEP_TESTS)
   shewchuk_add_test(deep.library.stages test_stage_coverage deep library)
   shewchuk_add_test(deep.library.input_domain test_input_domain deep)
