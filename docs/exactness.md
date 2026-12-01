@@ -79,23 +79,23 @@ Required in every mode, and so no longer only claimed:
 
 So what a foreign environment can damage is what a floating-point stage
 decides. What the test printed when it was added, for its 50,400 calls per
-mode (it prints the current numbers on every run), the same on
-every build it was run on except for a few calls under directed rounding
-(thirteen CI configurations on x86-64, 32-bit x86 and arm64 with GCC, clang,
-Apple clang and MSVC, and three compilers on the development machine):
+mode (it prints the current numbers on every run), the same on every build
+it was run on except for a few calls under directed rounding (thirteen CI
+configurations on x86-64, 32-bit x86 and arm64 with GCC, clang, Apple clang
+and MSVC, and three compilers on the development machine):
 
 | Mode | Wrong signs of the library | Where |
 |---|---|---|
 | default | 0 | |
-| round toward +infinity, toward -infinity, toward zero | 1,029 to 1,094, all on the corpus slice (18,400 calls) | stages Bx and D of all four predicates, the two that claim exactness: 421 to 483 of the 1,213 calls decided in Bx, 608 to 617 of the 988 decided in D. None in stages A0, A, B, C on these inputs, which is an observation and not a bound: the error bounds assume rounding to nearest |
+| round toward +infinity, toward -infinity, toward zero | 1,029 to 1,094, all on the corpus slice (18,400 calls) | stages Bx and D, the two that claim exactness, in each of the four predicates: 421 to 483 of the 1,213 calls decided in Bx, 608 to 617 of the 988 decided in D. None in stages A0, A, B, C on these inputs, which is an observation and not a bound: the error bounds assume rounding to nearest |
 | flush-to-zero (x86 `MXCSR.FTZ`) | 3,562, all in `orient2d` on inputs of subnormal size | the first test (A0), 3,532: differences of coordinates that are exact, nonzero and subnormal become zero, the test sees two zero products with a zero factor each and returns 0; stage Bx, 30: the tails of the differences vanish the same way |
 | denormals-are-zero (x86 `MXCSR.DAZ`), and both together (x86; arm64 `FPCR.FZ`) | 3,542, all in `orient2d` on inputs of subnormal size | the same two places: 3,512 and 30 |
 
 `orient3d`, `incircle` and `insphere` had no wrong sign in the three flush
 modes: on these inputs their first filter certified correct signs only, and
-every other call went to the integer stage. On x86, flush-to-zero replaces every result in the
-subnormal range by zero, exact ones included (measured by the test, on the
-processors of the CI runners).
+every other call went to the integer stage. On x86, flush-to-zero replaces
+every result in the subnormal range by zero, exact ones included (measured
+by the test, on the processors of the CI runners).
 
 Two things the test pins so that a change has to be deliberate:
 
@@ -120,9 +120,9 @@ mean nothing:
 - inside that range a build may raise overflow or underflow although no
   operation of the source does. The arm64 builds of Apple clang 21 and of
   LLVM clang 22 do, for `insphere` calls with coordinates above about 2^146
-  or below about 2^-146. The cause is in the disassembly. `permanent`
-  is a sum of four terms, each a sum of products of degree 3 times one of
-  the four lifted coordinates `alift` ... `dlift`. The compiler computes its
+  or below about 2^-146. The cause is in the disassembly. `permanent` is a
+  sum of four terms, each a sum of products of degree 3 times one of the
+  four lifted coordinates `alift` ... `dlift`. The compiler computes its
   last addition, `(first three terms) + (...) * dlift`, in two-lane vector
   registers: one multiplication (`fmul.2d`, at `shewchuk_insphere + 0x270`
   in the Apple clang build) whose first lane is the product the source asks
