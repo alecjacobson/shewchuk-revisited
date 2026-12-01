@@ -452,6 +452,22 @@ class Scratch:
     def read(self, file):
         return read_text(os.path.join(self.source, file))
 
+    @staticmethod
+    def next_second():
+        """Waits for the next full second. Make decides what to rebuild by
+        time stamps, and some versions of make compare them to the second
+        only: a source file written in the second in which the last build
+        ended would not be seen as newer than what that build made, and the
+        stale object would then be tested in place of the mutant. Every write
+        into the copy therefore happens in a later second than any build."""
+        time.sleep(1.05 - time.time() % 1.0)
+
+    def write(self, files):
+        """Writes {file: text} into the copy."""
+        self.next_second()
+        for file, text in files.items():
+            write_text(os.path.join(self.source, file), text)
+
     def sync(self):
         """Makes the copy equal to the working tree, touching only files whose
         content differs (a file left mutated by an interrupted run is one)."""
@@ -461,6 +477,7 @@ class Scratch:
                 path = os.path.join(directory, name)
                 if os.path.relpath(path, self.source).replace(os.sep, "/") not in wanted:
                     os.remove(path)
+        waited = False
         for file in self.files:
             origin, target = os.path.join(self.root, file), os.path.join(self.source, file)
             with open(origin, "rb") as handle:
@@ -471,6 +488,9 @@ class Scratch:
             except OSError:
                 same = False
             if not same:
+                if not waited:
+                    self.next_second()
+                    waited = True
                 os.makedirs(os.path.dirname(target), exist_ok=True)
                 with open(target, "wb") as handle:
                     handle.write(data)
@@ -605,9 +625,13 @@ class Scratch:
             path, record["object"] = self.library_object(kind)
             # Is the object code a function of the source alone? Compile the
             # same source once more and compare.
-            os.utime(os.path.join(self.source, "src", "predicates.cpp"))
+            self.next_second()
+            source = os.path.join(self.source, "src", "predicates.cpp")
+            os.utime(source)
             built, output = self.build(kind, log, deadline, target=LIBRARY_TARGET)
-            record["object_reproducible"] = built and self.library_object(kind)[1] == record["object"]
+            if not built or os.stat(path).st_mtime_ns < os.stat(source).st_mtime_ns:
+                raise HarnessError("the library was not compiled again after its source was touched")
+            record["object_reproducible"] = self.library_object(kind)[1] == record["object"]
             built, output = self.build(kind, log, deadline)
             if not built:
                 raise HarnessError(f"the unmutated tree does not build ({kind}):\n{output[-3000:]}")
@@ -646,16 +670,32 @@ class Scratch:
                 raise HarnessError(f"the tests were stopped by {cap} before one of them failed")
         return result
 
-    def object_changed(self, kind, base, written):
+    def require_fresh_objects(self, kind, files, written):
+        """Every object file that depends on one of `files` (by the
+        dependency files the compiler wrote) must have been compiled after
+        those files were written, at `written`. A stale object would be the
+        unmutated code, and the mutant would pass for a survivor."""
+        needles = [os.sep + file.replace("/", os.sep) for file in files]
+        directory = self.build_directory(kind)
+        dependents, stale = 0, []
+        for depfile in glob.glob(os.path.join(directory, "**", "*.d"), recursive=True):
+            with open(depfile, "rb") as handle:
+                text = handle.read().decode(errors="replace")
+            if any(needle in text for needle in needles):
+                dependents += 1
+                compiled = depfile[:-len(".d")]
+                if not os.path.isfile(compiled) or os.stat(compiled).st_mtime_ns < written:
+                    stale.append(os.path.relpath(compiled, directory))
+        if stale or not dependents:
+            raise HarnessError("not compiled again after the mutant was applied: "
+                               + (", ".join(sorted(stale)) or "nothing depends on the mutated files"))
+
+    def object_changed(self, kind, base):
         """Whether the object code of the shipped library differs from the
         unmutated build's (None if this compiler's object code is not a
-        function of the source alone). The object must be younger than the
-        mutated files, written at `written`: a stale object would make every
-        mutant look like a survivor."""
-        path, digest = self.library_object(kind)
-        if os.stat(path).st_mtime_ns < written:
-            raise HarnessError("the library was not compiled again after the mutant was applied")
-        return digest != base["object"] if base["object_reproducible"] else None
+        function of the source alone)."""
+        return (self.library_object(kind)[1] != base["object"]
+                if base["object_reproducible"] else None)
 
     def build_mutant(self, kind, mutated, log):
         """Applies the mutant and builds everything in the build directory of
@@ -663,12 +703,13 @@ class Scratch:
         is seen. Returns (built, output, object changed, deadline)."""
         base = self.prepare(kind)
         deadline = time.monotonic() + self.options.time_limit
-        for file, text in mutated.items():
-            write_text(os.path.join(self.source, file), text)
+        self.write(mutated)
         written = max(os.stat(os.path.join(self.source, file)).st_mtime_ns for file in mutated)
         built, output = self.build(kind, log, deadline, keep_going=True)
-        changed = self.object_changed(kind, base, written) if built else None
-        return built, output, changed, deadline
+        if not built:
+            return built, output, None, deadline
+        self.require_fresh_objects(kind, mutated, written)
+        return built, output, self.object_changed(kind, base), deadline
 
     def judge(self, mutant):
         """The result record of one mutant."""
@@ -698,8 +739,7 @@ class Scratch:
             # What would the tests alone have noticed? The same mutant with
             # every static_assert disabled. (The unmutated tree is restored
             # first: that build directory may have to be set up from it.)
-            for file, text in original.items():
-                write_text(os.path.join(self.source, file), text)
+            self.write(original)
             kind = "static_asserts_off"
             built, output, changed, deadline = self.build_mutant(kind, mutated, log)
             if not built:
@@ -710,8 +750,7 @@ class Scratch:
             result["tests"] = self.tests_of(kind, log, deadline, self.prepare(kind))
             return result
         finally:
-            for file, text in original.items():
-                write_text(os.path.join(self.source, file), text)
+            self.write(original)
 
 
 def describe(result):

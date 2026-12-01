@@ -143,3 +143,25 @@ use, because that code may be retired (issue #81). Two mutants of #60 that
 removed one limb from a single intermediate are not expressible as an edit
 of the present code, in which every tier is an instance of one template; the
 mutants "tier D computes with D - 1 limbs" stand in for them.
+
+## Limits
+
+- The score describes this list, not the code. The mutants are written by
+  hand, one change each, at the places where a wrong constant or condition
+  would matter; they are not the output of mutation operators applied
+  everywhere.
+- One compiler on one platform per run, named at the top of the table.
+  `same object code` and, for mutants that cause undefined behaviour (an
+  integer that no longer fits its limbs), which tests fail can differ
+  elsewhere.
+- The quick tier only. The deep tier runs the same tests on 20 times the
+  cases and was not tried on the survivors.
+- Whether a failing test saw a wrong result is read from four lines of test
+  output (`WRONG_RESULT_MARKS` in `tools/mutation.py`). `verify` fails when a
+  test no longer prints its line, so that the reading cannot go stale
+  unnoticed. A failed check of `integer_stage.*`, which calls the integer
+  stage directly, is not counted as a wrong result of a predicate.
+- Disabling `static_assert` disables the tests' own assertions as well (the
+  ones that tie the limits restated in `tests/width.h` and
+  `tests/test_orient2d_first_test.cpp` to the library's). Their run-time
+  checks stay.
