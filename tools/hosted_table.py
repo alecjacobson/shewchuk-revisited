@@ -406,7 +406,12 @@ def disturbance(runs, machine):
             if abs(shift) > MOVED_BY:
                 moved.append((abs(shift), f"{where}: {three(entry['ratio'])}, without the disturbed "
                               f"chunks {three(entry['ratio'] * (1.0 + shift / 100.0))}"))
-    signed = benchlib.median([shift for shift, _ in shifts])
+    without = ""
+    if shifts:
+        signed = benchlib.median([shift for shift, _ in shifts])
+        without = ("Without them a ratio differs by "
+                   f"{distribution([(abs(shift), where) for shift, where in shifts])}; the median of the "
+                   f"signed change is {signed:+.1f}%. ")
     lines = [
         f"- Disturbed chunks. The harness discarded {discarded:,} of the {chunks:,} chunks of these runs: "
         "on Linux it can only tell that a process was moved to another CPU, and the workflow pins "
@@ -416,10 +421,9 @@ def disturbance(runs, machine):
         f"of the chunks were disturbed ({share(min(shares))} to {share(max(shares))} per run); "
         f"{not_judged:,} of the {passes:,} passes have chunks shorter than "
         f"{bench_rounds.MIN_JUDGED_CHUNK_NS // 1000} microseconds and were not judged. "
-        "Every number of this section includes the disturbed chunks. Without them a ratio differs by "
-        f"{distribution([(abs(shift), where) for shift, where in shifts])}; the median of the signed "
-        f"change is {signed:+.1f}%. It differs by more than {MOVED_BY:g}% in {len(moved)} of the "
-        f"{count(rows, 'row')} of single runs" + (":" if moved else ".")]
+        f"Every number of this section includes the disturbed chunks. {without}It differs by more than "
+        f"{MOVED_BY:g}% in {len(moved)} of the {count(rows, 'row')} of single runs"
+        + (":" if moved else ".")]
     lines += [f"  - {text}" for _, text in sorted(moved, reverse=True)]
     return lines
 
@@ -537,7 +541,11 @@ def self_check(checks):
 
 
 def readme_sentence(runs):
-    """The one sentence of README.md about x86-64: the baseline-target headline cells of every runner."""
+    """The one sentence of README.md about x86-64: the baseline-target headline cells of every runner.
+
+    None if no run is on x86-64. A headline cell without enough usable rounds
+    ends the program with a message that names it.
+    """
     cells, measured, missing = [], [], []
     for machine, compiler, members in groups(runs):
         if machine != "x86-64":
@@ -556,7 +564,7 @@ def readme_sentence(runs):
         sys.exit("no sentence for README.md: fewer than "
                  f"{bench_rounds.MIN_VALID_ROUNDS} usable rounds for " + ", ".join(missing))
     if not cells:
-        sys.exit("no sentence for README.md: no x86-64 result file")
+        return None
     low, high = min(cells), max(cells)
     slower = sorted({f"`{entry[1]}` on {entry[2]}" for entry in cells if not entry[3]})
     verdict = ("was faster than the 1996 code on all four workloads of the chart for every predicate "
@@ -583,7 +591,12 @@ def section(runs, checks):
                        *headline_table(members, members[0].targets, Run.speedup), ""]
         tables += cycles_tables([run for _, members in members_of for run in members])
         comparison = target_comparison([run for _, members in members_of for run in members])
-        lines += [f"#### {machine}", "", *tables, *marks_legend(tables + comparison)]
+        lines += [f"#### {machine}", ""]
+        if not any(True for _ in every_row(runs, machine)):
+            lines += [f"No workload has the {bench_rounds.MIN_VALID_ROUNDS} usable rounds that a ratio "
+                      "needs in every one of these runs.", ""]
+            continue
+        lines += [*tables, *marks_legend(tables + comparison)]
         rows, losses, smallest = not_faster(runs, machine)
         lines.append(f"**{machine}, all workloads** ({count(rows, 'row')}: every workload, compiler and "
                      "target).")
@@ -653,12 +666,16 @@ def main():
         print_all(runs)
         return
     if "--readme" in arguments:
-        print(readme_sentence(runs))
+        print(readme_sentence(runs) or "no x86-64 result file: no sentence for README.md")
         return
     text = section(runs, checks)
     if directory:
-        sys.stdout.write(text + "\n" + readme_sentence(runs) + "\n")
+        sys.stdout.write(text)
+        sys.stdout.flush()  # the tables first: the sentence may have a cell to complain about
+        sentence = readme_sentence(runs)
+        sys.stdout.write(f"\n{sentence}\n" if sentence else "")
         return
+    sentence = readme_sentence(runs)
     with open(os.path.join(ROOT, TABLE_FILE), encoding="utf-8", newline="") as file:
         document = file.read().replace("\r\n", "\n")
     start, end = document.find(BEGIN), document.find(END)
@@ -676,7 +693,7 @@ def main():
                  f"({', '.join(numbers)}). They would not follow the result files: let "
                  "tools/hosted_table.py write them between the markers.")
     with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as file:
-        if " ".join(readme_sentence(runs).split()) not in " ".join(file.read().split()):
+        if not sentence or " ".join(sentence.split()) not in " ".join(file.read().split()):
             stale.append("README.md (its x86-64 sentence: see tools/hosted_table.py --readme)")
     if stale:
         sys.exit("out of date: " + ", ".join(stale) + ": run tools/hosted_table.py")

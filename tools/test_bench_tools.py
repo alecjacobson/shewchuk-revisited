@@ -298,6 +298,16 @@ class HostedTable(unittest.TestCase):
         self.assertIn("incircle/stage_D", str(raised.exception))
         self.assertIn(os.path.basename(run.path), str(raised.exception))
 
+    def test_runs_without_enough_rounds_are_reported(self):
+        runs = [run for run in self.committed() if run.machine == "arm64"][:1]
+        for benchmark in runs[0].data["benchmarks"]:
+            for values in (benchmark, benchmark["undisturbed"]):
+                for metric in ("ns", "cycles"):
+                    for label in values[metric]:
+                        values[metric][label] = values[metric][label][:3] + [None] * 17
+        text = hosted_table.section(runs, [])
+        self.assertIn("No workload has the 6 usable rounds", text)
+
     def test_an_earlier_format_is_refused(self):
         with tempfile.TemporaryDirectory() as directory:
             path = os.path.join(directory, "paired-github-hosted-made-up.json")
