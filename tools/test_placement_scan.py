@@ -1,0 +1,137 @@
+#!/usr/bin/env python3
+"""Unit tests of tools/placement_scan.py (ctest: bench.placement_scan_unit).
+
+Nothing is linked or measured here: the link commands are made up. What the
+tool does with a real build is the test bench.placement_scan_smoke.
+Standard library only.
+"""
+import os
+import tempfile
+import unittest
+
+import benchlib
+import placement_scan
+
+LINK = ("/usr/bin/c++ -O3 -DNDEBUG -arch arm64 -Wl,-search_paths_first "
+        "CMakeFiles/bench_predicates.dir/bench_predicates.cpp.o "
+        "CMakeFiles/bench_predicates.dir/kernel.cpp.o -o bench_predicates "
+        "../tests/libshewchuk_test_support.a ../baseline/libshewchuk_ref.a "
+        "../src/libshewchuk_predicates.a ../tests/libshewchuk_predicates_hooked.a "
+        "/opt/lib/libgmp.dylib")
+
+
+def placement(pad, start, entry):
+    return {"pad": pad, "addresses": {placement_scan.PADDING_MARKER: start,
+                                      "shewchuk_orient2d": entry}}
+
+
+class Pads(unittest.TestCase):
+    def test_numbers_and_ranges(self):
+        self.assertEqual(placement_scan.parse_pads("0:128:64,4000,64"), [0, 64, 4000])
+        self.assertEqual(placement_scan.parse_pads("0x40"), [64])
+        self.assertEqual(len(placement_scan.parse_pads("0:4096:64")), 64)
+
+    def test_what_is_refused(self):
+        for text in ("", "a", "1:2", "0:64:0", "0:64:-4", "-4", "8:8:4"):
+            with self.assertRaises(benchlib.BenchError, msg=text):
+                placement_scan.parse_pads(text)
+
+
+class LinkCommand(unittest.TestCase):
+    def setUp(self):
+        self.tokens = LINK.split()
+
+    def command(self, where, fixed=None):
+        return placement_scan.placement_command(
+            self.tokens, "/build/bench", where, "/work/padding.o", fixed, "/work/out")
+
+    def test_the_padding_stands_in_front_of_the_library(self):
+        command = self.command("library")
+        at = command.index("/work/padding.o")
+        self.assertEqual(command[at + 1], "/build/src/libshewchuk_predicates.a")
+        self.assertEqual(command[at - 1], "/build/baseline/libshewchuk_ref.a")
+        self.assertEqual(command.count("/work/padding.o"), 1)
+
+    def test_the_padding_stands_in_front_of_everything(self):
+        command = self.command("all")
+        at = command.index("/work/padding.o")
+        self.assertEqual(command[at + 1],
+                         "/build/bench/CMakeFiles/bench_predicates.dir/bench_predicates.cpp.o")
+        self.assertFalse(any(placement_scan.is_object(token) for token in command[:at]))
+
+    def test_the_fixed_padding_is_the_first_object(self):
+        for where in ("library", "all"):
+            command = self.command(where, fixed="/work/fixed.o")
+            objects = [token for token in command if placement_scan.is_object(token)]
+            self.assertEqual(objects[0], "/work/fixed.o")
+            self.assertLess(command.index("/work/fixed.o"), command.index("/work/padding.o"))
+
+    def test_nothing_else_changes(self):
+        command = self.command("library")
+        self.assertEqual(command[command.index("-o") + 1], "/work/out")
+        self.assertNotIn("bench_predicates", command)
+        # Every other token is there, in its order; files have their full path.
+        rest = [token for token in command if token not in ("/work/padding.o", "/work/out")]
+        self.assertEqual(len(rest), len(self.tokens) - 1)
+        self.assertEqual(rest[:5], self.tokens[:5])
+        self.assertIn("/opt/lib/libgmp.dylib", rest)
+        self.assertIn("/build/tests/libshewchuk_predicates_hooked.a", rest)
+
+    def test_a_link_without_the_library_is_refused(self):
+        self.tokens = [token for token in self.tokens
+                       if not token.endswith("libshewchuk_predicates.a")]
+        with self.assertRaises(benchlib.BenchError):
+            self.command("library")
+        self.command("all")
+
+    def test_target_flags(self):
+        self.assertEqual(placement_scan.target_flags(self.tokens), ["-arch", "arm64"])
+        self.assertEqual(placement_scan.target_flags(
+            ["cc", "-m32", "-O2", "--target=aarch64-linux-gnu", "a.o", "-o", "b"]),
+            ["-m32", "--target=aarch64-linux-gnu"])
+
+    def test_the_link_command_of_a_makefile_build(self):
+        with tempfile.TemporaryDirectory() as build:
+            with self.assertRaises(benchlib.BenchError):
+                placement_scan.find_link_command(build)
+            directory = os.path.join(build, "bench", "CMakeFiles", "bench_predicates.dir")
+            os.makedirs(directory)
+            with open(os.path.join(directory, "link.txt"), "w") as file:
+                file.write(LINK + "\n")
+            tokens, where = placement_scan.find_link_command(build)
+            self.assertEqual(tokens, self.tokens)
+            self.assertEqual(where, os.path.join(build, "bench"))
+            # Two links, or none, of bench_predicates: refused.
+            with open(os.path.join(directory, "link.txt"), "a") as file:
+                file.write(LINK + "\n")
+            with self.assertRaises(benchlib.BenchError):
+                placement_scan.find_link_command(build)
+
+
+class Moved(unittest.TestCase):
+    """The tool's check that the padding stands in front of the code."""
+
+    def check(self, *placements):
+        placement_scan.check_moved(list(placements), ["shewchuk_orient2d"])
+
+    def test_code_behind_the_padding(self):
+        # Unaligned code follows the padding byte for byte; aligned code is
+        # rounded up, here to 64.
+        self.check(placement(0, 1000, 1500), placement(4, 1000, 1504), placement(4096, 1000, 5596))
+        self.check(placement(0, 1000, 1536), placement(4, 1000, 1536), placement(68, 1000, 1600))
+
+    def test_padding_that_moved_is_refused(self):
+        with self.assertRaises(benchlib.BenchError):
+            self.check(placement(0, 1000, 1500), placement(64, 1064, 1564))
+
+    def test_code_in_front_of_the_padding_is_refused(self):
+        with self.assertRaises(benchlib.BenchError):
+            self.check(placement(0, 1000, 500), placement(64, 1000, 500))
+
+    def test_code_that_did_not_follow_is_refused(self):
+        with self.assertRaises(benchlib.BenchError):
+            self.check(placement(0, 1000, 9000), placement(8192, 1000, 9200))
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -61,6 +61,34 @@ target_link_libraries(test_bench_kernel PRIVATE shewchuk_test_support)
 add_test(NAME bench.kernel COMMAND test_bench_kernel)
 set_tests_properties(bench.kernel PROPERTIES TIMEOUT 60)
 
+# --- The link placement scan (tools/placement_scan.py; docs/benchmarking.md,
+# "Link placement"). No timing is judged.
+#   bench.placement_scan_unit   the tool on made-up link commands and
+#                               addresses: nothing is linked or run;
+#   bench.placement_scan_smoke  the tool on this build: it finds the link
+#                               command of the harness, links three placements
+#                               of the library (0, 64 and 4096 bytes of
+#                               padding), checks that the padding stands where
+#                               it put it and the library behind it, and runs
+#                               each once at a tiny scale.
+# The smoke test needs the link command a Makefile or Ninja generator leaves
+# in the build directory, and a linker that lays its input out in the order
+# of the command line.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+  add_test(NAME bench.placement_scan_unit COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/test_placement_scan.py")
+  set_tests_properties(bench.placement_scan_unit PROPERTIES TIMEOUT 120)
+  if(NOT WIN32 AND NOT CMAKE_CONFIGURATION_TYPES AND CMAKE_GENERATOR MATCHES "Makefiles|Ninja")
+    add_test(NAME bench.placement_scan_smoke COMMAND "${Python3_EXECUTABLE}"
+      "${PROJECT_SOURCE_DIR}/tools/placement_scan.py" --build-dir "${PROJECT_BINARY_DIR}"
+      --pads 0,64,4096 --rounds 1 --scale 0.002
+      --work-dir "${CMAKE_CURRENT_BINARY_DIR}/placement_scan_smoke"
+      --json "${CMAKE_CURRENT_BINARY_DIR}/placement_scan_smoke.json")
+    set_tests_properties(bench.placement_scan_smoke PROPERTIES TIMEOUT 600)
+  endif()
+endif()
+
 # --- The census of the Delaunay replay workloads (no timing)
 add_executable(delaunay_streams delaunay_streams.cpp delaunay_stream.cpp workloads.cpp)
 target_link_libraries(delaunay_streams PRIVATE shewchuk_test_support)

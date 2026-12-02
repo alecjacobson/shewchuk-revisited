@@ -1,0 +1,399 @@
+#!/usr/bin/env python3
+"""Link placement scan: the same object code at many addresses.
+
+    tools/placement_scan.py --build-dir BUILD [--pads 0:4096:64] [--where library]
+        [--pred orient2d] [--workload uniform,stage_A0,stage_A,mix_easy] [--rounds 3]
+
+What a call costs can depend on where the linker happens to put the function
+(docs/benchmarking.md, "Link placement"). This tool measures that. It takes
+the link command of bench_predicates from a CMake build directory and links
+the same object files again, once per placement, with one more object in
+front of the library's code: N bytes of padding in the text section. Nothing
+is compiled again, so every placement runs the same instructions; only their
+addresses differ. It then runs the benchmark of every placement in fresh
+processes, round after round, and prints per placement where the entry points
+lie and the cycles per call of every workload.
+
+    --where library   the padding stands in front of the library's archive: the
+                      library's code moves, the harness (the timed loop that
+                      calls it) does not. The default.
+    --where all       the padding stands in front of the first object: the
+                      harness and the library move together.
+    --fixed-pad-all N in addition, N bytes in front of the first object in
+                      every placement (to move the caller and keep the
+                      library where a --where library scan put it, give the
+                      scan the pads P - N).
+
+--pads takes single numbers and ranges START:STOP:STEP (STOP excluded),
+separated by commas. The linker rounds the address of what follows the
+padding up to the alignment of that code, so a padding moves a function only
+in steps of its alignment; the table shows the addresses that resulted.
+
+--no-run links the placements, prints the addresses and measures nothing.
+
+The numbers are the harness's: CPU cycles per call over the chunks it kept,
+median over the rounds. A cell is marked `?` if its rounds differ by more
+than 3% and `!` if a round was invalid (too few undisturbed chunks). Under
+the table, per workload: the range of the medians over the placements, and
+the range of the fastest round of each placement, which one disturbed
+process in three does not move. Without a cycle counter the tool measures
+wall-clock nanoseconds and says so; such numbers are not evidence.
+
+Exit status: 0 the scan ran; 2 error (also: the linker did not put the
+padding where the scan needs it, which the tool checks in every placement).
+"""
+import argparse
+import json
+import os
+import shlex
+import shutil
+import subprocess
+import sys
+
+import benchlib
+
+PREDICATES = ["orient2d", "orient3d", "incircle", "insphere"]
+# The archive whose code --where library moves, and the symbol of a predicate.
+LIBRARY_ARCHIVE = "libshewchuk_predicates.a"
+SYMBOL = "shewchuk_{}"
+# A cell whose rounds differ by more than this is marked.
+SPREAD_MARK = 0.03
+# No code that the padding moves is assumed to be aligned to more than this.
+MAX_ALIGNMENT = 4096
+# The global labels at the start of the padding objects.
+PADDING_MARKER = "shewchuk_placement_padding"
+FIXED_PADDING_MARKER = "shewchuk_placement_fixed_padding"
+
+
+def parse_pads(text):
+    """'0:128:64,4000' -> [0, 64, 4000]: sorted, without repetitions."""
+    pads = set()
+    for part in text.split(","):
+        fields = part.split(":")
+        try:
+            numbers = [int(field, 0) for field in fields]
+        except ValueError:
+            raise benchlib.BenchError(f"--pads: '{part}' is not a number or START:STOP:STEP")
+        if len(numbers) == 1:
+            pads.add(numbers[0])
+        elif len(numbers) == 3 and numbers[2] > 0:
+            pads.update(range(*numbers))
+        else:
+            raise benchlib.BenchError(f"--pads: '{part}' is not a number or START:STOP:STEP")
+    if not pads or min(pads) < 0:
+        raise benchlib.BenchError("--pads: no placement, or a negative padding")
+    return sorted(pads)
+
+
+def parse_arguments():
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--build-dir", required=True,
+                        help="CMake build directory in which bench_predicates was built "
+                             "(Makefile or Ninja generator)")
+    parser.add_argument("--pads", default="0:4096:64",
+                        help="paddings in bytes (default 0:4096:64: one 4 KiB period in "
+                             "steps of a 64-byte line)")
+    parser.add_argument("--where", default="library", choices=["library", "all"],
+                        help="what the padding moves (default: library)")
+    parser.add_argument("--fixed-pad-all", type=int, default=0, metavar="N",
+                        help="N more bytes in front of the first object, in every placement")
+    parser.add_argument("--impl", default="library", help="implementation (default: library)")
+    parser.add_argument("--pred", default="orient2d",
+                        help="comma-separated predicates, or `all` (default: orient2d)")
+    parser.add_argument("--workload", default="uniform,stage_A0,stage_A,mix_easy",
+                        help="comma-separated workloads, or `all` (default: uniform,stage_A0,"
+                             "stage_A,mix_easy; a workload a predicate does not have is left out)")
+    parser.add_argument("--scale", type=float, default=1.0, help="multiply every workload's calls")
+    parser.add_argument("--seed", type=int, default=0, help="seed of the input streams")
+    parser.add_argument("--rounds", type=int, default=3,
+                        help="fresh processes per placement (default 3)")
+    parser.add_argument("--no-run", action="store_true",
+                        help="link and print the addresses, measure nothing")
+    parser.add_argument("--work-dir",
+                        help="where the placements are linked (default: placement-scan in "
+                             "the build directory); the binaries stay there")
+    parser.add_argument("--json", help="write every measurement here")
+    return parser.parse_args()
+
+
+def run(command, **kwargs):
+    process = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                             text=True, **kwargs)
+    if process.returncode != 0:
+        raise benchlib.BenchError(
+            f"command failed: {' '.join(command)}\n{process.stdout[-4000:]}")
+    return process.stdout
+
+
+def is_output(tokens, index):
+    return (index > 0 and tokens[index - 1] == "-o"
+            and os.path.basename(tokens[index]) == "bench_predicates")
+
+
+def find_link_command(build_dir):
+    """(tokens, directory to run them in) of the link of bench_predicates."""
+    link_script = os.path.join(build_dir, "bench", "CMakeFiles", "bench_predicates.dir", "link.txt")
+    if os.path.isfile(link_script):
+        with open(link_script) as file:
+            lines = [shlex.split(line) for line in file if line.strip()]
+        directory = os.path.join(build_dir, "bench")
+    elif os.path.isfile(os.path.join(build_dir, "build.ninja")):
+        output = run(["ninja", "-C", build_dir, "-t", "commands", "bench_predicates"])
+        lines, directory = [], build_dir
+        for line in output.splitlines():
+            tokens, command = shlex.split(line), []
+            for token in tokens + ["&&"]:
+                if token == "&&":
+                    lines.append(command)
+                    command = []
+                else:
+                    command.append(token)
+    else:
+        raise benchlib.BenchError(
+            f"{build_dir}: neither bench/CMakeFiles/bench_predicates.dir/link.txt nor build.ninja. "
+            "The scan needs the link command of bench_predicates, which it can find in a build "
+            "directory of a Makefile or Ninja generator after bench_predicates was built")
+    links = [tokens for tokens in lines
+             if any(is_output(tokens, index) for index in range(len(tokens)))]
+    if len(links) != 1:
+        raise benchlib.BenchError(
+            f"{build_dir}: found {len(links)} link commands of bench_predicates, expected 1")
+    return links[0], directory
+
+
+def is_object(token):
+    return token.endswith((".o", ".obj")) and not token.startswith("-")
+
+
+def target_flags(tokens):
+    """The flags of the link command that select what an object is built for."""
+    flags, index = [], 1
+    while index < len(tokens):
+        token = tokens[index]
+        if token in ("-arch", "-target", "-isysroot") and index + 1 < len(tokens):
+            flags += [token, tokens[index + 1]]
+            index += 1
+        elif token in ("-m32", "-m64", "-mx32") or token.startswith(("--target=", "--sysroot=")):
+            flags.append(token)
+        index += 1
+    return flags
+
+
+def placement_command(tokens, directory, where, pad_object, fixed_object, output):
+    """The link command with the padding objects in place, writing `output`."""
+    def absolute(token):
+        # The command runs in the work directory of the scan.
+        if is_object(token) or token.endswith((".a", ".lib", ".so", ".dylib")):
+            if not token.startswith("-") and not os.path.isabs(token):
+                return os.path.normpath(os.path.join(directory, token))
+        return token
+
+    first_object = next((i for i, token in enumerate(tokens) if is_object(token)), None)
+    archive = next((i for i, token in enumerate(tokens)
+                    if os.path.basename(token) == LIBRARY_ARCHIVE), None)
+    if first_object is None:
+        raise benchlib.BenchError("the link command of bench_predicates names no object file")
+    if where == "library" and archive is None:
+        raise benchlib.BenchError(
+            f"the link command of bench_predicates does not name {LIBRARY_ARCHIVE}: "
+            "--where library cannot tell where the library's code starts")
+    insert_at = archive if where == "library" else first_object
+    command = []
+    for index, token in enumerate(tokens):
+        if index == first_object and fixed_object:
+            command.append(fixed_object)
+        if index == insert_at:
+            command.append(pad_object)
+        command.append(output if is_output(tokens, index) else absolute(token))
+    return command
+
+
+def make_padding(compiler, flags, work, name, size, marker):
+    """An object file with `size` bytes of text behind the global label `marker`, and nothing else."""
+    source, target = os.path.join(work, name + ".s"), os.path.join(work, name + ".o")
+    with open(source, "w") as file:
+        file.write(f"\t.text\n\t.globl\t{marker}\n{marker}:\n"
+                   + (f"\t.space\t{size}\n" if size else ""))
+    run([compiler, *flags, "-c", source, "-o", target])
+    return target
+
+
+def symbol_addresses(nm, binary, names):
+    """{name: address} of the defined symbols `names` (with or without a leading underscore)."""
+    wanted = {}
+    for name in names:
+        wanted[name] = wanted["_" + name] = name
+    found = {}
+    for line in run([nm, binary]).splitlines():
+        fields = line.split()
+        if len(fields) == 3 and fields[2] in wanted and fields[1] in "Tt":
+            found[wanted[fields[2]]] = int(fields[0], 16)
+    missing = [name for name in names if name not in found]
+    if missing:
+        raise benchlib.BenchError(f"{binary}: no symbol {', '.join(missing)}")
+    return found
+
+
+def check_moved(placements, symbols):
+    """The padding must stand where it was put, and the code right behind it.
+
+    A linker that orders its input in another way, or drops the padding,
+    would make every row the same placement, and the scan would show a flat
+    line that means nothing. So: the padding starts at the same address in
+    every placement, every entry lies behind its end, and at the same
+    distance from its end in every placement, give or take the alignment of
+    the code that follows the padding (which the linker rounds up to).
+    """
+    first = placements[0]
+    for placement in placements:
+        start = placement["addresses"][PADDING_MARKER]
+        if start != first["addresses"][PADDING_MARKER]:
+            raise benchlib.BenchError(
+                f"padding {placement['pad']}: the padding starts at {start:#x}, and at "
+                f"{first['addresses'][PADDING_MARKER]:#x} with padding {first['pad']}: the linker "
+                "does not lay the input out in the order of the command line")
+        for symbol in symbols:
+            behind = placement["addresses"][symbol] - (start + placement["pad"])
+            behind_first = first["addresses"][symbol] - (start + first["pad"])
+            if behind < 0 or abs(behind - behind_first) >= MAX_ALIGNMENT:
+                raise benchlib.BenchError(
+                    f"padding {placement['pad']}: {symbol} lies {behind} bytes behind the end of "
+                    f"the padding, and {behind_first} bytes with padding {first['pad']}: the "
+                    "padding does not stand in front of the code it was meant to move")
+
+
+def describe(address):
+    """Where an entry lies: its offset in a 4 KiB page and in a 64-byte line."""
+    return f"{address % 4096:4d} ({address % 64:2d})"
+
+
+def main():
+    options = parse_arguments()
+    try:
+        pads = parse_pads(options.pads)
+        predicates = PREDICATES if options.pred == "all" else options.pred.split(",")
+        unknown = [name for name in predicates if name not in PREDICATES]
+        if unknown:
+            raise benchlib.BenchError(f"--pred: unknown predicate {', '.join(unknown)}")
+        if options.rounds < 1:
+            raise benchlib.BenchError("--rounds must be at least 1")
+        if options.fixed_pad_all < 0:
+            raise benchlib.BenchError("--fixed-pad-all must not be negative")
+        build_dir = os.path.abspath(options.build_dir)
+        tokens, directory = find_link_command(build_dir)
+        work = os.path.abspath(options.work_dir or os.path.join(build_dir, "placement-scan"))
+        os.makedirs(work, exist_ok=True)
+        nm = shutil.which("nm")
+        if not nm:
+            raise benchlib.BenchError("no `nm` on the PATH: the scan cannot read the addresses")
+        symbols = [SYMBOL.format(name) for name in predicates]
+
+        # --- Link every placement
+        flags = target_flags(tokens)
+        fixed_object = None
+        if options.fixed_pad_all:
+            fixed_object = make_padding(tokens[0], flags, work, "fixed_padding",
+                                        options.fixed_pad_all, FIXED_PADDING_MARKER)
+        placements = []
+        for pad in pads:
+            pad_object = make_padding(tokens[0], flags, work, f"padding_{pad}", pad, PADDING_MARKER)
+            binary = os.path.join(work, f"bench_predicates.pad{pad}")
+            run(placement_command(tokens, directory, options.where, pad_object, fixed_object, binary),
+                cwd=work)
+            placements.append({"pad": pad, "binary": binary, "addresses": symbol_addresses(
+                nm, binary, symbols + [PADDING_MARKER])})
+        check_moved(placements, symbols)
+
+        # --- Measure
+        arguments = ["--impl", options.impl, "--scale", repr(options.scale),
+                     "--seed", str(options.seed), "--pred", ",".join(predicates)]
+        if options.workload != "all":
+            arguments += ["--workload", options.workload]
+        columns, context = [], None
+        load_before = benchlib.load_average()
+        if not options.no_run:
+            for index in range(options.rounds):
+                # There and back again, so that a drift of the machine does
+                # not look like a pattern over the placements.
+                order = placements if index % 2 == 0 else placements[::-1]
+                print(f"round {index + 1}/{options.rounds}", file=sys.stderr, flush=True)
+                for placement in order:
+                    result = benchlib.run_bench(placement["binary"], arguments)
+                    context = context or result["context"]
+                    metric = benchlib.metric_of(result["context"])[0]
+                    key = "cycles" if metric == "cycles" else "real_time"
+                    for benchmark in result["benchmarks"]:
+                        name = benchmark["predicate"] + "/" + benchmark["workload"]
+                        if name not in columns:
+                            columns.append(name)
+                        placement.setdefault("samples", {}).setdefault(name, []).append(
+                            {"value": benchmark[key], "valid": benchmark["valid"],
+                             "chunks_kept": benchmark["chunks_kept"]})
+        load_after = benchlib.load_average()
+    except benchlib.BenchError as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        return 2
+
+    # --- The table
+    what = "the library's code" if options.where == "library" else "the harness and the library"
+    print(f"Build: `{os.path.basename(build_dir)}`; the padding moves {what}"
+          + (f"; {options.fixed_pad_all} more bytes in front of the first object"
+             if options.fixed_pad_all else "") + "  ")
+    if context:
+        metric, metric_label = benchlib.metric_of(context)
+        print(f"Compiler: {context['c_compiler']}; implementation `{options.impl}`  ")
+        print(f"Metric: {metric_label} per call, median of {options.rounds} fresh processes per "
+              "placement  ")
+        load = "" if load_before is None else f", load average {load_before:.1f} to {load_after:.1f}"
+        print(f"Machine: {context['cpu']} ({context['hardware_model']}), {context['os']}{load}")
+    print()
+    print("Entries: offset in the 4 KiB page (offset in the 64-byte line).")
+    print()
+    header = ["padding"] + [f"`{name}` entry" for name in predicates] + [f"`{c}`" for c in columns]
+    print("| " + " | ".join(header) + " |")
+    print("|" + "--:|" * len(header))
+    for placement in placements:
+        cells = [str(placement["pad"])]
+        cells += [describe(placement["addresses"][symbol]) for symbol in symbols]
+        placement["medians"] = {}
+        for name in columns:
+            samples = placement["samples"][name]
+            values = [sample["value"] for sample in samples]
+            median = benchlib.median(values)
+            placement["medians"][name] = median
+            mark = "" if all(sample["valid"] for sample in samples) else "!"
+            if median > 0 and (max(values) - min(values)) / median > SPREAD_MARK:
+                mark += "?"
+            cells.append(benchlib.format_number(median) + mark)
+        print("| " + " | ".join(cells) + " |")
+    print()
+    for name in columns:
+        medians = [placement["medians"][name] for placement in placements]
+        fastest = [min(sample["value"] for sample in placement["samples"][name])
+                   for placement in placements]
+        low, high = min(medians), max(medians)
+        slowest = placements[medians.index(high)]["pad"]
+        print(f"`{name}`: {benchlib.format_number(low)} to {benchlib.format_number(high)} over "
+              f"{len(placements)} placements (slowest/fastest {high / low:.3f}, slowest at "
+              f"padding {slowest}); fastest round of each placement: "
+              f"{benchlib.format_number(min(fastest))} to {benchlib.format_number(max(fastest))} "
+              f"({max(fastest) / min(fastest):.3f})  ")
+    if context and benchlib.metric_of(context)[0] != "cycles":
+        print("\nThis scan used wall-clock time. It is not evidence of anything.")
+
+    if options.json:
+        with open(options.json, "w") as file:
+            json.dump({"build_dir": os.path.basename(build_dir), "where": options.where,
+                       "fixed_pad_all": options.fixed_pad_all, "implementation": options.impl,
+                       "rounds": 0 if options.no_run else options.rounds, "context": context,
+                       "load_avg_1min": [load_before, load_after],
+                       "placements": [{key: value for key, value in placement.items()
+                                       if key != "binary"} for placement in placements]},
+                      file, indent=1)
+            file.write("\n")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
