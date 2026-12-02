@@ -602,7 +602,12 @@ endif()
 #                                    a filter; prints the headroom
 #   test_orient2d_forced_stages      every stage of orient2d on every case
 #   test_orient2d_stage_b_estimate   the summation order of stage B's estimate
-foreach(name test_filter_soundness test_orient2d_forced_stages test_orient2d_stage_b_estimate)
+#   search_filter_extremes           not a test: the search that produced the
+#                                    constructed inputs of
+#                                    tests/filter_extremes.h, which are a
+#                                    fixed family of test_filter_soundness
+foreach(name test_filter_soundness test_orient2d_forced_stages test_orient2d_stage_b_estimate
+    search_filter_extremes)
   add_executable(${name} ${name}.cpp)
   target_link_libraries(${name} PRIVATE shewchuk_test_support)
   if(MSVC)
@@ -613,28 +618,48 @@ shewchuk_add_test(library.filter_soundness test_filter_soundness quick)
 shewchuk_add_test(library.orient2d_forced_stages test_orient2d_forced_stages quick)
 shewchuk_add_test(library.orient2d_stage_b_estimate test_orient2d_stage_b_estimate)
 
+# A short run of the search, so that the tool keeps working: from the
+# skeletons for one filter, and from the rows of the table for all of them.
+# It fails if the search finds an input that violates a filter's claim.
+shewchuk_add_test(library.filter_extremes_search
+  search_filter_extremes --filter orient2d.B --evaluations 20000 --restarts 2 --quiet)
+shewchuk_add_test(library.filter_extremes_refine
+  search_filter_extremes --refine --evaluations 2000 --restarts 1 --quiet)
+
 # NEGATIVE CONTROL of the soundness check: the library's test-only build once
-# more, with the leading factor 10 of the error bound of incircle's first
-# filter replaced by a smaller one, so that the bound is too small. The check
-# must fail for that filter, and for no other.
+# more, with the leading factor of the error-bound constant of every filter
+# that the test checks replaced by a smaller one, so that every bound is a
+# little too small. The test is run on the constructed inputs of
+# tests/filter_extremes.h and must fail for every one of the six filters
+# (and for the second evaluation of orient2d's first test).
 #
-# Why 3 and not, say, 6. On the quick corpus no evaluation of that filter
-# needs more than 0.44 of its error bound, so the check fails only for a
-# factor below 4.42. With 6 or 5 it passes, as every sign test does; with 4
-# one evaluation in 235000 fails it; with 3, 23 do, from two generator
-# families (and still not one returned sign is wrong). The corpus cannot
-# validate the constant any further than that (docs/testing.md has the table
-# for every filter).
+# The factors. A constructed input that needs the share s of its bound fails
+# the check as soon as the constant is smaller than s times the true one, so
+# the smallest loosening the suite detects is 1 - (largest share of the
+# filter's rows). Each factor below is the true one times a number a little
+# below that largest share (docs/testing.md has the shares):
+#   constant        true  here     the rows need up to
+#   ccwerrboundA    3     PLACEHOLDER
+# One build for the six: a filter's rows do not depend on the constants of
+# the other filters, except that a row for stage B or C of orient2d has to
+# get past the first test, which these factors do not change.
 #
 # The symbols of the test-only build are renamed on the command line, for the
 # library and for the test that is compiled against it, so that this build can
 # be linked next to the real one. A symbol missing from the list is a
 # duplicate-symbol error at link time.
-set(loosened_incircle_factor 3.0)
 add_library(shewchuk_predicates_hooked_loosened STATIC "${PROJECT_SOURCE_DIR}/src/predicates.cpp")
 target_compile_definitions(shewchuk_predicates_hooked_loosened PRIVATE
-  SHEWCHUK_PREDICATES_TEST_HOOKS
-  SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDA=${loosened_incircle_factor})
+  SHEWCHUK_PREDICATES_TEST_HOOKS)
+# PUBLIC: the test prints the factors.
+target_compile_definitions(shewchuk_predicates_hooked_loosened PUBLIC
+  SHEWCHUK_PREDICATES_LOOSENED_BOUNDS
+  SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDA=2.9
+  SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDB=1.9
+  SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDC=7.0
+  SHEWCHUK_PREDICATES_LOOSENED_O3DERRBOUNDA=6.9
+  SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDA=9.5
+  SHEWCHUK_PREDICATES_LOOSENED_ISPERRBOUNDA=13.0)
 foreach(symbol orient2d orient3d incircle insphere
     orient2d_sign orient3d_sign incircle_sign insphere_sign
     last_stage last_path last_integer_tier
@@ -652,7 +677,7 @@ if(MSVC)
   target_link_options(test_filter_soundness_loosened PRIVATE /STACK:8388608)
 endif()
 shewchuk_add_test(negative_control.filter_soundness
-  test_filter_soundness_loosened quick --predicate incircle --expect-violation)
+  test_filter_soundness_loosened --expect-violation)
 
 if(SHEWCHUK_DEEP_TESTS)
   # One process per predicate: each stays within a few minutes.

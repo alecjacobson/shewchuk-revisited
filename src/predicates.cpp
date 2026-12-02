@@ -254,18 +254,45 @@ static_assert(ccwerrboundA < 0x1p-51 && o3derrboundA < 0x1p-48 && iccerrboundA <
 static_assert(ccwerrboundC > 0x1p-104);
 #endif
 
-#ifdef SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDA
+#ifdef SHEWCHUK_PREDICATES_LOOSENED_BOUNDS
 // NEGATIVE CONTROL of the filter-soundness test (tests/CMakeLists.txt,
 // negative_control.filter_soundness). A second test-only build in which the
-// error bound of the first filter of incircle has this leading factor in
-// place of 10, i.e. is too small: the test must notice.
+// error-bound constant of every filter that test checks is too small: its
+// leading factor (the 3, 2, 9, 7, 10 and 16 of constants.h) is replaced by
+// the value of SHEWCHUK_PREDICATES_LOOSENED_<constant>. The test must notice
+// each of the six.
 #ifndef SHEWCHUK_PREDICATES_TEST_HOOKS
 #error "a loosened error bound is for a test-only build"
 #endif
-constexpr double loosened_iccerrboundA =
-    (SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDA + 96.0 * shewchuk::detail::epsilon) *
-    shewchuk::detail::epsilon;
-#define iccerrboundA loosened_iccerrboundA
+namespace loosened {
+using shewchuk::detail::epsilon;
+constexpr double ccwerrboundA = (SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDA + 16.0 * epsilon) * epsilon;
+constexpr double ccwerrboundB = (SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDB + 12.0 * epsilon) * epsilon;
+constexpr double ccwerrboundC =
+    (SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDC + 64.0 * epsilon) * epsilon * epsilon;
+constexpr double o3derrboundA = (SHEWCHUK_PREDICATES_LOOSENED_O3DERRBOUNDA + 56.0 * epsilon) * epsilon;
+constexpr double iccerrboundA = (SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDA + 96.0 * epsilon) * epsilon;
+constexpr double isperrboundA = (SHEWCHUK_PREDICATES_LOOSENED_ISPERRBOUNDA + 224.0 * epsilon) * epsilon;
+// Too small, each of them, and still of the size of the constant it replaces.
+static_assert(ccwerrboundA < shewchuk::detail::ccwerrboundA &&
+              ccwerrboundA > 0.5 * shewchuk::detail::ccwerrboundA);
+static_assert(ccwerrboundB < shewchuk::detail::ccwerrboundB &&
+              ccwerrboundB > 0.5 * shewchuk::detail::ccwerrboundB);
+static_assert(ccwerrboundC < shewchuk::detail::ccwerrboundC &&
+              ccwerrboundC > 0.5 * shewchuk::detail::ccwerrboundC);
+static_assert(o3derrboundA < shewchuk::detail::o3derrboundA &&
+              o3derrboundA > 0.5 * shewchuk::detail::o3derrboundA);
+static_assert(iccerrboundA < shewchuk::detail::iccerrboundA &&
+              iccerrboundA > 0.5 * shewchuk::detail::iccerrboundA);
+static_assert(isperrboundA < shewchuk::detail::isperrboundA &&
+              isperrboundA > 0.5 * shewchuk::detail::isperrboundA);
+}  // namespace loosened
+#define ccwerrboundA loosened::ccwerrboundA
+#define ccwerrboundB loosened::ccwerrboundB
+#define ccwerrboundC loosened::ccwerrboundC
+#define o3derrboundA loosened::o3derrboundA
+#define iccerrboundA loosened::iccerrboundA
+#define isperrboundA loosened::isperrboundA
 #endif
 
 // ---------------------------------------------------------------------------
@@ -864,6 +891,7 @@ SHEWCHUK_NOINLINE double orient2d_outside_window(const double *pa, const double 
 
   // Inside the floating-point domain no operation of the 1996 code overflows
   // or underflows: its first test and what follows it, as they are.
+  SHEWCHUK_FILTER_HIT(SHEWCHUK_FILTER_A_RECHECK, det, ccwerrboundA * detsum);
   if (std::fabs(det) >= ccwerrboundA * detsum) {
     SHEWCHUK_STAGE_HIT(((detleft > 0.0) && (detright > 0.0)) ||
                        ((detleft < 0.0) && (detright < 0.0))

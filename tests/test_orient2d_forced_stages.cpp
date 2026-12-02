@@ -42,6 +42,13 @@
 // the shipped flow, and the stage that decides in the shipped flow is the
 // first one that reports "would decide" in the forced call.
 //
+// And a stage must decide on what its hook records: the first test and
+// stages B and C report "would decide" exactly if the estimate and the
+// bound they recorded pass the comparison of the source, |estimate| >=
+// bound (hooked_filters.h, "the stage decides on what its hook records").
+// Here that is checked on every case for every stage, not only on the calls
+// that reach the stage.
+//
 // ENTITLEMENT. The proofs let stage D run only on input inside the
 // floating-point domain, and stages B and C there or, under the window of
 // the first test, on calls the first test did not decide
@@ -112,9 +119,10 @@ struct Totals {
   FilterRow new_calls[2];
   long not_seen = 0, switch_differences = 0, last_stage_failures = 0, wrong_signs = 0;
   long oracle_differences = 0;
+  // Stages whose "would decide" is not the comparison of the values they
+  // recorded, and how often each side of that comparison was seen.
+  long decision_differences = 0, recorded_certify = 0, recorded_do_not = 0;
 };
-
-bool same_bits(double a, double b) { return std::memcmp(&a, &b, sizeof a) == 0; }
 
 // One orient2d case inside the floating-point domain, with every stage
 // forced.
@@ -150,6 +158,25 @@ void examine(Totals& totals, const double* c, const char* where) {
   // ... and it reports itself the same way in the shipped flow.
   same = same && shipped.certified == (first_position < 4 ? 1 << first_stages[first_position] : 0);
   if (!same) totals.switch_differences++;
+
+  // A stage would decide exactly if the values it recorded certify.
+  for (const int stage : {STAGE_A, STAGE_B, STAGE_C}) {
+    if (!forced.saw(stage)) continue;
+    const bool certify =
+        recorded_values_certify(ORIENT2D, forced.estimate[stage], forced.bound[stage]);
+    (certify ? totals.recorded_certify : totals.recorded_do_not)++;
+    if (forced.certifies(stage) != certify) {
+      if (totals.decision_differences++ < 3) {
+        std::printf("DECISION stage %s forced onto (%s): it %s, the estimate %a and the error "
+                    "bound %a it recorded %s; input:",
+                    STAGE_NAME[stage], where,
+                    forced.certifies(stage) ? "would decide" : "would not decide",
+                    forced.estimate[stage], forced.bound[stage],
+                    certify ? "certify" : "do not certify");
+        print_case(ORIENT2D, c);
+      }
+    }
+  }
 
   // Every stage saw the case (unless it is six zeros), and the call that all
   // pass on ended behind stage C with the exact sign.
@@ -207,6 +234,10 @@ void print_totals(const Totals& totals) {
     std::printf("%-5s %10ld %13ld %28ld %11ld\n", STAGE_NAME[FORCED[index]], count.sees,
                 count.decides, count.decides_new, count.wrong);
   }
+  std::printf("Stages whose \"would decide\" is not the comparison of the estimate and the "
+              "bound they recorded: %ld\n(the recorded values certify on %ld evaluations of the "
+              "first test and of stages B and C, and do\nnot on %ld)\n",
+              totals.decision_differences, totals.recorded_certify, totals.recorded_do_not);
   std::printf("The error of the estimate against what the error bound allows, on the calls "
               "that do not reach the\nstage in the shipped flow:\n");
   print_filter_header();
@@ -282,6 +313,10 @@ int main(int argc, char** argv) {
   for (const Totals* totals : {&corpus, &inside}) {
     CHECK(totals->oracle_differences == 0);
     CHECK(totals->switch_differences == 0);
+    CHECK(totals->decision_differences == 0);
+    // Both sides of the comparison were seen, often.
+    CHECK(totals->recorded_certify * 10 >= totals->cases);
+    CHECK(totals->recorded_do_not * 10 >= totals->cases);
     CHECK(totals->not_seen == 0);
     CHECK(totals->last_stage_failures == 0);
     CHECK(totals->wrong_signs == 0);
