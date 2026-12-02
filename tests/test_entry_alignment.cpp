@@ -1,20 +1,29 @@
-// The public predicates start on a 64-byte boundary.
+// shewchuk_orient2d() starts on a 64-byte boundary.
 //
-// src/predicates.cpp promises it (SHEWCHUK_ENTRY_POINT, with the reason;
+// src/predicates.cpp promises it (SHEWCHUK_ALIGNED_ENTRY, with the reason;
 // docs/benchmarking.md, "Link placement"): where the entry of orient2d lies
 // relative to a 4 KiB boundary decides whether a call takes four cycles or
 // five on the Apple M4, and behind an entry on a 64-byte boundary it no
-// longer does. The promise is made by an attribute on the eight definitions,
-// so it has to hold wherever the linker puts them. This test reads the
-// addresses the functions have in this program.
+// longer does. The promise is made by an attribute on the definition, so it
+// has to hold wherever the linker puts the function. This test reads the
+// addresses the function has in this program.
 //
-//   test_entry_alignment shipped   the library as the project's build makes it
-//   test_entry_alignment lto       a copy compiled with a consumer's flags in
-//                                  front of the project's (-O3 -ffast-math)
-//                                  and link-time optimization, and linked
-//                                  into this program by a link-time-optimized
-//                                  link (tests/CMakeLists.txt,
-//                                  shewchuk_predicates_lto_exact)
+//   test_entry_alignment shipped   the library as the project's build makes
+//                                  it, and the three other builds of the same
+//                                  source that the tests link (the hooked
+//                                  build, the one without the integer stage,
+//                                  the portable one)
+//   test_entry_alignment lto       the copies compiled with link-time
+//                                  optimization, one with a consumer's flags
+//                                  in front of the project's (-O3 -ffast-math),
+//                                  and linked into this program by a
+//                                  link-time-optimized link (tests/CMakeLists.txt,
+//                                  shewchuk_predicates_lto_exact and _contracted)
+//
+// Several builds, because one address proves little: without the attribute
+// the linker still puts an entry on a 64-byte boundary now and then (one
+// placement in 16 with clang, one in 4 with GCC), and a single such accident
+// would pass. Every build of the source in the program has to be aligned.
 //
 // Exit status 0: every entry is on a 64-byte boundary. 1: one is not. 77
 // (skipped): the compiler has no attribute that aligns a function (MSVC), the
@@ -28,35 +37,29 @@
 
 #include "shewchuk/predicates.h"
 
-#if SHEWCHUK_HAVE_LTO_COPY
 extern "C" {
+double shewchuk_hooked_orient2d(const double*, const double*, const double*);
+double shewchuk_expansion_only_orient2d(const double*, const double*, const double*);
+double shewchuk_portable_orient2d(const double*, const double*, const double*);
+#if SHEWCHUK_HAVE_LTO_COPY
 double shewchuk_lto_exact_orient2d(const double*, const double*, const double*);
-double shewchuk_lto_exact_orient3d(const double*, const double*, const double*, const double*);
-double shewchuk_lto_exact_incircle(const double*, const double*, const double*, const double*);
-double shewchuk_lto_exact_insphere(const double*, const double*, const double*, const double*,
-                                   const double*);
-int shewchuk_lto_exact_orient2d_sign(const double*, const double*, const double*);
-int shewchuk_lto_exact_orient3d_sign(const double*, const double*, const double*, const double*);
-int shewchuk_lto_exact_incircle_sign(const double*, const double*, const double*, const double*);
-int shewchuk_lto_exact_insphere_sign(const double*, const double*, const double*, const double*,
-                                     const double*);
-}
 #endif
+#if SHEWCHUK_HAVE_LTO_COPY_CONTRACTED
+double shewchuk_lto_contracted_orient2d(const double*, const double*, const double*);
+#endif
+}
 
 namespace {
 
-// What SHEWCHUK_ENTRY_POINT in src/predicates.cpp asks for.
+// What SHEWCHUK_ALIGNED_ENTRY in src/predicates.cpp asks for.
 const std::uintptr_t PROMISED_ALIGNMENT = 64;
+
+using Orient2d = double(const double*, const double*, const double*);
 
 struct Entry {
   const char* name;
-  std::uintptr_t address;
+  Orient2d* function;
 };
-
-template <typename Function>
-Entry entry(const char* name, Function* function) {
-  return {name, reinterpret_cast<std::uintptr_t>(function)};
-}
 
 // Returns the number of entries that are not on a boundary.
 int check(const Entry* entries, int count) {
@@ -65,7 +68,7 @@ int check(const Entry* entries, int count) {
     // Read back through a volatile object: a link-time optimizer that knows
     // the alignment a function asks for must not answer in place of the
     // address the function got.
-    volatile std::uintptr_t address = entries[i].address;
+    volatile std::uintptr_t address = reinterpret_cast<std::uintptr_t>(entries[i].function);
     const std::uintptr_t offset = address % PROMISED_ALIGNMENT;
     std::printf("  %-34s ...%03" PRIxPTR "  %2" PRIuPTR " bytes past a %" PRIuPTR "-byte boundary%s\n",
                 entries[i].name, address % 4096, offset, PROMISED_ALIGNMENT,
@@ -78,8 +81,8 @@ int check(const Entry* entries, int count) {
 // Why this build promises nothing, or a null pointer if it does.
 const char* skip_reason() {
 #if !(defined(__GNUC__) || defined(__clang__))
-  return "this compiler has no attribute that aligns a function; the entries of the "
-         "predicates are where it puts them";
+  return "this compiler has no attribute that aligns a function; the entry of orient2d is "
+         "where it puts it";
 #elif SHEWCHUK_TEST_SANITIZED
   return "a sanitizer build, which may put data of its own between the boundary and the "
          "entry of a function";
@@ -101,44 +104,39 @@ int main(int argc, char** argv) {
     std::printf("SKIPPED: %s\n", reason);
     return 77;
   }
-  int misplaced = 0;
+  int misplaced = 0, count = 0;
   if (shipped) {
     const Entry entries[] = {
-        entry("shewchuk_orient2d", &shewchuk_orient2d),
-        entry("shewchuk_orient3d", &shewchuk_orient3d),
-        entry("shewchuk_incircle", &shewchuk_incircle),
-        entry("shewchuk_insphere", &shewchuk_insphere),
-        entry("shewchuk_orient2d_sign", &shewchuk_orient2d_sign),
-        entry("shewchuk_orient3d_sign", &shewchuk_orient3d_sign),
-        entry("shewchuk_incircle_sign", &shewchuk_incircle_sign),
-        entry("shewchuk_insphere_sign", &shewchuk_insphere_sign),
+        {"shewchuk_orient2d", &shewchuk_orient2d},
+        {"shewchuk_hooked_orient2d", &shewchuk_hooked_orient2d},
+        {"shewchuk_expansion_only_orient2d", &shewchuk_expansion_only_orient2d},
+        {"shewchuk_portable_orient2d", &shewchuk_portable_orient2d},
     };
-    std::printf("the shipped library:\n");
-    misplaced = check(entries, static_cast<int>(sizeof entries / sizeof entries[0]));
+    count = static_cast<int>(sizeof entries / sizeof entries[0]);
+    std::printf("the shipped library and the test-only builds of its source:\n");
+    misplaced = check(entries, count);
   } else {
 #if SHEWCHUK_HAVE_LTO_COPY
     const Entry entries[] = {
-        entry("shewchuk_lto_exact_orient2d", &shewchuk_lto_exact_orient2d),
-        entry("shewchuk_lto_exact_orient3d", &shewchuk_lto_exact_orient3d),
-        entry("shewchuk_lto_exact_incircle", &shewchuk_lto_exact_incircle),
-        entry("shewchuk_lto_exact_insphere", &shewchuk_lto_exact_insphere),
-        entry("shewchuk_lto_exact_orient2d_sign", &shewchuk_lto_exact_orient2d_sign),
-        entry("shewchuk_lto_exact_orient3d_sign", &shewchuk_lto_exact_orient3d_sign),
-        entry("shewchuk_lto_exact_incircle_sign", &shewchuk_lto_exact_incircle_sign),
-        entry("shewchuk_lto_exact_insphere_sign", &shewchuk_lto_exact_insphere_sign),
+        {"shewchuk_lto_exact_orient2d", &shewchuk_lto_exact_orient2d},
+#if SHEWCHUK_HAVE_LTO_COPY_CONTRACTED
+        {"shewchuk_lto_contracted_orient2d", &shewchuk_lto_contracted_orient2d},
+#endif
     };
-    std::printf("the link-time-optimized copy built with a consumer's flags:\n");
-    misplaced = check(entries, static_cast<int>(sizeof entries / sizeof entries[0]));
+    count = static_cast<int>(sizeof entries / sizeof entries[0]);
+    std::printf("the link-time-optimized copies of the library:\n");
+    misplaced = check(entries, count);
 #else
     std::printf("SKIPPED: this toolchain has no link-time optimization\n");
     return 77;
 #endif
   }
   if (misplaced) {
-    std::printf("FAILED: %d of the 8 entry points do not start on a %" PRIuPTR "-byte boundary\n",
-                misplaced, PROMISED_ALIGNMENT);
+    std::printf("FAILED: %d of the %d entries of orient2d do not start on a %" PRIuPTR
+                "-byte boundary\n", misplaced, count, PROMISED_ALIGNMENT);
     return 1;
   }
-  std::printf("OK: all 8 entry points start on a %" PRIuPTR "-byte boundary\n", PROMISED_ALIGNMENT);
+  std::printf("OK: all %d entries of orient2d start on a %" PRIuPTR "-byte boundary\n", count,
+              PROMISED_ALIGNMENT);
   return 0;
 }

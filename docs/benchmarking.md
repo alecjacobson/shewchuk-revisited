@@ -461,7 +461,7 @@ definitions, GCC and clang). A 4 KiB boundary can then only stand a multiple
 of 64 bytes behind the entry, where a run ends anyway. An alignment of 32
 would not do: that is GCC's slow placement above. Aligned, at 64 placements
 over a 4 KiB period per compiler (the fastest of three processes; the
-medians read up to 0.1 higher at single placements, at a load average of 7
+medians read up to 0.2 higher at single placements, at a load average of 7
 to 10):
 
 | | `uniform` | `stage_A0` | `stage_A` | `mix_easy` |
@@ -504,22 +504,37 @@ the alignment.
 - **A number that is to be quoted** (the README, a comparison with another
   library): check the same way that the build it comes from is not at such
   a place.
-- **A second pattern, not removed: the integer stage and 1 KiB.** With the
-  two clangs `orient3d/wide_exponents` takes 52.2 or 56.8 cycles (8.7%)
-  depending on the address of the library modulo 1024: slow at 64 of the
-  256 placements in steps of one instruction, in one block of 256 bytes,
-  the same block whether or not the harness moves along (Apple clang; the
-  aligned library has 4 slow placements of its 16). The code that decides
-  it lies in the integer stage; which instructions, and what the processor
-  does there, was not found. So a change that makes the library's code in
-  front of the integer stage longer or shorter by anything but a multiple
-  of 1024 bytes can move this row by 8.7% in either direction, and the
-  alignment of the entries did: in the binaries that CMake links it moved
-  the integer stage by 224 bytes, into the slow block. Before a difference
-  on a row of the slow stages is believed, scan both builds over 1 KiB
-  (`--pads 0:1024:64 --pred orient3d --workload wide_exponents`): if the
-  two builds have the same fast and the same slow value and differ only in
-  which placements are which, the difference is the placement's.
+- **A second pattern, not removed: `orient3d/wide_exponents` and 1 KiB.**
+  With the two clangs that row takes 52.2 or 56.8 cycles (LLVM 22: 52.4 or
+  57.2) depending on the address of the library modulo 1024: slow in one
+  block of 256 bytes, 64 of the 256 placements in steps of one instruction
+  (Apple clang, the library of `main`), the same block whether or not the
+  harness moves along. The aligned library has 4 slow placements of its 16
+  per KiB. What decides it lies in the integer stage (it moved with the
+  integer stage when the padding in front of the entries moved the two
+  apart); which instructions, and what the processor does there, was not
+  found. GCC's code does not show it.
+- **So a change that makes the library's code longer or shorter moves that
+  row by 9%** in either direction unless the difference is a multiple of
+  1024 bytes, and the alignment of the entries did: in the binaries that
+  CMake links it moved the integer stage by 224 bytes (220 with LLVM 22),
+  into the slow block. A user's link draws from the same lot.
+- **The other rows** depend on the placement much less. The whole standard
+  suite at the 16 placements of the aligned library within 1 KiB, the
+  fastest of three processes per placement (load average 12 to 19):
+
+  | | rows within 1.0% | within 1.5% | the largest ranges |
+  |---|--:|--:|---|
+  | Apple clang 21 | 36 of 50 | 44 | `orient3d/wide_exponents` 9.0%, `orient2d/mix_surface` 2.9%, `orient2d/mix_grid` 2.3% |
+  | LLVM 22 | 28 of 50 | 36 | `orient3d/wide_exponents` 9.9%, `orient3d/stage_B` 2.7%, `incircle/mix_grid` 2.6% |
+  | GCC 16 | 39 of 50 | 47 | `incircle/stage_B` 2.0%, `incircle/stage_Bx` 1.7% |
+
+  That is what a before/after of an unrelated change can show on a row of
+  the slow stages without any of it being the change's. Before such a
+  difference is believed, scan both builds over 1 KiB (`--pads 0:1024:64`
+  with the row's `--pred` and `--workload`): if the two builds have the
+  same values and differ only in which placements have which, the
+  difference is the placement's.
 - A scan must hold the machine as a measurement does. The tool marks cells
   whose processes disagree by more than 3% and prints, per workload, the
   range of the medians and of the fastest process of each placement. On a
