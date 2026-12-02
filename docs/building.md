@@ -1,7 +1,7 @@
 # Building
 
-The sign a predicate returns is exact only if the library's one translation
-unit, `src/predicates.cpp`, is compiled so that every `+`, `-` and `*` on
+The sign a predicate returns is exact only if the translation unit of the
+predicates, `src/predicates.cpp`, is compiled so that every `+`, `-` and `*` on
 doubles is one correctly rounded IEEE 754 operation, performed as written
 (assumptions 1 and 2 of [exactness.md](exactness.md)). That is a property of
 the build, not of the source: the same file compiled with other flags returns
@@ -222,8 +222,14 @@ compiler says so. Only the test suite, run on that build, would.
 - **A floating-point environment other than the default.** The guarantee
   needs rounding to nearest and gradual underflow at the time of the call.
   A thread that has selected another rounding mode, or flush-to-zero or
-  denormals-are-zero, can get wrong signs, and the library does not check.
+  denormals-are-zero, can get wrong signs, and the predicates do not check.
   This is not a build configuration of the library, but a build can cause
   it: a program linked with `-ffast-math` can start with flush-to-zero on
-  (GCC links `crtfastmath.o` on some targets). See issue #4 and assumptions
-  1 and 4 of [exactness.md](exactness.md).
+  (GCC and clang link `crtfastmath.o` on Linux). Nothing detects it unless
+  the caller asks: `shewchuk_fp_environment()` returns 0 only if the calling
+  thread has both and no floating-point trap enabled, and otherwise says
+  what is different or that it cannot tell (on a target whose control
+  register the library cannot read it always says the latter, and never
+  returns 0). It does report that start-up code
+  (`library.fp_environment_function.fast_math_start_up`). See issue #4 and
+  [exactness.md](exactness.md#the-check-shewchuk_fp_environment).
