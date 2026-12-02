@@ -12,7 +12,11 @@ concurrency:
 # docs/building.md lists the legs. A job added here must also be added to the
 # `needs` of the last job, all-legs (that job checks it).
 jobs:
-  # Baseline x86-64 (no FMA): -O3 with the deep tier, -O2 and -O0.
+  # Baseline x86-64 (no AVX, no FMA): -O3 with the deep tier, -O2 and -O0.
+  # The target is named: what a compiler targets without an -march belongs to
+  # the runner image, and the GCC of the ubuntu-26.04 image is configured for
+  # x86-64-v3 (its clang for baseline x86-64). tools/ci_target.sh checks that
+  # the leg is what its name says.
   linux:
     name: linux ${{ matrix.compiler.name }} ${{ matrix.build_type == 'RelWithDebInfo' && '-O2' || matrix.build_type }}
     runs-on: ubuntu-latest
@@ -33,15 +37,20 @@ jobs:
           cmake -S . -B build
           -DCMAKE_C_COMPILER=${{ matrix.compiler.cc }}
           -DCMAKE_CXX_COMPILER=${{ matrix.compiler.cxx }}
+          -DCMAKE_C_FLAGS=-march=x86-64
+          -DCMAKE_CXX_FLAGS=-march=x86-64
           -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
           -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
           -DSHEWCHUK_REQUIRE_GMP=ON
           -DSHEWCHUK_DEEP_TESTS=${{ matrix.build_type == 'Release' && 'ON' || 'OFF' }}
-      # What tells this leg from the others is in this line and nowhere else in
-      # the log: the optimization level, and the project's floating-point
-      # options behind it. The step fails if it finds no command.
-      - name: Compile command of the library
+      # What tells this leg from the others: no fused multiply-add is available
+      # to the compiler with the leg's flags (the step fails if one is), and
+      # the compile command of the library, with the optimization level and
+      # the project's floating-point options behind it (the step fails if it
+      # finds no command).
+      - name: Target and compile command of the library
         run: |
+          sh tools/ci_target.sh no-fma ${{ matrix.compiler.cxx }} -march=x86-64
           grep -o '"command": "[^"]* -o [^" ]*CMakeFiles/shewchuk_predicates.dir/predicates.cpp.o [^"]*"' build/compile_commands.json
       - name: Build
         run: cmake --build build -j 4
@@ -56,7 +65,8 @@ jobs:
         if: always()
         run: ctest --test-dir build -R "^bench[.]" --verbose
 
-  # Other Linux targets. Release (-O3) unless the name says otherwise.
+  # Other Linux targets. Release (-O3) unless the name says otherwise. `fma`
+  # says whether fused multiply-add is available to the build of the leg.
   #   x86-64-v3: FMA is available to the whole build, so the disassembly gate
   #     (library.no_fma) and the value hashes show that nothing was contracted;
   #     at -O3, at -O2, and with clang at -O0, where clang's front end would
@@ -74,15 +84,15 @@ jobs:
       fail-fast: false
       matrix:
         target:
-          - {name: gcc x86-64-v3, cc: gcc, cxx: g++, flags: "-march=x86-64-v3", packages: libgmp-dev}
-          - {name: clang x86-64-v3, cc: clang, cxx: clang++, flags: "-march=x86-64-v3", packages: libgmp-dev}
-          - {name: gcc x86-64-v3 -O2, cc: gcc, cxx: g++, flags: "-march=x86-64-v3", packages: libgmp-dev, build_type: RelWithDebInfo}
-          - {name: clang x86-64-v3 -O2, cc: clang, cxx: clang++, flags: "-march=x86-64-v3", packages: libgmp-dev, build_type: RelWithDebInfo}
-          - {name: clang x86-64-v3 Debug, cc: clang, cxx: clang++, flags: "-march=x86-64-v3", packages: libgmp-dev, build_type: Debug}
-          - {name: gcc i386 sse2, cc: gcc, cxx: g++, flags: "-m32 -msse2 -mfpmath=sse", packages: "gcc-multilib g++-multilib libgmp-dev:i386", i386: true}
-          - {name: clang i386 sse2, cc: clang, cxx: clang++, flags: "-m32 -msse2 -mfpmath=sse", packages: "gcc-multilib g++-multilib libgmp-dev:i386", i386: true}
-          - {name: gcc arm64, os: ubuntu-24.04-arm, cc: gcc, cxx: g++, flags: "", packages: libgmp-dev}
-          - {name: clang arm64, os: ubuntu-24.04-arm, cc: clang, cxx: clang++, flags: "", packages: libgmp-dev}
+          - {name: gcc x86-64-v3, cc: gcc, cxx: g++, flags: "-march=x86-64-v3", fma: fma, packages: libgmp-dev}
+          - {name: clang x86-64-v3, cc: clang, cxx: clang++, flags: "-march=x86-64-v3", fma: fma, packages: libgmp-dev}
+          - {name: gcc x86-64-v3 -O2, cc: gcc, cxx: g++, flags: "-march=x86-64-v3", fma: fma, packages: libgmp-dev, build_type: RelWithDebInfo}
+          - {name: clang x86-64-v3 -O2, cc: clang, cxx: clang++, flags: "-march=x86-64-v3", fma: fma, packages: libgmp-dev, build_type: RelWithDebInfo}
+          - {name: clang x86-64-v3 Debug, cc: clang, cxx: clang++, flags: "-march=x86-64-v3", fma: fma, packages: libgmp-dev, build_type: Debug}
+          - {name: gcc i386 sse2, cc: gcc, cxx: g++, flags: "-m32 -msse2 -mfpmath=sse", fma: no-fma, packages: "gcc-multilib g++-multilib libgmp-dev:i386", i386: true}
+          - {name: clang i386 sse2, cc: clang, cxx: clang++, flags: "-m32 -msse2 -mfpmath=sse", fma: no-fma, packages: "gcc-multilib g++-multilib libgmp-dev:i386", i386: true}
+          - {name: gcc arm64, os: ubuntu-24.04-arm, cc: gcc, cxx: g++, flags: "", fma: fma, packages: libgmp-dev}
+          - {name: clang arm64, os: ubuntu-24.04-arm, cc: clang, cxx: clang++, flags: "", fma: fma, packages: libgmp-dev}
     steps:
       - uses: actions/checkout@v4
       - name: Enable 32-bit packages
@@ -103,12 +113,15 @@ jobs:
           -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
           -DSHEWCHUK_REQUIRE_GMP=ON
           ${{ matrix.target.i386 && '-DGMP_LIBRARY=/usr/lib/i386-linux-gnu/libgmp.so -DGMP_INCLUDE_DIR=/usr/include/i386-linux-gnu' || '' }}
-      # What tells this leg from the others is in this line and nowhere else in
-      # the log: the target flags, the optimization level, and the project's
-      # floating-point options behind them. The step fails if it finds no
-      # command.
-      - name: Compile command of the library
+      # What tells this leg from the others: whether fused multiply-add is
+      # available to the compiler with the leg's flags (the step fails unless
+      # it is as the matrix says), and the compile command of the library,
+      # with the target flags, the optimization level and the project's
+      # floating-point options behind them (the step fails if it finds no
+      # command).
+      - name: Target and compile command of the library
         run: |
+          sh tools/ci_target.sh ${{ matrix.target.fma }} ${{ matrix.target.cxx }} ${{ matrix.target.flags }}
           grep -o '"command": "[^"]* -o [^" ]*CMakeFiles/shewchuk_predicates.dir/predicates.cpp.o [^"]*"' build/compile_commands.json
       - name: Build
         run: cmake --build build -j 4
@@ -149,7 +162,9 @@ jobs:
 
   # The opt-in comparators (docs/comparators.md): third-party code downloaded
   # at configure time, each wrapper checked against the exact oracle. Linux is
-  # x86-64 (Indirect_Predicates built with AVX2 and FMA), macOS is arm64.
+  # x86-64 (Indirect_Predicates built with AVX2 and FMA), macOS is arm64. No
+  # -march here: these legs build for the default target of the image's
+  # compiler (GCC: x86-64-v3, clang: baseline x86-64).
   comparators:
     name: comparators ${{ matrix.target.name }}
     runs-on: ${{ matrix.target.os }}
