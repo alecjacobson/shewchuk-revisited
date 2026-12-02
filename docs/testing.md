@@ -501,7 +501,10 @@ machine all three compilers evaluate the two arguments in the same order, so
 nothing showed there. The hashes also depend on the corpus: they are
 compared only for the corpus they were recorded for (the hash of
 `tests/corpus.h`), and after a change of the generators they have to be
-recorded again together with that file's.
+recorded again together with that file's. A defective library can change
+which comparisons are made, and with them the second hash: a call that
+returns no sign for a finite input gets no transformations. Five of the
+mutants described below do that, each of them next to violations.
 
 **Which stages meet.** The test-only build reports which stage decided a
 call, and must return the shipped library's value on it. It is asked for
@@ -534,8 +537,8 @@ them compare two calls that different stages decided:
   floating-point arithmetic satisfies both by itself, rounding to nearest
   being symmetric: the naive control below violates `negation` only where it
   overflows. The integer stage and the expansion arithmetic are not
-  symmetric in that way, and of the 103 defective builds of the library
-  described below 40 violate `negation` and 66 `axis-exchange`, a dropped
+  symmetric in that way, and of the 104 defective builds of the library
+  described below 40 violate `negation` and 65 `axis-exchange`, a dropped
   carry of a limb addition among them.
 
 **Negative controls.** The same test with another subject in place of the
@@ -555,56 +558,71 @@ library:
 ### What these tests can and cannot show
 
 What follows was measured with the mutation harness on hosted runners
-(x86-64 Linux, Clang 21.1.8, Release, quick tier): every mutant of
-`tools/mutants.json`, and fifteen defects planted for these tests (a tier of
-the integer stage that returns the opposite sign; two points exchanged on
-the way to the integer stage, to the 1996 stages, or behind a failed guard;
-a sign-returning function that negates, or that returns 0 for a NaN). It was
-measured on an earlier version of the test (commit f4f5c43) with the same
-relations. Since then the families made for one relation were enlarged, the
-heights of `plane-lift` and the powers of `axis-scale` are chosen
-differently, and the slow cases get fewer transformations (above): the
-numbers below describe that version until the run is repeated on the
-present one.
+(x86-64 Linux, Clang 21.1.8, Release, quick tier), on the test as described
+above: every mutant of `tools/mutants.json`, and fifteen defects planted for
+these tests (a tier of the integer stage that returns the opposite sign; two
+points exchanged on the way to the integer stage, to the 1996 stages, or
+behind a failed guard; a sign-returning function that negates, or that
+returns 0 for a NaN). The harness changes the files of `src/` only; two
+defects of the wrappers in the public headers were planted by hand, in a
+copy of the tree on the development machine.
 
-**They can fail, and they add no kill.** Of the 156 mutants the suite kills
-139 with these tests in it, as without them, and no mutant is killed by
-these tests alone. All fifteen planted defects violate a relation, and all
-fifteen are also caught by at least three tests that existed before.
+**They can fail, and they add one kill, which hangs on two cases.** Of the
+156 mutants the suite kills 140 with these tests in it, and 139 of those
+without them. The one more is `guard.no-lift-test` (the test of the lifted
+coordinates dropped from the guard of `insphere`), which
+[mutation.md](mutation.md), written before these tests existed, lists as
+surviving the quick tier and killed by the deep one. Two constructed cases
+of the family `scaled_vectors_one_ulp_off` violate `permutation`, `scale`
+and `mirror-and-swap` under it, in 4 of the 2.8 million comparisons of the
+`insphere` test: in both, one point has 2^-1074 on one axis and zero on the
+others (the coordinate moved to the adjacent double was a zero), next to
+coordinates near 2^188 or 2^248. No test with the oracle sees a wrong sign
+of that mutant in the quick tier. Under the version of this test that was
+measured first (commit f4f5c43) no relation was violated by it and the
+mutant survived: the kill depends on the stream of choices. All fifteen
+planted defects violate a relation, and all fifteen are also caught by at
+least three tests that existed before.
 
 **Where an oracle test sees a wrong sign of the shipped library, a relation
-is violated.** Of the 139 killed mutants, 91 return a wrong result that a
+is violated.** Of the 140 killed mutants, 91 return a wrong result that a
 test with the exact oracle saw. For 6 of those the shipped object is
 unchanged (the portable limb arithmetic and the scalar form of stage C of
 `orient2d`, which exist only in other builds): these tests call the shipped
 library and its test-only twin and cannot see them. For the other 85 a
-relation is violated in every case. For some of them by very few of the
-14.7 million comparisons of that version:
+relation is violated in every case. For some of them, as for
+`guard.no-lift-test`, by very few of the 14.8 million comparisons:
 
 | Mutant | Violations | First in case |
 |---|--:|--:|
-| `domain.max-exponent-210` (floating-point domain: largest exponent 210 in place of 201) | 9, `insphere` test only | 135,643 |
-| `bound.orient2d.A.half` (first test of `orient2d`: half the error bound) | 39 | 155,270 |
-| `guard.orient3d.reads-x` (the guard of `orient3d` reads another axis) | 78 | 60,502 |
-| `domain.max-exponent-260` | 98 | 134,684 |
+| `guard.no-lift-test` (above) | 4, `insphere` test only | 227,089 |
+| `domain.max-exponent-210` (floating-point domain: largest exponent 210 in place of 201) | 6, `insphere` test only | 143,190 |
+| `guard.orient3d.reads-x` (the guard of `orient3d` reads another axis) | 17 | 64,379 |
+| `bound.orient2d.A.half` (first test of `orient2d`: half the error bound) | 20 | 155,270 |
+| `domain.max-exponent-260` | 69 | 133,826 |
 
-Another stream of choices could miss these. The planted kinds:
+Another stream of choices could miss these, and fewer comparisons on the
+slow cases find fewer of them: the version measured first (commit f4f5c43),
+which gave those cases more transformations, had 9, 78, 39 and 98
+violations for the last four. The planted kinds:
 
 | Defect | Tests that fail: violations, first case |
 |---|---|
-| first filter's error bound divided by 1024, `orient2d` | `orient2d`: 12,663, case 50,024 |
-| the same, `orient3d` | `orient3d`: 218,916, case 10,108; `orient2d` (through `plane-lift`): 21,806, case 63; `incircle` (through `paraboloid`): 47, case 241,036 |
-| the same, `incircle` | `incircle`: 161,582, case 10,007 |
-| the same, `insphere` | `insphere`: 301,651, case 10,002; `incircle` (through `plane-lift`): 45,501, case 7 |
-| `orient2d`: two points exchanged on the exact route, behind stage C, in stage D | `orient2d`: 4,010, case 10,855; 75,530, case 10,019; 49,246, case 10,021 |
-| `incircle`: two points exchanged on the way to the 1996 stages | `incircle`: 18,901, case 153,753 |
-| `orient3d`: two points exchanged behind a failed guard | `orient3d`: 6,025, case 17; `orient2d`: 444, case 16; `incircle`: 59, case 247,162; `insphere`: 6, case 229,902 |
-| tier 3 of the integer stage returns the opposite sign | all four: 42,608, 19,934, 35,485, 53,829; cases 11, 1,857, 1,177, 10,002 |
-| the wide tier returns the opposite sign | all four: 148,083, 47,279, 17,255, 12,859; cases 1, 1, 418, 143,752 |
-| the carry of a limb addition dropped | all four: 104,738, 618,390, 1,076,058, 644,478; cases 67, 8, 1, 1 |
-| wide tier: the carry into the highest limb of a sum dropped | all four: 18,216, 45,943, 30,001, 18,207; cases 130, 8, 418, 133,753 |
-| `shewchuk_orient2d_sign()` returns the opposite sign | `orient2d`: 1,942,968 in ten relations, case 1 |
+| first filter's error bound divided by 1024, `orient2d` | `orient2d`: 11,753, case 50,024 |
+| the same, `orient3d` | `orient3d`: 214,692, case 10,346; `orient2d` (through `plane-lift`): 12,119, case 70; `incircle` (through `paraboloid`): 93, case 239,101 |
+| the same, `incircle` | `incircle`: 154,119, case 10,007 |
+| the same, `insphere` | `insphere`: 299,518, case 10,002; `incircle` (through `plane-lift`): 23,312, case 1,288 |
+| `orient2d`: two points exchanged on the exact route, behind stage C, in stage D | `orient2d`: 1,109, case 10,021; 69,362, case 10,019; 45,605, case 10,095 |
+| `incircle`: two points exchanged on the way to the 1996 stages | `incircle`: 14,918, case 153,753 |
+| `orient3d`: two points exchanged behind a failed guard | `orient3d`: 4,696, case 29; `orient2d`: 277, case 312; `incircle`: 219, case 247,162; `insphere`: 29, case 229,902 |
+| tier 3 of the integer stage returns the opposite sign | all four: 30,633, 22,469, 17,359, 54,022; cases 124, 10,404, 1,449, 10,002 |
+| the wide tier returns the opposite sign | all four: 123,171, 22,084, 11,403, 8,796; cases 1, 1, 33, 143,753 |
+| the carry of a limb addition dropped | all four: 60,448, 634,822, 1,097,221, 662,466; cases 124, 33, 33, 1 |
+| wide tier: the carry into the highest limb of a sum dropped | all four: 8,795, 24,861, 17,888, 12,120; cases 622, 33, 33, 133,753 |
+| `shewchuk_orient2d_sign()` returns the opposite sign | `orient2d`: 1,816,883 in ten relations, case 1 |
 | the sign-returning functions return 0 for a NaN | all four, `not-finite` only, every comparison of it, case 1 |
+| by hand: `shewchuk::incircle()` hands the C function two points exchanged | `incircle`: 1,372,998 in eleven relations, `interfaces` (43,509 of its 64,751 comparisons) and `anchor` among them, case 1. Of the tests that existed before, `library.api` and `library.lto_fast_math_caller` fail |
+| by hand: `orient3d()` of the 1996 names does | `orient3d`: 40,635 of the 58,501 comparisons of `interfaces`, and no other relation, case 1. Of the tests that existed before, `library.api` and `library.api_c` fail |
 
 Three things in that table are limits of what a failure tells:
 
@@ -618,25 +636,28 @@ Three things in that table are limits of what a failure tells:
   reached only by the widest families of the corpus, after 130,000 to
   155,000 cases of the predicate.
 
-`translation` was violated under 62 of the 103 defective builds: by a tier
+A metamorphic test fails under 104 of the 171 defective builds of the
+harness (89 mutants and the fifteen planted defects), each time with a
+violated relation. `translation` was violated under 62 of them: by a tier
 of the integer stage that returns another sign than its neighbours, and by
 two points exchanged on the way to the integer stage or to the 1996 stages.
 It was not violated by two points exchanged behind a failed guard, in
-`orient3d` or in `insphere`; `scale` found those. `interfaces` was violated
-only by two mutants that corrupt memory (their result is not a function of
-their input, and tests crash), and `anchor` by none: for the anchors the
-negated control is the only evidence that they can fail.
+`orient3d` or in `insphere`; `scale` found those. Among those builds
+`interfaces` was violated only by two mutants that corrupt memory (their
+result is not a function of their input, and tests crash), and `anchor` by
+none: that those two relations can fail is shown by the two wrapper defects
+of the table and, for the anchors, by the negated control.
 
 **What they cannot see.**
 
 - *A bound that is too small.* With the error bound of the first filter of
   `orient3d`, of `incircle` or of `insphere` halved, no relation is violated
-  in 14.7 million comparisons, and no test with the oracle sees a wrong sign
-  either. With that of `orient2d` halved, 39 are. Relations are no better
+  in 14.8 million comparisons, and no test with the oracle sees a wrong sign
+  either. With that of `orient2d` halved, 20 are. Relations are no better
   than the oracle at validating a constant.
 - *A change that moves no sign.* 45 mutants (tier limits one bit too wide,
   guard floors, a domain limit, routes) are killed only by tests that pin a
-  value, a route or a constant; 17 survive every test, these included.
+  value, a route or a constant; 16 survive every test, these included.
 - *A defect that respects the relations.* The library with every sign
   negated violates the four anchors and nothing else.
 - *The other builds.* The portable limb arithmetic and the scalar code of
