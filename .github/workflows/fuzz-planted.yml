@@ -1,0 +1,88 @@
+name: Fuzz, planted defects
+
+# How long the fuzz target of tests/fuzz needs to find defects planted in a
+# copy of the library, and whether the replay of the checked-in seeds alone
+# sees them (tools/fuzz_planted.py; docs/testing.md, "Fuzzing"). The defects
+# are mutants of tools/mutants.json.
+#   * started by hand: the defects named, three runs of `seconds` from an
+#     empty corpus and three from the seeds for each;
+#   * on a pull request that changes the script or this file: one defect and
+#     short runs, so that the tool keeps working.
+on:
+  pull_request:
+    paths:
+      - "tools/fuzz_planted.py"
+      - ".github/workflows/fuzz-planted.yml"
+  workflow_dispatch:
+    inputs:
+      planted:
+        description: "Ids of tools/mutants.json (shell wildcards, separated by spaces)"
+        default: "bound.*.A.1024th route.orient2d.*.swapped det.* limb.add-carry limb.sub-borrow limb.mul.carry wide.mul.carry wide.add.top-carry"
+      seconds:
+        description: Seconds of fuzzing per run (three runs from an empty corpus and three from the seeds, per defect)
+        default: "120"
+      mutator:
+        description: "The mutator: this target's structure-aware one, or the engine's own byte-level mutators (to compare with)"
+        type: choice
+        options: [custom, default]
+        default: custom
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# The jobs read the repository and upload artifacts; nothing is written back.
+permissions:
+  contents: read
+
+jobs:
+  # The list is cut into as many parts as this matrix has entries.
+  planted:
+    name: planted defects, part ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5]
+    env:
+      PLANTED: ${{ inputs.planted || 'det.orient3d.term' }}
+      PLANTED_SECONDS: ${{ inputs.seconds || '20' }}
+      SHEWCHUK_FUZZ_MUTATOR: ${{ inputs.mutator || 'custom' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Time the planted defects of this part
+        run: |
+          set -f
+          python3 tools/fuzz_planted.py --work "$RUNNER_TEMP/planted" \
+            --shard ${{ matrix.shard }}/${{ strategy.job-total }} \
+            --runs 3 --seconds "$PLANTED_SECONDS" --memory-limit-mb 2048 --jobs 4 \
+            --out "planted-${{ matrix.shard }}.json" $PLANTED
+      - name: Keep the logs
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/planted/logs"
+          tar -C "$RUNNER_TEMP/planted" -czf "planted-logs-${{ matrix.shard }}.tar.gz" logs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: planted-${{ matrix.shard }}
+          path: |
+            planted-${{ matrix.shard }}.json
+            planted-logs-${{ matrix.shard }}.tar.gz
+
+  planted-table:
+    name: planted defects, table
+    needs: planted
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: planted-*
+          merge-multiple: true
+          path: parts
+      - name: The table
+        run: python3 tools/fuzz_planted.py --table parts/planted-*.json | tee -a "$GITHUB_STEP_SUMMARY"

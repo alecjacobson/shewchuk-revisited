@@ -2,15 +2,15 @@ name: Fuzz
 
 # The fuzz target of tests/fuzz (docs/testing.md, "Fuzzing"): libFuzzer with
 # the exact oracle as the property, on hosted runners.
-#   * started by hand: `minutes` of fuzzing in every job, and optionally the
-#     timing of planted defects;
+#   * started by hand: `minutes` of fuzzing in every job;
 #   * on a pull request that changes the library, the fuzz target or this
 #     file: one minute in every job.
 # There is no schedule. A nightly or weekly run would be a `schedule:` entry
 # here; whether the repository should have one is its owner's decision.
 #
 # The jobs of this file are not part of the aggregate check of ci.yml (a job
-# can need jobs of its own workflow only).
+# can need jobs of its own workflow only). fuzz-planted.yml times the fuzzer
+# on defects planted in a copy of the library.
 on:
   workflow_dispatch:
     inputs:
@@ -22,18 +22,11 @@ on:
         type: choice
         options: [custom, default]
         default: custom
-      planted:
-        description: "Also time planted defects: ids of tools/mutants.json (shell wildcards, separated by spaces); empty: none"
-        default: ""
-      planted_seconds:
-        description: Seconds of fuzzing per run on a planted defect (three runs from an empty corpus and three from the seeds)
-        default: "120"
   pull_request:
     paths:
       - "src/**"
       - "include/**"
       - "tests/fuzz/**"
-      - "tools/fuzz_planted.py"
       - ".github/workflows/fuzz.yml"
 
 concurrency:
@@ -160,55 +153,3 @@ jobs:
             out/merge.log
             out/merged.tar.gz
             out/selected.tar.gz
-
-  # How long the fuzzer needs for defects planted in a copy of the library,
-  # and whether the replay of the seeds alone sees them (tools/fuzz_planted.py).
-  # Never on a pull request.
-  planted:
-    name: planted defects, part ${{ matrix.shard }}
-    if: ${{ github.event_name == 'workflow_dispatch' && inputs.planted != '' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 120
-    strategy:
-      fail-fast: false
-      matrix:
-        shard: [0, 1, 2, 3, 4, 5]
-    env:
-      PLANTED: ${{ inputs.planted }}
-      PLANTED_SECONDS: ${{ inputs.planted_seconds }}
-      SHEWCHUK_FUZZ_MUTATOR: ${{ inputs.mutator || 'custom' }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Time the planted defects of this part
-        run: |
-          set -f
-          python3 tools/fuzz_planted.py --work "$RUNNER_TEMP/planted" \
-            --shard ${{ matrix.shard }}/${{ strategy.job-total }} \
-            --runs 3 --seconds "$PLANTED_SECONDS" --memory-limit-mb 2048 --jobs 4 \
-            --out "planted-${{ matrix.shard }}.json" $PLANTED
-      - name: Keep the logs
-        if: always()
-        run: tar -C "$RUNNER_TEMP/planted" -czf "planted-logs-${{ matrix.shard }}.tar.gz" logs
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: planted-${{ matrix.shard }}
-          path: |
-            planted-${{ matrix.shard }}.json
-            planted-logs-${{ matrix.shard }}.tar.gz
-
-  planted-table:
-    name: planted defects, table
-    needs: planted
-    if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.planted != '' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: planted-*
-          merge-multiple: true
-          path: parts
-      - name: The table
-        run: python3 tools/fuzz_planted.py --table parts/planted-*.json | tee -a "$GITHUB_STEP_SUMMARY"

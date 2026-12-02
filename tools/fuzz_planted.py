@@ -279,8 +279,13 @@ def main():
             with open(path, encoding="utf-8") as file:
                 data = json.load(file)
             seconds = data["seconds"]
-            records += [r for r in data["records"]
-                        if r["id"] != UNMUTATED or not any(o["id"] == UNMUTATED for o in records)]
+            for record in data["records"]:
+                if record["id"] == UNMUTATED:
+                    # One row per part: every part built and judged the tree
+                    # as it is.
+                    record = dict(record, id=f"{UNMUTATED}, {os.path.basename(path)}")
+                records.append(record)
+        records.sort(key=lambda record: not record["id"].startswith(UNMUTATED))
         print(table(records, seconds))
         return
     if not options.work:
@@ -299,6 +304,13 @@ def main():
         if not match or not int(match.group(1)) < int(match.group(2)):
             fail("--shard I/N needs 0 <= I < N", 2)
         chosen = chosen[int(match.group(1))::int(match.group(2))]
+        if not chosen:
+            print("no mutant in this part")
+            if options.out:
+                with open(options.out, "w", encoding="utf-8") as file:
+                    json.dump({"seconds": options.seconds, "runs": options.runs,
+                               "sanitize": options.sanitize, "records": []}, file, indent=1)
+            return
 
     builds = Builds(options, claim(options.work))
     records = []
