@@ -206,6 +206,10 @@ build system without the flags of `cmake/StrictFloatingPoint.cmake`. A
 program linked with `-ffast-math` may also start with flush-to-zero enabled
 (GCC links `crtfastmath.o` on some targets), which is assumption 4.
 
+Which builds are tested, which are refused at configure or compile time, and
+which are neither is listed in
+[building.md](building.md#supported-refused-and-unsupported-build-configurations).
+
 ## Building blocks
 
 Each is an error-free transformation: the outputs represent the exact result.
