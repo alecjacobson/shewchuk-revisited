@@ -4,8 +4,8 @@
     tools/delaunay_table.py            # rewrite the tables
     tools/delaunay_table.py --check    # fail if they are out of date
 
-Five tables, each between its own pair of markers, from committed files in
-bench/results:
+Five tables and two sentences, each between its own pair of markers, from
+committed files in bench/results:
 
   delaunay-decided      who decides the calls of each stream (the stages of
                         the 1996 code, the library's integer stage), from
@@ -21,16 +21,24 @@ bench/results:
                         delaunay-latency-{reference,library}-<machine>-
                         <compiler>.json (bench_suite.py --suite delaunay
                         --latency --workload uniform,delaunay2d_uniform,
-                        delaunay3d_uniform)
+                        delaunay3d_uniform), and what the latency loop itself
+                        costs (the files' latency_probe)
   delaunay-end-to-end   CPU cycles per inserted point of whole triangulations
                         and the share of the predicates, per compiler, from
                         delaunay-end-to-end-{reference,library,recorded}-
                         <machine>-<compiler>.json
                         (tools/bench_suite.py --suite delaunay --end-to-end
                         --impl reference,library,recorded)
+  delaunay-chunks       how many of the timed streams and triangulations have
+                        chunks that no run kept, whose cost is interpolated
+  delaunay-oracle       how many calls the census compared with the exact
+                        oracle (delaunay_streams --oracle-every)
 
 The check also fails if the timed files do not describe the streams of
-delaunay-streams.json, or if a checksum of a timed file did not match.
+delaunay-streams.json, if a checksum of a timed file did not match, if the
+census records a call on which the library, the 1996 code and the oracle do
+not agree, or if a latency file comes from runs that did not verify that the
+processor waited for each result (docs/benchmarking.md, "Latency mode").
 Only the standard library is used and the output is deterministic.
 """
 import json
@@ -62,17 +70,26 @@ def load(name):
 
 
 def timed(kind, compiler):
-    """({(predicate, workload): benchmark}, {(predicate, workload): manifest entry}) or None."""
-    data = load(f"delaunay-{kind}-{MACHINE}-{compiler}.json")
+    """({(predicate, workload): benchmark}, {(predicate, workload): manifest entry}, context)
+    or None."""
+    name = f"delaunay-{kind}-{MACHINE}-{compiler}.json"
+    data = load(name)
     if data is None:
         return None
     for benchmark in data["benchmarks"]:
         if not benchmark.get("checksum_ok", True):
-            sys.exit(f"delaunay-{kind}-{MACHINE}-{compiler}.json: checksum mismatch in {benchmark['name']}")
+            sys.exit(f"{name}: checksum mismatch in {benchmark['name']}")
         if "cycles" not in benchmark:
-            sys.exit(f"delaunay-{kind}-{MACHINE}-{compiler}.json: no cycles for {benchmark['name']}")
+            sys.exit(f"{name}: no cycles for {benchmark['name']}")
+    context = data["context"]
+    if kind.startswith("latency"):
+        # Every run of a latency file checked that the calls did not overlap.
+        probe = context.get("latency_probe")
+        if (context.get("mode") != "latency" or probe is None
+                or probe.get("runs_verified", 0) < context["runs"] // 2 + 1):
+            sys.exit(f"{name}: not measured by runs that verified the latency loop: regenerate")
     return ({(b["predicate"], b["workload"]): b for b in data["benchmarks"]},
-            {(w["predicate"], w["workload"]): w for w in data["workloads"]})
+            {(w["predicate"], w["workload"]): w for w in data["workloads"]}, context)
 
 
 def number(value):
@@ -158,7 +175,7 @@ def check_same_streams(streams, manifest, where):
                      "in delaunay-streams.json: regenerate both")
 
 
-def cycles_table(heading, streams, compilers, old_kind, new_kind):
+def cycles_table(heading, streams, compilers, old_kind, new_kind, digits=1):
     """1996 code → library per predicate and workload, for the workloads of the files."""
     lines = [heading, "",
              "| predicate | calls | " + " | ".join(label for _, label, _ in compilers) + " |",
@@ -172,11 +189,55 @@ def cycles_table(heading, streams, compilers, old_kind, new_kind):
             for _, _, data in compilers:
                 old = data[old_kind][0][(predicate, workload)]["cycles"]
                 new = data[new_kind][0][(predicate, workload)]["cycles"]
-                cells.append(f"{number(old)} → {number(new)} (**{old / new:.1f}x**)")
+                cells.append(f"{number(old)} → {number(new)} (**{old / new:.{digits}f}x**)")
             name = ("independent random points (`uniform`)" if workload == "uniform"
                     else f"`{workload}`")
             lines.append(f"| `{predicate}` | {name} | " + " | ".join(cells) + " |")
     return "\n".join(lines) + "\n"
+
+
+def latency_loop_sentence(compilers):
+    """What the latency loop costs around the `overhead` implementation, per compiler."""
+    parts = []
+    for _, label, data in compilers:
+        cycles = [loop["shuffled"] for kind in ("latency-reference", "latency-library")
+                  for loop in data[kind][2]["latency_probe"]["loops"].values()]
+        parts.append(f"{min(cycles):.1f} to {max(cycles):.1f} cycles with {label}")
+    return ("The loop itself, with a subtraction in place of the predicate (`latency_probe` in "
+            "the files, over the four loops and both files): " + ", ".join(parts) + ".\n")
+
+
+def oracle_sentence(streams):
+    """How many calls of the census were compared with the exact oracle."""
+    calls = checked = 0
+    for predicate, stream, counts in rows_of(streams):
+        if counts["sign_mismatches"] or counts["oracle_mismatches"]:
+            sys.exit(f"delaunay-streams.json: {predicate}/{stream['workload']}: the library, the "
+                     "1996 code and the oracle do not agree on every call")
+        calls += counts["calls"]
+        checked += counts["oracle_checked"]
+    every = streams["context"]["oracle_every"]
+    if every == 0:
+        return (f"The library and the 1996 code return the same sign on all {calls:,} calls. The "
+                "committed census was run without the oracle.\n")
+    return (f"The committed census is the output of `--oracle-every {every}`: besides finding the "
+            f"same sign from the library and the 1996 code on all {calls:,} calls, it compared "
+            f"{checked:,} of them with the exact oracle (every call behind the first filter and "
+            f"every {every}th of each predicate) and found no difference.\n")
+
+
+def chunks_sentence(compilers):
+    """How many streams and triangulations have chunks whose cost is interpolated."""
+    combined = [benchmark for _, _, data in compilers for kind in data
+                for benchmark in data[kind][0].values() if "chunks_never_kept" in benchmark]
+    interpolated = [benchmark for benchmark in combined if benchmark["chunks_never_kept"]]
+    if not interpolated:
+        return (f"In the committed files none of the {len(combined)} timed streams and "
+                "triangulations has such a chunk.\n")
+    worst = max(interpolated, key=lambda benchmark: benchmark["chunks_never_kept"] / benchmark["chunks"])
+    return (f"In the committed files {len(interpolated)} of the {len(combined)} timed streams and "
+            f"triangulations have such chunks, at most {worst['chunks_never_kept']} of "
+            f"{worst['chunks']}.\n")
 
 
 def end_to_end_table(streams, compilers):
@@ -230,8 +291,12 @@ def tables():
             "reference", "library"),
         "delaunay-latency": cycles_table(
             "CPU cycles per call when each call waits for the result of the one before, "
-            "1996 code → this library:", streams, compilers, "latency-reference", "latency-library"),
+            "1996 code → this library:", streams, compilers, "latency-reference", "latency-library",
+            digits=2)
+        + "\n" + latency_loop_sentence(compilers),
         "delaunay-end-to-end": end_to_end_table(streams, compilers),
+        "delaunay-chunks": chunks_sentence(compilers),
+        "delaunay-oracle": oracle_sentence(streams),
     }
 
 

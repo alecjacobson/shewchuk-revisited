@@ -104,8 +104,63 @@ it.
    compiler, flags, git revision, counter backend, load average, the workload
    manifest and the raw per-chunk counts.
 
-`--latency` makes the address of each input depend on the previous result, so
-calls cannot overlap; the default measures throughput.
+### Latency mode
+
+The default measures throughput: a call can start before the one before it
+has finished. `--latency` measures how long a call takes from its arguments
+to its result: the loop adds a zero computed from the previous result to the
+address of the next input, so that the calls cannot overlap.
+
+That dependency alone does not make this processor wait. Where the
+addresses of the loads advance by a constant stride, the Apple M4 reads the
+next input before its address is computed; where the stride is irregular it
+does not (which part of the processor does it was not examined). With the
+inputs stored back to back, as in throughput mode, a function that only
+subtracts two of its
+coordinates (`--impl overhead`) took between 3.6 and 17.3 cycles per call in
+this mode (Apple clang), differently from chunk to chunk, from process to
+process and from predicate to predicate, where the chain of the load, the
+subtraction and the way of the result back into the address takes 16.4 to
+16.9. The library's `orient2d` measured 20.8 cycles in one session and 9.6
+to 12.2 in six processes of another, and the 1996 `insphere` 42 to 46 where
+it takes 54. So in latency mode:
+
+- **The inputs lie in shuffled places.** The calls keep their order, but the
+  inputs of 16 consecutive calls are stored in a random order inside their
+  block of the buffer, and the loop finds each through a table. The stride
+  from one call to the next is then irregular. The loop also asks for the
+  memory two blocks ahead (a prefetch), because a processor that cannot
+  guess an address does not fetch it into the first-level cache either:
+  without that the same loop measured 0.1 to 3 cycles of cache misses per
+  call.
+- **Every process checks that the processor waits** before it measures
+  anything. It times the latency loop of each predicate around
+  `--impl overhead`, on shuffled inputs and on 128 inputs revisited in a
+  random order, which no predictor of addresses can follow and which stay in
+  the first-level cache. Of each pass it takes a fast chunk (the one a tenth
+  of the way up from the fastest): calls that overlap make some chunks of
+  the first pass fast, and nothing else makes a chunk faster than the chain.
+  If that chunk of the first pass takes less than 95% of that of the second,
+  the process stops with an error (exit status 1). The numbers are in every
+  result (`latency_probe`). On the M4 the ratio was 0.975 to 1.026 in 120
+  processes of three compilers, none of which was stopped; all 60 processes
+  of a build whose places are not shuffled were stopped, by a loop whose
+  ratio was 0.22 to 0.94. Where the scheduler disturbs the check itself four
+  times in a row, every result of the process is flagged invalid. Without a
+  cycle counter nothing is judged.
+- **A latency number includes the loop's part of the chain**: the load of
+  the input and the way of the result into the next address. The probe's
+  number, 16.6 to 18.3 cycles on the M4 depending on the compiler (under the
+  [latency table](#cycles-per-call) below), is that part plus one
+  subtraction.
+
+With real predicates in place of the subtraction, the shuffled inputs and
+128 inputs revisited in a random order agreed within one cycle for all four
+predicates and both implementations (a tool outside the tree, Apple clang).
+The test `bench.kernel` checks the layout without timing anything (every
+input once, in call order, at irregular addresses), and `bench.latency_smoke`
+runs the mode, with its check where there is a cycle counter and the process
+runs on performance cores.
 
 ## Workloads
 
@@ -528,10 +583,8 @@ The workloads are called `delaunay2d_<point set>` and `delaunay3d_<point set>`.
    result is `bench/results/delaunay-streams.json`. It depends only on the
    generators, the triangulator and the exact signs, and is byte for byte the
    same from the three compilers. The census is also a check: it fails if the
-   library and the 1996 code disagree on the sign of a call. Run once with
-   `--oracle-every 16`, it compared 8.0 million of the 71.5 million calls
-   with the exact oracle as well (every call behind the first filter and
-   every 16th of each predicate) and found no difference.
+   library and the 1996 code disagree on the sign of a call, or either with
+   the exact oracle on the calls it is asked to compare (`--oracle-every`).
 2. **Replayed calls** (`bench_predicates --suite delaunay`). The calls one
    predicate receives during a triangulation, in call order, are a workload
    like the synthetic ones and are timed under the protocol of this page, in
@@ -559,6 +612,10 @@ The workloads are called `delaunay2d_<point set>` and `delaunay3d_<point set>`.
    triangulation uses tens of megabytes and slows down by several percent
    when other programs compete for the caches.
 
+<!-- delaunay-oracle:begin -->
+The committed census is the output of `--oracle-every 16`: besides finding the same sign from the library and the 1996 code on all 71,522,893 calls, it compared 7,994,101 of them with the exact oracle (every call behind the first filter and every 16th of each predicate) and found no difference.
+<!-- delaunay-oracle:end -->
+
 The chunks of such a stream are not identically distributed (the
 triangulation grows, and the insertion order has rounds), so a run that lost
 chunks to the scheduler measured another part of the stream than a run that
@@ -567,8 +624,11 @@ median of every chunk over the runs that kept it, summed over all chunks. A
 chunk that no run kept takes the mean of its nearest kept neighbours (the
 cost of a stream changes slowly along it); the files record how many there
 were (`chunks_never_kept`), and nothing is written if they are more than 5%
-of a stream. In the committed files 6 of the 276 timed streams and
-triangulations have such chunks, at most 15 of 4096.
+of a stream.
+
+<!-- delaunay-chunks:begin -->
+In the committed files none of the 276 timed streams and triangulations has such a chunk.
+<!-- delaunay-chunks:end -->
 
 ### Who decides the calls
 
@@ -648,34 +708,34 @@ CPU cycles per call, 1996 code → this library:
 
 | predicate | calls | Apple clang 21 | GCC 16 | LLVM 22 |
 |---|---|--:|--:|--:|
-| `orient2d` | independent random points (`uniform`) | 34.2 → 5.0 (**6.8x**) | 44.2 → 4.2 (**10.5x**) | 34.1 → 4.1 (**8.3x**) |
-| `orient2d` | `delaunay2d_uniform` | 23.0 → 5.1 (**4.5x**) | 29.5 → 4.3 (**6.8x**) | 22.7 → 4.2 (**5.4x**) |
-| `orient2d` | `delaunay2d_grid` | 22.8 → 10.2 (**2.2x**) | 25.5 → 10.0 (**2.5x**) | 22.7 → 9.7 (**2.4x**) |
-| `orient2d` | `delaunay2d_jittered_grid` | 23.6 → 5.1 (**4.6x**) | 29.6 → 4.3 (**6.9x**) | 23.3 → 4.2 (**5.5x**) |
-| `orient2d` | `delaunay2d_rotated_grid` | 23.2 → 6.3 (**3.7x**) | 29.8 → 5.7 (**5.2x**) | 23.1 → 5.6 (**4.1x**) |
-| `orient2d` | `delaunay2d_circle` | 16.4 → 5.2 (**3.2x**) | 24.0 → 4.4 (**5.4x**) | 16.2 → 4.4 (**3.7x**) |
-| `orient2d` | `delaunay2d_clusters` | 22.7 → 5.1 (**4.5x**) | 29.2 → 4.3 (**6.8x**) | 22.4 → 4.2 (**5.3x**) |
+| `orient2d` | independent random points (`uniform`) | 34.2 → 4.2 (**8.1x**) | 44.2 → 4.2 (**10.5x**) | 34.1 → 4.1 (**8.3x**) |
+| `orient2d` | `delaunay2d_uniform` | 22.6 → 4.3 (**5.2x**) | 29.5 → 4.3 (**6.8x**) | 22.7 → 4.2 (**5.4x**) |
+| `orient2d` | `delaunay2d_grid` | 22.7 → 9.6 (**2.4x**) | 25.5 → 10.0 (**2.5x**) | 22.7 → 9.7 (**2.4x**) |
+| `orient2d` | `delaunay2d_jittered_grid` | 23.2 → 4.3 (**5.4x**) | 29.6 → 4.3 (**6.9x**) | 23.3 → 4.2 (**5.5x**) |
+| `orient2d` | `delaunay2d_rotated_grid` | 23.0 → 5.7 (**4.1x**) | 29.8 → 5.7 (**5.2x**) | 23.1 → 5.6 (**4.1x**) |
+| `orient2d` | `delaunay2d_circle` | 16.2 → 4.5 (**3.6x**) | 24.0 → 4.4 (**5.4x**) | 16.2 → 4.4 (**3.7x**) |
+| `orient2d` | `delaunay2d_clusters` | 22.5 → 4.3 (**5.2x**) | 29.2 → 4.3 (**6.8x**) | 22.4 → 4.2 (**5.3x**) |
 | `incircle` | independent random points (`uniform`) | 15.3 → 11.9 (**1.3x**) | 39.8 → 12.1 (**3.3x**) | 15.4 → 11.9 (**1.3x**) |
-| `incircle` | `delaunay2d_uniform` | 15.3 → 12.0 (**1.3x**) | 31.4 → 12.2 (**2.6x**) | 15.4 → 11.9 (**1.3x**) |
-| `incircle` | `delaunay2d_grid` | 132 → 37.9 (**3.5x**) | 129 → 40.1 (**3.2x**) | 132 → 37.8 (**3.5x**) |
-| `incircle` | `delaunay2d_jittered_grid` | 15.3 → 12.0 (**1.3x**) | 31.5 → 12.2 (**2.6x**) | 15.4 → 11.9 (**1.3x**) |
-| `incircle` | `delaunay2d_rotated_grid` | 47.0 → 15.2 (**3.1x**) | 61.2 → 16.1 (**3.8x**) | 46.7 → 15.1 (**3.1x**) |
-| `incircle` | `delaunay2d_circle` | 170 → 21.7 (**7.8x**) | 179 → 23.9 (**7.5x**) | 167 → 21.7 (**7.7x**) |
+| `incircle` | `delaunay2d_uniform` | 15.3 → 11.9 (**1.3x**) | 31.4 → 12.2 (**2.6x**) | 15.4 → 11.9 (**1.3x**) |
+| `incircle` | `delaunay2d_grid` | 133 → 37.4 (**3.6x**) | 129 → 40.1 (**3.2x**) | 132 → 37.8 (**3.5x**) |
+| `incircle` | `delaunay2d_jittered_grid` | 15.3 → 11.9 (**1.3x**) | 31.5 → 12.2 (**2.6x**) | 15.4 → 11.9 (**1.3x**) |
+| `incircle` | `delaunay2d_rotated_grid` | 46.7 → 15.0 (**3.1x**) | 61.2 → 16.1 (**3.8x**) | 46.7 → 15.1 (**3.1x**) |
+| `incircle` | `delaunay2d_circle` | 172 → 21.6 (**8.0x**) | 179 → 23.9 (**7.5x**) | 167 → 21.7 (**7.7x**) |
 | `incircle` | `delaunay2d_clusters` | 15.5 → 12.0 (**1.3x**) | 32.2 → 12.2 (**2.6x**) | 15.6 → 12.0 (**1.3x**) |
-| `orient3d` | independent random points (`uniform`) | 13.6 → 11.2 (**1.2x**) | 39.8 → 11.0 (**3.6x**) | 13.6 → 11.0 (**1.2x**) |
-| `orient3d` | `delaunay3d_uniform` | 13.6 → 11.2 (**1.2x**) | 38.2 → 11.1 (**3.4x**) | 13.7 → 11.2 (**1.2x**) |
-| `orient3d` | `delaunay3d_grid` | 70.6 → 45.1 (**1.6x**) | 85.8 → 45.6 (**1.9x**) | 70.4 → 46.8 (**1.5x**) |
+| `orient3d` | independent random points (`uniform`) | 13.6 → 11.0 (**1.2x**) | 39.8 → 11.0 (**3.6x**) | 13.6 → 11.0 (**1.2x**) |
+| `orient3d` | `delaunay3d_uniform` | 13.7 → 11.2 (**1.2x**) | 38.2 → 11.1 (**3.4x**) | 13.7 → 11.2 (**1.2x**) |
+| `orient3d` | `delaunay3d_grid` | 70.3 → 45.0 (**1.6x**) | 85.8 → 45.6 (**1.9x**) | 70.4 → 46.8 (**1.5x**) |
 | `orient3d` | `delaunay3d_jittered_grid` | 13.6 → 11.2 (**1.2x**) | 38.2 → 11.1 (**3.4x**) | 13.7 → 11.1 (**1.2x**) |
-| `orient3d` | `delaunay3d_rotated_grid` | 57.2 → 22.4 (**2.5x**) | 79.2 → 23.2 (**3.4x**) | 56.7 → 23.1 (**2.5x**) |
+| `orient3d` | `delaunay3d_rotated_grid` | 56.2 → 22.4 (**2.5x**) | 79.2 → 23.2 (**3.4x**) | 56.7 → 23.1 (**2.5x**) |
 | `orient3d` | `delaunay3d_sphere` | 14.1 → 11.7 (**1.2x**) | 35.7 → 11.7 (**3.1x**) | 14.1 → 11.8 (**1.2x**) |
 | `orient3d` | `delaunay3d_clusters` | 14.1 → 11.3 (**1.2x**) | 38.7 → 11.3 (**3.4x**) | 14.1 → 11.4 (**1.2x**) |
-| `insphere` | independent random points (`uniform`) | 40.9 → 31.8 (**1.3x**) | 70.8 → 32.9 (**2.2x**) | 40.8 → 31.8 (**1.3x**) |
+| `insphere` | independent random points (`uniform`) | 40.8 → 31.7 (**1.3x**) | 70.8 → 32.9 (**2.2x**) | 40.8 → 31.8 (**1.3x**) |
 | `insphere` | `delaunay3d_uniform` | 40.9 → 31.8 (**1.3x**) | 64.0 → 32.9 (**1.9x**) | 40.9 → 31.9 (**1.3x**) |
-| `insphere` | `delaunay3d_grid` | 349 → 112 (**3.1x**) | 387 → 114 (**3.4x**) | 351 → 113 (**3.1x**) |
-| `insphere` | `delaunay3d_jittered_grid` | 40.9 → 31.8 (**1.3x**) | 63.1 → 32.9 (**1.9x**) | 40.9 → 31.9 (**1.3x**) |
-| `insphere` | `delaunay3d_rotated_grid` | 2,149 → 122 (**17.6x**) | 2,181 → 128 (**17.0x**) | 2,124 → 123 (**17.3x**) |
-| `insphere` | `delaunay3d_sphere` | 6,754 → 211 (**32.0x**) | 6,835 → 243 (**28.1x**) | 6,643 → 214 (**31.1x**) |
-| `insphere` | `delaunay3d_clusters` | 53.4 → 32.6 (**1.6x**) | 78.4 → 33.7 (**2.3x**) | 55.2 → 32.6 (**1.7x**) |
+| `insphere` | `delaunay3d_grid` | 349 → 111 (**3.1x**) | 387 → 114 (**3.4x**) | 351 → 113 (**3.1x**) |
+| `insphere` | `delaunay3d_jittered_grid` | 40.9 → 31.7 (**1.3x**) | 63.1 → 32.9 (**1.9x**) | 40.9 → 31.9 (**1.3x**) |
+| `insphere` | `delaunay3d_rotated_grid` | 2,122 → 120 (**17.6x**) | 2,181 → 128 (**17.0x**) | 2,124 → 123 (**17.3x**) |
+| `insphere` | `delaunay3d_sphere` | 6,684 → 211 (**31.7x**) | 6,835 → 243 (**28.1x**) | 6,643 → 214 (**31.1x**) |
+| `insphere` | `delaunay3d_clusters` | 55.1 → 32.5 (**1.7x**) | 78.4 → 33.7 (**2.3x**) | 55.2 → 32.6 (**1.7x**) |
 <!-- delaunay-replay:end -->
 
 Medians per chunk over 10 fresh processes; every number includes the
@@ -685,22 +745,28 @@ workload, measured in the same processes.
 The numbers above are throughput: a call can start before the one before it
 has finished. A triangulator branches on every result, so it also matters
 how long one call takes from its arguments to its result. For the streams
-that the first filter decides, with `--latency`:
+that the first filter decides, in [latency mode](#latency-mode):
 
 <!-- delaunay-latency:begin -->
 CPU cycles per call when each call waits for the result of the one before, 1996 code → this library:
 
 | predicate | calls | Apple clang 21 | GCC 16 | LLVM 22 |
 |---|---|--:|--:|--:|
-| `orient2d` | independent random points (`uniform`) | 43.8 → 20.8 (**2.1x**) | 52.4 → 8.2 (**6.4x**) | 43.8 → 7.6 (**5.8x**) |
-| `orient2d` | `delaunay2d_uniform` | 31.5 → 21.6 (**1.5x**) | 38.8 → 8.6 (**4.5x**) | 31.6 → 9.6 (**3.3x**) |
-| `incircle` | independent random points (`uniform`) | 44.7 → 32.9 (**1.4x**) | 51.8 → 18.3 (**2.8x**) | 45.0 → 17.1 (**2.6x**) |
-| `incircle` | `delaunay2d_uniform` | 44.8 → 33.7 (**1.3x**) | 39.8 → 16.6 (**2.4x**) | 45.0 → 20.5 (**2.2x**) |
-| `orient3d` | independent random points (`uniform`) | 39.6 → 32.6 (**1.2x**) | 54.4 → 27.3 (**2.0x**) | 39.7 → 30.6 (**1.3x**) |
-| `orient3d` | `delaunay3d_uniform` | 39.8 → 32.9 (**1.2x**) | 53.1 → 29.0 (**1.8x**) | 39.9 → 32.7 (**1.2x**) |
-| `insphere` | independent random points (`uniform`) | 42.6 → 56.0 (**0.8x**) | 80.2 → 51.7 (**1.6x**) | 45.9 → 56.3 (**0.8x**) |
-| `insphere` | `delaunay3d_uniform` | 42.5 → 56.1 (**0.8x**) | 75.7 → 51.1 (**1.5x**) | 46.1 → 56.2 (**0.8x**) |
+| `orient2d` | independent random points (`uniform`) | 44.6 → 23.6 (**1.89x**) | 53.4 → 24.8 (**2.16x**) | 44.6 → 23.6 (**1.89x**) |
+| `orient2d` | `delaunay2d_uniform` | 36.6 → 23.7 (**1.54x**) | 41.6 → 24.9 (**1.67x**) | 36.7 → 23.8 (**1.54x**) |
+| `incircle` | independent random points (`uniform`) | 44.4 → 35.1 (**1.26x**) | 54.6 → 40.2 (**1.36x**) | 44.3 → 35.1 (**1.26x**) |
+| `incircle` | `delaunay2d_uniform` | 44.4 → 35.2 (**1.26x**) | 47.6 → 40.1 (**1.19x**) | 44.4 → 34.9 (**1.27x**) |
+| `orient3d` | independent random points (`uniform`) | 40.6 → 34.2 (**1.19x**) | 53.8 → 36.0 (**1.50x**) | 40.5 → 34.2 (**1.19x**) |
+| `orient3d` | `delaunay3d_uniform` | 40.6 → 34.5 (**1.18x**) | 52.5 → 36.4 (**1.44x**) | 40.6 → 34.6 (**1.17x**) |
+| `insphere` | independent random points (`uniform`) | 53.7 → 55.2 (**0.97x**) | 80.9 → 59.0 (**1.37x**) | 53.8 → 55.3 (**0.97x**) |
+| `insphere` | `delaunay3d_uniform` | 53.7 → 55.5 (**0.97x**) | 76.0 → 59.1 (**1.28x**) | 54.0 → 55.6 (**0.97x**) |
+
+The loop itself, with a subtraction in place of the predicate (`latency_probe` in the files, over the four loops and both files): 16.6 to 17.1 cycles with Apple clang 21, 17.9 to 18.3 cycles with GCC 16, 16.6 to 17.1 cycles with LLVM 22.
 <!-- delaunay-latency:end -->
+
+Medians over 10 fresh processes, each of which first checked that its calls
+do not overlap. Every number includes the loop's part of the chain, so the
+ratios understate the difference between the predicates themselves.
 
 ### Whole triangulations
 
@@ -709,18 +775,18 @@ CPU cycles per call when each call waits for the result of the one before, 1996 
 
 | triangulation | predicate calls per point | no predicate | 1996 code | this library | times faster | share of the predicates: 1996 code | this library | cycles per call inside: 1996 code | this library |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| `delaunay2d_uniform` | 17.9 | 1,079 | 1,545 | 1,392 | **1.11x** | 30% | 22% | 26.1 | 17.5 |
-| `delaunay2d_grid` | 15.2 | 851 | 1,887 | 1,188 | **1.59x** | 55% | 28% | 68.0 | 22.1 |
-| `delaunay2d_jittered_grid` | 17.6 | 996 | 1,305 | 1,172 | **1.11x** | 24% | 15% | 17.5 | 10.0 |
-| `delaunay2d_rotated_grid` | 17.6 | 987 | 1,604 | 1,206 | **1.33x** | 38% | 18% | 35.0 | 12.4 |
-| `delaunay2d_circle` | 13.4 | 693 | 1,492 | 844 | **1.77x** | 54% | 18% | 59.5 | 11.2 |
-| `delaunay2d_clusters` | 18.5 | 1,121 | 1,618 | 1,467 | **1.10x** | 31% | 24% | 26.9 | 18.8 |
-| `delaunay3d_uniform` | 59.6 | 5,713 | 7,585 | 7,657 | **0.99x** | 25% | 25% | 31.4 | 32.6 |
-| `delaunay3d_grid` | 42.1 | 3,775 | 14,391 | 7,554 | **1.91x** | 74% | 50% | 252 | 89.8 |
-| `delaunay3d_jittered_grid` | 59.1 | 5,594 | 7,275 | 7,373 | **0.99x** | 23% | 24% | 28.5 | 30.1 |
-| `delaunay3d_rotated_grid` | 55.3 | 5,160 | 91,436 | 10,711 | **8.54x** | 94% | 52% | 1,559 | 100 |
-| `delaunay3d_sphere` | 40.2 | 3,745 | 124,874 | 7,978 | **15.65x** | 97% | 53% | 3,011 | 105 |
-| `delaunay3d_clusters` | 60.5 | 5,719 | 8,270 | 7,712 | **1.07x** | 31% | 26% | 42.2 | 32.9 |
+| `delaunay2d_uniform` | 17.9 | 1,019 | 1,345 | 1,219 | **1.10x** | 24% | 16% | 18.2 | 11.2 |
+| `delaunay2d_grid` | 15.2 | 838 | 1,873 | 1,166 | **1.61x** | 55% | 28% | 67.9 | 21.5 |
+| `delaunay2d_jittered_grid` | 17.6 | 989 | 1,278 | 1,157 | **1.10x** | 23% | 15% | 16.4 | 9.5 |
+| `delaunay2d_rotated_grid` | 17.6 | 980 | 1,567 | 1,187 | **1.32x** | 37% | 17% | 33.3 | 11.7 |
+| `delaunay2d_circle` | 13.4 | 680 | 1,475 | 827 | **1.79x** | 54% | 18% | 59.2 | 10.9 |
+| `delaunay2d_clusters` | 18.5 | 1,047 | 1,390 | 1,256 | **1.11x** | 25% | 17% | 18.6 | 11.3 |
+| `delaunay3d_uniform` | 59.6 | 5,584 | 7,229 | 7,297 | **0.99x** | 23% | 23% | 27.6 | 28.7 |
+| `delaunay3d_grid` | 42.1 | 3,684 | 14,196 | 7,352 | **1.93x** | 74% | 50% | 250 | 87.2 |
+| `delaunay3d_jittered_grid` | 59.1 | 5,508 | 7,090 | 7,129 | **0.99x** | 22% | 23% | 26.8 | 27.4 |
+| `delaunay3d_rotated_grid` | 55.3 | 5,071 | 89,621 | 10,418 | **8.60x** | 94% | 51% | 1,528 | 96.6 |
+| `delaunay3d_sphere` | 40.2 | 3,664 | 123,087 | 7,910 | **15.56x** | 97% | 54% | 2,969 | 106 |
+| `delaunay3d_clusters` | 60.5 | 5,592 | 7,908 | 7,359 | **1.07x** | 29% | 24% | 38.3 | 29.2 |
 
 **GCC 16**, CPU cycles per inserted point:
 
@@ -765,8 +831,7 @@ is used.
 ### What the streams show
 
 Numbers are Apple clang's unless a compiler is named. LLVM 22 is within a
-few percent of them except for `orient2d` (see [Limits](#limits)); GCC
-differs where stated.
+few percent of them; GCC differs where stated.
 
 **In general position the first filter decides every call, and the library's
 gain is the ratio of the two first filters.** On `uniform` and
@@ -785,20 +850,32 @@ it branches on its input.** Its `orient2d` costs 34 cycles on independent
 points and 23 on the calls of a triangulation: the two branches of its sign
 test are predictable along a walk. With GCC the same holds for its `incircle`
 (40 and 31) and `insphere` (71 and 64). The library has no such branch and
-costs the same on both, so its `orient2d` is 4.5x faster on the stream where
-independent points say 6.8x (LLVM 22: 5.4x and 8.3x; GCC: 6.8x and 10.5x).
+costs the same on both, so its `orient2d` is 5.2x faster on the stream where
+independent points say 8.1x (LLVM 22: 5.4x and 8.3x; GCC: 6.8x and 10.5x).
+How much cheaper depends on the walk, and this triangulator's walk is short:
+with long walks the 1996 `orient2d` costs 6 to 7 cycles and the library is
+1.4x to 1.5x faster (see [Limits](#limits)).
+
+**When each call has to wait for the one before, the gains are smaller.**
+In latency mode the library's `orient2d` is 1.5x faster on the stream (1.9x
+on independent points), its `incircle` 1.3x, its `orient3d` 1.2x, and its
+`insphere` is not faster at all: 55.5 cycles against 53.7 (GCC: 1.7x, 1.2x,
+1.4x and 1.3x). The first filters of the library do the same work in fewer
+cycles when calls overlap; from arguments to result the path through the
+`insphere` filter is as long as in the 1996 code. What an application gets
+depends on whether it can go on before it has the answer.
 
 **Exact ties and near-ties are decided by stages B and Bx of the 1996 code;
 stage D almost never decides.** On the integer grid 22% of the `incircle`,
 30% of the `insphere`, 25% of the `orient3d` and 11% of the `orient2d` calls
 are exact zeros. The coordinate differences of nearby points are exact, so
 the 1996 code decides them in B or Bx; the library decides them in the first
-tier of its integer stage: 132 cycles against 38 per `incircle` call (3.5x),
-349 against 112 per `insphere` call (3.1x), 71 against 45 per `orient3d` call
+tier of its integer stage: 133 cycles against 37 per `incircle` call (3.6x),
+349 against 111 per `insphere` call (3.1x), 70 against 45 per `orient3d` call
 (1.6x). Rounded input is where the 1996 code is slow, because there B and Bx
-work on expansions of full length: `insphere` costs it 2,149 cycles per call
-on the rotated grid (34% of the calls behind the first filter) and 6,754 on
-the sphere (92%), and the library 122 and 211, which is 17.6x and 32x. Of the
+work on expansions of full length: `insphere` costs it 2,122 cycles per call
+on the rotated grid (34% of the calls behind the first filter) and 6,684 on
+the sphere (92%), and the library 120 and 211, which is 17.6x and 32x. Of the
 71.5 million calls of the twelve triangulations, 9,396 are decided by stage C
 of the 1996 code and 1,068 by stage D: the "hardest cases" of the chart in
 the README weigh nothing here.
@@ -812,26 +889,31 @@ and `insphere`. (`orient2d` keeps its stages B and C in front of the integer
 stage; they decide 149,813 calls, the integer stage 117, stage D none.)
 
 **How much of a triangulation the predicates are.** In the plane and in
-general position (`uniform`, `jittered_grid`, `clusters`) they are 24% to 31%
-of the time with the 1996 code and 15% to 24% with the library, and the whole
-triangulation is 1.10x to 1.11x faster. In space they are 23% to 31% with the
-1996 code. With ties the predicates dominate: 55% of the triangulation of the
-integer grid in the plane and 74% in space with the 1996 code (the library
-makes the whole triangulation 1.59x and 1.91x faster), and 94% and 97% of the
-rotated grid and the sphere in space, which the library triangulates 8.5x
-and 15.7x faster and where its predicates are still half of the time.
+general position (`uniform`, `jittered_grid`, `clusters`) they are 23% to 25%
+of the time with the 1996 code and 15% to 17% with the library (GCC: 24% to
+26% and 17% to 20%), and the whole triangulation is 1.10x to 1.11x faster.
+In space they are 22% to 29% with the 1996 code. These shares grow when
+other programs compete for the caches: up to 31% and 24% were measured in
+the plane (see [Limits](#limits)). With ties the predicates dominate: 55% of
+the triangulation of the integer grid in the plane and 74% in space with the
+1996 code (the library makes the whole triangulation 1.61x and 1.93x
+faster), and 94% and 97% of the rotated grid and the sphere in space, which
+the library triangulates 8.6x and 15.6x faster and where its predicates are
+still half of the time.
 
 **In space and in general position the library does not make this
 triangulator faster with clang.** `uniform` and `jittered_grid` take the
 same time with both implementations (0.99x with Apple clang, 1.00x with LLVM
 22; these numbers vary by 1% to 2% from run to run), although the replayed
 `insphere` calls are 1.3x faster. The replay measures throughput. When each
-call waits for the result of the one before, the library's `insphere` filter
-is the slower one with both clangs, 56 cycles against 43 to 46, and the
-triangulator takes a branch on every in-sphere result, so its calls overlap
-less than those of the replay loop (how much less was not measured). Inside
-the triangulation a predicate call costs 31.4 cycles with the 1996 code and
-32.6 with the library (LLVM 22: 28.0 and 28.3). With GCC, where the library's filter is faster both ways, a call
+call waits for the result of the one before, the two `insphere` filters take
+the same time with both clangs (55.2 cycles for the library against 53.7 on
+independent points, 55.5 against 53.7 on the stream), and the triangulator
+takes a branch on every in-sphere result, so its calls overlap less than
+those of the replay loop (how much less was not measured). Inside the
+triangulation a predicate call costs 27.6 cycles with the 1996 code and 28.7
+with the library (LLVM 22: 28.0 and 28.3). With GCC, where the library's
+filter is faster both ways (64.0 against 32.9 and 76.0 against 59.1), a call
 costs 37.3 and 28.5 and the triangulation is 1.07x faster. What the library
 gains in an application on input without ties is therefore between nothing
 and the ratio of the first filters, depending on how the application uses
@@ -845,36 +927,67 @@ the results.
   and a triangulator whose own work is cheaper or dearer has another share
   of predicates. The point sets are synthetic too: no mesh from an
   application is among them.
+- **A short walk.** What this section says about the orientation tests
+  belongs to an insertion order whose consecutive points are neighbours: the
+  walk then makes 8.9 `orient2d` calls per point. The same triangulator on
+  the same 200,000 uniform points makes 474 per point when the order is
+  plain random and 285 when the points are sorted by x. The sign test of the
+  1996 code then decides 2.3% of the calls instead of 40.8%, and its
+  `orient2d` costs 6.4 to 6.7 cycles per call instead of 24, the library's
+  4.4 to 4.7 on all three streams: 1.4x to 1.5x faster instead of 5x. (Apple
+  clang, outside the committed files: sampled windows of 4096 consecutive
+  calls of each stream, replayed once in call order by a fresh process.)
+  Long walks also take orientation tests behind the first filter (point
+  sets of 200,000 points, random order against the order of this section):
+  296,176 `orient2d` calls against 3 on the clusters, and 479,420 calls
+  decided by stage C against 405 on the rotated grid. The in-circle tests do
+  not depend on the order in that way: behind the first filter are 0 and 0
+  of them on uniform points, 342 and 378 on the clusters, 60,756 and 60,186
+  on the rotated grid.
 - **Size.** Up to 500,000 points in the plane and 100,000 in space. Larger
   triangulations spend more of their time waiting for memory, and the share
   of the predicates is then smaller than here.
 - **A busy machine.** The files were measured on the shared Apple M4 at a
-  load average of 7 to 28. The replayed calls do not mind (run-to-run
-  variation 0.2% to 0.7% in the median over the benchmarks of a file). Whole
-  triangulations do: in an earlier session, whose files are not kept, the
-  Apple clang triangulations took up to 12% fewer cycles per point and the
-  shares of the predicates were up to 4 points lower, while the ratio of the
-  two implementations differed by at most 0.03 (0.1 where it is above 8).
-  The harness also reads the counters at up to 4096 chunk boundaries of a
-  triangulation; what that costs the triangulation was not measured.
-- **`orient2d` and where the linker puts it.** In the Apple clang binary of
-  these files the library's `orient2d` takes 5.0 cycles on `uniform`; in the
-  LLVM 22 binary, and in the Apple clang binary of the standard results
-  above, 4.1. The object code is the same: here the entry of the function is
-  the last instruction of a 64-byte line. A build of the same sources with
-  every function aligned to 64 bytes (`-falign-functions=64`), run in turn
-  with this one by `compare_revs.py`, takes 4.12 cycles where this one takes
-  5.01 (ratio 0.821, 95% interval 0.821 to 0.823), 5.45 instead of 6.17 on
-  `mix_easy`, and the same for the other three predicates. Every `orient2d`
-  number of the library in the Apple clang columns of this section carries
-  that cycle.
-- **The latency rows of the library's `orient2d` and `incircle` are not
-  reproducible.** With the same Apple clang binary they were 20.8 and 32.9
-  cycles in the session of the files and 6.7 and 16.6 half an hour later,
-  and they vary by up to 26% between the runs of one file
-  (`cycles_cv_percent`). Why was not established. The `insphere` rows and
-  every row of the 1996 code were within 2% of the files in three sessions,
-  the library's `orient3d` rows within 8%.
+  load average of 5 to 28 (those of Apple clang at 6 to 15). The replayed
+  calls do not mind (run-to-run variation at most 0.4% in the median over
+  the benchmarks of a file). Whole triangulations of the two largest random
+  point sets do. In the session of this section's first Apple clang files
+  (load 16 to 21) `delaunay2d_uniform` and `delaunay2d_clusters` took 14% to
+  17% more cycles per point than in the files here, with either
+  implementation (1,545 against 1,345 for the 1996 code on `uniform`), and
+  6% to 7% more with no predicate. The shares of the predicates were then
+  30% and 31% instead of 24% and 25% with the 1996 code and 22% and 24%
+  instead of 16% and 17% with the library, and a call inside cost 26 to 27
+  cycles with the 1996 code and 18 to 19 with the library instead of 18 to
+  19 and 11. The other ten triangulations were within 5%, and the ratio of
+  the two implementations within 0.02 (0.1 where it is above 8). The harness
+  also reads the counters at up to 4096 chunk boundaries of a triangulation;
+  what that costs the triangulation was not measured.
+- **`orient2d` and where the linker puts it.** The library's `orient2d`
+  takes 4.1 to 4.2 cycles on `uniform` in the binaries of these files and of
+  the standard results above. In the Apple clang binary of this section's
+  first files it took 5.0, and every `orient2d` ratio of that column was
+  lower (6.8x on independent points, 4.5x on the stream). The object code
+  was the same: there the entry of the function was the last instruction of
+  a 64-byte line, here it lies one instruction earlier. A build of the same
+  sources with every function aligned to 64 bytes (`-falign-functions=64`),
+  run in turn with that one by `compare_revs.py`, took 4.12 cycles where
+  that one took 5.01 (ratio 0.821, 95% interval 0.821 to 0.823), 5.45
+  instead of 6.17 on `mix_easy`, and the same for the other three
+  predicates. Nothing in the build decides which of the two a binary gets.
+- **Latency on this processor.** The first latency files of this section
+  were measured with the inputs stored back to back. The processor then let
+  the calls overlap in some rows and not in others (see
+  [Latency mode](#latency-mode)): the library's `orient2d` read 7.6 to 20.8
+  cycles depending on the compiler and the session where it takes 23.6 to
+  24.8, its `incircle` 17 to 33 where it takes 35 to 40, and the 1996
+  `insphere` 43 to 46 with the clangs where it takes 54, which made the
+  library's filter look slower than the 1996 code's. Those files are
+  replaced. The files here were measured twice in full, 68 minutes apart,
+  with the binaries of two revisions and at a load of 15 and of 6: 46 of the
+  48 rows agree within 0.3%, the other two within 1.3%. Only the Apple M4
+  was examined: on another processor the check of the mode tells whether its
+  calls overlap, not why.
 - **No predicate is not no call.** The triangulation with `--impl recorded`
   still calls a function that returns a recorded sign, and it never reads
   the coordinates; the share of the predicates includes reading them.
@@ -885,25 +998,24 @@ the results.
 ```sh
 B=build-bench-appleclang; T=apple-m4-appleclang-21   # per compiler, as in "The baseline"
 tools/bench_suite.py --build-dir $B --suite delaunay --runs 10 \
-  --out bench/results/delaunay-reference-$T.json
-tools/bench_suite.py --build-dir $B --suite delaunay --runs 10 --impl library \
-  --out bench/results/delaunay-library-$T.json
-for impl in reference library; do
-  tools/bench_suite.py --build-dir $B --suite delaunay --runs 10 --impl $impl --latency \
-    --workload uniform,delaunay2d_uniform,delaunay3d_uniform \
-    --out bench/results/delaunay-latency-$impl-$T.json
-done
+  --impl reference,library --out "bench/results/delaunay-{impl}-$T.json"
+tools/bench_suite.py --build-dir $B --suite delaunay --runs 10 --latency \
+  --impl reference,library --workload uniform,delaunay2d_uniform,delaunay3d_uniform \
+  --out "bench/results/delaunay-latency-{impl}-$T.json"
 tools/bench_suite.py --build-dir $B --suite delaunay --end-to-end --runs 10 \
   --impl reference,library,recorded --out "bench/results/delaunay-end-to-end-{impl}-$T.json"
-$B/bench/delaunay_streams --out bench/results/delaunay-streams.json   # once: the same from every compiler
+$B/bench/delaunay_streams --oracle-every 16 \
+  --out bench/results/delaunay-streams.json   # once: the same from every compiler
 tools/delaunay_table.py
 ```
 
 A pass of the replayed calls takes about half a minute and up to 400 MB of
 memory (two triangulations and a batch of chunks are alive at a time), a pass
 of the whole triangulations a few seconds. The test `bench.delaunay_table`
-fails if the tables of this section and the files disagree, or if the timed
-files and the census describe different streams.
+fails if the tables and generated sentences of this section and the files
+disagree, if the timed files and the census describe different streams, if
+the census records a call on which the signs differ, or if a latency file
+comes from runs that did not check that their calls cannot overlap.
 `tools/compare_revs.py --suite delaunay` (with `--end-to-end` for whole
 triangulations) compares two revisions on these workloads the way it does on
 the synthetic ones.
@@ -916,7 +1028,8 @@ makes it available to the exactness drivers and to `bench_predicates --impl`.
 ## In CI
 
 CI builds the harness and runs `bench.smoke`, `bench.smoke_wall_clock`,
-`bench.suite_smoke` and `bench.compare_smoke` at a tiny scale, and the same
+`bench.latency_smoke`, `bench.suite_smoke` and `bench.compare_smoke` at a
+tiny scale, `bench.kernel` (the contract of the timed loops), and the same
 for the Delaunay suite (`bench.delaunay_smoke`, `bench.delaunay_end_to_end_smoke`,
 `bench.delaunay_recorded_smoke`, `bench.delaunay_suite_smoke`,
 `bench.delaunay_compare_smoke`). They show that the code runs on every
