@@ -1,4 +1,4 @@
-const.splitter,const.ccwerrboundA.ulp,domain.max-exponent-202,guard.insphere.floor-100,cmp.orient2d.B.strict,o2d.pair.tail-lanes,limb.add-carry,wide.32-limbs,tier.1.one-bit-more,bound.orient3d.A.half,cmp.filter.not-finite,guard.no-lift-test
+
 clang
 
-calibration 6: the harness after the review (a cut-off test run is an error; the work directory is claimed)
+full run 6: the whole list with the harness after the review
