@@ -12,10 +12,10 @@ cmake --build build -j 10
 ctest --test-dir build --output-on-failure -j 4
 ```
 
-The whole quick tier takes from half a minute to a minute and a half in
+The whole quick tier takes from half a minute to about two minutes in
 Release (`ctest -j 4` on the hosted CI runners, which differ that much from
-each other). No test process uses more than a few MB of memory: the corpus
-is generated as a stream and never stored.
+each other and from one run to the next). No test process uses more than a
+few MB of memory: the corpus is generated as a stream and never stored.
 
 Options:
 
