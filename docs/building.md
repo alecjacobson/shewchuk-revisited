@@ -68,12 +68,12 @@ images when this was written; they move with the images.
 
 | Leg | Compiler | Target | Build types |
 |---|---|---|---|
-| linux gcc, linux clang | GCC 15.2, clang 21.1 | x86-64 (baseline, no FMA) | Release (`-O3`) with the deep tier, RelWithDebInfo (`-O2`), Debug (`-O0`) |
+| linux gcc, linux clang | GCC 15.2, clang 21.1 | baseline x86-64 (no AVX, no FMA), named with `-march=x86-64` | Release (`-O3`) with the deep tier, RelWithDebInfo (`-O2`), Debug (`-O0`) |
 | linux gcc x86-64-v3, linux clang x86-64-v3 | GCC 15.2, clang 21.1 | x86-64 with `-march=x86-64-v3` (AVX2 and FMA available to the whole build) | Release, RelWithDebInfo (`-O2`); clang also Debug |
 | linux gcc i386 sse2, linux clang i386 sse2 | GCC 15.2, clang 21.1 | 32-bit x86 with `-m32 -msse2 -mfpmath=sse` | Release |
 | linux gcc arm64, linux clang arm64 | GCC 13.3, clang 18.1 | arm64 (FMA always available) | Release |
 | linux clang asan+ubsan, tsan | clang 21.1 | x86-64, library and tests instrumented | RelWithDebInfo |
-| comparators linux gcc, linux clang, macos | GCC 15.2, clang 21.1, Apple clang 21 | x86-64, arm64 | Release, with the third-party comparators |
+| comparators linux gcc, linux clang, macos | GCC 15.2, clang 21.1, Apple clang 21 | x86-64 as the image's compiler targets it (GCC: x86-64-v3; clang: baseline), arm64 | Release, with the third-party comparators |
 | macos apple-clang | Apple clang 21 | arm64 (FMA always available) | Release |
 | windows msvc `/fp:precise`, `/fp:strict`, `/fp:precise /arch:AVX2` | MSVC 19.52 (Visual Studio 2026) | x86-64, baseline and with AVX2 and FMA | Release |
 
@@ -82,6 +82,16 @@ status check can be made a requirement for merging. It stands for the jobs
 of `ci.yml` and for nothing else: a job in another workflow file is not
 part of it. That it needs every other job of `ci.yml` is checked by its
 first step and by the test `ci.all_legs`.
+
+The x86-64 legs name their target with `-march`, because the two compilers
+of the `ubuntu-26.04` image do not have the same default: its GCC is
+configured with `--with-arch-64=x86-64-v3` (without an `-march` it defines
+`__AVX2__` and `__FMA__`), its clang targets baseline x86-64. Each Linux leg
+prints the instruction-set macros its compiler defines with the leg's flags
+and the compile command of the library, and fails if fused multiply-add is
+available to a leg that is meant to be without it, or the other way round
+(`tools/ci_target.sh`). Only "comparators linux gcc" builds for the image's
+default.
 
 Also run by hand on the development machine, an arm64 Mac, but not in CI:
 GCC 16 and LLVM clang 22.
@@ -190,7 +200,8 @@ compiler says so. Only the test suite, run on that build, would.
   both do by default: GCC across statements (for C++ with `-std=c++20` as
   well as with `-std=gnu++20`), clang within an expression. On a target with
   fused multiply-add (arm64; x86-64 with `-march=x86-64-v3`, `-march=native`
-  or `-mfma`) a plain `g++ -O2 -c src/predicates.cpp` is such a build: on
+  or `-mfma`, or with a GCC whose default target has it, as that of Ubuntu
+  26.04) a plain `g++ -O2 -c src/predicates.cpp` is such a build: on
   arm64 the object has 1010 fused multiply-adds with GCC 16, 638 with Apple
   clang 21 and 623 with LLVM clang 22 (`clang++ -std=c++20 -O2`), and none
   with `-ffp-contract=off`. The same goes for the flags marked "not refused"
