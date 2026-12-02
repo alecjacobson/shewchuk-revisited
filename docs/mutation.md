@@ -347,14 +347,13 @@ is regenerated.
   binary orders of magnitude too low returns no wrong sign; the assertion
   that the floor is the derived one stops it, and behind the assertion only
   a count of calls per route notices (for `insphere` with a floor 100 orders
-  too low, not even that). The
-  arithmetic that turns the error bound into the limit for the coordinates
-  at run time (`holds()`, `holds_for_squares()`,
-  `difference_bound_exponent()`) is evaluated by no `static_assert`: four
-  mutants of it, and the missing test of the lifted coordinates of
-  `insphere`, are stopped by nothing. Two of the four are also caught when
-  the same error is made in the constant (`sound()`); that is the
-  difference an assertion makes.
+  too low, not even that). The arithmetic that turns the error bound into
+  the limit for the coordinates at run time (`holds()`,
+  `holds_for_squares()`, `difference_bound_exponent()`) is evaluated by no
+  `static_assert`: four mutants of it, and the missing test of the lifted
+  coordinates of `insphere`, are stopped by nothing. Two of the four are
+  stopped when the same error is made in the constant (`sound()`); that is
+  the difference an assertion makes.
 - **The limits of the tiers and of the floating-point domain are pinned by
   a second statement.** The tests restate them (`tests/width.h`) and
   compare the route of every call with the restatement. A limit that is one
@@ -382,8 +381,11 @@ tools/mutation.py report --check                 # this page is what the committ
 the untracked ones git would not ignore) into `build-mutation/`, builds the
 unmutated copy, requires every test to pass, and then, per mutant: writes the
 mutated files into the copy, rebuilds what depends on them, runs the tests,
-and restores the files. It checks that the library really was compiled again,
-so that a stale object cannot pass for a survivor.
+and restores the files. A stale object must not pass for a survivor: every
+write into the copy happens in a later second than any build (some versions
+of make compare time stamps to the second), and after a mutant is built
+every object that depends on a mutated file, by the compiler's dependency
+files, has to be younger than those files, or the mutant is an error.
 
 - **Deterministic.** One mutant at a time; the verdict is read from ctest's
   test order and from the sorted list of assertions, not from what finished
@@ -399,16 +401,19 @@ so that a stale object cannot pass for a survivor.
   (resident memory of any single process, default 1024). A build that hits a
   cap is an error; tests that hit one count as failed.
 
-On the development machine a mutant takes one to three minutes, so only a
-sample is run there. **The whole list runs on hosted runners**: the workflow
+A mutant takes one to several minutes, so only a sample is run on the
+development machine. **The whole list runs on hosted runners**: the workflow
 `Mutation` (`.github/workflows/mutation.yml`, started by hand from the
-Actions page) cuts the list into twelve parts, one job each, and its `table`
-job joins them
-(`tools/mutation.py merge`), writes this page (`tools/mutation.py report`)
-and uploads it with `mutation-results.json`. Committing those two files
-publishes the run. Re-running the mutants is not part of the test tiers;
-the test `mutation.table` only checks that this page is what the committed
-results and the list give, and that both name the same mutants.
+Actions page) cuts the list into twelve parts, one job each of about 25
+minutes with clang, and its `table` job joins them (`tools/mutation.py
+merge`), writes this page (`tools/mutation.py report`) and uploads it with
+`mutation-results.json`. Committing those two files publishes the run. The
+workflow can also be given a compiler (clang or GCC), a selection of mutants
+and the deep tier; a selection writes no table.
+
+Re-running the mutants is not part of the test tiers. The test
+`mutation.table` only checks that this page is what the committed results
+and the list give, and that both name the same mutants.
 
 ## The list
 
@@ -439,7 +444,8 @@ mutants:
   the proof is that holds the threshold instead. `report` fails without it,
   so a new survivor cannot go unnoticed.
 - When a line that a mutant targets is rewritten, `tools/mutation.py verify`
-  says so; the mutant is then updated with the code, not dropped.
+  says so, and a run fails until the mutant is brought up to date or taken
+  out of the list.
 
 What is in the list: every error-bound constant the first filters and
 `orient2d` use, and the same loosening at the place of use; the filter

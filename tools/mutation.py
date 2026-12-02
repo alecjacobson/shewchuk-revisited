@@ -675,13 +675,18 @@ class Scratch:
         dependency files the compiler wrote) must have been compiled after
         those files were written, at `written`. A stale object would be the
         unmutated code, and the mutant would pass for a survivor."""
-        needles = [os.sep + file.replace("/", os.sep) for file in files]
+        # A mutated file as a prerequisite in a dependency file: its path,
+        # followed by white space or by the backslash that continues the line.
+        named = re.compile("|".join(re.escape(os.sep + file.replace("/", os.sep))
+                                    for file in files).join(("(?:", r")(?=\s|\\|$)")))
         directory = self.build_directory(kind)
         dependents, stale = 0, []
-        for depfile in glob.glob(os.path.join(directory, "**", "*.d"), recursive=True):
+        # Only what the compiler wrote for an object (the linker writes
+        # dependency files too, and those name objects, not sources).
+        for depfile in glob.glob(os.path.join(directory, "**", "*.o.d"), recursive=True):
             with open(depfile, "rb") as handle:
                 text = handle.read().decode(errors="replace")
-            if any(needle in text for needle in needles):
+            if named.search(text):
                 dependents += 1
                 compiled = depfile[:-len(".d")]
                 if not os.path.isfile(compiled) or os.stat(compiled).st_mtime_ns < written:

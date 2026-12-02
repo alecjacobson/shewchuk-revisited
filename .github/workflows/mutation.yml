@@ -15,6 +15,10 @@ on:
       only:
         description: "Only the mutants whose id matches (shell wildcards, separated by commas); empty: all"
         default: ""
+      deep:
+        description: "Also run the deep test tier (several minutes per mutant: use it with 'only')"
+        type: boolean
+        default: false
   # TEMPORARY, while this workflow is developed on its branch (a workflow can
   # be started by hand only once it is on the default branch). The file holds
   # the --only patterns of the run. To be removed before the pull request is
@@ -39,6 +43,7 @@ jobs:
         shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
     env:
       ONLY: ${{ inputs.only }}
+      DEEP: ${{ inputs.deep }}
       CC: ${{ inputs.compiler == 'gcc' && 'gcc' || 'clang' }}
       CXX: ${{ inputs.compiler == 'gcc' && 'g++' || 'clang++' }}
     steps:
@@ -55,11 +60,14 @@ jobs:
           if [ "${{ github.event_name }}" = push ]; then
             ONLY="$(sed -n 1p .github/mutation-trigger)"
             if [ "$(sed -n 2p .github/mutation-trigger)" = gcc ]; then CC=gcc; CXX=g++; fi
+            if [ "$(sed -n 3p .github/mutation-trigger)" = deep ]; then DEEP=true; fi
           fi
+          TIER="--time-limit 900"
+          if [ "$DEEP" = true ]; then TIER="--time-limit 2400 --cmake-arg=-DSHEWCHUK_DEEP_TESTS=ON"; fi
           python3 tools/mutation.py run \
             --shard ${{ matrix.shard }}/${{ strategy.job-total }} --only "$ONLY" \
-            --cc "$CC" --cxx "$CXX" --jobs 4 \
-            --time-limit 900 --memory-limit-mb 4096 --max-seconds 2700 \
+            --cc "$CC" --cxx "$CXX" --jobs 4 $TIER \
+            --memory-limit-mb 4096 --max-seconds 2700 \
             --work "$RUNNER_TEMP/mutation" --out "results-${{ matrix.shard }}.json"
       - name: Keep the logs
         if: always()
