@@ -828,10 +828,10 @@ same time with both implementations (0.99x with Apple clang, 1.00x with LLVM
 `insphere` calls are 1.3x faster. The replay measures throughput. When each
 call waits for the result of the one before, the library's `insphere` filter
 is the slower one with both clangs, 56 cycles against 43 to 46, and the
-triangulator takes a branch on every in-sphere test that the processor
-often cannot predict. Inside the triangulation a predicate call costs 31.4
-cycles with the 1996 code and 32.6 with the library (LLVM 22: 28.0 and
-28.3). With GCC, where the library's filter is faster both ways, a call
+triangulator takes a branch on every in-sphere result, so its calls overlap
+less than those of the replay loop (how much less was not measured). Inside
+the triangulation a predicate call costs 31.4 cycles with the 1996 code and
+32.6 with the library (LLVM 22: 28.0 and 28.3). With GCC, where the library's filter is faster both ways, a call
 costs 37.3 and 28.5 and the triangulation is 1.07x faster. What the library
 gains in an application on input without ties is therefore between nothing
 and the ratio of the first filters, depending on how the application uses
@@ -856,7 +856,7 @@ the results.
   shares of the predicates were up to 4 points lower, while the ratio of the
   two implementations differed by at most 0.03 (0.1 where it is above 8).
   The harness also reads the counters at up to 4096 chunk boundaries of a
-  triangulation, which the triangulation without predicates feels least.
+  triangulation; what that costs the triangulation was not measured.
 - **`orient2d` and where the linker puts it.** In the Apple clang binary of
   these files the library's `orient2d` takes 5.0 cycles on `uniform`; in the
   LLVM 22 binary, and in the Apple clang binary of the standard results
