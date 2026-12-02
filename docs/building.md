@@ -68,14 +68,21 @@ images when this was written; they move with the images.
 
 | Leg | Compiler | Target | Build types |
 |---|---|---|---|
-| linux gcc | GCC 15.2 | x86-64 (baseline, no FMA) | Release with the deep tier, Debug |
-| linux clang | clang 21.1 | x86-64 (baseline) | Release with the deep tier, Debug |
+| linux gcc | GCC 15.2 | x86-64 as the image's GCC targets it without an `-march`: x86-64-v3 (AVX2 and FMA available), see below the table | Release with the deep tier, Debug |
+| linux clang | clang 21.1 | x86-64 (baseline, no FMA) | Release with the deep tier, Debug |
 | linux gcc x86-64-v3, linux clang x86-64-v3 | GCC 15.2, clang 21.1 | x86-64 with `-march=x86-64-v3` (AVX2 and FMA available to the whole build) | Release |
 | linux gcc i386 sse2 | GCC 15.2 | 32-bit x86 with `-m32 -msse2 -mfpmath=sse` | Release |
 | linux clang asan+ubsan, tsan | clang 21.1 | x86-64, library and tests instrumented | RelWithDebInfo |
 | comparators linux gcc, linux clang, macos | GCC 15.2, clang 21.1, Apple clang 21 | x86-64, arm64 | Release, with the third-party comparators |
 | macos apple-clang | Apple clang 21 | arm64 (FMA always available) | Release |
 | windows msvc `/fp:precise`, `/fp:strict` | MSVC 19.52 (Visual Studio 2026) | x86-64 (baseline) | Release |
+
+The GCC of the `ubuntu-26.04` image, which these legs run on, is configured
+with `--with-arch-64=x86-64-v3`: without an `-march` it defines `__AVX2__`
+and `__FMA__`, and the library it builds has VEX-encoded multiplications
+(`vmulsd`, in the output of `library.no_fma`). So "linux gcc" builds for the
+target of "linux gcc x86-64-v3", and so does "comparators linux gcc". The
+clang of the same image targets baseline x86-64.
 
 Also run by hand on the development machine, an arm64 Mac, but not in CI:
 GCC 16 and LLVM clang 22.
@@ -87,6 +94,9 @@ known. Run the test suite: `differential.library` (the value hashes) and
 `library.no_fma` are the tests that show whether such a build computes what
 the tested ones compute.
 
+- GCC for baseline x86-64 in 64-bit mode (no AVX, no FMA): since the image's
+  GCC targets x86-64-v3 by default, no leg builds that. The GCC leg without
+  FMA is the 32-bit one.
 - GCC and clang on other architectures and operating systems, including
   Linux on arm64. `library.no_fma` knows the fused multiply-add instructions
   of x86-64 and arm64 only and reports itself as skipped elsewhere; the value
@@ -183,7 +193,8 @@ compiler says so. Only the test suite, run on that build, would.
   both do by default: GCC across statements (for C++ with `-std=c++20` as
   well as with `-std=gnu++20`), clang within an expression. On a target with
   fused multiply-add (arm64; x86-64 with `-march=x86-64-v3`, `-march=native`
-  or `-mfma`) a plain `g++ -O2 -c src/predicates.cpp` is such a build: on
+  or `-mfma`, or with a GCC whose default target has it, as that of Ubuntu
+  26.04) a plain `g++ -O2 -c src/predicates.cpp` is such a build: on
   arm64 the object has 1010 fused multiply-adds with GCC 16, 638 with Apple
   clang 21 and 623 with LLVM clang 22 (`clang++ -std=c++20 -O2`), and none
   with `-ffp-contract=off`. The same goes for the flags marked "not refused"
