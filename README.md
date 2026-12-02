@@ -37,7 +37,9 @@ The header declares `orient2d`, `orient3d`, `incircle` and `insphere`, as
 is exact. It is exact for every finite input, whatever the magnitudes of the
 coordinates (the 1996 code silently returns wrong signs when an intermediate
 overflows or underflows), provided the caller has not changed the rounding
-mode or enabled flush-to-zero; a NaN or infinite coordinate gives NaN.
+mode or enabled flush-to-zero (`shewchuk::fp_environment()`,
+`shewchuk_fp_environment()` in C, returns 0 only if that is so for the
+calling thread); a NaN or infinite coordinate gives NaN.
 `shewchuk::orient2d_sign` etc. (`shewchuk_orient2d_sign` in C) return the sign
 as an `int`: -1, 0 or +1, and `SHEWCHUK_SIGN_NOT_FINITE` for a NaN or infinite
 coordinate. There is no initialization call and no global state. Code written
@@ -48,7 +50,10 @@ The library must be built by its own CMake files: they compile it with the
 floating-point flags that exactness depends on (no contraction into fused
 multiply-add, no fast-math), and copying the source into a build with other
 flags can silently give wrong signs. Your own code can use any flags. Tested:
-GCC and clang on x86-64 and arm64, Apple clang on arm64, MSVC on x86-64.
+GCC and clang on Linux (x86-64, 32-bit x86 with SSE2, arm64), Apple clang on
+macOS (arm64), MSVC on Windows (x86-64), all in CI. Which builds are
+supported, refused and unsupported is listed in
+[docs/building.md](docs/building.md#supported-refused-and-unsupported-build-configurations).
 
 ## Performance
 
@@ -78,4 +83,10 @@ arithmetic); outside it only this library does. The numbers are medians over
 10 fresh processes; the chart is regenerated from
 [`bench/results`](bench/results) by `tools/readme_chart.py`, and the same
 numbers as a table, the method, every workload and a third compiler are in
-[docs/benchmarking.md](docs/benchmarking.md). No x86-64 measurements yet.
+[docs/benchmarking.md](docs/benchmarking.md). On x86-64, measured on
+GitHub-hosted runners (GCC 15 on 8 runners with 5 processor models; clang 21
+on 7 runners with 4 processor models), the library was faster than the 1996
+code on all four workloads of the chart for every predicate on every runner,
+by about 1.2x (`orient2d`, 60% near-degenerate) to about 69x (`incircle`,
+hardest cases) depending on predicate, workload, compiler and processor
+([docs/benchmarking.md](docs/benchmarking.md#x86-64)).

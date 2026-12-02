@@ -23,15 +23,19 @@ def find_binary(build_dir):
     raise BenchError(f"no bench_predicates executable under {build_dir} (was it built?)")
 
 
-def run_bench(binary, arguments):
+def run_bench(binary, arguments, keep=None):
     """Run one fresh bench_predicates process and return its parsed JSON.
 
     Results flagged invalid by the harness (too few chunks on performance
     cores) are kept in the returned data with "valid": false; callers decide.
     Any other failure (checksum mismatch, unknown name, crash) raises.
+    With `keep`, the process writes its JSON to that path and the file stays.
     """
-    handle, path = tempfile.mkstemp(prefix="bench-", suffix=".json")
-    os.close(handle)
+    if keep:
+        path = keep
+    else:
+        handle, path = tempfile.mkstemp(prefix="bench-", suffix=".json")
+        os.close(handle)
     try:
         process = subprocess.run(
             [binary, *arguments, "--out", path],
@@ -43,12 +47,17 @@ def run_bench(binary, arguments):
         with open(path) as file:
             return json.load(file)
     finally:
-        os.unlink(path)
+        if not keep:
+            os.unlink(path)
 
 
 def selection_arguments(options):
     """bench_predicates arguments for the options shared by both tools."""
     arguments = ["--scale", repr(options.scale), "--seed", str(options.seed)]
+    if getattr(options, "suite", None) not in (None, "standard"):
+        arguments += ["--suite", options.suite]
+    if getattr(options, "end_to_end", False):
+        arguments += ["--end-to-end"]
     if options.pred:
         arguments += ["--pred", options.pred]
     if options.workload:
@@ -63,6 +72,16 @@ def metric_of(context):
     if context["primary_metric"] == "cycles":
         return "cycles", "CPU cycles"
     return "ns", "WALL-CLOCK ns (no cycle counter: " + context["counters_fallback_reason"] + ")"
+
+
+def add_suite_arguments(parser):
+    """The options that select what bench_predicates measures besides its default suite."""
+    parser.add_argument("--suite", default="standard", choices=["standard", "delaunay"],
+                        help="standard (default): the synthetic workloads; delaunay: replayed "
+                             "calls of Delaunay triangulations, next to `uniform`")
+    parser.add_argument("--end-to-end", action="store_true",
+                        help="with --suite delaunay: whole triangulations, per inserted point "
+                             "(--impl recorded: the triangulator alone)")
 
 
 def median(values):

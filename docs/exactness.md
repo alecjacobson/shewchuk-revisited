@@ -41,10 +41,10 @@ Every claim holds only if all of these do.
 
 | # | Assumption | What enforces or checks it |
 |---|---|---|
-| 1 | `double` is IEEE 754 binary64, and every `+ - *` is one correctly rounded operation in round-to-nearest, ties-to-even. The rounding mode is never changed by the caller. | `#error` / `static_assert` on the format and on `FLT_EVAL_METHOD`. The rounding mode is the caller's responsibility. Fast-Expansion-Sum specifically needs ties-to-even (paper, section 2.4). |
+| 1 | `double` is IEEE 754 binary64, and every `+ - *` is one correctly rounded operation in round-to-nearest, ties-to-even. The rounding mode is never changed by the caller. | `#error` / `static_assert` on the format and on `FLT_EVAL_METHOD`. The rounding mode is the caller's responsibility: the predicates neither check nor set it. A caller can check it with `shewchuk_fp_environment()`, which returns 0 only if the calling thread rounds to nearest ([The check](#the-check-shewchuk_fp_environment); `library.fp_environment_function.*`). What happens under the three directed modes is pinned by `library.fp_environment.round_*`. Required there: the integer stage stays exact, and the 1996 code returns wrong signs on the corpus slice. Printed, not required: the library's own wrong signs, which so far were all decided in stages Bx and D ([The floating-point environment](#the-floating-point-environment)). Fast-Expansion-Sum specifically needs ties-to-even (paper, section 2.4). |
 | 2 | Operations are evaluated as written: no contraction into fused multiply-add, no reassociation, no extended precision. | The translation unit is compiled with flags set by the project (`cmake/StrictFloatingPoint.cmake`), plus `#error` on fast-math macros. Checked after the build by `library.no_fma` (no fused multiply-add in the object code) and by the value hash. |
 | 3 | No intermediate result of a floating-point stage that decides a call overflows or underflows in a way that changes a value. The paper does not analyse overflow or underflow; it states that the four predicates neither overflow nor underflow for inputs whose exponents are in [-142, 201]. | **Enforced at run time**, see [Input domain](#input-domain): the first filter returns only under a guard that proves it, the later stages run only inside a proven exponent domain, and the integer stage decides everything else. |
-| 4 | Gradual underflow is on (no flush-to-zero, no denormals-are-zero mode), so that `x - y == 0` only if `x == y`. Inside the domain of assumption 3 no subnormal number should arise at all; this assumption is what keeps the first sign tests meaningful at the edge. | The caller's responsibility; not checked. |
+| 4 | Gradual underflow is on (no flush-to-zero, no denormals-are-zero mode), so that `x - y == 0` only if `x == y`. A difference of coordinates in the subnormal range is then exact. Such a difference can occur in a call that the first filter decides with its guard holding, and the guard's proof relies on it being exact (Lemma D of [proofs/input-domain.md](proofs/input-domain.md)); the stages behind the first filter run only inside the [floating-point domain](#input-domain), where no operation is rounded in the subnormal range, or, for stages B and C of `orient2d`, under the window of its first test. This assumption is also what keeps the first sign tests meaningful at the edge. | The caller's responsibility: the predicates neither check nor set it. A caller can check it with `shewchuk_fp_environment()`, which returns 0 only if neither mode is on, and which reports the flush-to-zero that the start-up code of a program linked with `-ffast-math` enables ([The check](#the-check-shewchuk_fp_environment); `library.fp_environment_function.*`). What happens with flush-to-zero and with denormals-are-zero is pinned by `library.fp_environment.flush_to_zero`, `.denormals_are_zero` and `.flush_to_zero_and_denormals_are_zero`: the integer stage stays exact; `orient2d` returns zero for nonzero determinants of subnormal size; and every predicate can return the opposite nonzero sign, from its first filter with the filter's guard holding, when one subnormal difference is a factor of the term that decides the sign. Six calls of these two kinds are fixed known-wrong cases of the test ([The floating-point environment](#the-floating-point-environment)). |
 | 5 | Inputs are finite. | Checked: no stage decides a call with a coordinate that is not finite, and such a call returns a NaN. |
 
 The integer stage needs none of these assumptions: it uses no floating-point
@@ -54,9 +54,307 @@ either. But the floating-point stages decide most calls, so the predicates as
 a whole still rest on assumptions 1, 2 and 4; assumptions 3 and 5 are no
 longer assumptions about the input.
 
+### The floating-point environment
+
+Assumptions 1 and 4 are about the state of the calling thread at the time of
+the call: its rounding mode, and whether results or operands in the subnormal
+range are replaced by zero (flush-to-zero, denormals-are-zero). The
+predicates neither check that state nor change it. In the default
+environment, the one a thread starts in unless start-up code of the program
+has changed it, the guarantee holds. Outside it there is no guarantee, and
+`library.fp_environment.<mode>` (`tests/test_fp_environment.cpp`) pins what
+happens instead, one test per mode, on a slice of the corpus, on four
+families of inputs of subnormal size, and on six fixed calls. The library
+exports one function with which a caller can find out which of the two it is
+in, `shewchuk_fp_environment()`: see [The check](#the-check-shewchuk_fp_environment)
+below. A predicate that refuses to run in another environment does not
+exist: the predicates do not call that function (issue #4).
+
+Required in every mode, and so no longer only claimed:
+
+- **the integer stage, called alone, returns the exact sign**: it reads the
+  bits of the coordinates and computes with integers
+  ([proofs/integer-stage.md](proofs/integer-stage.md));
+- every call that the integer stage decides inside the library's test-only
+  build is exact. (The shipped library returned the value of that build on
+  every call of every run so far; the test prints the count and requires
+  zero in the default environment only.)
+
+So what a foreign environment can damage is what a floating-point stage
+decides. What the test printed when it was added, for its 50,400 calls per
+mode (it prints the current numbers on every run), the same on every build
+it was run on except for a few calls under directed rounding (thirteen CI
+configurations on x86-64, 32-bit x86 and arm64 with GCC, clang, Apple clang
+and MSVC, and three compilers on the development machine):
+
+| Mode | Wrong signs of the library on these 50,400 calls | Where |
+|---|---|---|
+| default | 0 | |
+| round toward +infinity, toward -infinity, toward zero | 1,029 to 1,094, all on the corpus slice (18,400 calls) | stages Bx and D, the two that claim exactness, in each of the four predicates: 421 to 483 of the 1,213 calls decided in Bx, 608 to 617 of the 988 decided in D. None in stages A0, A, B, C on these inputs, which is an observation and not a bound: the error bounds assume rounding to nearest |
+| flush-to-zero (x86 `MXCSR.FTZ`) | 3,562, all of them zero returned by `orient2d` for a nonzero determinant, on the families of subnormal size (these families hold nothing worse: see below the table) | the first test (A0), 3,532: differences of coordinates that are exact, nonzero and subnormal become zero, the test sees two zero products with a zero factor each and returns 0; stage Bx, 30: the tails of the differences vanish the same way |
+| denormals-are-zero (x86 `MXCSR.DAZ`), and both together (x86; arm64 `FPCR.FZ`) | 3,542, of the same kind | the same two places: 3,512 and 30 |
+
+`orient3d`, `incircle` and `insphere` had no wrong sign in the three flush
+modes on these inputs: their first filter certified correct signs only, and
+every other call went to the integer stage. On x86, flush-to-zero replaces
+every result in the subnormal range by zero, exact ones included (measured
+by the test, on the processors of the CI runners).
+
+**The table understates the flush modes.** Its inputs are of subnormal size
+throughout, and there a vanished difference turns a product into zero. The
+worse inputs are those in which one subnormal difference is multiplied by
+large ones, so that its term decides the sign, next to a smaller term of
+the other sign whose factors are ordinary numbers. Where the subnormal
+difference vanishes, the deciding term vanishes with it, and the first
+filter certifies what is left: **the opposite nonzero sign**. The filter's
+guard holds on such a call. What the guard proves starts from coordinate
+differences that are correctly rounded (premise R1 and Lemma D of
+[proofs/input-domain.md](proofs/input-domain.md)), and that is what these
+modes take away. No coordinate has to be subnormal for it: the difference
+of two normal numbers is enough. The four families contain no such input, so the test has them as
+fixed cases, one per predicate and a second one for `orient3d`, each with
+the exact sign +1:
+
+| Call | Exact determinant | Returned with flush-to-zero |
+|---|---|---|
+| `orient2d` of (2^-1040, 2^-50), (2^-50, 2^1000), (0, 0) | 2^-40 - 2^-100 | -2^-100 |
+| `orient3d` of (2^-1040, 2^-400, 0), (2^-200, 2^500, 0), (0, 0, 2^500), (0, 0, 0) | about 2^-40 | -2^-100 |
+| `orient3d` of (2^-1000 + 2^-1040, 2^-400, 0), (2^-200, 2^500, 0), (2^-1000, 0, 2^500), (2^-1000, 0, 0): three of the four points moved by 2^-1000 along the first axis, so that no coordinate is subnormal | about 2^-40 | -2^-100 |
+| `incircle` of (2^-1040, 2^-400), (2^-300, 2^399), (0, 2^400), (0, 0) | about 2^158 | -2^100 |
+| `insphere` of (2^-1040, 2^-400, 0), (2^-200, 2^450, 0), (0, 0, 2^449), (0, 0, 2^450), (0, 0, 0) | about 2^758 | -2^748 |
+
+(The same values in every flush mode of every build tried: `MXCSR.FTZ`,
+`MXCSR.DAZ` and both together on x86-64 with GCC 15.2, clang 21.1 and MSVC
+19.52 and on 32-bit x86 with GCC 15.2; `FPCR.FZ` on arm64 with GCC 13.3 and
+16, clang 18.1 and 22 and Apple clang 21. The test requires the sign, not
+the value.) How often inputs of this kind occur has not been measured: the
+test has no family of them.
+
+Two things the test pins so that a change has to be deliberate:
+
+- under each directed rounding mode the 1996 code returns wrong signs on the
+  corpus slice (2,423 to 2,592 of 18,400), where it is exact by default, and
+  in every mode but the default one it returns other values than by default.
+  These are the negative controls: the mode reached the arithmetic;
+- `orient2d` of (2^-1074, 0), (0, 2^-1074), (0, 0), whose determinant is
+  2^-2148 > 0, returns 0 in the three flush modes and +1 in the others, and
+  each of the five calls of the table above returns a negative value in the
+  three flush modes and a positive one in the others. The test requires
+  exactly that, and for the five that the test-only build decides the call
+  in its first filter with the guard holding. A change of the library that
+  makes one of these calls exact has to change the test, this section and
+  the public header.
+
+**Exception flags and traps.** The predicates may raise the inexact,
+overflow, underflow and invalid flags, and the flags a call leaves behind
+mean nothing:
+
+- outside the range of the 1996 paper the first filter overflows or
+  underflows, and can produce a NaN, before its guard rejects the result and
+  the integer stage decides. The sign returned is exact; the flags are
+  raised (seen for all four predicates with coordinates of about 2^1022 and
+  of about 2^-998, in the Apple clang build);
+- inside that range a build may raise overflow or underflow although no
+  operation of the source does. The arm64 builds of Apple clang 21 and of
+  LLVM clang 22 do, for `insphere` calls with coordinates above about 2^146
+  or below about 2^-146. The cause is in the disassembly. `permanent` is a
+  sum of four terms, each a sum of products of degree 3 times one of the
+  four lifted coordinates `alift` ... `dlift`. The compiler computes its
+  last addition, `(first three terms) + (...) * dlift`, in two-lane vector
+  registers: one multiplication (`fmul.2d`, at `shewchuk_insphere + 0x270`
+  in the Apple clang build) whose first lane is the product the source asks
+  for and whose second lane multiplies the sum of the first three terms,
+  which sits in that lane on its way to the addition, by `blift`. That
+  second product has degree 7 in the coordinates, where the source has
+  nothing above degree 5; nothing reads it (the following addition's first
+  lane is `permanent`). It overflows from 2^(1024/7), about 2^146, on. With
+  the overflow trap enabled the trap is taken at that instruction, and at
+  the same instruction for underflow. GCC 16 on the same machine, GCC and
+  clang on Linux (x86-64 and arm64) and MSVC raise neither flag on these
+  inputs. The returned values are unaffected.
+
+So the predicates must not be called with floating-point traps enabled, and
+a caller that uses the flags for something else must clear them after a
+call. `library.fp_environment.default` prints, per predicate, how many calls
+of this kind raise the two flags in the build at hand; it does not fail on
+them.
+
+### The check: `shewchuk_fp_environment()`
+
+`int shewchuk_fp_environment(void)` (`shewchuk::fp_environment()` in C++;
+`include/shewchuk/predicates.h`, `src/fp_environment.cpp`) tells a caller
+whether the calling thread is, at the time of the call, in the environment
+of assumptions 1 and 4, with no trap enabled. It returns 0 only if so, and
+in every other case, also when it cannot tell, the bitwise OR of:
+
+| Constant | Value | Meaning | What a predicate called now can do |
+|---|--:|---|---|
+| `SHEWCHUK_FP_ROUNDING_NOT_NEAREST` | 1 | the rounding mode is not round-to-nearest | return a wrong sign (table above) |
+| `SHEWCHUK_FP_SUBNORMALS_ARE_ZERO` | 2 | results in the subnormal range are replaced by zero, or subnormal operands are read as zero | return a wrong sign (table above) |
+| `SHEWCHUK_FP_TRAPS_ENABLED` | 4 | at least one floating-point exception is set to trap | stop the program: the predicates raise flags on ordinary calls. The signs are not affected |
+| `SHEWCHUK_FP_UNKNOWN` | 8 | the function cannot tell: it has no way to read the environment, or all of it, on this target, or the processor is in a mode in which the predicates have not been examined | unknown |
+
+The predicates do not call it, so nothing is added to a predicate call, and
+`src/predicates.cpp` and its object code are what they were. The function
+only reads: it changes no control bit, raises and clears no exception flag,
+has no state, performs no floating-point operation (its object code on arm64
+is one read of the register and about 17 integer instructions), and can be
+called from any thread, also with traps enabled. That it writes nothing is
+tested: `library.fp_environment_function.*` compares the thread's control
+and status registers before and after each of the three calls it makes
+around an environment, once with every exception flag raised before each
+call and once with none raised.
+
+**What is read.**
+
+| Target | Read | Tested |
+|---|---|---|
+| x86-64 (GCC, clang) | `MXCSR`, with `stmxcsr` in a volatile assembler statement | every Linux leg on x86-64 |
+| x86-64 (MSVC) | `MXCSR`, with the intrinsic `_mm_getcsr()` | the three Windows legs |
+| 32-bit x86 with SSE2 arithmetic (GCC, clang) | `MXCSR`, as for x86-64 | the two i386 legs |
+| arm64 (GCC, clang) | `FPCR`, with `mrs` in a volatile assembler statement | the arm64 legs, Linux and macOS |
+| arm64 (MSVC) | `FPCR`, with `_ReadStatusReg()` | **not in CI.** Run by hand on a hosted Windows arm64 runner (MSVC 19.52), where the tests of the function pass; the traps and the bits of FEAT_AFP cannot be set there, and those tests are skipped |
+| every other target, among them 32-bit x86 with MSVC and Arm64EC | the rounding mode, with `fegetround()`; `SHEWCHUK_FP_UNKNOWN` is always set | on every CI leg, by compiling this code under another name (`library.fp_environment_function.portable`); on no such target |
+
+On a target of the last row the function never returns 0: it does not answer
+"default" for an environment it cannot see. The tests that require 0 in a
+thread that has changed nothing (`library.api`, `library.api_c`,
+`library.fp_environment_function.*` for the shipped library) therefore fail
+on such a target by construction. No such target has been built; the
+failure is what tells a port that the register of its processor has to be
+added.
+
+**x86: `MXCSR`, and not the x87 control word.** The library's arithmetic on
+doubles is SSE2 arithmetic (a build for x87 arithmetic is refused, assumption
+1), and `MXCSR` is the register that governs it: rounding control,
+flush-to-zero (`FTZ`), denormals-are-zero (`DAZ`) and the six exception
+masks. It is read directly, not through `fegetround()`: glibc's
+`fegetround()` returns the rounding mode of the x87 control word only, and a
+caller can change `MXCSR` without it (`_mm_setcsr()`,
+`_MM_SET_ROUNDING_MODE()`). The x87 control word is not read at all:
+
+- on x86-64 the library's object code contains no x87 instruction (looked
+  for in the disassembly of the GCC 15.2 and clang 21.1 builds, for baseline
+  x86-64 and for x86-64-v3: none among 48,563 to 73,226 instructions);
+- on 32-bit x86 a function that returns a `double` returns it on the x87
+  register stack, and that is all the library uses x87 for: the only x87
+  instructions in its object code are the load (`fldl`) with which each of
+  the four `double`-returning predicates returns its value, and the store
+  (`fstpl`) with which a `_sign` function takes the value of the predicate
+  it calls (GCC 15.2: 5 and 1; clang 21.1: 10 and 3; no arithmetic, no
+  conversion, nothing that touches the control word). A load and a store of
+  a value that is a double already are not rounded, whatever the x87
+  rounding and precision controls say, so those controls change nothing the
+  library computes. An unmasked x87 exception could trap on such a load only
+  for a signalling NaN or a subnormal number. That the predicates return
+  neither is an argument from the code and not a test: a NaN they return is
+  the result of an operation, hence quiet, and the value of a floating-point
+  stage is returned only inside the floating-point domain or under a guard
+  of the first filter, where a nonzero determinant is no smaller than about
+  2^-914.
+
+**arm64: which bits of `FPCR`.** `src/fp_environment_bits.h` decodes both
+registers by one rule: every bit is one the file names, or it sets
+`SHEWCHUK_FP_UNKNOWN`. A control bit of a later processor is therefore never
+read as "default".
+
+| Bits of `FPCR` | Reported as | Why |
+|---|---|---|
+| `RMode` (22, 23) not 00 | rounding not nearest | |
+| `FZ` (24) | subnormals are zero | flushes results, and operands unless `AH` is set |
+| `FIZ` (0), FEAT_AFP | subnormals are zero | a subnormal operand is read as zero whatever `FZ` says: what `MXCSR.DAZ` is on x86. Seen on an Apple M4: with `FIZ` alone the processor behaves as the denormals-are-zero mode of x86 |
+| `IOE`, `DZE`, `OFE`, `UFE`, `IXE` (8 to 12), `IDE` (15) | traps enabled | on a processor without trapped exceptions these bits cannot be set |
+| `AH` (1), `NEP` (2), FEAT_AFP | unknown | the alternate handling that makes arm64 arithmetic resemble x86's. `AH` changes which NaN an invalid operation returns, when underflow is detected, what `FZ` does, and what `FMAX`, `FMIN` and a few other instructions return; `NEP` makes a scalar instruction keep the upper lanes of an operand in its destination, where compiled code expects zeros. Neither changes the result of `+`, `-` or `*` on doubles that are not NaN, but the library was not compiled for a thread that has them set, and no CI runner has FEAT_AFP |
+| `DN` (25), `AHP` (26), `FZ16` (19), `EBF` (13), `Len`, `Stride` | nothing | which NaN is returned; half precision; BFloat16; no function in AArch64 state |
+| every other bit | unknown | reserved today |
+
+Two observations about `AH` and `NEP`, which the function does not go by.
+The floating-point instructions in the object code of `src/predicates.cpp`
+in the three arm64 builds of the development machine (Apple clang 21, LLVM
+clang 22, GCC 16) are additions, subtractions, multiplications, negations,
+absolute values, comparisons and moves (`fadd`, `faddp`, `fsub`, `fabd`,
+`fmul`, `fnmul`, `fneg`, `fabs`, `fcmp`, `fcmpe`, `fccmp`, `fcmeq`, `fcsel`,
+`fmov`): none of `FMAX`, `FMIN` or the reciprocal estimates, whose results
+`AH` changes for operands that are not NaN. And with either
+bit or both set for the whole process on an Apple M4, the Apple clang 21
+build returned the recorded value hash on the 920,000 cases of the quick
+corpus (`differential.library`) and passed `library.input_domain`. That is
+one build on one processor.
+
+**The read is not folded, and not answered from an earlier one.** A compiler
+that is not told otherwise assumes the default environment and computes
+what it can at compile time. A "read" by way of arithmetic (is 1 + 2^-60
+still 1?) is therefore folded to "default" before the program runs. And a
+read that the optimizer takes for a function of nothing, or of nothing that
+changed, is answered with the value of an earlier one across the caller's
+change of mode, once link-time optimization lets it see the function next
+to its caller. So with GCC and clang the register is read by a *volatile*
+assembler statement (`stmxcsr`, `mrs`), with MSVC, which has no assembler
+statements for these targets, by an intrinsic (`_mm_getcsr()`,
+`_ReadStatusReg()`), and the fallback asks `fegetround()` through a
+volatile pointer, so that the compiler does not know what is called.
+`library.fp_environment_function.lto_fast_math_caller` and
+`.lto_fast_math_caller_portable` test it in a caller compiled with
+`-O3 -ffast-math` and link-time optimization, into which GCC 16, LLVM clang
+22 and Apple clang 21 inline the function on arm64 (three reads of `FPCR`
+in the caller's disassembly, one before, one inside and one after the
+change of mode). Each of these precautions was arrived at by seeing the
+function give a stale answer without it, and each is held in place by those
+two tests and by nothing else:
+
+- without the word `volatile` in the assembler statement, each of the three
+  compilers leaves one read in the caller where there were three, and the
+  function returns inside the mode what it returned before it (arm64);
+- with the intrinsic `_mm_getcsr()` in place of the assembler statement,
+  clang 21 on x86-64 gave stale answers in programs built with a sanitizer.
+  With `-fsanitize=thread` the caller got the first answer three times
+  although its object code executes `stmxcsr` three times; with
+  `-fsanitize=address,undefined` two of its three calls of the function
+  were removed, and in the test's `main()` the function did not return 0
+  after flush-to-zero had been switched off. Without
+  a sanitizer the same compiler keeps all three reads and returns the right
+  values. What makes the difference inside the compiler was not
+  established. The first version of this function used the intrinsic, and
+  the two sanitizer legs of the CI are what found it;
+- with a direct call of `fegetround()`, GCC 16 uses the value of the call
+  before the change again for the call inside it, when the change is made
+  by an instruction and nothing is stored in between: GCC takes
+  `fegetround()` for a function whose value depends on memory only. (The
+  two clangs keep every call.)
+
+In all three cases every other test still passes: where the function is
+called in the library as it is shipped, without link-time optimization, the
+optimizer never sees the function next to its caller. For MSVC the
+intrinsics are all there is; the tests pass there, with whole-program
+optimization as well, and nothing more is known.
+
+**What the function cannot know.**
+
+- Anything but the present state of the calling thread. Code that runs after
+  the check can change the environment: a library call, a signal handler,
+  the start-up code of a module loaded later. Every thread has its own
+  environment, and what a new thread starts with is the platform's choice.
+- How the library was built. A 0 says nothing about assumption 2: a library
+  compiled with contraction or fast-math returns wrong signs in the default
+  environment ([building.md](building.md)).
+- Whether a trap that is enabled would fire on a given call.
+
+**Start-up code of fast-math programs.** A program linked with `-ffast-math`
+by GCC or clang on Linux starts with flush-to-zero enabled for the whole
+process (`crtfastmath.o`; seen on the hosted runners for x86-64, 32-bit x86
+and arm64). That is how a caller gets into a foreign environment without
+having asked for one, and the function reports it:
+`library.fp_environment_function.fast_math_start_up` links such a program,
+asks before anything else has run, and requires both that the processor
+flushes and that the function said so.
+
+Tested by `library.fp_environment_function.*`, with a negative control
+([testing.md](testing.md#the-function-that-reports-the-environment)).
+
 ### Callers' flags and link-time optimization
 
-Assumption 2 is about the library's translation unit only. Code that calls
+Assumption 2 is about the translation unit of the predicates,
+`src/predicates.cpp`, only. Code that calls
 the library may be compiled with any flags, including `-Ofast` /
 `-ffast-math`, and the whole program may be link-time optimized (`-flto`,
 `CMAKE_INTERPROCEDURAL_OPTIMIZATION`, MSVC `/GL`), with those flags on the
@@ -81,7 +379,13 @@ compiled (for example passing `-fp-contract=fast` to the LLVM back end
 through the linker), and compiling `src/predicates.cpp` outside the project's
 build system without the flags of `cmake/StrictFloatingPoint.cmake`. A
 program linked with `-ffast-math` may also start with flush-to-zero enabled
-(GCC links `crtfastmath.o` on some targets), which is assumption 4.
+(GCC links `crtfastmath.o` on some targets), which is assumption 4, and
+which [`shewchuk_fp_environment()`](#the-check-shewchuk_fp_environment)
+reports.
+
+Which builds are tested, which are refused at configure or compile time, and
+which are neither is listed in
+[building.md](building.md#supported-refused-and-unsupported-build-configurations).
 
 ## Building blocks
 
@@ -110,9 +414,26 @@ names are those of the paper (section 4.3 and Figure 21) and of the test suite
 `src/constants.h`.
 
 A stage that is "certified" returns its approximation `det` only if
-`|det| >= errbound`, where `errbound` bounds the distance between `det` and
-the exact determinant; then `det` has the exact sign. Otherwise the next
-stage runs.
+`|det| >= errbound` (`>` in the first filters of `orient3d`, `incircle` and
+`insphere`); then `det` has the exact sign. Otherwise the next stage runs.
+What the comparison rests on is
+
+    |det - determinant| <= errbound + r max(0, |det| - errbound)
+
+with `r` = ε for stage A, at most 3ε + 8ε² for stage B and 0 for stage C.
+`errbound` is not a bound on the distance between `det` and the determinant:
+it leaves out the rounding of the last operation that forms `det`, which is
+at most `r |det|`, and the paper accounts for that in the comparison instead
+(section 4.3: "A has the correct sign if (1 - ε)|A| > ...", solved for `|A|`;
+for stage B the rounding of `estimate`, Theorem 23). So the distance is within
+`errbound` wherever a stage does not certify; where it does, the distance can
+exceed `errbound` and is still below `|det|`. Measured: in the first test of
+`orient2d` it exceeds `errbound` by up to 12% on calls whose two products do
+not cancel. `library.filter_soundness` checks the claim, with the determinant
+computed exactly, at every evaluation of stage A of each predicate and of
+stages B and C of `orient2d` ([testing.md](testing.md)); for the other
+stages of the other predicates the form of the claim is taken over from
+`orient2d` and is not tested.
 
 ### The integer stage (I), all four predicates
 
@@ -364,7 +685,7 @@ and +1 means that there was no determinant to take the sign of.
 
 The sign-returning functions are the double-returning ones followed by
 `value > 0 ? 1 : value < 0 ? -1 : value == 0 ? 0 : SHEWCHUK_SIGN_NOT_FINITE`,
-inside the library's translation unit (a caller compiled with
+inside the translation unit of the predicates (a caller compiled with
 `-ffinite-math-only` could not make the last comparison). That this is the
 contract above follows from [proofs/input-domain.md](proofs/input-domain.md),
 Theorem 4: the double-returning function returns a finite value with the
@@ -390,13 +711,26 @@ every non-finite call of the input-domain test, by `library.input_domain`.
   its parts are proofs, which rest on a premise about the 1996 code that was
   established by reading it, and what the tests can and cannot show (a sign
   test cannot validate a threshold: loosened guard floors pass every test).
+- Established by test, on the corpus: at every evaluation of a first filter
+  and of stages B and C of `orient2d`, the estimate is within what the error
+  bound allows of the exact determinant (the claim under [Stages](#stages),
+  `library.filter_soundness`), and each stage of `orient2d`, run on every
+  case, decides only with the exact sign (`library.orient2d_forced_stages`).
 - Not established by test, and not re-proved here: that each error-bound
-  constant is large enough. A loosened constant can pass every sign test
-  (issue #11). Until independent derivations exist under `docs/proofs/`, the
-  constants rest on the paper and on decades of use.
+  constant is large enough for every input. A loosened constant can pass
+  every sign test (issue #11; [mutation.md](mutation.md) lists, mutant by
+  mutant, what the tests, the `static_assert`s or nothing stops), and it
+  passes the check above too unless it is loosened by more than the corpus
+  leaves room for: no evaluation of the deep corpus needs more than 0.48 of
+  the bound of `incircle`'s first filter or 0.36 of `insphere`'s, so a
+  leading factor of 5 in place of 10, or of 6 in place of 16, goes unnoticed
+  ([testing.md](testing.md) has the table). Until independent derivations
+  exist under `docs/proofs/`, the constants rest on the paper and on decades
+  of use.
 - Any future change to a constant, a filter expression, a guard, an expansion
   routine or a buffer capacity must update this ledger and add its derivation
-  (issue #11).
+  (issue #11). What such a change has to bring with it is in
+  [CONTRIBUTING.md](../CONTRIBUTING.md), "The proof gate".
 
 ## Differences from the 1996 code
 
@@ -425,7 +759,13 @@ Same operations, arranged differently (no value changes; `orient2d` only):
   `differential.library` and `differential.library_portable` must both
   reproduce the recorded value hash, on every platform of the CI. The
   estimate of stage B is `estimate(4, B)` written out,
-  `((B[0] + B[1]) + B[2]) + B[3]`.
+  `((B[0] + B[1]) + B[2]) + B[3]`. (The order of that sum does not change a
+  value the library returns: behind a first test that did not certify, `B`
+  has at most two nonzero components. That is an argument, given in
+  `tests/test_orient2d_stage_b_estimate.cpp` and checked there exhaustively
+  in small floating-point formats and on samples, not a proof under
+  `docs/proofs/`. The same test checks the order against the 1996 function
+  where it is visible, with stage B forced onto other calls.)
 - **Stage D recomputes its inputs.** `orient2dadapt()` ends after stage C;
   `orient2d_after_stage_c()` asks the integer stage and, if that declines,
   `orient2d_stage_d()` computes the differences, the expansion `B` and the

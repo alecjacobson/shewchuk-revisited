@@ -36,7 +36,19 @@
  * This holds in the default floating-point environment: rounding to nearest,
  * and subnormal numbers enabled. A thread that has selected another rounding
  * mode, or flush-to-zero / denormals-are-zero (as -ffast-math start-up code
- * does on some platforms), can get wrong signs.
+ * does on some platforms), can get wrong signs: zero for a nonzero
+ * determinant, and the opposite of the exact sign. The functions neither
+ * check nor change the rounding mode or the handling of subnormal numbers.
+ * shewchuk_fp_environment(), declared below, tells a caller whether the
+ * calling thread is in that environment.
+ *
+ * Floating-point exception flags: the functions may raise inexact (on most
+ * calls), overflow, underflow and invalid, also on calls whose exact sign
+ * they return, and in some builds on inputs for which no operation of the
+ * source overflows or underflows. The flags a call leaves behind mean
+ * nothing. Do not call the functions with floating-point traps enabled: a
+ * raised flag would then stop the program. (shewchuk_fp_environment()
+ * reports enabled traps as well.)
  *
  * The functions are defined in the compiled library, which the project's
  * build compiles with the floating-point flags exactness depends on. The code
@@ -68,11 +80,60 @@ int shewchuk_incircle_sign(const double *pa, const double *pb, const double *pc,
 int shewchuk_insphere_sign(const double *pa, const double *pb, const double *pc,
                            const double *pd, const double *pe);
 
+/* shewchuk_fp_environment() says whether the calling thread is, at the time
+ * of the call, in the floating-point environment in which the predicates
+ * above return the exact sign. It returns 0 only if the thread rounds to
+ * nearest, subnormal numbers are neither replaced by zero as results nor read
+ * as zero as operands, and no floating-point exception traps. In every other
+ * case, also when it cannot tell, it returns the bitwise OR of those of the
+ * four constants below that apply. Any value other than 0 means: do not rely
+ * on a predicate called now.
+ *
+ * It reads the control register of the thread (MXCSR on x86-64 and on 32-bit
+ * x86 with SSE2 arithmetic, FPCR on arm64) at every call, and it only reads:
+ * it changes no control bit, raises and clears no exception flag, keeps no
+ * state, and may be called from any thread, also while traps are enabled.
+ * Where the library has no way to read the register (any other processor;
+ * 32-bit x86 with MSVC; Arm64EC), it asks the C library for the rounding
+ * mode and always sets SHEWCHUK_FP_UNKNOWN: it does not return 0 for an
+ * environment it cannot see.
+ *
+ * What it cannot know:
+ *   - anything but the present state of the calling thread. Code that runs
+ *     after the check can change the environment (a library call, a signal
+ *     handler, the start-up code of a module loaded later), every other
+ *     thread has an environment of its own, and what a new thread starts
+ *     with is the platform's choice. Check in the thread that calls the
+ *     predicates, as close to the calls as the cost allows;
+ *   - how the library was built. A 0 says nothing about the flags
+ *     src/predicates.cpp was compiled with, which exactness depends on as
+ *     much (see the end of the comment at the top of this file).
+ * The predicates themselves do not call it. */
+int shewchuk_fp_environment(void);
+
+/* The rounding mode is not round-to-nearest. Wrong signs are possible. */
+#define SHEWCHUK_FP_ROUNDING_NOT_NEAREST 1
+/* Results in the subnormal range are replaced by zero, or subnormal operands
+ * are read as zero (flush-to-zero, denormals-are-zero: MXCSR.FTZ, MXCSR.DAZ;
+ * FPCR.FZ, FPCR.FIZ). Wrong signs are possible. */
+#define SHEWCHUK_FP_SUBNORMALS_ARE_ZERO 2
+/* At least one floating-point exception is set to trap. The signs are not
+ * affected, but the predicates raise exception flags on ordinary calls, and
+ * with a trap enabled such a call stops the program. */
+#define SHEWCHUK_FP_TRAPS_ENABLED 4
+/* The function cannot tell. Either the library has no way to read the
+ * environment, or all of it, on this target, or the processor is in a mode
+ * in which the predicates have not been examined: on arm64 the alternate
+ * handling of FEAT_AFP (FPCR.AH, FPCR.NEP), and on x86 and arm64 any control
+ * bit that this version of the library does not know. */
+#define SHEWCHUK_FP_UNKNOWN 8
+
 #ifdef __cplusplus
 } /* extern "C" */
 
-/* The same functions as shewchuk::orient2d(...), shewchuk::orient2d_sign(...)
- * etc., and the constant as shewchuk::sign_not_finite. */
+/* The same functions as shewchuk::orient2d(...), shewchuk::orient2d_sign(...),
+ * shewchuk::fp_environment() etc., and the constants as
+ * shewchuk::sign_not_finite, shewchuk::fp_rounding_not_nearest etc. */
 namespace shewchuk {
 
 inline constexpr int sign_not_finite = SHEWCHUK_SIGN_NOT_FINITE;
@@ -104,6 +165,13 @@ inline double insphere(const double *pa, const double *pb, const double *pc, con
                        const double *pe) {
   return shewchuk_insphere(pa, pb, pc, pd, pe);
 }
+
+inline constexpr int fp_rounding_not_nearest = SHEWCHUK_FP_ROUNDING_NOT_NEAREST;
+inline constexpr int fp_subnormals_are_zero = SHEWCHUK_FP_SUBNORMALS_ARE_ZERO;
+inline constexpr int fp_traps_enabled = SHEWCHUK_FP_TRAPS_ENABLED;
+inline constexpr int fp_unknown = SHEWCHUK_FP_UNKNOWN;
+
+inline int fp_environment() { return shewchuk_fp_environment(); }
 
 } /* namespace shewchuk */
 #endif

@@ -27,6 +27,13 @@ int main(void) {
   a[0] = zero / zero; /* a NaN */
   failures += !(shewchuk_orient2d_sign(a, b, c) == SHEWCHUK_SIGN_NOT_FINITE);
   failures += !(SHEWCHUK_SIGN_NOT_FINITE != 0);
+  /* Nothing has changed the floating-point environment of this thread. (0 is
+   * returned where the library reads the control register: x86 with SSE2
+   * arithmetic, arm64. On a target of its fallback code the function never
+   * returns 0 and this check fails by construction.) */
+  failures += !(shewchuk_fp_environment() == 0);
+  failures += !((SHEWCHUK_FP_ROUNDING_NOT_NEAREST | SHEWCHUK_FP_SUBNORMALS_ARE_ZERO |
+                 SHEWCHUK_FP_TRAPS_ENABLED | SHEWCHUK_FP_UNKNOWN) == 15);
 
   if (failures) {
     printf("FAIL: public interface from C (%d failed checks)\n", failures);

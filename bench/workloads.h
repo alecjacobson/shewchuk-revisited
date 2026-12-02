@@ -72,6 +72,13 @@ struct WorkloadSpec {
   // The workload whose stream of candidates this one draws (its own if
   // null): with the same components and filters, the same cases.
   const char* same_cases_as = nullptr;
+  // Only for a Delaunay replay workload (delaunay_stream.h), which has no
+  // components and takes its number of calls from the triangulation: the
+  // dimension (2 or 3; 0 for every other workload), the point-set family and
+  // the number of points at scale 1.
+  int dimension = 0;
+  const char* point_set = nullptr;
+  long points = 0;
 };
 
 // All workloads, in a fixed order: the standard ones, then the opt-in ones.

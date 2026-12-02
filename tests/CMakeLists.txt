@@ -75,7 +75,8 @@ shewchuk_add_library_variant(shewchuk_predicates_portable shewchuk_portable_
 
 # --- Support library shared by the test executables
 add_library(shewchuk_test_support STATIC
-  generators.cpp implementations.cpp oracle.cpp oracle_gmp.cpp)
+  generators.cpp implementations.cpp oracle.cpp oracle_gmp.cpp
+  delaunay.cpp point_sets.cpp predicate_tap.cpp)
 target_include_directories(shewchuk_test_support PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(shewchuk_test_support PUBLIC
   shewchuk_ref shewchuk_ref_staged shewchuk_predicates shewchuk_predicates_hooked
@@ -144,7 +145,7 @@ endif()
 # --- Test executables
 foreach(name test_oracle test_oracle_gmp test_stage_coverage differential
     test_constants test_expansions test_threads test_orient2d_first_test
-    test_input_domain)
+    test_input_domain test_delaunay)
   add_executable(${name} ${name}.cpp)
   target_link_libraries(${name} PRIVATE shewchuk_test_support)
   if(MSVC)
@@ -352,6 +353,10 @@ if(TARGET shewchuk_comparator_geometric_predicates)
     differential --impl geometric_predicates --tier quick --check-golden --comparator --known-wrong)
 endif()
 
+# The Delaunay triangulators that produce the realistic call streams of the
+# benchmarks (delaunay.h), validated with the exact oracle.
+shewchuk_add_test(delaunay.triangulators test_delaunay quick)
+
 # The integer stage on its own; see test_integer_stage.cpp.
 shewchuk_add_test(integer_stage.unit test_integer_stage quick)
 shewchuk_add_test(integer_stage.portable test_integer_stage_portable quick)
@@ -370,13 +375,172 @@ endif()
 shewchuk_add_test(library.lto_fast_math_caller test_lto_caller exact)
 shewchuk_add_test(negative_control.lto_fast_math_caller test_lto_caller contracted)
 
-# The shipped library exports the four predicates, each in its two forms, and
-# nothing else. (Skipped
+# --- The floating-point environment (test_fp_environment.cpp) ----------------
+# What the predicates do when the caller has changed the rounding mode or
+# enabled flush-to-zero / denormals-are-zero: one test per mode, so that a
+# mode this platform cannot set is reported as skipped by itself. The integer
+# stage (src/integer_stage.h) is compiled into the test, which calls it alone.
+# This block depends on nothing below it.
+add_executable(test_fp_environment test_fp_environment.cpp)
+target_link_libraries(test_fp_environment PRIVATE shewchuk_test_support)
+target_include_directories(test_fp_environment PRIVATE "${PROJECT_SOURCE_DIR}/src")
+if(MSVC)
+  # The library's insphereexact() and the integer stage's wide tier need a
+  # few hundred KB of stack.
+  target_link_options(test_fp_environment PRIVATE /STACK:8388608)
+endif()
+foreach(mode default round_up round_down round_toward_zero flush_to_zero denormals_are_zero
+    flush_to_zero_and_denormals_are_zero)
+  shewchuk_add_test(library.fp_environment.${mode} test_fp_environment ${mode})
+endforeach()
+
+# --- shewchuk_fp_environment() (test_fp_environment_function.cpp) -------------
+# The exported function that reports the floating-point environment of the
+# calling thread, called in every environment the test can put a thread in.
+# One test per environment, so that one this platform cannot set is reported
+# as skipped by itself. The code that calls the function
+# (fp_environment_caller.cpp) is compiled several times:
+#   for test_fp_environment_function, with the flags of the tests:
+#     against the shipped library;
+#     against a copy of src/fp_environment.cpp built with
+#       SHEWCHUK_FP_ENVIRONMENT_PORTABLE, the code of the targets whose
+#       control register the library cannot read, under another symbol name;
+#     as the NEGATIVE CONTROL, with a function that returns 0 in every
+#       environment in place of the library's;
+#     as the two NEGATIVE CONTROLS of the check that the function writes
+#       nothing, with the library's function followed by a store that clears
+#       the exception flags of the thread, and by one that raises them;
+#   for test_fp_environment_function_fast_math, with -O3 -ffast-math (MSVC:
+#     /fp:fast) and link-time optimization, against a copy of
+#     src/fp_environment.cpp built the way a consumer with those flags and
+#     interprocedural optimization gets it (the consumer's flags first, the
+#     project's last), and against such a copy of the portable code, in a
+#     program linked with the fast-math flags. With
+#     GCC and clang on Linux that link also brings start-up code that enables
+#     flush-to-zero for the whole process (crtfastmath.o), which the function
+#     has to report: library.fp_environment_function.fast_math_start_up.
+# This block uses lto_supported, the result of check_ipo_supported() above,
+# and depends on nothing below it.
+find_package(Threads REQUIRED)
+# (The caller includes no header of the library: it declares the function it
+# calls, whose name the build may give it.)
+function(shewchuk_add_fp_environment_caller target)
+  add_library(${target} OBJECT fp_environment_caller.cpp)
+  target_compile_definitions(${target} PRIVATE ${ARGN})
+  target_link_libraries(${target} PRIVATE shewchuk_sanitize)
+endfunction()
+# A copy of the function, with the project's strict flags last as in the
+# shipped library.
+function(shewchuk_add_fp_environment_copy target)
+  add_library(${target} OBJECT "${PROJECT_SOURCE_DIR}/src/fp_environment.cpp")
+  target_compile_definitions(${target} PRIVATE ${ARGN})
+  target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/include")
+  target_link_libraries(${target} PRIVATE shewchuk_strict_fp shewchuk_sanitize)
+endfunction()
+function(shewchuk_add_fp_environment_test target)
+  add_executable(${target} test_fp_environment_function.cpp)
+  # src: fp_environment_bits.h, whose decoding of the registers the test checks.
+  target_include_directories(${target} PRIVATE
+    "${PROJECT_SOURCE_DIR}/include" "${PROJECT_SOURCE_DIR}/src")
+  target_link_libraries(${target} PRIVATE shewchuk_sanitize Threads::Threads)
+  if(MSVC)
+    target_compile_options(${target} PRIVATE /W3)
+  else()
+    target_compile_options(${target} PRIVATE -Wall -Wextra)
+  endif()
+  foreach(objects ${ARGN})
+    target_sources(${target} PRIVATE $<TARGET_OBJECTS:${objects}>)
+  endforeach()
+endfunction()
+
+shewchuk_add_fp_environment_caller(shewchuk_fp_environment_caller
+  SHEWCHUK_FP_ENVIRONMENT_CALLER=shewchuk_test_fp_environment_caller)
+shewchuk_add_fp_environment_caller(shewchuk_fp_environment_caller_portable
+  SHEWCHUK_FP_ENVIRONMENT_CALLER=shewchuk_test_fp_environment_caller_portable
+  SHEWCHUK_FP_ENVIRONMENT_FUNCTION=shewchuk_fp_environment_portable)
+shewchuk_add_fp_environment_copy(shewchuk_fp_environment_portable
+  SHEWCHUK_FP_ENVIRONMENT_PORTABLE shewchuk_fp_environment=shewchuk_fp_environment_portable)
+shewchuk_add_fp_environment_caller(shewchuk_fp_environment_caller_always_default
+  SHEWCHUK_FP_ENVIRONMENT_CALLER=shewchuk_test_fp_environment_caller_always_default
+  SHEWCHUK_FP_ENVIRONMENT_CALLER_ALWAYS_DEFAULT)
+shewchuk_add_fp_environment_caller(shewchuk_fp_environment_caller_clears_flags
+  SHEWCHUK_FP_ENVIRONMENT_CALLER=shewchuk_test_fp_environment_caller_clears_flags
+  SHEWCHUK_FP_ENVIRONMENT_CALLER_THEN=shewchuk_test_clear_exception_flags)
+shewchuk_add_fp_environment_caller(shewchuk_fp_environment_caller_raises_flags
+  SHEWCHUK_FP_ENVIRONMENT_CALLER=shewchuk_test_fp_environment_caller_raises_flags
+  SHEWCHUK_FP_ENVIRONMENT_CALLER_THEN=shewchuk_test_raise_exception_flags)
+shewchuk_add_fp_environment_test(test_fp_environment_function
+  shewchuk_fp_environment_caller shewchuk_fp_environment_caller_portable
+  shewchuk_fp_environment_portable shewchuk_fp_environment_caller_always_default
+  shewchuk_fp_environment_caller_clears_flags shewchuk_fp_environment_caller_raises_flags)
+target_link_libraries(test_fp_environment_function PRIVATE shewchuk::predicates)
+
+if(MSVC)
+  set(fp_environment_fast_math_flags /fp:fast)
+else()
+  set(fp_environment_fast_math_flags -O3 -ffast-math)
+endif()
+string(REPLACE ";" " " fp_environment_fast_math_text "${fp_environment_fast_math_flags}")
+# A target's own options precede those of the interface libraries it links,
+# so the strict flags come last on the copy of the function, as they do in
+# the shipped library.
+set(fp_environment_fast_math_targets
+  shewchuk_fp_environment_caller_fast_math shewchuk_fp_environment_fast_math
+  shewchuk_fp_environment_caller_portable_fast_math shewchuk_fp_environment_portable_fast_math)
+shewchuk_add_fp_environment_caller(shewchuk_fp_environment_caller_fast_math
+  SHEWCHUK_FP_ENVIRONMENT_CALLER=shewchuk_test_fp_environment_caller)
+shewchuk_add_fp_environment_copy(shewchuk_fp_environment_fast_math)
+shewchuk_add_fp_environment_caller(shewchuk_fp_environment_caller_portable_fast_math
+  SHEWCHUK_FP_ENVIRONMENT_CALLER=shewchuk_test_fp_environment_caller_portable
+  SHEWCHUK_FP_ENVIRONMENT_FUNCTION=shewchuk_fp_environment_portable)
+shewchuk_add_fp_environment_copy(shewchuk_fp_environment_portable_fast_math
+  SHEWCHUK_FP_ENVIRONMENT_PORTABLE shewchuk_fp_environment=shewchuk_fp_environment_portable)
+foreach(target ${fp_environment_fast_math_targets})
+  target_compile_options(${target} PRIVATE ${fp_environment_fast_math_flags})
+endforeach()
+shewchuk_add_fp_environment_test(test_fp_environment_function_fast_math
+  ${fp_environment_fast_math_targets})
+target_compile_definitions(test_fp_environment_function_fast_math PRIVATE
+  SHEWCHUK_FP_ENVIRONMENT_FAST_MATH_BUILD=1
+  "SHEWCHUK_FP_ENVIRONMENT_FAST_MATH_FLAGS=\"${fp_environment_fast_math_text}\"")
+if(NOT MSVC)
+  target_link_options(test_fp_environment_function_fast_math PRIVATE
+    ${fp_environment_fast_math_flags})
+endif()
+if(lto_supported)
+  set_target_properties(${fp_environment_fast_math_targets}
+    test_fp_environment_function_fast_math PROPERTIES INTERPROCEDURAL_OPTIMIZATION ON)
+  target_compile_definitions(test_fp_environment_function_fast_math PRIVATE
+    SHEWCHUK_FP_ENVIRONMENT_HAVE_LTO=1)
+endif()
+
+foreach(what default round_up round_down round_toward_zero flush_to_zero denormals_are_zero
+    flush_to_zero_and_denormals_are_zero traps alternate_handling combined register_rounding
+    threads)
+  shewchuk_add_test(library.fp_environment_function.${what} test_fp_environment_function ${what})
+endforeach()
+shewchuk_add_test(library.fp_environment_function.portable
+  test_fp_environment_function all --subject portable)
+shewchuk_add_test(negative_control.fp_environment_function
+  test_fp_environment_function all --subject always_default --expect-failure)
+shewchuk_add_test(negative_control.fp_environment_function_clears_flags
+  test_fp_environment_function all --subject clears_flags --expect-written-flags)
+shewchuk_add_test(negative_control.fp_environment_function_raises_flags
+  test_fp_environment_function all --subject raises_flags --expect-written-flags)
+shewchuk_add_test(library.fp_environment_function.lto_fast_math_caller
+  test_fp_environment_function_fast_math all --require-lto)
+shewchuk_add_test(library.fp_environment_function.lto_fast_math_caller_portable
+  test_fp_environment_function_fast_math all --subject portable --require-lto)
+shewchuk_add_test(library.fp_environment_function.fast_math_start_up
+  test_fp_environment_function_fast_math start_up)
+
+# The shipped library exports the four predicates, each in its two forms,
+# shewchuk_fp_environment(), and nothing else. (Skipped
 # in sanitizer builds, whose runtime adds symbols of its own.)
 if(CMAKE_NM AND NOT MSVC AND NOT SHEWCHUK_SANITIZE)
   shewchuk_add_test(library.symbols
     "${CMAKE_COMMAND}" "-DNM=${CMAKE_NM}" "-DLIBRARY=$<TARGET_FILE:shewchuk_predicates>"
-    -DPREFIX=shewchuk_ -DEXPECTED_COUNT=8 -P "${PROJECT_SOURCE_DIR}/cmake/CheckSymbolPrefix.cmake")
+    -DPREFIX=shewchuk_ -DEXPECTED_COUNT=9 -P "${PROJECT_SOURCE_DIR}/cmake/CheckSymbolPrefix.cmake")
 endif()
 
 # No fused multiply-add in the library's object code (cmake/CheckNoFma.cmake).
@@ -424,6 +588,224 @@ if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT MSVC)
   set_tests_properties(library.refuses_x87 PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
 endif()
 
+# --- Build configurations (docs/building.md) ---------------------------------
+# What the build refuses, and the negative control for the part of fast-math
+# that is not contraction. This block depends on nothing below it.
+
+# The library refuses to compile under fast-math flags when the project's
+# strict flags are not there to undo them (cmake/CheckRefusesFastMath.cmake).
+shewchuk_add_test(library.refuses_fast_math
+  "${CMAKE_COMMAND}" "-DCXX=${CMAKE_CXX_COMPILER}" "-DFLAGS=${CMAKE_CXX_FLAGS}"
+  "-DKIND=${SHEWCHUK_FP_COMPILER_KIND}" "-DROOT=${PROJECT_SOURCE_DIR}"
+  "-DSYSROOT=${CMAKE_OSX_SYSROOT}"
+  -P "${PROJECT_SOURCE_DIR}/cmake/CheckRefusesFastMath.cmake")
+set_tests_properties(library.refuses_fast_math PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
+
+# A compiler whose floating-point flags the project does not know is refused
+# at configure time (cmake/CheckRefusesUnknownCompiler.cmake).
+shewchuk_add_test(library.refuses_unknown_compiler
+  "${CMAKE_COMMAND}" "-DROOT=${PROJECT_SOURCE_DIR}"
+  "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/refuses_unknown_compiler"
+  "-DGENERATOR=${CMAKE_GENERATOR}" "-DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
+  -P "${PROJECT_SOURCE_DIR}/cmake/CheckRefusesUnknownCompiler.cmake")
+
+# Negative control: the pristine file with reassociation allowed and
+# contraction off (test_negative_control_fast_math.cpp). The flags are the
+# three that make up -fassociative-math, the member of the fast-math family
+# that breaks the error-free transformations without a fused multiply-add;
+# -O2 is forced as for the other controls. MSVC has one switch for the whole
+# family, /fp:fast; contraction is taken out of it again by a pragma in
+# baseline/shewchuk_ref.c. Its optimization level is the configuration's: /O2
+# cannot be combined with the Debug flags, and without optimization /fp:fast
+# changes nothing, so in the Debug configuration the test reports itself as
+# skipped if the control is not caught.
+set(reassociated_flags "")
+if(SHEWCHUK_FP_COMPILER_KIND STREQUAL "gnu")
+  set(reassociated_flags
+    -O2 -fassociative-math -fno-signed-zeros -fno-trapping-math -ffp-contract=off)
+elseif(SHEWCHUK_FP_COMPILER_KIND STREQUAL "msvc")
+  set(reassociated_flags /fp:fast)
+endif()
+add_executable(test_negative_control_fast_math test_negative_control_fast_math.cpp)
+target_link_libraries(test_negative_control_fast_math PRIVATE shewchuk_test_support)
+if(MSVC)
+  target_link_options(test_negative_control_fast_math PRIVATE /STACK:8388608)
+endif()
+if(SHEWCHUK_FP_COMPILER_KIND STREQUAL "msvc")
+  target_compile_definitions(test_negative_control_fast_math PRIVATE
+    $<$<CONFIG:Debug>:SHEWCHUK_REASSOCIATED_REFERENCE_UNOPTIMIZED=1>)
+endif()
+if(reassociated_flags)
+  shewchuk_add_reference(shewchuk_ref_reassociated shewchuk_reassociated_)
+  target_compile_definitions(shewchuk_ref_reassociated PRIVATE
+    SHEWCHUK_REF_NEGATIVE_CONTROL_FAST_MATH)
+  target_compile_options(shewchuk_ref_reassociated PRIVATE ${reassociated_flags})
+  target_link_libraries(test_negative_control_fast_math PRIVATE shewchuk_ref_reassociated)
+  string(REPLACE ";" " " reassociated_flags_text "${reassociated_flags}")
+  target_compile_definitions(test_negative_control_fast_math PRIVATE
+    SHEWCHUK_HAVE_REASSOCIATED_REFERENCE=1
+    "SHEWCHUK_REASSOCIATED_FLAGS=\"${reassociated_flags_text}\"")
+else()
+  # The test is still registered and reports itself as skipped.
+  message(STATUS "The reassociation negative control is not available for a compiler of kind "
+    "'${SHEWCHUK_FP_COMPILER_KIND}': negative_control.fast_math will be skipped")
+endif()
+shewchuk_add_test(negative_control.fast_math test_negative_control_fast_math)
+if(reassociated_flags)
+  # ... and its object code has no fused multiply-add, so that what the control
+  # shows is not contraction. (With GCC and clang it is reassociation alone;
+  # MSVC's /fp:fast also makes exactinit() compute another epsilon, which the
+  # test prints.)
+  shewchuk_add_test(negative_control.fast_math_without_fma
+    "${CMAKE_COMMAND}" "-DOBJECT=$<TARGET_OBJECTS:shewchuk_ref_reassociated>"
+    "-DARCH=${target_arch}" ${disassembler_args}
+    -P "${PROJECT_SOURCE_DIR}/cmake/CheckNoFma.cmake")
+  set_tests_properties(negative_control.fast_math_without_fma PROPERTIES
+    SKIP_REGULAR_EXPRESSION "SKIPPED:")
+endif()
+
+# The contraction control (negative_control.fp_contract, the build with
+# contracted_flags at the top of this file) with clang on arm64. clang
+# contracts the 1996 file in a way that changes signs only where it tunes for
+# an Apple core, which is its default on macOS. Tuned for any other core, its
+# default on Linux, the contracted code returns about 100,000 other values on
+# the quick corpus and not one wrong sign (clang 16, 17 and 18 at -O1, -O2
+# and -O3, with and without the vectorizers; clang 18 and 21 at -O2 and -Os):
+# such a build would not be a negative control for the sign test. The same
+# reason as -mno-avx2 on x86-64. -mtune changes cost models only; the code
+# runs on every arm64 processor.
+if(TARGET shewchuk_ref_contracted AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
+    AND target_arch MATCHES "^(aarch64|arm64|ARM64)$")
+  target_compile_options(shewchuk_ref_contracted PRIVATE -mtune=apple-m1)
+endif()
+
+# Negative control for the other half of cmake/CheckNoFma.cmake: a call to the
+# C library's fma() is found in an object that makes one (fma_call.c).
+add_library(shewchuk_fma_call OBJECT fma_call.c)
+if(MSVC)
+  target_compile_options(shewchuk_fma_call PRIVATE /Oi-)
+else()
+  target_compile_options(shewchuk_fma_call PRIVATE -fno-builtin)
+endif()
+shewchuk_add_test(negative_control.no_fma_call
+  "${CMAKE_COMMAND}" "-DOBJECT=$<TARGET_OBJECTS:shewchuk_fma_call>" "-DARCH=${target_arch}"
+  ${disassembler_args} -DEXPECT_FMA_CALL=ON -P "${PROJECT_SOURCE_DIR}/cmake/CheckNoFma.cmake")
+set_tests_properties(negative_control.no_fma_call PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
+
+# Negative control for the instruction half, on the forms that a contracted
+# build of the library's two-lane code would contain: an object with six
+# vector fused multiply-adds and no other multiplication (fma_vector.c) must
+# be counted as six. Disassemblers do not write the vector forms the way they
+# write the scalar ones (fmla.2d for a Mach-O object), and the contracted
+# reference of negative_control.no_fma has more than a thousand scalar ones:
+# it is caught whether or not the vector ones are recognized. For MSVC, which
+# has no contracted reference, this is the only control that reads dumpbin's
+# disassembly.
+add_library(shewchuk_fma_vector OBJECT fma_vector.c)
+if(SHEWCHUK_FP_COMPILER_KIND STREQUAL "gnu")
+  # As for the other controls: the intrinsics are one instruction each at any
+  # level, but only an optimizing build keeps the multiply-subtract forms.
+  target_compile_options(shewchuk_fma_vector PRIVATE -O2)
+endif()
+shewchuk_add_test(negative_control.no_fma_vector
+  "${CMAKE_COMMAND}" "-DOBJECT=$<TARGET_OBJECTS:shewchuk_fma_vector>" "-DARCH=${target_arch}"
+  ${disassembler_args} -DEXPECT_FMA_COUNT=6 -P "${PROJECT_SOURCE_DIR}/cmake/CheckNoFma.cmake")
+set_tests_properties(negative_control.no_fma_vector PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
+
+# --- The aggregate job of the CI workflow (tools/check_ci_all_legs.sh) --------
+# all-legs, the job meant to be the one required status check, must need
+# every other job of .github/workflows/ci.yml. Its first step checks that; so
+# does ci.all_legs here, in every leg and on a developer's machine, before the
+# aggregate job gets to run. The negative control gives the check workflows
+# with a job that is not needed, in several ways of writing it, and one with
+# a needed new job (cmake/CheckCiAllLegs.cmake). Where there is a POSIX shell
+# and the workflow file; not on Windows, where a checkout may have other line
+# endings. This block depends on nothing else in this file.
+find_program(SHEWCHUK_SH sh)
+set(ci_workflow "${PROJECT_SOURCE_DIR}/.github/workflows/ci.yml")
+if(SHEWCHUK_SH AND NOT WIN32 AND EXISTS "${ci_workflow}")
+  set(ci_all_legs_args "-DSH=${SHEWCHUK_SH}"
+    "-DSCRIPT=${PROJECT_SOURCE_DIR}/tools/check_ci_all_legs.sh" "-DWORKFLOW=${ci_workflow}")
+  shewchuk_add_test(ci.all_legs
+    "${CMAKE_COMMAND}" ${ci_all_legs_args} -P "${PROJECT_SOURCE_DIR}/cmake/CheckCiAllLegs.cmake")
+  shewchuk_add_test(negative_control.ci_all_legs
+    "${CMAKE_COMMAND}" ${ci_all_legs_args} "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/ci_all_legs"
+    -P "${PROJECT_SOURCE_DIR}/cmake/CheckCiAllLegs.cmake")
+endif()
+
+# --- The filters against their error bounds, and the stages of orient2d on
+# every case (docs/testing.md, "The filters and their error bounds"). A block
+# of its own: executables, one more test-only build of the library, tests and
+# their deep tier.
+#   test_filter_soundness            |estimate - determinant| <= error bound,
+#                                    compared exactly, at every evaluation of
+#                                    a filter; prints the headroom
+#   test_orient2d_forced_stages      every stage of orient2d on every case
+#   test_orient2d_stage_b_estimate   the summation order of stage B's estimate
+foreach(name test_filter_soundness test_orient2d_forced_stages test_orient2d_stage_b_estimate)
+  add_executable(${name} ${name}.cpp)
+  target_link_libraries(${name} PRIVATE shewchuk_test_support)
+  if(MSVC)
+    target_link_options(${name} PRIVATE /STACK:8388608)
+  endif()
+endforeach()
+shewchuk_add_test(library.filter_soundness test_filter_soundness quick)
+shewchuk_add_test(library.orient2d_forced_stages test_orient2d_forced_stages quick)
+shewchuk_add_test(library.orient2d_stage_b_estimate test_orient2d_stage_b_estimate)
+
+# NEGATIVE CONTROL of the soundness check: the library's test-only build once
+# more, with the leading factor 10 of the error bound of incircle's first
+# filter replaced by a smaller one, so that the bound is too small. The check
+# must fail for that filter, and for no other.
+#
+# Why 3 and not, say, 6. On the quick corpus no evaluation of that filter
+# needs more than 0.44 of its error bound, so the check fails only for a
+# factor below 4.42. With 6 or 5 it passes, as every sign test does; with 4
+# one evaluation in 235000 fails it; with 3, 23 do, from two generator
+# families (and still not one returned sign is wrong). The corpus cannot
+# validate the constant any further than that (docs/testing.md has the table
+# for every filter).
+#
+# The symbols of the test-only build are renamed on the command line, for the
+# library and for the test that is compiled against it, so that this build can
+# be linked next to the real one. A symbol missing from the list is a
+# duplicate-symbol error at link time.
+set(loosened_incircle_factor 3.0)
+add_library(shewchuk_predicates_hooked_loosened STATIC "${PROJECT_SOURCE_DIR}/src/predicates.cpp")
+target_compile_definitions(shewchuk_predicates_hooked_loosened PRIVATE
+  SHEWCHUK_PREDICATES_TEST_HOOKS
+  SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDA=${loosened_incircle_factor})
+foreach(symbol orient2d orient3d incircle insphere
+    orient2d_sign orient3d_sign incircle_sign insphere_sign
+    last_stage last_path last_integer_tier
+    filters_evaluated filter_estimate filter_bound stages_certified orient2d_pass_on
+    fast_expansion_sum_zeroelim scale_expansion_zeroelim estimate orient2d_stage_d)
+  target_compile_definitions(shewchuk_predicates_hooked_loosened PUBLIC
+    shewchuk_hooked_${symbol}=shewchuk_hooked_loosened_${symbol})
+endforeach()
+target_include_directories(shewchuk_predicates_hooked_loosened PUBLIC "${PROJECT_SOURCE_DIR}/src")
+target_link_libraries(shewchuk_predicates_hooked_loosened PRIVATE shewchuk_strict_fp shewchuk_sanitize)
+add_executable(test_filter_soundness_loosened test_filter_soundness.cpp)
+target_link_libraries(test_filter_soundness_loosened PRIVATE
+  shewchuk_predicates_hooked_loosened shewchuk_test_support)
+if(MSVC)
+  target_link_options(test_filter_soundness_loosened PRIVATE /STACK:8388608)
+endif()
+shewchuk_add_test(negative_control.filter_soundness
+  test_filter_soundness_loosened quick --predicate incircle --expect-violation)
+
+if(SHEWCHUK_DEEP_TESTS)
+  # One process per predicate: each stays within a few minutes.
+  foreach(predicate orient2d orient3d incircle insphere)
+    shewchuk_add_test(deep.library.filter_soundness.${predicate}
+      test_filter_soundness deep --predicate ${predicate})
+    set_tests_properties(deep.library.filter_soundness.${predicate}
+      PROPERTIES TIMEOUT 3600 LABELS deep)
+  endforeach()
+  shewchuk_add_test(deep.library.orient2d_forced_stages test_orient2d_forced_stages deep)
+  set_tests_properties(deep.library.orient2d_forced_stages PROPERTIES TIMEOUT 3600 LABELS deep)
+endif()
+
 if(SHEWCHUK_DEEP_TESTS)
   shewchuk_add_test(deep.library.stages test_stage_coverage deep library)
   shewchuk_add_test(deep.library.input_domain test_input_domain deep)
@@ -436,6 +818,8 @@ if(SHEWCHUK_DEEP_TESTS)
     differential --impl library_portable --tier deep --check-golden --integer-stage)
   shewchuk_add_test(deep.integer_stage.checked test_integer_stage_checked deep)
   shewchuk_add_test(deep.integer_stage.checked_portable test_integer_stage_checked_portable deep)
+  shewchuk_add_test(deep.delaunay.triangulators test_delaunay deep)
+  set_tests_properties(deep.delaunay.triangulators PROPERTIES TIMEOUT 3600 LABELS deep)
   set_tests_properties(deep.library.stages deep.library.input_domain deep.library.expansions
     deep.differential.library
     deep.differential.library_expansion_only deep.differential.library_portable
