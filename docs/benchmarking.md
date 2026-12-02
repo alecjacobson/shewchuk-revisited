@@ -24,6 +24,7 @@ build/bench/bench_predicates --out result.json   # one pass, about 6 s, prints a
 build/bench/bench_predicates --list              # implementations, predicates, workloads
 tools/bench_suite.py --build-dir build --runs 10 # repeat in fresh processes, report the noise
 tools/compare_revs.py main my-branch --target 'orient2d/*'   # A/B two revisions
+tools/placement_scan.py --build-dir build --pred all         # the same code at 64 link addresses
 ```
 
 Useful options of `bench_predicates`: `--impl NAME`, `--pred LIST`,
@@ -374,6 +375,155 @@ Measured on the Apple M4 while the input-domain guard was designed
   from memory into integer registers, combined with the first test into one
   condition) takes 13 to 18 more instructions per call: `uniform` 4.1 to 6.0
   cycles, and `mix_grid` itself 8.6 to 10.2. Rejected.
+
+## Link placement
+
+The same instructions can take a different number of cycles at another
+address. `tools/placement_scan.py` measures that: it links the object files
+of `bench_predicates` again, once per placement, with N bytes of padding in
+front of the library's code (or in front of everything), and runs every
+placement in fresh processes. Nothing is compiled again.
+
+```sh
+# 64 placements of the library, one 4 KiB period in steps of a 64-byte line
+tools/placement_scan.py --build-dir build --pred all
+# the harness and the library together, in steps of one instruction
+tools/placement_scan.py --build-dir build --where all --pads 0:64:4
+tools/placement_scan.py --build-dir build --no-run --pred all   # the addresses only
+```
+
+### What was found
+
+On the Apple M4, with Apple clang 21, LLVM 22 and GCC 16 (issue #88). The
+first test of `orient2d` took 4.1 or 5.0 cycles per call depending on where
+the linker had put `shewchuk_orient2d`: a pull request that touched nothing
+of it could move its rows by 20%.
+
+- **The processor takes in a call's instructions in runs.** A run is at most
+  16 consecutive instructions (64 bytes); it ends at a taken branch, and at
+  every address that is a multiple of 4096; one run enters per cycle. That
+  is a model: it predicts every placement measured below, and which part of
+  the processor does it was not examined. The first test of `orient2d` is
+  28 instructions without a taken branch with the two clangs (27 with GCC),
+  which is two runs; the timed loop of the harness is two more (up to the
+  call, and from the return to the loop's branch): four cycles per call.
+- **A 4 KiB boundary inside the test makes it three runs**, five cycles,
+  unless it cuts the test into two parts of at most 16 instructions. With
+  the entry moved in steps of one instruction (Apple clang; LLVM 22 emits
+  the same code and gave the same table within 0.04 cycles):
+
+  | 4 KiB boundary, bytes behind the entry | instructions in front of it, behind it | placements | `uniform` | `stage_A0` | `stage_A` | `mix_easy` |
+  |---|---|--:|--:|--:|--:|--:|
+  | 0 or less, 112 or more (not inside) | 28, 0 | 12 | 4.12 to 4.16 | 4.14 to 4.18 | 4.13 to 4.19 | 5.44 to 5.48 |
+  | 68 to 108 | 17 to 27, 11 to 1 | 11 | 5.01 to 5.04 | 5.04 to 5.09 | 5.03 to 5.08 | 6.17 to 6.18 |
+  | 48 to 64 | 12 to 16, 16 to 12 | 5 | 4.11 to 4.15 | 4.15 to 4.21 | 4.15 to 4.17 | 5.46 to 5.48 |
+  | 4 to 44 | 1 to 11, 27 to 17 | 11 | 5.01 to 5.07 | 5.04 to 5.08 | 5.04 to 5.10 | 6.11 to 6.18 |
+
+  GCC's object moves in steps of 32 bytes: 5.01 with the boundary 32 or 96
+  bytes behind the entry (8 or 24 instructions in front of it), 4.31 with it
+  64 bytes behind (16 and 11), and 4.31 where it is not inside. Over a whole
+  4 KiB period in steps of 64 bytes, 2 placements of 64 were slow with each
+  compiler (GCC: with the entry in the middle of a line; none with the entry
+  at the start of one).
+- **What it is not.** Not the entry's offset in its 64-byte line: at all 16
+  offsets, away from a 4 KiB boundary, `uniform` took 4.11 to 4.18. Not the
+  distance between the caller and the function: with 4, 8, 12, 16 and 64 KiB
+  more between them a fast placement stayed at 4.11 to 4.17 and a slow one
+  at 5.01 to 5.02. Not where the caller lies: moving the harness along with
+  the library gave the table above again. And every multiple of 4096 counts,
+  not only the boundaries of the 16 KiB pages of the system.
+- **The timed loop of the harness obeys the same rule.** Moved across a
+  4 KiB boundary with the library far from one, its 11 instructions (Apple
+  clang) took 5.01 to 5.04 cycles on `uniform` at the 9 placements at which
+  the boundary cut the part in front of the call or the part behind it, and
+  4.12 where it stood right behind the call, where a run ends anyway.
+- **A second effect, a tenth of a cycle**, also belongs to the loop: 4.21 to
+  4.25 instead of 4.11 to 4.16 on the three first-test workloads where the
+  branch that closes the loop is the first instruction of a 64-byte line (1
+  placement of the loop in 16 with Apple clang), and where it is the last
+  instruction in front of a 4 KiB boundary. In the GCC build measured for
+  this section that branch is the first instruction of a line, and
+  `orient2d` reads 4.31 on `uniform` at every placement of the library
+  where the standard results say 4.2. What causes it was not examined.
+- **The first filters of the other three predicates do not depend on it.**
+  With a 4 KiB boundary at every eighth byte of the filter (`insphere`:
+  every sixteenth; Apple clang, 44, 49 and 56 placements), the fastest of
+  three processes took 11.04 to 11.09 cycles for `orient3d`, 11.84 to 11.87
+  for `incircle` and 31.59 to 31.80 for `insphere` on `uniform`. Their
+  limit is the floating-point units, not the front end (see
+  [What limits the first filters](#what-limits-the-first-filters)).
+
+### What the library does
+
+Each of the eight public predicates starts on a 64-byte boundary
+(`SHEWCHUK_ENTRY_POINT` in `src/predicates.cpp`, an attribute on the
+definitions, GCC and clang). A 4 KiB boundary can then only stand a multiple
+of 64 bytes behind the entry, where a run ends anyway. An alignment of 32
+would not do: that is GCC's slow placement above. Aligned, at 64 placements
+over a 4 KiB period per compiler (the fastest of three processes; the
+medians read up to 0.1 higher at single placements, at a load average of 7
+to 10):
+
+| | `uniform` | `stage_A0` | `stage_A` | `mix_easy` |
+|---|--:|--:|--:|--:|
+| Apple clang 21 | 4.10 to 4.12 | 4.11 to 4.17 | 4.11 to 4.14 | 5.38 to 5.47 |
+| LLVM 22 | 4.11 to 4.12 | 4.11 to 4.13 | 4.11 to 4.13 | 5.42 to 5.52 |
+| GCC 16 | 4.31 to 4.32 | 4.31 to 4.36 | 4.31 to 4.34 | 5.60 to 5.63 |
+
+No instruction of the library changed (every function of its object was
+compared, with the three compilers); its text grew by 124, 152 and 288
+bytes. The attribute is in the source, so it holds for a consumer's flags
+(`-O0`, `-Os`, `-falign-functions=1`, `-ffunction-sections`, link-time
+optimization: `library.entry_alignment_lto`), and `library.entry_alignment`
+reads the addresses in a linked program. MSVC has no such attribute and
+nothing changes there. A build instrumented with clang's
+`-fsanitize=function` (part of `-fsanitize=undefined` in LLVM 22) has the
+entries 8 bytes behind the boundary, where the sanitizer puts a signature.
+Only the M4 was measured: whether another processor has such a rule is not
+known, and the hosted x86-64 measurements of this page were taken without
+the alignment.
+
+### When a before/after measurement needs a scan
+
+- **A change of the library** no longer moves the entries relative to a
+  line, and it does not move the timed loop: the harness's objects are
+  linked in front of the libraries, and the text of a program that contains
+  an aligned function starts on a 64-byte boundary. (Aligning the entries
+  did move the loop, once: the text of the harness used to start on a
+  4-byte boundary with the two clangs and now starts 56 bytes later.)
+  Nothing to do.
+- **A change of the harness, or of anything linked in front of
+  `bench/kernel.cpp`**, moves the timed loop. If the first-test rows of
+  `orient2d` (`uniform`, `stage_A0`, `stage_A`, and with them `mix_easy`,
+  `mix_grid`, `wide_exponents`) move together by a tenth of a cycle or by a
+  whole one and the change cannot explain it, scan both builds with
+  `--where all --pads 0:64:4`. The row of padding 0 is the build as it is;
+  if it reads higher than the rows around it, the loop of that build lies
+  at one of the two places above, and the difference is not the change's.
+  The loop has no alignment of its own yet.
+- **A number that is to be quoted** (the README, a comparison with another
+  library): check the same way that the build it comes from is not at such
+  a place.
+- **A second pattern, not removed: the integer stage and 1 KiB.** With the
+  two clangs `orient3d/wide_exponents` takes 52.2 or 56.8 cycles (8.7%)
+  depending on the address of the library modulo 1024: slow at 64 of the
+  256 placements in steps of one instruction, in one block of 256 bytes,
+  the same block whether or not the harness moves along (Apple clang; the
+  aligned library has 4 slow placements of its 16). The code that decides
+  it lies in the integer stage; which instructions, and what the processor
+  does there, was not found. So a change that makes the library's code in
+  front of the integer stage longer or shorter by anything but a multiple
+  of 1024 bytes can move this row by 8.7% in either direction, and the
+  alignment of the entries did: in the binaries that CMake links it moved
+  the integer stage by 224 bytes, into the slow block. Before a difference
+  on a row of the slow stages is believed, scan both builds over 1 KiB
+  (`--pads 0:1024:64 --pred orient3d --workload wide_exponents`): if the
+  two builds have the same fast and the same slow value and differ only in
+  which placements are which, the difference is the placement's.
+- A scan must hold the machine as a measurement does. The tool marks cells
+  whose processes disagree by more than 3% and prints, per workload, the
+  range of the medians and of the fastest process of each placement. On a
+  busy machine trust the second.
 
 ## The baseline
 
@@ -1391,9 +1541,14 @@ the results.
   run in turn with that one by `compare_revs.py`, took 4.12 cycles where
   that one took 5.01 (ratio 0.821, 95% interval 0.821 to 0.823), 5.45
   instead of 6.17 on `mix_easy`, and the same for the other three
-  predicates. Where the entry lies is not the whole condition: an LLVM 22
-  binary whose entry is the last instruction of a line takes 4.1 cycles.
-  Nothing in the build decides which of the two a binary gets.
+  predicates. Where the entry lies in its line is not the condition: an
+  LLVM 22 binary whose entry is the last instruction of a line takes 4.1
+  cycles. The condition was found afterwards ([Link placement](#link-placement)):
+  a 4 KiB boundary lay 68 bytes behind that entry and cut the 28
+  instructions of the first test into 17 and 11. When these files were
+  measured nothing in the build decided which of the two a binary got; the
+  library's entries are aligned since, so that no link puts a boundary
+  there.
 - **Latency on this processor.** The first latency files of this section
   were measured with the inputs stored back to back. The processor then let
   the calls overlap in some rows and not in others (see
@@ -1459,7 +1614,14 @@ with the exact oracle. `bench.tools_unit` (`tools/test_bench_tools.py`) feeds
 `tools/bench_rounds.py` made-up processes with known disturbances: the test
 across rounds must find exactly those, `--from-raw` must reproduce a file or
 refuse, and the table script must report a missing cell instead of failing
-on it. `bench.readme_chart`, `bench.comparator_table`, `bench.hosted_table`
-and `bench.delaunay_table` check that the generated charts and tables agree
-with the committed result files. Nothing in CI judges performance; the
+on it. `bench.placement_scan_unit` (`tools/test_placement_scan.py`) gives
+`tools/placement_scan.py` made-up link commands and addresses: the padding
+must stand in front of the library or of everything and nothing else may
+change, and a placement in which the padding moved, or the code did not
+follow it, must be refused. `bench.placement_scan_smoke` lets the tool link
+three placements of the build it runs in and run each once (not on Windows;
+the smoke test needs a Makefile or Ninja generator). `bench.readme_chart`,
+`bench.comparator_table`, `bench.hosted_table` and `bench.delaunay_table`
+check that the generated charts and tables agree with the committed result
+files. Nothing in CI judges performance; the
 workflow of the [x86-64](#x86-64) section is separate and started by hand.

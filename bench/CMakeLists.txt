@@ -71,15 +71,16 @@ set_tests_properties(bench.kernel PROPERTIES TIMEOUT 60)
 #                               padding), checks that the padding stands where
 #                               it put it and the library behind it, and runs
 #                               each once at a tiny scale.
-# The smoke test needs the link command a Makefile or Ninja generator leaves
-# in the build directory, and a linker that lays its input out in the order
-# of the command line.
+# The tool is for linkers with a GCC-style command line that lay their input
+# out in the order of that line: not registered on Windows. The smoke test
+# needs the link command that a Makefile or Ninja generator leaves in the
+# build directory.
 find_package(Python3 COMPONENTS Interpreter)
-if(Python3_FOUND)
+if(Python3_FOUND AND NOT WIN32)
   add_test(NAME bench.placement_scan_unit COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/test_placement_scan.py")
   set_tests_properties(bench.placement_scan_unit PROPERTIES TIMEOUT 120)
-  if(NOT WIN32 AND NOT CMAKE_CONFIGURATION_TYPES AND CMAKE_GENERATOR MATCHES "Makefiles|Ninja")
+  if(NOT CMAKE_CONFIGURATION_TYPES AND CMAKE_GENERATOR MATCHES "Makefiles|Ninja")
     add_test(NAME bench.placement_scan_smoke COMMAND "${Python3_EXECUTABLE}"
       "${PROJECT_SOURCE_DIR}/tools/placement_scan.py" --build-dir "${PROJECT_BINARY_DIR}"
       --pads 0,64,4096 --rounds 1 --scale 0.002

@@ -19,10 +19,6 @@ lie and the cycles per call of every workload.
                       calls it) does not. The default.
     --where all       the padding stands in front of the first object: the
                       harness and the library move together.
-    --fixed-pad-all N in addition, N bytes in front of the first object in
-                      every placement (to move the caller and keep the
-                      library where a --where library scan put it, give the
-                      scan the pads P - N).
 
 --pads takes single numbers and ranges START:STOP:STEP (STOP excluded),
 separated by commas. The linker rounds the address of what follows the
@@ -33,7 +29,8 @@ in steps of its alignment; the table shows the addresses that resulted.
 
 The numbers are the harness's: CPU cycles per call over the chunks it kept,
 median over the rounds. A cell is marked `?` if its rounds differ by more
-than 3% and `!` if a round was invalid (too few undisturbed chunks). Under
+than 3% and `!` if a round was invalid (too few undisturbed chunks: such a
+round is left out, and a cell without a valid round reads `invalid`). Under
 the table, per workload: the range of the medians over the placements, and
 the range of the fastest round of each placement, which one disturbed
 process in three does not move. Without a cycle counter the tool measures
@@ -60,9 +57,8 @@ SYMBOL = "shewchuk_{}"
 SPREAD_MARK = 0.03
 # No code that the padding moves is assumed to be aligned to more than this.
 MAX_ALIGNMENT = 4096
-# The global labels at the start of the padding objects.
+# The global label at the start of the padding.
 PADDING_MARKER = "shewchuk_placement_padding"
-FIXED_PADDING_MARKER = "shewchuk_placement_fixed_padding"
 
 
 def parse_pads(text):
@@ -96,8 +92,6 @@ def parse_arguments():
                              "steps of a 64-byte line)")
     parser.add_argument("--where", default="library", choices=["library", "all"],
                         help="what the padding moves (default: library)")
-    parser.add_argument("--fixed-pad-all", type=int, default=0, metavar="N",
-                        help="N more bytes in front of the first object, in every placement")
     parser.add_argument("--impl", default="library", help="implementation (default: library)")
     parser.add_argument("--pred", default="orient2d",
                         help="comma-separated predicates, or `all` (default: orient2d)")
@@ -131,6 +125,18 @@ def is_output(tokens, index):
             and os.path.basename(tokens[index]) == "bench_predicates")
 
 
+def expand_response_files(tokens, directory):
+    """The tokens with every @file replaced by the arguments that file holds."""
+    expanded = []
+    for token in tokens:
+        if token.startswith("@") and os.path.isfile(os.path.join(directory, token[1:])):
+            with open(os.path.join(directory, token[1:])) as file:
+                expanded += shlex.split(file.read())
+        else:
+            expanded.append(token)
+    return expanded
+
+
 def find_link_command(build_dir):
     """(tokens, directory to run them in) of the link of bench_predicates."""
     link_script = os.path.join(build_dir, "bench", "CMakeFiles", "bench_predicates.dir", "link.txt")
@@ -159,7 +165,7 @@ def find_link_command(build_dir):
     if len(links) != 1:
         raise benchlib.BenchError(
             f"{build_dir}: found {len(links)} link commands of bench_predicates, expected 1")
-    return links[0], directory
+    return expand_response_files(links[0], directory), directory
 
 
 def is_object(token):
@@ -180,8 +186,8 @@ def target_flags(tokens):
     return flags
 
 
-def placement_command(tokens, directory, where, pad_object, fixed_object, output):
-    """The link command with the padding objects in place, writing `output`."""
+def placement_command(tokens, directory, where, pad_object, output):
+    """The link command with the padding object in place, writing `output`."""
     def absolute(token):
         # The command runs in the work directory of the scan.
         if is_object(token) or token.endswith((".a", ".lib", ".so", ".dylib")):
@@ -201,20 +207,21 @@ def placement_command(tokens, directory, where, pad_object, fixed_object, output
     insert_at = archive if where == "library" else first_object
     command = []
     for index, token in enumerate(tokens):
-        if index == first_object and fixed_object:
-            command.append(fixed_object)
         if index == insert_at:
             command.append(pad_object)
         command.append(output if is_output(tokens, index) else absolute(token))
     return command
 
 
-def make_padding(compiler, flags, work, name, size, marker):
-    """An object file with `size` bytes of text behind the global label `marker`, and nothing else."""
+def make_padding(compiler, flags, work, name, size):
+    """An object file with `size` bytes of text behind a global label, and nothing else."""
     source, target = os.path.join(work, name + ".s"), os.path.join(work, name + ".o")
     with open(source, "w") as file:
-        file.write(f"\t.text\n\t.globl\t{marker}\n{marker}:\n"
+        file.write(f"\t.text\n\t.globl\t{PADDING_MARKER}\n{PADDING_MARKER}:\n"
                    + (f"\t.space\t{size}\n" if size else ""))
+        if sys.platform != "darwin":
+            # ELF: say that this object needs no executable stack.
+            file.write('\t.section\t.note.GNU-stack,"",%progbits\n')
     run([compiler, *flags, "-c", source, "-o", target])
     return target
 
@@ -263,6 +270,23 @@ def check_moved(placements, symbols):
                     "padding does not stand in front of the code it was meant to move")
 
 
+def summarize(samples):
+    """(median, fastest, mark) of the valid rounds of one cell, or (None, None, "").
+
+    A round the harness calls invalid (too few undisturbed chunks) is left
+    out and marked `!`; rounds that differ by more than SPREAD_MARK are
+    marked `?`.
+    """
+    values = [sample["value"] for sample in samples if sample["valid"] and sample["value"] > 0]
+    if not values:
+        return None, None, ""
+    median = benchlib.median(values)
+    mark = "" if len(values) == len(samples) else "!"
+    if (max(values) - min(values)) / median > SPREAD_MARK:
+        mark += "?"
+    return median, min(values), mark
+
+
 def describe(address):
     """Where an entry lies: its offset in a 4 KiB page and in a 64-byte line."""
     return f"{address % 4096:4d} ({address % 64:2d})"
@@ -278,8 +302,6 @@ def main():
             raise benchlib.BenchError(f"--pred: unknown predicate {', '.join(unknown)}")
         if options.rounds < 1:
             raise benchlib.BenchError("--rounds must be at least 1")
-        if options.fixed_pad_all < 0:
-            raise benchlib.BenchError("--fixed-pad-all must not be negative")
         build_dir = os.path.abspath(options.build_dir)
         tokens, directory = find_link_command(build_dir)
         work = os.path.abspath(options.work_dir or os.path.join(build_dir, "placement-scan"))
@@ -291,16 +313,11 @@ def main():
 
         # --- Link every placement
         flags = target_flags(tokens)
-        fixed_object = None
-        if options.fixed_pad_all:
-            fixed_object = make_padding(tokens[0], flags, work, "fixed_padding",
-                                        options.fixed_pad_all, FIXED_PADDING_MARKER)
         placements = []
         for pad in pads:
-            pad_object = make_padding(tokens[0], flags, work, f"padding_{pad}", pad, PADDING_MARKER)
+            pad_object = make_padding(tokens[0], flags, work, f"padding_{pad}", pad)
             binary = os.path.join(work, f"bench_predicates.pad{pad}")
-            run(placement_command(tokens, directory, options.where, pad_object, fixed_object, binary),
-                cwd=work)
+            run(placement_command(tokens, directory, options.where, pad_object, binary), cwd=work)
             placements.append({"pad": pad, "binary": binary, "addresses": symbol_addresses(
                 nm, binary, symbols + [PADDING_MARKER])})
         check_moved(placements, symbols)
@@ -335,11 +352,21 @@ def main():
         print(f"ERROR: {error}", file=sys.stderr)
         return 2
 
+    # --- Every measurement, before anything is made of it
+    if options.json:
+        with open(options.json, "w") as file:
+            json.dump({"build_dir": os.path.basename(build_dir), "where": options.where,
+                       "implementation": options.impl,
+                       "rounds": 0 if options.no_run else options.rounds, "context": context,
+                       "load_avg_1min": [load_before, load_after],
+                       "placements": [{key: value for key, value in placement.items()
+                                       if key != "binary"} for placement in placements]},
+                      file, indent=1)
+            file.write("\n")
+
     # --- The table
     what = "the library's code" if options.where == "library" else "the harness and the library"
-    print(f"Build: `{os.path.basename(build_dir)}`; the padding moves {what}"
-          + (f"; {options.fixed_pad_all} more bytes in front of the first object"
-             if options.fixed_pad_all else "") + "  ")
+    print(f"Build: `{os.path.basename(build_dir)}`; the padding moves {what}  ")
     if context:
         metric, metric_label = benchlib.metric_of(context)
         print(f"Compiler: {context['c_compiler']}; implementation `{options.impl}`  ")
@@ -353,45 +380,34 @@ def main():
     header = ["padding"] + [f"`{name}` entry" for name in predicates] + [f"`{c}`" for c in columns]
     print("| " + " | ".join(header) + " |")
     print("|" + "--:|" * len(header))
+    cells = {name: [] for name in columns}  # per column: (padding, median, fastest round)
     for placement in placements:
-        cells = [str(placement["pad"])]
-        cells += [describe(placement["addresses"][symbol]) for symbol in symbols]
-        placement["medians"] = {}
+        row = [str(placement["pad"])]
+        row += [describe(placement["addresses"][symbol]) for symbol in symbols]
         for name in columns:
-            samples = placement["samples"][name]
-            values = [sample["value"] for sample in samples]
-            median = benchlib.median(values)
-            placement["medians"][name] = median
-            mark = "" if all(sample["valid"] for sample in samples) else "!"
-            if median > 0 and (max(values) - min(values)) / median > SPREAD_MARK:
-                mark += "?"
-            cells.append(benchlib.format_number(median) + mark)
-        print("| " + " | ".join(cells) + " |")
+            median, fastest, mark = summarize(placement["samples"][name])
+            if median is None:
+                row.append("invalid")
+            else:
+                row.append(benchlib.format_number(median) + mark)
+                cells[name].append((placement["pad"], median, fastest))
+        print("| " + " | ".join(row) + " |")
     print()
     for name in columns:
-        medians = [placement["medians"][name] for placement in placements]
-        fastest = [min(sample["value"] for sample in placement["samples"][name])
-                   for placement in placements]
+        if not cells[name]:
+            print(f"`{name}`: no valid measurement at any placement  ")
+            continue
+        medians = [median for _, median, _ in cells[name]]
+        fastest = [value for _, _, value in cells[name]]
         low, high = min(medians), max(medians)
-        slowest = placements[medians.index(high)]["pad"]
+        slowest = cells[name][medians.index(high)][0]
         print(f"`{name}`: {benchlib.format_number(low)} to {benchlib.format_number(high)} over "
-              f"{len(placements)} placements (slowest/fastest {high / low:.3f}, slowest at "
+              f"{len(medians)} placements (slowest/fastest {high / low:.3f}, slowest at "
               f"padding {slowest}); fastest round of each placement: "
               f"{benchlib.format_number(min(fastest))} to {benchlib.format_number(max(fastest))} "
               f"({max(fastest) / min(fastest):.3f})  ")
     if context and benchlib.metric_of(context)[0] != "cycles":
         print("\nThis scan used wall-clock time. It is not evidence of anything.")
-
-    if options.json:
-        with open(options.json, "w") as file:
-            json.dump({"build_dir": os.path.basename(build_dir), "where": options.where,
-                       "fixed_pad_all": options.fixed_pad_all, "implementation": options.impl,
-                       "rounds": 0 if options.no_run else options.rounds, "context": context,
-                       "load_avg_1min": [load_before, load_after],
-                       "placements": [{key: value for key, value in placement.items()
-                                       if key != "binary"} for placement in placements]},
-                      file, indent=1)
-            file.write("\n")
     return 0
 
 

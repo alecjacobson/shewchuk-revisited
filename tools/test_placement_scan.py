@@ -41,9 +41,9 @@ class LinkCommand(unittest.TestCase):
     def setUp(self):
         self.tokens = LINK.split()
 
-    def command(self, where, fixed=None):
+    def command(self, where):
         return placement_scan.placement_command(
-            self.tokens, "/build/bench", where, "/work/padding.o", fixed, "/work/out")
+            self.tokens, "/build/bench", where, "/work/padding.o", "/work/out")
 
     def test_the_padding_stands_in_front_of_the_library(self):
         command = self.command("library")
@@ -58,13 +58,6 @@ class LinkCommand(unittest.TestCase):
         self.assertEqual(command[at + 1],
                          "/build/bench/CMakeFiles/bench_predicates.dir/bench_predicates.cpp.o")
         self.assertFalse(any(placement_scan.is_object(token) for token in command[:at]))
-
-    def test_the_fixed_padding_is_the_first_object(self):
-        for where in ("library", "all"):
-            command = self.command(where, fixed="/work/fixed.o")
-            objects = [token for token in command if placement_scan.is_object(token)]
-            self.assertEqual(objects[0], "/work/fixed.o")
-            self.assertLess(command.index("/work/fixed.o"), command.index("/work/padding.o"))
 
     def test_nothing_else_changes(self):
         command = self.command("library")
@@ -101,6 +94,13 @@ class LinkCommand(unittest.TestCase):
             tokens, where = placement_scan.find_link_command(build)
             self.assertEqual(tokens, self.tokens)
             self.assertEqual(where, os.path.join(build, "bench"))
+            # Objects named in a response file are found as well.
+            objects = [token for token in self.tokens if placement_scan.is_object(token)]
+            with open(os.path.join(build, "bench", "objects.rsp"), "w") as file:
+                file.write(" ".join(objects) + "\n")
+            with open(os.path.join(directory, "link.txt"), "w") as file:
+                file.write(LINK.replace(" ".join(objects), "@objects.rsp") + "\n")
+            self.assertEqual(placement_scan.find_link_command(build)[0], self.tokens)
             # Two links, or none, of bench_predicates: refused.
             with open(os.path.join(directory, "link.txt"), "a") as file:
                 file.write(LINK + "\n")
@@ -131,6 +131,28 @@ class Moved(unittest.TestCase):
     def test_code_that_did_not_follow_is_refused(self):
         with self.assertRaises(benchlib.BenchError):
             self.check(placement(0, 1000, 9000), placement(8192, 1000, 9200))
+
+
+class Cells(unittest.TestCase):
+    """What the table makes of the rounds of one placement and workload."""
+
+    @staticmethod
+    def rounds(*values, invalid=()):
+        return [{"value": value, "valid": index not in invalid, "chunks_kept": 64}
+                for index, value in enumerate(values)]
+
+    def test_median_and_fastest_round(self):
+        self.assertEqual(placement_scan.summarize(self.rounds(4.11, 4.13, 4.12)), (4.12, 4.11, ""))
+
+    def test_rounds_that_disagree_are_marked(self):
+        self.assertEqual(placement_scan.summarize(self.rounds(4.11, 4.12, 5.0)), (4.12, 4.11, "?"))
+
+    def test_an_invalid_round_is_left_out_and_marked(self):
+        # A round without a kept chunk reports 0 cycles: not a measurement.
+        self.assertEqual(placement_scan.summarize(self.rounds(4.11, 0.0, 4.13, invalid=(1,))),
+                         (4.12, 4.11, "!"))
+        self.assertEqual(placement_scan.summarize(self.rounds(0.0, 0.0, invalid=(0, 1))),
+                         (None, None, ""))
 
 
 if __name__ == "__main__":
