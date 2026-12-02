@@ -79,6 +79,8 @@ Tests of the library (`src/predicates.cpp`):
 | `ci.all_legs` | the aggregate job of the CI workflow, `all-legs`, needs every other job of `.github/workflows/ci.yml` (`tools/check_ci_all_legs.sh`, which is also the first step of that job). Registered where there is a POSIX shell, not on Windows |
 | `negative_control.ci_all_legs` | that check rejects copies of the workflow with a job `all-legs` does not need: a new job in front of it, behind it, with a comment behind its key, with a quoted key; a job removed from `needs`; a name in `needs` that is no job; `needs` written as a block list. It accepts a new job that is needed |
 | `negative_control.no_fma_vector` | the other half counts exactly six fused multiply-adds in an object written to contain six, all in vector forms (`tests/fma_vector.c`: `fmla` and `fmls` on two lanes, by element and scalar by element on arm64; `vfmadd..pd`, `vfmsub..pd`, `vfnmadd..pd`, `vfnmsub..pd` on x86). These are the forms a contracted build of the library's two-lane code would have, a disassembler does not write them the way it writes the scalar ones (`fmla.2d` for a Mach-O object), and `negative_control.no_fma` is caught by its scalar ones alone. With MSVC it is the only control that reads `dumpbin`'s disassembly |
+| `mutation.table` | the published mutation table ([mutation.md](mutation.md)) is what `tools/mutation.py report` makes of the committed results, both name exactly the mutants of `tools/mutants.json`, and each mutant has the edits it was run with. It does not run the mutants, and it does not check that they still apply to the source (`tools/mutation.py verify` does): see [What the suite notices](#what-the-suite-notices-and-what-it-cannot) |
+| `mutation.harness` | the mutation harness itself (`tools/test_mutation.py`; not registered on Windows or without git): it refuses a work directory that it did not make, the repository and everything that contains it; a test run that one of its caps cut off is an error and never "killed"; a test that ctest stopped at its time limit is not counted as failed; `merge` and `report` refuse such results and results of mutants whose edits changed; SIGTERM also stops the build it waits for. It builds nothing of the project |
 
 Tests of third-party code ([comparators.md](comparators.md)), registered with
 `-DSHEWCHUK_BUILD_COMPARATORS=ON` (`comparator.gmp_rational` whenever GMP is
@@ -213,6 +215,16 @@ one the test-only build reports for the same call), and, in the default
 mode, how many calls that the first filter decides far inside the
 floating-point domain raise the overflow or the underflow flag in this
 build.
+
+## What the suite notices, and what it cannot
+
+[mutation.md](mutation.md) records what happens to wrong versions of the
+library: for each mutant of `tools/mutants.json` (error bounds, comparisons,
+guard floors, domain limits, tier limits, routing, limb arithmetic), whether
+a `static_assert` stops it, which test fails first, or that nothing does.
+The mutants are run by `tools/mutation.py` on hosted runners (the workflow
+`Mutation`, started by hand), not by the test tiers. What a change to such
+code needs besides passing tests is in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## The integer stage and the value contract
 

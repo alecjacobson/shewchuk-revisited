@@ -541,16 +541,19 @@ every non-finite call of the input-domain test, by `library.input_domain`.
   case, decides only with the exact sign (`library.orient2d_forced_stages`).
 - Not established by test, and not re-proved here: that each error-bound
   constant is large enough for every input. A loosened constant can pass
-  every sign test (issue #11), and it passes the check above too unless it
-  is loosened by more than the corpus leaves room for: no evaluation of the
-  deep corpus needs more than 0.48 of the bound of `incircle`'s first filter
-  or 0.36 of `insphere`'s, so a leading factor of 5 in place of 10, or of 6
-  in place of 16, goes unnoticed ([testing.md](testing.md) has the table).
-  Until independent derivations exist under `docs/proofs/`, the constants
-  rest on the paper and on decades of use.
+  every sign test (issue #11; [mutation.md](mutation.md) lists, mutant by
+  mutant, what the tests, the `static_assert`s or nothing stops), and it
+  passes the check above too unless it is loosened by more than the corpus
+  leaves room for: no evaluation of the deep corpus needs more than 0.48 of
+  the bound of `incircle`'s first filter or 0.36 of `insphere`'s, so a
+  leading factor of 5 in place of 10, or of 6 in place of 16, goes unnoticed
+  ([testing.md](testing.md) has the table). Until independent derivations
+  exist under `docs/proofs/`, the constants rest on the paper and on decades
+  of use.
 - Any future change to a constant, a filter expression, a guard, an expansion
   routine or a buffer capacity must update this ledger and add its derivation
-  (issue #11).
+  (issue #11). What such a change has to bring with it is in
+  [CONTRIBUTING.md](../CONTRIBUTING.md), "The proof gate".
 
 ## Differences from the 1996 code
 

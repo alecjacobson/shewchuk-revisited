@@ -1,0 +1,128 @@
+# Contributing
+
+The rule of the project: the sign every predicate returns is exactly the sign
+of the determinant, for every finite input, and no change may weaken that.
+Speed comes second, and is claimed only when it has been measured.
+
+This page says what a change has to bring with it. The rules are those of
+[docs/exactness.md](docs/exactness.md), [docs/testing.md](docs/testing.md),
+[docs/benchmarking.md](docs/benchmarking.md) and the roadmap (issue #53),
+collected in one place. Two of them are written in none of those and are the
+practice of the merged pull requests that changed exactness-critical code
+(#60, #71, #76, #77): the code is tied to its derivation by `static_assert`s
+(point 2 of the proof gate), and a pull request that adds a check shows that
+the check can fail.
+
+## What kind of change is it?
+
+| The change | What it needs |
+|---|---|
+| touches what a stage may decide: an error-bound constant, a filter or `permanent` expression, a guard or another threshold, an integer tier or its width, the routing between stages, an expansion routine, a buffer capacity, a new approximate stage | [the proof gate](#the-proof-gate) |
+| is meant to make something faster | [the benchmark rule](#the-benchmark-rule) |
+| rearranges code and changes no returned value | [refactoring only](#refactoring-only) |
+| changes the test generators, or is meant to change returned values | [the recorded hashes](#the-recorded-hashes) |
+
+A change can be of several kinds; then each applies. `reference/predicates.c`
+is the pristine 1996 file and is never edited.
+
+## The proof gate
+
+Tests are necessary for these changes and never sufficient. A sign test
+cannot see a bound that is too optimistic: with the error bound of a first
+filter halved the library returns one wrong sign on the 920,000 cases of the
+corpus (`orient2d`) or none (the other three predicates), and with a guard
+floor more than 160 binary orders of magnitude too low it returns none
+([docs/mutation.md](docs/mutation.md);
+[docs/proofs/input-domain.md](docs/proofs/input-domain.md), section 10). So a
+change of the first kind above needs all of this:
+
+1. **A written derivation under [`docs/proofs/`](docs/proofs/)**, added or
+   updated, and the ledger [docs/exactness.md](docs/exactness.md) updated with
+   the claim, what it rests on and where the proof is. The proof says which of
+   its parts are proved, which are inherited from the 1996 paper, which rest
+   on reading the code, and what the tests can and cannot show.
+2. **The code tied to the derivation by `static_assert`s**, so that the two
+   cannot drift apart. The existing proofs do it this way: the bounds are
+   computed by `constexpr` code that mirrors the lemmas
+   (`src/filter_guard.h`, `src/integer_stage.h`), and the constants are
+   asserted against them. A guard floor below the derived one, a formula
+   for the tier limits that admits one bit too many or an error-bound
+   constant that is not the value of its formula does not compile. Not
+   everything is tied yet: the comparisons that select a tier compile with
+   a limit one bit too wide (the missing assertion is on issue #66), and so
+   does a wrong step in the run-time arithmetic of the guard.
+   [docs/mutation.md](docs/mutation.md) lists, mutant by mutant, what an
+   assertion stops and what it does not.
+3. **The tests.** Zero sign mismatches against the exact oracle on a corpus
+   that reaches every stage and every route ([docs/testing.md](docs/testing.md)).
+   The gates `library.stages` and `library.input_domain` require each stage
+   and each route to be taken, so a new one needs inputs that reach it.
+4. **An independent adversarial review before it merges.** For #76 and #77
+   the review ran about 4.1 million cases against an independent exact
+   reference.
+
+The pull requests that changed such code report which wrong versions of it
+the tests catch (#60, #71, #75, #76, #77). `tools/mutation.py` runs such a
+list, `tools/mutants.json`, and [docs/mutation.md](docs/mutation.md) shows
+which mutants the tests kill, which only a `static_assert` stops, and which
+nothing stops.
+
+## The benchmark rule
+
+No number is claimed until the benchmark harness has produced it. A pull
+request may call itself faster when `tools/compare_revs.py` says so under the
+acceptance rule of [docs/benchmarking.md](docs/benchmarking.md):
+
+- the exactness suite passes and every benchmark checksum matches;
+- every workload it names as its target is faster;
+- no other workload is slower or inconclusive;
+- the direction is confirmed with a second compiler.
+
+A slowdown the pull request wants to accept anyway is named and argued in the
+pull request. Numbers from prototypes only size an opportunity. Follow the
+measurement protocol of that page; wall-clock numbers are never evidence.
+
+## Refactoring only
+
+A change is refactoring only if every call takes the route it took and
+returns the value it returned, bit for bit. No bound has to be derived again;
+what it needs is the evidence that nothing changed:
+
+- `tests/corpus.h` is untouched, and the recorded value hashes are reproduced
+  by `differential.library`, `differential.library_hooked` and
+  `differential.library_portable`;
+- `differential.library_expansion_only`, which runs `differential` with
+  `--require-identical`, still finds every value of the library built without
+  its integer stage and guard equal to the 1996 reference's, bit for bit;
+- the route checks (`library.stages`, `library.input_domain`,
+  `library.orient2d_first_test`) pass unchanged;
+- where a floating-point expression is written differently, the argument that
+  it returns the same double is written down in
+  [docs/exactness.md](docs/exactness.md) ("The filters", "Differences from
+  the 1996 code"). The proof obligation is that argument plus the value hash.
+
+If the change is also meant to be faster, the benchmark rule applies as well.
+
+## The recorded hashes
+
+`tests/corpus.h` records, per tier, a hash of the generated inputs, of the
+values the reference returns and of the values the library returns. With
+contraction off they are the same for every compiler, optimization level and
+platform tested.
+
+- They change only on purpose: when the generators change, and the library's
+  also when a change to the library is meant to change returned values, which
+  needs its own justification.
+- A different hash on a new platform or compiler is a finding to report, not
+  a number to update.
+
+## Issues and pull requests
+
+- One issue per idea, one pull request per change.
+- A pull request merges with its exactness evidence and, where it claims
+  speed, its before and after measurements. An idea that does not work out is
+  closed with the negative result recorded (`result: accepted` /
+  `result: rejected`).
+- A skipped test is reported as skipped, never as passed. The checks of the
+  suite have negative controls ([docs/testing.md](docs/testing.md)), and a
+  pull request that adds a check shows that the check can fail.

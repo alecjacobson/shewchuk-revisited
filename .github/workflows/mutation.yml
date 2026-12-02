@@ -1,0 +1,109 @@
+name: Mutation
+
+# Every mutant of tools/mutants.json, one at a time, against the quick test
+# tier (docs/mutation.md). Started by hand only: nothing here gates a pull
+# request. The result is published by committing the two files of the
+# "table" job's artifact (docs/mutation-results.json and docs/mutation.md).
+on:
+  workflow_dispatch:
+    inputs:
+      compiler:
+        description: Compiler
+        type: choice
+        options: [clang, gcc]
+        default: clang
+      only:
+        description: "Only the mutants whose id matches (shell wildcards, separated by commas); empty: all, and the table is written"
+        default: ""
+      deep:
+        description: "Also run the deep test tier (several minutes per mutant: use it with 'only')"
+        type: boolean
+        default: false
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# The jobs read the repository and upload artifacts; nothing is written back.
+permissions:
+  contents: read
+
+jobs:
+  # The list is cut into as many parts as this matrix has entries. With 156
+  # mutants a part takes 12 to 26 minutes with clang and 21 to 38 with GCC. A
+  # part that runs out of its time budget of 45 minutes fails (exit status 3)
+  # instead of being cut off; the remedy is one more entry here. --time-limit
+  # is for one pass over one mutant (its build and its tests); a pass that
+  # hits it is an error of that mutant and fails the part, it is never a
+  # verdict.
+  mutants:
+    name: mutants, part ${{ matrix.shard }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    env:
+      ONLY: ${{ inputs.only }}
+      DEEP: ${{ inputs.deep }}
+      CC: ${{ inputs.compiler == 'gcc' && 'gcc' || 'clang' }}
+      CXX: ${{ inputs.compiler == 'gcc' && 'g++' || 'clang++' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install GMP
+        run: sudo apt-get update && sudo apt-get install -y libgmp-dev
+      - name: Every mutant applies exactly once
+        run: python3 tools/mutation.py verify
+      - name: Judge the mutants of this part
+        run: |
+          TIER="--time-limit 900"
+          if [ "$DEEP" = true ]; then TIER="--time-limit 2400 --cmake-arg=-DSHEWCHUK_DEEP_TESTS=ON"; fi
+          python3 tools/mutation.py run \
+            --shard ${{ matrix.shard }}/${{ strategy.job-total }} --only "$ONLY" \
+            --cc "$CC" --cxx "$CXX" --jobs 4 $TIER \
+            --memory-limit-mb 4096 --max-seconds 2700 \
+            --work "$RUNNER_TEMP/mutation" --out "results-${{ matrix.shard }}.json"
+      - name: Keep the logs
+        if: always()
+        run: tar -C "$RUNNER_TEMP/mutation" -czf "logs-${{ matrix.shard }}.tar.gz" logs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutants-${{ matrix.shard }}
+          path: |
+            results-${{ matrix.shard }}.json
+            logs-${{ matrix.shard }}.tar.gz
+
+  # The published table is that of the whole list on the quick tier.
+  table:
+    name: table
+    needs: mutants
+    if: ${{ inputs.only == '' && !inputs.deep }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mutants-*
+          merge-multiple: true
+          path: shards
+      - name: Join the parts
+        run: >
+          python3 tools/mutation.py merge shards/results-*.json
+          --url "${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+      # Fails if a mutant that no test kills has no note in tools/mutants.json;
+      # the table is written and uploaded all the same.
+      - name: Write the table
+        run: python3 tools/mutation.py report
+      - name: Show the table
+        if: always()
+        run: sed -n '/mutation-table:begin/,/mutation-table:end/p' docs/mutation.md >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mutation-table
+          path: |
+            docs/mutation-results.json
+            docs/mutation.md
