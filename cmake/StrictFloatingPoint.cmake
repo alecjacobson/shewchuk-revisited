@@ -24,11 +24,15 @@
 # Any other compiler (IntelLLVM, whose default floating-point model is fast;
 # Intel, NVHPC, ARMClang, ...) is refused at configure time: its flags have not
 # been worked out, and a build without them can return wrong signs silently.
-# SHEWCHUK_ALLOW_UNTESTED_COMPILER=ON builds anyway, with no flag added by the
-# project; the flags are then the user's to supply and the test suite's to
-# judge. The C and the C++ compiler must be of the same kind.
+# The C and the C++ compiler must be of the same kind.
+#
+# SHEWCHUK_ALLOW_UNTESTED_COMPILER=ON builds anyway, with a warning. A
+# compiler whose id says that it is derived from GCC or clang (ARMClang,
+# IBMClang, ...) and that has a GCC-style command line is then given the two
+# GCC-style flags, untested; any other gets no flag from the project. Either
+# way the flags are the user's to complete and the test suite's to judge.
 option(SHEWCHUK_ALLOW_UNTESTED_COMPILER
-  "Build with a compiler whose floating-point flags the project does not know (none are enforced)"
+  "Build with a compiler whose floating-point flags the project has not tested"
   OFF)
 
 # shewchuk_fp_compiler_kind(<out> <id> <frontend variant> <version>): gnu,
@@ -73,6 +77,23 @@ elseif(SHEWCHUK_FP_COMPILER_KIND STREQUAL "gnu")
 elseif(SHEWCHUK_FP_COMPILER_KIND STREQUAL "clang-cl")
   target_compile_options(shewchuk_strict_fp INTERFACE
     /clang:-fno-fast-math /clang:-ffp-contract=off)
+elseif(SHEWCHUK_ALLOW_UNTESTED_COMPILER
+    AND CMAKE_C_COMPILER_ID MATCHES "GNU|Clang" AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang"
+    AND NOT CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC"
+    AND NOT CMAKE_CXX_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+  # Derived from GCC or clang, by the id: without -ffp-contract=off such a
+  # compiler is likely to contract, as its parent does by default, and no
+  # #error can see that.
+  target_compile_options(shewchuk_strict_fp INTERFACE -fno-fast-math -ffp-contract=off)
+  message(WARNING
+    "SHEWCHUK_ALLOW_UNTESTED_COMPILER is ON: the C compiler is "
+    "'${CMAKE_C_COMPILER_ID}' and the C++ compiler is '${CMAKE_CXX_COMPILER_ID}'. The "
+    "project has tested neither, and passes the flags it gives GCC and clang "
+    "(-fno-fast-math -ffp-contract=off) because of their names. Whether these flags are "
+    "accepted and are enough is not known: the predicates are exact only if the build "
+    "forbids contraction into fused multiply-add, reassociation and extended precision. "
+    "Run the test suite: the value hashes (differential.library) and library.no_fma show "
+    "whether this build is usable.")
 elseif(SHEWCHUK_ALLOW_UNTESTED_COMPILER)
   message(WARNING
     "SHEWCHUK_ALLOW_UNTESTED_COMPILER is ON: the C compiler is "
