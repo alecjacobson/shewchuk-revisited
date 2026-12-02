@@ -164,8 +164,10 @@ add_test(NAME bench.float_filter_census_smoke COMMAND float_filter_census --scal
 set_tests_properties(bench.float_filter_census_smoke PROPERTIES TIMEOUT 600)
 
 # The timing of the batch kernels against the library's scalar call. The
-# smoke test runs it at a small scale: it fails if a kernel certifies a sign
-# that is not the exact one, or a pipeline's sum of signs is wrong.
+# smoke test runs it at a small scale, with a rotation of the kernels over
+# the chunks, also on streams whose calls the filters often cannot certify: it
+# fails if a kernel certifies a sign that is not the exact one, or a
+# pipeline's sum of signs is wrong.
 add_executable(float_filter_bench float_filter_bench.cpp float_filter_kernels.cpp
   counters.cpp delaunay_stream.cpp kernel.cpp workloads.cpp)
 target_include_directories(float_filter_bench PRIVATE "${build_info_dir}" "${git_revision_dir}")
@@ -175,7 +177,8 @@ if(MSVC)
   target_link_options(float_filter_bench PRIVATE /STACK:8388608)
   target_compile_definitions(float_filter_bench PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
-add_test(NAME bench.float_filter_bench_smoke COMMAND float_filter_bench --smoke
+add_test(NAME bench.float_filter_bench_smoke COMMAND float_filter_bench --smoke --rotation 3
+  --workload uniform,mix_easy,mix_surface,delaunay2d_uniform,delaunay2d_rotated_grid,delaunay3d_uniform,delaunay3d_sphere
   --out "${CMAKE_CURRENT_BINARY_DIR}/float_filter_bench_smoke.json")
 set_tests_properties(bench.float_filter_bench_smoke PROPERTIES TIMEOUT 600)
 
@@ -186,11 +189,18 @@ if(Python3_FOUND)
   add_test(NAME bench.float_filter_table COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/float_filter_table.py" --check)
   set_tests_properties(bench.float_filter_table PROPERTIES TIMEOUT 60)
-  # The driver that repeats the timing in fresh processes runs.
+  # The driver that repeats the timing in fresh processes runs (two runs with
+  # two rotations, the columns of a chunk not back to back).
   add_test(NAME bench.float_filter_suite_smoke COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/float_filter_bench.py"
     --binary "$<TARGET_FILE:float_filter_bench>" --runs 2 --scale 0.07 --allow-invalid
-    --pred orient2d,insphere
+    --pred orient2d,insphere --workload uniform,delaunay2d_rotated_grid,delaunay3d_uniform
+    --column-stride 8328
     --out "${CMAKE_CURRENT_BINARY_DIR}/float_filter_suite_smoke.json")
   set_tests_properties(bench.float_filter_suite_smoke PROPERTIES TIMEOUT 600)
+  # How the driver combines its runs, on made-up runs with known chunks: every
+  # kernel on the chunks all kernels have, per chunk the median.
+  add_test(NAME bench.float_filter_suite_selftest COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/float_filter_bench.py" --self-test)
+  set_tests_properties(bench.float_filter_suite_selftest PROPERTIES TIMEOUT 60)
 endif()
