@@ -412,9 +412,12 @@ def lock_work_directory(work):
     handle = open(os.path.join(work, WORK_LOCK), "a+")
     try:
         fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except OSError:
+    except BlockingIOError:
         handle.close()
         raise UsageError(f"another tools/mutation.py is using the work directory {work}")
+    except OSError as error:
+        handle.close()
+        raise UsageError(f"the work directory {work} cannot be locked: {error}")
     return handle
 
 
