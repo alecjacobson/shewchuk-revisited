@@ -215,6 +215,8 @@ def share(part, whole):
     """A share in percent, three significant digits."""
     if part == 0:
         return "0"
+    if part == whole:
+        return "100"
     value = 100.0 * part / whole
     if value >= 99.95 and part < whole:
         return f"{value:.3f}" if value < 99.9995 else ">99.999"
@@ -582,6 +584,14 @@ def summary(compilers, census):
         return signed(counts[key] / counts["calls"] * first_filter_cost(benchmarks, predicate)
                       - in_front_cost(benchmarks, predicate, kernel))
 
+    def pipeline(predicate, workload):
+        alone = benchmarks[(predicate, workload, "library")]["cycles"]
+        d = benchmarks[(predicate, workload, "d_then_library")]["cycles"]
+        double = benchmarks[(predicate, workload, "double_then_library")]["cycles"]
+        return (f"`{predicate}` {cycles(alone)} for the scalar call alone, {cycles(d)} with "
+                f"variant D in front ({alone / d:.2f}x), {cycles(double)} with the binary64 batch "
+                f"filter in front ({alone / double:.2f}x)")
+
     general = ("uniform", "jittered_grid")
     lines = [
         f"Measured on one CPU, an Apple M4 with NEON ({label}; "
@@ -621,22 +631,24 @@ def summary(compilers, census):
         f"{fails('insphere', 'delaunay3d_uniform', 'c', 'translated_10')}, not re-centred "
         f"{fails('insphere', 'delaunay3d_uniform', 'c_origin_zero', 'translated_5')} and "
         f"{fails('insphere', 'delaunay3d_uniform', 'c_origin_zero', 'translated_10')}.",
-        "- **Net, against the library's scalar call alone**, cycles saved per call by D then the "
-        "library (by the binary64 batch filter then the library): `orient2d` and `incircle` on "
-        "the triangulation of uniform points "
-        f"{gain('orient2d', 'delaunay2d_uniform', 'd', 'd')} "
-        f"({gain('orient2d', 'delaunay2d_uniform', 'double', 'double_batch')}) and "
-        f"{gain('incircle', 'delaunay2d_uniform', 'd', 'd')} "
-        f"({gain('incircle', 'delaunay2d_uniform', 'double', 'double_batch')}); `orient3d` and "
-        f"`insphere` {gain('orient3d', 'delaunay3d_uniform', 'd', 'd')} "
-        f"({gain('orient3d', 'delaunay3d_uniform', 'double', 'double_batch')}) and "
-        f"{gain('insphere', 'delaunay3d_uniform', 'd', 'd')} "
-        f"({gain('insphere', 'delaunay3d_uniform', 'double', 'double_batch')}); `incircle` on "
-        f"the circle {gain('incircle', 'delaunay2d_circle', 'd', 'd')} "
+        "- **Measured end to end** (the filter, then the library's scalar call for what it "
+        "could not certify), cycles per call on the calls of the triangulation of uniform "
+        f"points: {pipeline('incircle', 'delaunay2d_uniform')}; "
+        f"{pipeline('insphere', 'delaunay3d_uniform')}; "
+        f"{pipeline('orient3d', 'delaunay3d_uniform')}; "
+        f"{pipeline('orient2d', 'delaunay2d_uniform')}.",
+        "- **Where a filter in front loses**, by the model of [section 10](#10-timing), cycles "
+        "per call saved against the scalar call by D then the library (by the binary64 batch "
+        f"filter then the library): `incircle` on the circle "
+        f"{gain('incircle', 'delaunay2d_circle', 'd', 'd')} "
         f"({gain('incircle', 'delaunay2d_circle', 'double', 'double_batch')}); `insphere` on the "
         "sphere rounded to binary32 "
         f"{gain('insphere', 'delaunay3d_sphere', 'd', 'd', 'as_floats')} "
-        f"({gain('insphere', 'delaunay3d_sphere', 'double', 'double_batch', 'as_floats')}).",
+        f"({gain('insphere', 'delaunay3d_sphere', 'double', 'double_batch', 'as_floats')}); "
+        f"`insphere` on the integer grid, where {fails('insphere', 'delaunay3d_grid', 'd')} of "
+        "the calls are exact ties and fail every filter, "
+        f"{gain('insphere', 'delaunay3d_grid', 'd', 'd')} "
+        f"({gain('insphere', 'delaunay3d_grid', 'double', 'double_batch')}).",
         "- **Not measured:** x86-64, any GPU, any device without binary64.",
     ]
     return "\n".join(lines) + "\n"
