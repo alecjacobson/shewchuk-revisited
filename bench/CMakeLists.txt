@@ -83,6 +83,10 @@ if(Python3_FOUND)
     --out "${CMAKE_CURRENT_BINARY_DIR}/rounds_smoke.json")
   set_tests_properties(bench.compare_smoke bench.suite_smoke bench.rounds_smoke
     PROPERTIES TIMEOUT 600)
+  # The Python tools on made-up processes: no benchmark runs.
+  add_test(NAME bench.tools_unit COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/test_bench_tools.py")
+  set_tests_properties(bench.tools_unit PROPERTIES TIMEOUT 120)
   add_test(NAME bench.readme_chart COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/readme_chart.py" --check)
   add_test(NAME bench.comparator_table COMMAND "${Python3_EXECUTABLE}"

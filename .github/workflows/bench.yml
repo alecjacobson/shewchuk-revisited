@@ -10,7 +10,8 @@ name: Benchmark on hosted runners
 # every target) once per round in fresh processes, the order rotating
 # (tools/bench_rounds.py), pinned to one CPU. What it uploads:
 #   paired-github-hosted-<machine>-<compiler>-<run>.json
-#                 per-call values of every side in every round
+#                 per-call values of every side in every round, with and
+#                 without the chunks that were disturbed
 #                 (selfcheck-... with the self_check input)
 #   raw/          the complete output of every process
 #   machine.txt   processor, kernel, image, compilers, counters
@@ -54,11 +55,17 @@ jobs:
         compiler:
           - {name: gcc, cc: gcc, cxx: g++}
           - {name: clang, cc: clang, cxx: clang++}
+    # Everything a script needs comes through the environment: no expression
+    # is pasted into a script, least of all an input of the dispatch.
     env:
       CC: ${{ matrix.compiler.cc }}
       CXX: ${{ matrix.compiler.cxx }}
       TARGETS: ${{ matrix.machine.targets }}
+      JOB_MACHINE: ${{ matrix.machine.name }}
+      JOB_COMPILER: ${{ matrix.compiler.name }}
       SELF_CHECK: ${{ inputs.self_check }}
+      ROUNDS: ${{ inputs.rounds || '20' }}
+      MAX_MINUTES: ${{ inputs.max_minutes || '22' }}
     steps:
       - uses: actions/checkout@v4
 
@@ -131,14 +138,14 @@ jobs:
             done
           fi
           version=$($CC -dumpversion | cut -d. -f1)
-          name="$kind-github-hosted-${{ matrix.machine.name }}-${{ matrix.compiler.name }}-$version-$GITHUB_RUN_ID"
+          name="$kind-github-hosted-$JOB_MACHINE-$JOB_COMPILER-$version-$GITHUB_RUN_ID"
           # One CPU for the whole measurement: no migration between cores.
           cpu=$(( $(nproc) - 1 ))
           taskset -c "$cpu" python3 tools/bench_rounds.py "${sides[@]}" "${ratios[@]}" \
-            --rounds "${{ inputs.rounds || '20' }}" --max-minutes "${{ inputs.max_minutes || '22' }}" \
+            --rounds "$ROUNDS" --max-minutes "$MAX_MINUTES" \
             --raw-dir out/raw --out "out/$name.json" --allow-invalid \
             --note "runner_image=$ImageOS $ImageVersion" --note "run_id=$GITHUB_RUN_ID" \
-            --note "run_attempt=$GITHUB_RUN_ATTEMPT" --note "job=${{ matrix.machine.name }} ${{ matrix.compiler.name }}" \
+            --note "run_attempt=$GITHUB_RUN_ATTEMPT" --note "job=$JOB_MACHINE $JOB_COMPILER" \
             --note "pinned_cpu=$cpu" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload the results
