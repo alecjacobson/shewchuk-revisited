@@ -177,6 +177,11 @@ bool route_has_second_seed(int route) {
 //   * per predicate and group of routes, a call that the guard stopped;
 //   * per recorded filter, the call that needs the largest share of the
 //     filter's error bound: how close the corpus comes to each bound.
+// (A checked-in corpus may hold more than this selection: findings, that is,
+// calls on which the fuzzer stopped. The message of a violated property
+// prints the call as the bytes of its normal form, in hexadecimal: those
+// bytes are the seed. docs/testing.md says which findings the corpus of the
+// project holds.)
 struct Selection {
   struct Candidate {
     bool present = false;

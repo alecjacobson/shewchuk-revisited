@@ -88,8 +88,8 @@ Tests of the library (`src/predicates.cpp`):
 | `negative_control.no_fma_vector` | the other half counts exactly six fused multiply-adds in an object written to contain six, all in vector forms (`tests/fma_vector.c`: `fmla` and `fmls` on two lanes, by element and scalar by element on arm64; `vfmadd..pd`, `vfmsub..pd`, `vfnmadd..pd`, `vfnmsub..pd` on x86). These are the forms a contracted build of the library's two-lane code would have, a disassembler does not write them the way it writes the scalar ones (`fmla.2d` for a Mach-O object), and `negative_control.no_fma` is caught by its scalar ones alone. With MSVC it is the only control that reads `dumpbin`'s disassembly |
 | `mutation.table` | the published mutation table ([mutation.md](mutation.md)) is what `tools/mutation.py report` makes of the committed results, both name exactly the mutants of `tools/mutants.json`, and each mutant has the edits it was run with. It does not run the mutants, and it does not check that they still apply to the source (`tools/mutation.py verify` does): see [What the suite notices](#what-the-suite-notices-and-what-it-cannot) |
 | `mutation.harness` | the mutation harness itself (`tools/test_mutation.py`; not registered on Windows or without git): it refuses a work directory that it did not make, the repository and everything that contains it; a test run that one of its caps cut off is an error and never "killed"; a test that ctest stopped at its time limit is not counted as failed; `merge` and `report` refuse such results and results of mutants whose edits changed; SIGTERM also stops the build it waits for. It builds nothing of the project |
-| `fuzz.seed_corpus` | every checked-in seed of the fuzz target (`tests/fuzz/corpus`, 195 calls) holds the property of the fuzz target, in this build and without a fuzzing engine: the exact sign from both forms of the predicate, the same double from the test-only and the portable build, a route the proofs allow, every trusted filter evaluation within its error bound, NaN and `SHEWCHUK_SIGN_NOT_FINITE` for a coordinate that is not finite. The seeds are bit patterns (no generator and no C library call lies between the file and the call), no two are the same call, and together they take every route of every predicate: the first test, the recheck, stages B, Bx, C and D, each fast integer tier inside and outside the floating-point domain, the wide tier with its smallest and its largest number of limbs (and each of the 28 numbers for some predicate); and for every predicate there are calls that the guard of the first test stopped, among them calls on which that test had passed a wrong sign. Prints the route table. See [Fuzzing](#fuzzing) |
-| `negative_control.fuzz_property` | the value half of that property (a finite value with the exact sign) IS violated by the pristine 1996 code on the same seeds: it must return a wrong sign on at least 5 of them and a value that is not finite on at least 5 (it does on 24 and on 32 of the 195) |
+| `fuzz.seed_corpus` | every checked-in seed of the fuzz target (`tests/fuzz/corpus`, 196 calls) holds the property of the fuzz target, in this build and without a fuzzing engine: the exact sign from both forms of the predicate, the same double from the test-only and the portable build, a route the proofs allow, every trusted filter evaluation within its error bound, NaN and `SHEWCHUK_SIGN_NOT_FINITE` for a coordinate that is not finite. The seeds are bit patterns (no generator and no C library call lies between the file and the call), no two are the same call, and together they take every route of every predicate: the first test, the recheck, stages B, Bx, C and D, each fast integer tier inside and outside the floating-point domain, the wide tier with its smallest and its largest number of limbs (and each of the 28 numbers for some predicate); and for every predicate there are calls that the guard of the first test stopped, among them calls on which that test had passed a wrong sign. Prints the route table. See [Fuzzing](#fuzzing) |
+| `negative_control.fuzz_property` | the value half of that property (a finite value with the exact sign) IS violated by the pristine 1996 code on the same seeds: it must return a wrong sign on at least 5 of them and a value that is not finite on at least 5 (it does on 24 and on 32 of the 196) |
 
 Tests of third-party code ([comparators.md](comparators.md)), registered with
 `-DSHEWCHUK_BUILD_COMPARATORS=ON` (`comparator.gmp_rational` whenever GMP is
@@ -702,7 +702,11 @@ less well: in a hosted run of 2 minutes, one of the 12 processes that
 started from nothing had taken all 186 routes at the end (the others lacked
 the recheck of `orient3d` or of `incircle`), against all 12 within 17
 seconds with the mutator of the target, and 30% of the calls had a
-coordinate that is not finite, against 4%. MUTATOR_TBD
+coordinate that is not finite, against 4%. On 34 planted defects (next
+section) it needed, in the median, 2.5 times as many executions from an
+empty corpus, and it missed two of them in some of its runs
+(`bound.orient2d.A.half`, `domain.low-off-by-one`) that the mutator of the
+target found in every run; on a few it was faster.
 
 The library has few branches, and the engine has covered them within
 seconds; after that code coverage has nothing to say. So each call also
@@ -780,7 +784,7 @@ both).
 
 ### The seed corpus
 
-`tests/fuzz/corpus` holds 195 seeds, 15,691 bytes in all. 177 of them are
+`tests/fuzz/corpus` holds 196 seeds, 15,756 bytes in all. 177 of them are
 chosen by `fuzz_replay --select` from the corpora of hosted runs, each
 minimized by the engine (`-merge=1`):
 
@@ -797,7 +801,7 @@ minimized by the engine (`-merge=1`):
 - per filter, the call that needs the largest share of the filter's error
   bound.
 
-The other 18 are findings: calls on which the fuzzer stopped when a defect
+The other 19 are findings: calls on which the fuzzer stopped when a defect
 was planted that the 177 do not show ([Planted defects](#planted-defects)).
 A finding of the fuzzer in the library itself would be added in the same
 way.
@@ -851,9 +855,61 @@ one fails `fuzz.seed_corpus`, and one that is smaller by less passes it.
 `tools/fuzz_planted.py` applies mutants of `tools/mutants.json` to a copy of
 the tree, one at a time, replays the seeds and runs the fuzzer three times
 from an empty corpus and three times from the seeds, for at most 60 seconds
-each (the workflow `Fuzz, planted defects`).
+each (the workflow `Fuzz, planted defects`; a build with AddressSanitizer
+and UndefinedBehaviorSanitizer on a hosted runner). The four kinds of
+defect that a pull request is asked to plant, with the medians over the
+three runs from an empty corpus:
 
-PLANTED_TBD
+| planted defect | mutants | replay of the seeds | fuzzer from nothing | stopped by |
+|---|---|---|---|---|
+| the error bound of a first filter divided by 1024 | `bound.<predicate>.A.1024th`, four | fails on 8 to 17 seeds | every run; 49 to 190 executions, 0.1 s | a filter beyond its error bound; for `incircle` and `insphere` also a wrong sign |
+| two arguments exchanged on a path behind the first filter | `route.orient2d.exact.swapped`, `.after-c.swapped`, `.stage-d.swapped` | fails on 2 to 10 seeds | every run; 75 to 3,117 executions, 0.1 to 0.9 s | wrong sign |
+| a sign flipped in a route of the integer stage | `det.orient2d.sign`, `det.orient3d.term`, `det.incircle.term`, `det.insphere.minor3-sign`, `limb.mul.sign-a`, `wide.mul.sign-a` | fails on 6 to 34 seeds | every run; 21 to 148 executions, 0.1 s | wrong sign |
+| a carry dropped in the limb arithmetic | `limb.add-carry`, `limb.sub-borrow`, `limb.mul.carry`, `limb.multiply-add.carry-in`, `wide.mul.carry`, `wide.add.top-carry`, `limb.portable.add-carry` | fails on 11 to 54 seeds | every run; 18 to 47 executions, 0.1 s | wrong sign (of the portable build for the last) |
+
+(The seconds include the start of the process.) Over all 156 mutants of the
+list:
+
+| | mutants |
+|---|--:|
+| the replay of the seeds fails | 135 |
+| of these: a seed violates the property | 123 |
+| of these: no seed violates it, but a required route has no seed any more | 9 |
+| of these: a sanitizer stops the replay | 3 |
+| the fuzzer stops in every run from an empty corpus | 116 |
+| the fuzzer stops in one or two of the three runs | 4 |
+| neither the replay nor any run finds it | 21 |
+
+Of the 116, 101 are found within a second and 115 within ten; the slowest, a
+limb count of the wide tier that grows one bit of width too late, takes 12
+seconds. The replay finds 15 that no run from nothing found within 60
+seconds: error bounds of `incircle`, `insphere` and stage C of `orient2d`
+that are half or 0.6 of the true ones (the seeds closest to the bounds), and
+guard floors and requests of the integer stage that only change which route
+a seed takes. The other way round, the fuzzer found more than 20 mutants
+that the seeds as `--select` had chosen them did not show; the calls on
+which it stopped are the 19 seeds that were then added, and with them the
+replay fails on every mutant that a fuzzing run found.
+
+Six of the 17 mutants that no other test of the quick tier kills
+([mutation.md](mutation.md), "Mutants the tests do not kill") are found:
+`guard.no-lift-test`, `guard.insphere.no-third`, `guard.incircle.no-halving`
+and, with every `static_assert` disabled, `guard.incircle.power-1` and
+`guard.insphere.power-2`, by the fuzzer and by the seeds added from it, on a
+filter evaluation beyond its error bound; and `guard.insphere.floor-100` by
+the replay, through a seed that takes another route. The 21 that nothing
+here finds: constants of the derivations and mutants with the same object
+code (`guard.absorb-55`, `guard.tiny-product`, `bits.lift3`,
+`bits.insphere-det`), stricter or equivalent variants that return no wrong
+sign (`guard.orient3d.floor+100`, `guard.third`, `tier.always-exact.wide`,
+`route.orient2d.exact-may-refuse`, `route.prefer-fp.all-zero`,
+`o2d.estimate-order`, `o2d.pair.tail-lanes`), comparisons that differ only
+on an exact tie (`cmp.orient2d.A.strict`, `.B.strict`, `.C.strict`,
+`cmp.filter.nonstrict`), and six that are wrong and not found:
+`const.ccwerrboundA.ulp`, `const.resulterrbound.half`,
+`bound.orient2d.C.no-result-term`, `const.splitter`, `guard.limit.one-binade`
+and `guard.limit.squares.one-binade`. Other tests kill the first four of
+those; the two guard limits are held by the proof alone.
 
 ### On hosted runners
 
