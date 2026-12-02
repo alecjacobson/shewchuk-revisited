@@ -279,7 +279,7 @@ for a function of nothing can be merged with an earlier one across the
 caller's change of mode, once link-time optimization has put the function
 into its caller. So the register is read by an instruction the compiler does
 not model (the `STMXCSR` intrinsic, an `mrs` in a *volatile* assembler
-statement, `_ReadStatusReg()`), and the fallback calls `fegetround()`
+statement, `_ReadStatusReg()`), and the fallback asks `fegetround()`
 through a volatile pointer, so that the compiler does not know what is
 called. `library.fp_environment_function.lto_fast_math_caller` and
 `.lto_fast_math_caller_portable`
@@ -296,7 +296,7 @@ held in place by those two tests and by nothing else:
   before the change again for the call inside it, when the change is made
   by an instruction and nothing is stored in between: GCC takes
   `fegetround()` for a function whose value depends on memory only. (The
-  two clangs call it twice.)
+  two clangs keep every call.)
 
 In both cases every other test still passes: where the function is called
 in the library as it is shipped, without link-time optimization, the
@@ -315,8 +315,9 @@ optimizer never sees the function next to its caller.
 
 **Start-up code of fast-math programs.** A program linked with `-ffast-math`
 by GCC or clang on Linux starts with flush-to-zero enabled for the whole
-process (`crtfastmath.o`). That is the way most callers get into a foreign
-environment without having asked for one, and the function reports it:
+process (`crtfastmath.o`; seen on the hosted runners for x86-64, 32-bit x86
+and arm64). That is how a caller gets into a foreign environment without
+having asked for one, and the function reports it:
 `library.fp_environment_function.fast_math_start_up` links such a program,
 asks before anything else has run, and requires both that the processor
 flushes and that the function said so.

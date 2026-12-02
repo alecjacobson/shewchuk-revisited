@@ -298,9 +298,12 @@ The other builds of the same calls:
   function built with those flags in front of the project's, in a program
   linked with the fast-math flags. These flags tell the compiler to assume
   the default environment, and the link-time optimizer puts the function
-  into its caller, where the three calls stand next to each other (seen in
-  the disassembly with GCC 16, LLVM clang 22 and Apple clang 21 on arm64:
-  three reads of `FPCR` in the caller). A read that the optimizer could
+  into its caller, where the three calls stand next to each other. Seen in
+  the disassembly: three reads of `FPCR` in the caller with GCC 16, LLVM
+  clang 22 and Apple clang 21 on the development machine and with GCC 13.3
+  and clang 18.1 on a hosted arm64 runner; three reads of `MXCSR` with clang
+  21.1 on x86-64 and on 32-bit x86. GCC 15.2 on x86 keeps the function out
+  of line there and calls it three times. A read that the optimizer could
   compute, or merge with the previous one, fails here. Two wrong versions of
   the function pass every other test and fail only in this build:
   - the register read by an assembler statement that is not `volatile`: all
