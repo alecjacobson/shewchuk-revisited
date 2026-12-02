@@ -220,7 +220,8 @@
           "find": "errbound = ccwerrboundC * detsum + resulterrbound * std::fabs(det);",
           "replace": "errbound = ccwerrboundC * detsum;"
         }
-      ]
+      ],
+      "note": "The term is `resulterrbound * |det|`, about 3ε times a `det` that is of the size of the bound itself here, so the two bounds differ by about three parts in 2^53 and the mutant decides differently only for a `det` that close to the threshold. No input of the suite is. The term is part of the 1996 bound of stage C ([exactness.md](exactness.md), \"Stages\"), inherited from the paper and not re-derived; nothing else holds it."
     },
     {
       "id": "bound.orient3d.A.half",
@@ -304,7 +305,8 @@
           "find": "(guard::bits_of(det) & guard::magnitude_mask) >= bound",
           "replace": "(guard::bits_of(det) & guard::magnitude_mask) > bound"
         }
-      ]
+      ],
+      "note": "The two comparisons differ only if `|det|` equals the error bound bit for bit, and then the mutant is the cautious one: it goes on to stage B. So no sign can be wrong; the deciding stage and the returned value would change, on inputs no generator produces. The case the ledger gives as the reason for `>=`, two zero products, is outside the window in the shipped library and leaves by a branch of its own; the build without the guard keeps its `>=` in a line this mutant does not touch."
     },
     {
       "id": "cmp.orient2d.A.always",
@@ -329,7 +331,8 @@
           "find": "if (magnitude >= guard::bits_of(errbound)) {",
           "replace": "if (magnitude > guard::bits_of(errbound)) {"
         }
-      ]
+      ],
+      "note": "As `cmp.orient2d.A.strict`: a difference only if the estimate equals the bound bit for bit, where the mutant goes on to stages Bx and C. No sign can be wrong, and no input of the suite is such a tie."
     },
     {
       "id": "cmp.orient2d.B.always",
@@ -355,7 +358,8 @@
           "find": "if (std::fabs(det) >= errbound) {",
           "replace": "if (std::fabs(det) > errbound) {"
         }
-      ]
+      ],
+      "note": "As `cmp.orient2d.A.strict`: a difference only if the estimate equals the bound bit for bit, where the mutant goes on to the integer stage. No sign can be wrong, and no input of the suite is such a tie."
     },
     {
       "id": "cmp.orient2d.C.always",
@@ -470,7 +474,8 @@
           "find": "return (e >= floor_bits) & (... & (bits_through_memory(squares) < limit));",
           "replace": "return (e >= floor_bits);"
         }
-      ]
+      ],
+      "note": "The guard of `insphere` is then `errbound >= 2^-683` whatever the size of the coordinates. Theorem 1 does not cover that: its step 2 needs `errbound >= 2^-683 D³` with D a bound on the differences ([proofs/input-domain.md](proofs/input-domain.md), section 3). The same mutant of `orient3d` and `incircle`, `guard.no-coordinate-test`, returns wrong results in `library.input_domain`; section 10 of the proof lists the two together as one mutant. For `insphere` no input of the six families has an underflowed product amplified by large differences past an error bound above the floor. Only the proof holds this half of the guard."
     },
     {
       "id": "guard.no-floor-test",
@@ -577,7 +582,8 @@
           "find": "insphere_guard = {-683, 3}",
           "replace": "insphere_guard = {-783, 3}"
         }
-      ]
+      ],
+      "note": "The proof stops at 2^-683: one less and the bound of an unclean `permanent` is not below the guard's (Theorem 1; `needed_floor()` in `src/filter_guard.h`). No test sees a floor 100 binary orders of magnitude lower: the signs stay exact, as section 10 of the proof reports for all three guards, and for `insphere` the count of calls per route, which kills the same mutant of `orient3d` and `incircle`, stays above its threshold."
     },
     {
       "id": "guard.insphere.floor-1022",
@@ -602,7 +608,8 @@
           "find": "orient3d_guard = {-853, 1}",
           "replace": "orient3d_guard = {-753, 1}"
         }
-      ]
+      ],
+      "note": "Not a wrong library: a higher floor only sends more calls to the slower exact paths. It is in the list to show that the assertion pins the floor from both sides (`needed_floor(orient3d_filter()) == orient3d_guard.floor_exponent`). A test could notice only through time or a count of calls per route, and the counts of `library.input_domain` do not move enough."
     },
     {
       "id": "guard.incircle.power-1",
@@ -614,7 +621,8 @@
           "find": "incircle_guard = {-852, 2}",
           "replace": "incircle_guard = {-852, 1}"
         }
-      ]
+      ],
+      "note": "The guard `errbound >= 2^-852 D` in place of `2^-852 D²`, stopped by `sound()`, which requires the power of D to be at least the derived one (Theorem 1). No test has an input on which the difference decides a sign; see `guard.incircle.no-halving`, the same error where no assertion reaches."
     },
     {
       "id": "guard.insphere.power-2",
@@ -626,7 +634,8 @@
           "find": "insphere_guard = {-683, 3}",
           "replace": "insphere_guard = {-683, 2}"
         }
-      ]
+      ],
+      "note": "As `guard.incircle.power-1`, for `insphere`: D² in place of D³, stopped by `sound()`."
     },
     {
       "id": "guard.incircle.no-halving",
@@ -638,7 +647,8 @@
           "find": "((e - floor_bits) >> (g.power - 1))",
           "replace": "((e - floor_bits) >> 0)"
         }
-      ]
+      ],
+      "note": "The guard then accepts `errbound >= 2^-852 D` where the proof needs `2^-852 D²` (Theorem 1, step 2: D = 2^floor(q / 2)). The same wrong guard written in the constant, `guard.incircle.power-1`, is stopped by `sound()`. Written in the expression that turns the error bound into the limit for the coordinates it compiles, because no `static_assert` evaluates that expression, and no test has an input between the two bounds on which an underflowed product decides the sign."
     },
     {
       "id": "guard.insphere.no-third",
@@ -650,7 +660,8 @@
           "find": "return g.power == 3 ? third(q) : g.power == 2 ? q >> 1 : q;",
           "replace": "return q;"
         }
-      ]
+      ],
+      "note": "As `guard.incircle.no-halving`, for `insphere`: `2^-683 D` where the proof needs `2^-683 D³` (D = 2^floor(q / 3)). Written in the constant, `guard.insphere.power-2`, a too small power of D is stopped by `sound()`."
     },
     {
       "id": "guard.limit.one-binade",
@@ -662,7 +673,8 @@
           "find": "limit = power_of_two_bits(-2) + ((e - floor_bits) >> (g.power - 1));",
           "replace": "limit = power_of_two_bits(-1) + ((e - floor_bits) >> (g.power - 1));"
         }
-      ]
+      ],
+      "note": "The coordinates may then be below 2^j where the proof needs 2^(j-1), so that the differences are bounded by 2D and not by D (Theorem 1, step 2). The derivation is pessimistic by far more than this factor (Lemma S charges 2^56 for every addition after an unclean value), so no input shows a wrong sign, and no `static_assert` evaluates the run-time expression. Only the proof and review hold it."
     },
     {
       "id": "guard.limit.squares.one-binade",
@@ -674,7 +686,8 @@
           "find": "const bits64 limit = (1022 + 2 * difference_bound_exponent(g, e)) << 52;",
           "replace": "const bits64 limit = (1023 + 2 * difference_bound_exponent(g, e)) << 52;"
         }
-      ]
+      ],
+      "note": "As `guard.limit.one-binade`, for the lifted coordinates of `insphere`: below 2^(2j) where the proof needs 2^(2j-1) (Theorem 1, step 2, `holds_for_squares()`)."
     },
     {
       "id": "guard.third",
@@ -686,7 +699,8 @@
           "find": "(q * 43691) >> 17",
           "replace": "(q * 43690) >> 17"
         }
-      ]
+      ],
+      "note": "With the smaller multiplier the result is floor(q / 3) or one less, never more, so D is at most halved and the guard only gets stricter: still exact. `third_is_exact()` compares the function with `q / 3` for every q an exponent field can give. A test could notice only through a count of calls per route."
     },
     {
       "id": "guard.absorb-55",
@@ -698,7 +712,8 @@
           "find": "absorb = 56;",
           "replace": "absorb = 55;"
         }
-      ]
+      ],
+      "note": "A constant of the derivation, used at compile time only (Lemma S; [proofs/input-domain.md](proofs/input-domain.md), section 2): the object code is the same, so there is nothing for a test to see. The assertions compare the floors with what the derivation gives; that 2^56 is the right factor is a matter of the proof."
     },
     {
       "id": "guard.tiny-product",
@@ -710,7 +725,8 @@
           "find": "tiny_product = -1022;",
           "replace": "tiny_product = -1023;"
         }
-      ]
+      ],
+      "note": "As `guard.absorb-55`: the threshold of Lemma P, used at compile time only. The object code is the same."
     },
     {
       "id": "guard.orient2d.floor-800",
@@ -1311,7 +1327,8 @@
           "find": "integer_stage::orient2d(a, b, c, integer_stage::Request::always_exact)",
           "replace": "integer_stage::orient2d(a, b, c, integer_stage::Request::exact_or_floating_point)"
         }
-      ]
+      ],
+      "note": "Equivalent, by an argument and not by construction. `orient2d_exact()` is reached only when the estimate of stage B is not finite, which needs a `Split` that overflowed, hence a coordinate difference of about 2^996 or more (Theorem 2, proof of part 2 (b)). Such an input is outside the floating-point domain, where the integer stage refuses under no request. The request `always_exact` makes the route independent of that argument; no test can tell the two apart."
     },
     {
       "id": "route.orient2d.outside-window.request",
@@ -1850,7 +1867,8 @@
           "find": "det = ((B0 + B1) + B2) + B3;",
           "replace": "det = ((B3 + B2) + B1) + B0;"
         }
-      ]
+      ],
+      "note": "A gap in the tests, recorded on issue #7: no input of the corpus or of the other tests makes the two orders of summation round differently, so not even the value hashes see it. It is not known to be equivalent. The order is that of the 1996 `estimate()`, which adds from the smallest component up and for which the bound of stage B is stated; `library.expansions` pins the function `estimate()`, but `orient2dadapt()` has the sum written out. A generator whose stage-B expansion rounds differently in the two orders would close it."
     },
     {
       "id": "o2d.pair.b-not-swapped",
@@ -1915,7 +1933,8 @@
           "find": "acxtail = ac_tail[0], acytail = ac_tail[1];",
           "replace": "acxtail = ac_tail[1], acytail = ac_tail[0];"
         }
-      ]
+      ],
+      "note": "Equivalent by construction: the four tails are read separately only in the test that all four are zero. The compiler produces the same object code."
     },
     {
       "id": "o2d.stage-c.sign",
