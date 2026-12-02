@@ -27,6 +27,7 @@
 // For a coordinate that is an infinity or a NaN: every build returns a NaN,
 // the sign-returning function returns SHEWCHUK_SIGN_NOT_FINITE, and the
 // test-only build reports the path "not finite".
+// In both cases the coordinates are the same bits after the calls as before.
 #pragma once
 
 #include <cstdio>

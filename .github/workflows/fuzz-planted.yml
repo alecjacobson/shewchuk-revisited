@@ -20,15 +20,17 @@ on:
         default: "bound.*.A.1024th route.orient2d.*.swapped det.* limb.add-carry limb.sub-borrow limb.mul.carry wide.mul.carry wide.add.top-carry"
       seconds:
         description: Seconds of fuzzing per run (three runs from an empty corpus and three from the seeds, per defect)
-        default: "120"
+        default: "60"
       mutator:
         description: "The mutator: this target's structure-aware one, or the engine's own byte-level mutators (to compare with)"
         type: choice
         options: [custom, default]
         default: custom
 
+# One run per branch and mutator: a run with the other mutator, to compare
+# with, does not cancel this one.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.mutator }}
   cancel-in-progress: true
 
 # The jobs read the repository and upload artifacts; nothing is written back.
@@ -36,7 +38,8 @@ permissions:
   contents: read
 
 jobs:
-  # The list is cut into as many parts as this matrix has entries.
+  # The list is cut into as many parts as this matrix has entries: twelve when
+  # started by hand, one on a pull request.
   planted:
     name: planted defects, part ${{ matrix.shard }}
     runs-on: ubuntu-latest
@@ -44,7 +47,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5]
+        shard: ${{ fromJSON(github.event_name == 'pull_request' && '[0]' || '[0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]') }}
     env:
       PLANTED: ${{ inputs.planted || 'det.orient3d.term' }}
       PLANTED_SECONDS: ${{ inputs.seconds || '20' }}

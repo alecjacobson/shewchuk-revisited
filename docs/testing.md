@@ -24,6 +24,7 @@ Options:
 | `-DSHEWCHUK_REQUIRE_GMP=ON` | configuration fails if GMP is missing, instead of skipping the GMP cross-check |
 | `-DSHEWCHUK_BUILD_COMPARATORS=ON` | downloads and builds third-party exact predicates and registers the `comparator.*` tests ([comparators.md](comparators.md)) |
 | `-DSHEWCHUK_SANITIZE=address,undefined` | builds the library and the tests (not the pristine reference) with these sanitizers; `thread` for ThreadSanitizer |
+| `-DSHEWCHUK_BUILD_FUZZER=ON` | a build tree for fuzzing: also builds the libFuzzer target `fuzz_predicates` ([Fuzzing](#fuzzing)). Needs LLVM's clang. The tree is built with AddressSanitizer and UndefinedBehaviorSanitizer unless `SHEWCHUK_SANITIZE` names other sanitizers, or `none` |
 
 GMP (`libgmp-dev`, `brew install gmp`) and Python 3 are optional; they enable
 two extra cross-checks of the oracle.
@@ -87,6 +88,8 @@ Tests of the library (`src/predicates.cpp`):
 | `negative_control.no_fma_vector` | the other half counts exactly six fused multiply-adds in an object written to contain six, all in vector forms (`tests/fma_vector.c`: `fmla` and `fmls` on two lanes, by element and scalar by element on arm64; `vfmadd..pd`, `vfmsub..pd`, `vfnmadd..pd`, `vfnmsub..pd` on x86). These are the forms a contracted build of the library's two-lane code would have, a disassembler does not write them the way it writes the scalar ones (`fmla.2d` for a Mach-O object), and `negative_control.no_fma` is caught by its scalar ones alone. With MSVC it is the only control that reads `dumpbin`'s disassembly |
 | `mutation.table` | the published mutation table ([mutation.md](mutation.md)) is what `tools/mutation.py report` makes of the committed results, both name exactly the mutants of `tools/mutants.json`, and each mutant has the edits it was run with. It does not run the mutants, and it does not check that they still apply to the source (`tools/mutation.py verify` does): see [What the suite notices](#what-the-suite-notices-and-what-it-cannot) |
 | `mutation.harness` | the mutation harness itself (`tools/test_mutation.py`; not registered on Windows or without git): it refuses a work directory that it did not make, the repository and everything that contains it; a test run that one of its caps cut off is an error and never "killed"; a test that ctest stopped at its time limit is not counted as failed; `merge` and `report` refuse such results and results of mutants whose edits changed; SIGTERM also stops the build it waits for. It builds nothing of the project |
+| `fuzz.seed_corpus` | every checked-in seed of the fuzz target (`tests/fuzz/corpus`, SEEDS_TBD calls) holds the property of the fuzz target, in this build and without a fuzzing engine: the exact sign from both forms of the predicate, the same double from the test-only and the portable build, a route the proofs allow, every trusted filter evaluation within its error bound, NaN and `SHEWCHUK_SIGN_NOT_FINITE` for a coordinate that is not finite. The seeds are bit patterns (no generator and no C library call lies between the file and the call), no two are the same call, and together they take every route of every predicate: the first test, the recheck, stages B, Bx, C and D, each fast integer tier inside and outside the floating-point domain, the wide tier with each of its 28 limb counts, and for every predicate calls on which the guard stops a first test that had passed a wrong sign. Prints the route table. See [Fuzzing](#fuzzing) |
+| `negative_control.fuzz_property` | the value half of that property (a finite value with the exact sign) IS violated by the pristine 1996 code on the same seeds: it must return a wrong sign on at least 5 of them and a value that is not finite on at least 5 (CONTROL_TBD) |
 
 Tests of third-party code ([comparators.md](comparators.md)), registered with
 `-DSHEWCHUK_BUILD_COMPARATORS=ON` (`comparator.gmp_rational` whenever GMP is
@@ -604,6 +607,170 @@ doubles. There the test compares the test-only build, bit for bit, with the
   that hands every predicate call to an object (to count, record or replay
   the calls). Used by `test_delaunay` and by the benchmark harness; how ties
   are resolved is stated at the top of `tests/delaunay.h`.
+- `tests/fuzz/`: the fuzz target and what belongs to it (next section).
+  `fuzz_case.*`: the mapping from bytes to a call, and the mutator.
+  `fuzz_property.*`: the property and the route table. `fuzz_predicates.cpp`:
+  the libFuzzer target. `fuzz_replay.cpp`: the plain driver. `corpus/`: the
+  seeds. `tools/fuzz_planted.py`: the timing of planted defects.
+
+## Fuzzing
+
+`tests/fuzz` is a fuzz target for libFuzzer. An input is one call of one
+predicate, and the property is the suite's own, applied to that call: the
+sign the library returns is the sign the exact oracle computes. A fuzzing
+engine is not needed to check the inputs that are kept: the seeds are
+replayed by a plain program in the quick tier, with every compiler.
+
+```sh
+cmake -S . -B build-fuzz -DSHEWCHUK_BUILD_FUZZER=ON \
+  -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+cmake --build build-fuzz -j 4 --target fuzz_predicates fuzz_replay
+mkdir corpus
+build-fuzz/tests/fuzz/fuzz_predicates corpus tests/fuzz/corpus \
+  -max_total_time=300 -rss_limit_mb=1024
+```
+
+The first directory receives what the engine keeps, the second (the
+checked-in seeds) is only read; without directories the run starts from
+nothing. libFuzzer comes with LLVM's clang, not with Apple's. The build tree
+is one for fuzzing: every object of the library in it carries the sanitizers
+and coverage counters. By default the sanitizers are AddressSanitizer and
+UndefinedBehaviorSanitizer; `-DSHEWCHUK_SANITIZE=undefined` and
+`-DSHEWCHUK_SANITIZE=none` are the other two combinations that are run. A
+call that violates the property is printed (the coordinates as hexadecimal
+floating-point numbers, and the property), the process aborts, and the
+engine writes the input to a file `crash-<hash>`; `fuzz_replay crash-<hash>`
+runs it again in any build of the project.
+
+### The property
+
+`tests/fuzz/fuzz_property.cpp`. For finite coordinates:
+
+- the value of the shipped library is finite and has the sign that the
+  oracle computes (`tests/oracle.h`: big integers, exact for every finite
+  double, subnormal numbers and the largest exponents included);
+- the sign-returning function returns that sign;
+- the test-only build and the build with the portable limb arithmetic (the
+  one a compiler without a 128-bit integer gets) return the same double, bit
+  for bit;
+- a call that the integer stage decides returns exactly -1, 0 or +1;
+- the route that the test-only build reports is one the proofs allow for
+  this input: the rule of `library.input_domain` (a floating-point stage
+  behind the first filter only inside the floating-point domain, the
+  integer tier that the width and the domain select, a recheck only inside
+  the domain), with the width and the domain computed by `tests/width.h`;
+- every filter evaluation that the library may trust is within what its
+  error bound allows of the exact determinant: the claim and the rule of
+  `library.filter_soundness`;
+- the coordinates are unchanged.
+
+For a coordinate that is an infinity or a NaN: every build returns a NaN, the
+sign-returning function returns `SHEWCHUK_SIGN_NOT_FINITE`, and the
+test-only build reports the path "not finite".
+
+### The input
+
+`tests/fuzz/fuzz_case.h`. Raw bytes read as doubles are almost always in
+general position or not finite: the first filter, or the test for a
+non-finite coordinate, decides every call. So the bytes are a small program.
+Byte 0 selects the predicate and one of two bases: the coordinates as bit
+patterns, or a generator family of `tests/generators.h` with a 64-bit seed
+(the families are degenerate by construction: collinear, coplanar,
+cocircular, cospherical, on a lattice, on a grid of adjacent doubles, in
+two distant exponent bands, at a filter threshold). What follows are edits
+of four bytes each, applied in order: a coordinate moved by a few units in
+the last place or by a power of two of them; every coordinate, one point,
+one axis or one coordinate scaled by a power of two; all coordinates
+rescaled so that the largest has a given exponent, or the lowest set bit
+(up to the largest double and down to the smallest subnormal number); a bit
+of a significand flipped, its low bits cleared; a point or a coordinate
+copied, two points exchanged, an axis negated; a coordinate replaced by a
+special value (zeros, the ends of the subnormal and of the normal range, the
+edges of the floating-point domain, infinities, NaNs). Every byte string is
+a call.
+
+The target has a custom mutator (`LLVMFuzzerCustomMutator`) that applies
+such edits to the decoded call, with exponents drawn half of the time from
+next to the places where the library changes its route, and writes the
+result in normal form: the bit patterns and nothing else. The normal form
+does not depend on the generators or on `ldexp`, so a file in it is the same
+call on every platform and after any change to the generators. One mutation
+in sixteen is left to the engine's own byte-level mutators.
+`SHEWCHUK_FUZZ_MUTATOR=default` in the environment leaves all of them to the
+engine; MUTATOR_TBD
+
+The library has few branches, and the engine has covered them within
+seconds; after that code coverage has nothing to say. So each call also
+marks, as if they were code that ran, its route together with the exact
+sign, "the guard stopped the first test" per route, "... and that test had
+passed a wrong sign", and per filter the share of its error bound that the
+evaluation needed, in steps of 1/32. The engine keeps an input that is the
+first to mark one of them, so the corpus has a member for every route and
+sign and climbs towards the error bounds, and the engine's minimization
+(`-merge=1`) keeps a file for each. The comparison instrumentation
+(`trace-cmp`) is off: with it the target ran at a third of the speed.
+
+### The routes it reaches
+
+When a process ends it prints the route table: per predicate, the calls
+that each route decided, and when each route was first taken. The routes
+are the first test with its guard holding (for `orient2d` A0 and A apart,
+and the two zero products), the first filter returned after the recheck,
+stages B, Bx, C and D of 1996 (for `orient2d` also B, Bx and C under the
+window, outside the floating-point domain), each fast tier of the integer
+stage inside and outside the floating-point domain, the wide tier by the
+number of limbs it computes with (6 to 33; from the width, which
+`tests/width.h` computes), and a coordinate that is not finite: 185 routes
+over the four predicates.
+
+ROUTES_TBD
+
+### The seed corpus
+
+`tests/fuzz/corpus` holds SEEDS_TBD seeds, SEED_BYTES_TBD bytes in all: the
+corpora of the hosted runs, minimized by the engine (`-merge=1`), and of
+those one call per predicate and route, with the exact sign rotating over
+the routes, plus up to three calls per predicate on which the guard stops a
+first test that had passed a wrong sign (`fuzz_replay --select`). Each file
+is in normal form and is named after its predicate and route.
+
+`fuzz.seed_corpus` (`fuzz_replay --seeds`) runs every seed through the
+property in every build of the CI (GCC, clang, Apple clang and MSVC; x86-64,
+32-bit x86 and arm64; the sanitizer builds) and requires what the table at
+the top says; it takes SEED_TIME_TBD. This is also the regression corpus of
+the suite: a finding of the fuzzer becomes a seed, and a route that is
+added to the library needs one. `negative_control.fuzz_property` gives the
+value half of the property the 1996 code on the same seeds, and requires
+that it is caught.
+
+SEEDS_ADD_TBD
+
+### Planted defects
+
+`tools/fuzz_planted.py` applies mutants of `tools/mutants.json` to a copy of
+the tree, one at a time, replays the seeds and runs the fuzzer three times
+from an empty corpus and three times from the seeds, for at most 60 seconds
+each (the workflow `Fuzz, planted defects`).
+
+PLANTED_TBD
+
+### On hosted runners
+
+`.github/workflows/fuzz.yml` (`Fuzz`) builds the target with the three
+sanitizer combinations and runs it from the seeds and from an empty corpus:
+six jobs, each with as many processes as the runner has processors. It is
+started by hand with the number of minutes, and it runs for one minute per
+job on a pull request that changes `src/`, `include/` or `tests/fuzz/`. A
+violated property or a sanitizer report fails the job; the input is in the
+job's artifact, with the logs and the minimized corpus, and the job's
+summary has the route table. There is no scheduled run.
+
+HOSTED_TBD
+
+### What it can and cannot show
+
+The fuzzer shows a defect only on an input that it executes, and it executes
+what its mutator makes. LIMITS_TBD
 
 ## Sanitizers
 

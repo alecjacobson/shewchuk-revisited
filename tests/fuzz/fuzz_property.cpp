@@ -190,7 +190,9 @@ bool route_exists(Pred pred, int route) {
   }
 }
 
-Outcome check(const Case& one) {
+namespace {
+
+Outcome check_calls(const Case& one) {
   const Pred pred = one.pred;
   const double* c = one.coords;
   Outcome outcome;
@@ -305,6 +307,19 @@ Outcome check(const Case& one) {
                   call.stage >= 0 && call.stage < NUM_LIBRARY_STAGES ? STAGE_NAME[call.stage] : "?",
                   call.path, tier, portable, outcome.width,
                   outcome.in_domain ? "inside" : "outside");
+  }
+  return outcome;
+}
+
+}  // namespace
+
+Outcome check(const Case& one) {
+  // The calls are made on a copy, which must come back as it went. (Not a
+  // const object: the compiler may assume that such a one never changes.)
+  Case given = one;
+  Outcome outcome = check_calls(given);
+  if (std::memcmp(given.coords, one.coords, sizeof one.coords) != 0) {
+    violation(outcome, "the library wrote through its arguments");
   }
   return outcome;
 }

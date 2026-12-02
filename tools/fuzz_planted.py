@@ -175,7 +175,8 @@ def what_was_found(output):
     if found:
         return found.group(1).strip()
     found = re.search(r"(ERROR: (?:AddressSanitizer|LeakSanitizer|libFuzzer)[^\n]*|"
-                      r"[^\n]*runtime error:[^\n]*)", output)
+                      r"[^\n]*runtime error:[^\n]*|NO SEED[^\n]*|NOT IN NORMAL FORM[^\n]*|"
+                      r"THE SAME CALL[^\n]*|THE SEED CORPUS IS TOO LARGE[^\n]*)", output)
     return found.group(1).strip() if found else "stopped without a message that is known"
 
 
