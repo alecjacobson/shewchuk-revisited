@@ -98,13 +98,16 @@ const std::uint64_t WARM_UP_SEED_TAG = 0x5741524D5550ull;
 // first PROBE_SLOTS cases of a chunk in a random order, which no predictor of
 // addresses can follow and which stay in the first-level cache. If the first
 // takes less than PROBE_MIN_RATIO of the second, the processor did not wait
-// for the results and nothing is measured. (Apple M4, three compilers, 139
-// processes: the ratio is 1.00 to 1.04. With places that are not shuffled it
-// was 0.47 to 0.93 in 70 processes.) A probe that the scheduler disturbed is
-// repeated up to PROBE_ATTEMPTS times.
+// for the results and nothing is measured. What is compared is the cost of a
+// fast chunk of each pass (PROBE_LOW_CHUNK): calls that overlap make some
+// chunks of the first pass fast, not all, and nothing but overlapping calls
+// makes a chunk faster than the chain, while a disturbance makes it slower.
+// A probe that the scheduler disturbed is repeated up to PROBE_ATTEMPTS
+// times.
 const long PROBE_CALLS = 1L << 17;
 const long PROBE_SLOTS = 128;
 const double PROBE_MIN_RATIO = 0.95;
+const double PROBE_LOW_CHUNK = 0.1;  // the chunk a tenth of the way up from the fastest
 const int PROBE_ATTEMPTS = 4;
 const std::uint64_t PLACES_SEED_TAG = 0x504C41434553ull, PROBE_SEED_TAG = 0x50524F4245ull;
 
@@ -255,6 +258,7 @@ struct Result {
   // Per call, over the kept chunks.
   double ns = 0, cycles = 0, instructions = 0;
   double chunk_cv_percent = 0;  // of cycles per call (ns without counters)
+  double chunk_low = 0;         // of a fast kept chunk (PROBE_LOW_CHUNK), per call
   double pcore_share = -1;      // of all cycles of the pass; -1 if unknown
   long stage_counts[NUM_STAGES] = {};
   long long checksum = 0, reference_checksum = 0;
@@ -282,8 +286,10 @@ struct Settings {
 // `overhead` implementation (see PROBE_CALLS).
 struct LatencyProbe {
   Pred pred;
-  double shuffled = 0, random_order = 0;  // cycles per call (ns without counters)
-  bool valid = false;                     // both passes kept enough chunks
+  // Cycles per call (ns without counters): of the whole pass, and of a fast
+  // chunk of it, which is what the check compares.
+  double shuffled = 0, random_order = 0, shuffled_low = 0, random_order_low = 0;
+  bool valid = false;  // both passes kept enough chunks
 };
 
 // The counters' own cost: what one counters_read() adds between two reads.
@@ -356,6 +362,12 @@ void summarize(const CounterInfo& counters, std::uint64_t total_cycles,
     result->ns = static_cast<double>(ns) / kept_calls;
     result->cycles = static_cast<double>(cycles) / kept_calls;
     result->instructions = static_cast<double>(instructions) / kept_calls;
+  }
+  if (!per_call.empty()) {
+    std::vector<double> sorted = per_call;
+    std::sort(sorted.begin(), sorted.end());
+    result->chunk_low =
+        sorted[static_cast<std::size_t>(PROBE_LOW_CHUNK * static_cast<double>(sorted.size() - 1))];
   }
   if (per_call.size() > 1) {
     double mean = 0, squares = 0;
@@ -707,6 +719,8 @@ bool probe_latency(const Settings& settings, const CounterInfo& counters,
     }
     probe->shuffled = counters.has_cycles ? shuffled.cycles : shuffled.ns;
     probe->random_order = counters.has_cycles ? random_order.cycles : random_order.ns;
+    probe->shuffled_low = shuffled.chunk_low;
+    probe->random_order_low = random_order.chunk_low;
     probe->valid = shuffled.valid && random_order.valid;
   }
   return true;
@@ -758,10 +772,10 @@ void print_table(const Settings& settings, const CounterInfo& counters,
                 counters.fallback_reason.c_str());
   }
   for (const LatencyProbe& probe : probes) {
-    std::printf("Latency loop of %s around the `overhead` implementation: %.2f %s per call "
-                "(%.2f over %ld cases in a random order)%s\n",
+    std::printf("Latency loop of %s around the `overhead` implementation: %.2f %s per call, "
+                "%.2f in a fast chunk (over %ld cases in a random order: %.2f and %.2f)%s\n",
                 PRED_NAME[probe.pred], probe.shuffled, counters.has_cycles ? "cycles" : "ns",
-                probe.random_order, PROBE_SLOTS,
+                probe.shuffled_low, PROBE_SLOTS, probe.random_order, probe.random_order_low,
                 !counters.has_cycles ? ": not judged without a cycle counter"
                 : probe.valid        ? ""
                                      : ": NOT VERIFIED, too many chunks were disturbed");
@@ -856,15 +870,20 @@ void write_json(std::FILE* out, const Settings& settings, const CounterInfo& cou
     std::fprintf(out, "      \"description\": \"%s per call of the latency loop around the `overhead` "
                       "implementation on `uniform` cases: `shuffled` as every stream is timed (the "
                       "cases of %zu consecutive calls in shuffled places), `random_order` over %ld "
-                      "cases revisited in a random order\",\n",
-                 counters.has_cycles ? "cycles" : "ns", LATENCY_BLOCK, PROBE_SLOTS);
+                      "cases revisited in a random order; `*_low` is the chunk %.0f%% of the way up "
+                      "from the fastest, and the process stops if shuffled_low is less than "
+                      "minimum_ratio times random_order_low\",\n",
+                 counters.has_cycles ? "cycles" : "ns", LATENCY_BLOCK, PROBE_SLOTS,
+                 100.0 * PROBE_LOW_CHUNK);
     std::fprintf(out, "      \"minimum_ratio\": %.2f,\n", PROBE_MIN_RATIO);
     std::fprintf(out, "      \"verified\": %s,\n",
                  !counters.has_cycles ? "null" : all_valid ? "true" : "false");
     std::fprintf(out, "      \"loops\": {");
     for (std::size_t i = 0; i < probes.size(); i++) {
-      std::fprintf(out, "%s\"%s\": {\"shuffled\": %.4f, \"random_order\": %.4f}", i ? ", " : "",
-                   PRED_NAME[probes[i].pred], probes[i].shuffled, probes[i].random_order);
+      std::fprintf(out, "%s\"%s\": {\"shuffled\": %.4f, \"random_order\": %.4f, "
+                        "\"shuffled_low\": %.4f, \"random_order_low\": %.4f}",
+                   i ? ", " : "", PRED_NAME[probes[i].pred], probes[i].shuffled,
+                   probes[i].random_order, probes[i].shuffled_low, probes[i].random_order_low);
     }
     std::fprintf(out, "}\n    },\n");
   }
@@ -1144,13 +1163,13 @@ int main(int argc, char** argv) {
     if (!counters.has_cycles) continue;
     if (!probe.valid) {
       latency_verified = false;
-    } else if (probe.shuffled < PROBE_MIN_RATIO * probe.random_order) {
+    } else if (probe.shuffled_low < PROBE_MIN_RATIO * probe.random_order_low) {
       std::fprintf(stderr,
                    "ERROR: --latency: this processor lets the calls of the latency loop overlap. "
-                   "Around the `overhead` implementation the loop of %s takes %.2f cycles per call "
-                   "on shuffled cases and %.2f on %ld cases in a random order, which no predictor "
-                   "of addresses can follow. Nothing was measured.\n",
-                   PRED_NAME[p], probe.shuffled, probe.random_order, PROBE_SLOTS);
+                   "Around the `overhead` implementation a fast chunk of the loop of %s takes %.2f "
+                   "cycles per call on shuffled cases and %.2f on %ld cases in a random order, "
+                   "which no predictor of addresses can follow. Nothing was measured.\n",
+                   PRED_NAME[p], probe.shuffled_low, probe.random_order_low, PROBE_SLOTS);
       return EXIT_CHECKSUM;
     }
   }

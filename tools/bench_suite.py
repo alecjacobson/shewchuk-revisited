@@ -119,8 +119,8 @@ def combine_probes(probes):
     combined["runs_verified"] = len(verified)
     combined["loops"] = {
         loop: {key: benchlib.median([probe["loops"][loop][key] for probe in usable])
-               for key in ("shuffled", "random_order")}
-        for loop in (usable[0]["loops"] if usable else {})}
+               for key in numbers}
+        for loop, numbers in (usable[0]["loops"] if usable else {}).items()}
     return combined
 
 
