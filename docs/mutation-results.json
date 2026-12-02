@@ -1,7 +1,7 @@
 {
  "format": 1,
  "run": {
-  "commit": "93134e485340529fd8e6efe40792577eee53d6ba",
+  "commit": "82ea7ad147b472cd8d6a7ebe7173b28b83d85794",
   "uncommitted_changes": false,
   "tree": "1729ffe0eec0ec3259e7982eabe19d34f56197ad06b7d51833487832d8854e67",
   "compiler": "Clang 21.1.8",
@@ -47,7 +47,7 @@
   ],
   "object_code_reproducible": true,
   "date": "2026-12-02",
-  "url": "https://github.com/alecjacobson/shewchuk-revisited/actions/runs/46771346750"
+  "url": "https://github.com/alecjacobson/shewchuk-revisited/actions/runs/46780332476"
  },
  "mutants": [
   {
