@@ -254,8 +254,6 @@ inline bool decides_as_recorded(Pred pred, const HookedCall& call, int slot, boo
   return in_domain ? decided == certify : (!decided || certify);
 }
 
-inline bool same_bits(double a, double b) { return std::memcmp(&a, &b, sizeof a) == 0; }
-
 // What is counted per filter.
 struct FilterRow {
   long evaluations = 0;  // times the filter was evaluated

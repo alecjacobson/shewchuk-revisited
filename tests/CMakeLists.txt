@@ -635,11 +635,16 @@ shewchuk_add_test(library.filter_extremes_refine
 #
 # The factors. A constructed input that needs the share s of its bound fails
 # the check as soon as the constant is smaller than s times the true one, so
-# the smallest loosening the suite detects is 1 - (largest share of the
-# filter's rows). Each factor below is the true one times a number a little
-# below that largest share (docs/testing.md has the shares):
+# the smallest loosening the suite detects is 1 - (the largest share among
+# the filter's rows). Each factor below is the true one times a number a
+# little below that largest share (docs/testing.md has the shares):
 #   constant        true  here     the rows need up to
-#   ccwerrboundA    3     PLACEHOLDER
+#   ccwerrboundA    3     2.99999  0.9999997 of the bound
+#   ccwerrboundB    2     1.99999  0.9999999999
+#   ccwerrboundC    9     7.2      0.8056
+#   o3derrboundA    7     6.9999   0.99999
+#   iccerrboundA    10    9.95     0.9963
+#   isperrboundA    16    14.2     0.8904
 # One build for the six: a filter's rows do not depend on the constants of
 # the other filters, except that a row for stage B or C of orient2d has to
 # get past the first test, which these factors do not change.
@@ -654,12 +659,12 @@ target_compile_definitions(shewchuk_predicates_hooked_loosened PRIVATE
 # PUBLIC: the test prints the factors.
 target_compile_definitions(shewchuk_predicates_hooked_loosened PUBLIC
   SHEWCHUK_PREDICATES_LOOSENED_BOUNDS
-  SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDA=2.9
-  SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDB=1.9
-  SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDC=7.0
-  SHEWCHUK_PREDICATES_LOOSENED_O3DERRBOUNDA=6.9
-  SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDA=9.5
-  SHEWCHUK_PREDICATES_LOOSENED_ISPERRBOUNDA=13.0)
+  SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDA=2.99999
+  SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDB=1.99999
+  SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDC=7.2
+  SHEWCHUK_PREDICATES_LOOSENED_O3DERRBOUNDA=6.9999
+  SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDA=9.95
+  SHEWCHUK_PREDICATES_LOOSENED_ISPERRBOUNDA=14.2)
 foreach(symbol orient2d orient3d incircle insphere
     orient2d_sign orient3d_sign incircle_sign insphere_sign
     last_stage last_path last_integer_tier

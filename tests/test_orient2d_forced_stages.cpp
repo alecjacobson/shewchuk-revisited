@@ -124,6 +124,8 @@ struct Totals {
   long decision_differences = 0, recorded_certify = 0, recorded_do_not = 0;
 };
 
+bool same_bits(double a, double b) { return std::memcmp(&a, &b, sizeof a) == 0; }
+
 // One orient2d case inside the floating-point domain, with every stage
 // forced.
 void examine(Totals& totals, const double* c, const char* where) {

@@ -64,7 +64,11 @@
 //     each. Every row must still need at least the share recorded with it,
 //     and at most all of the bound. The rows for the first test of orient2d
 //     are run a second time scaled by 2^-300, where the call is outside the
-//     window of the first test and the second evaluation decides.
+//     window of the first test and the second evaluation decides;
+//   * the ties of filter_extremes.h: inputs on which the estimate of a
+//     filter EQUALS its error bound, bit for bit. The filters of orient2d
+//     compare with >= and must decide them; the first filters of the other
+//     predicates compare with > and must not.
 //
 // With --expect-violation the test is a NEGATIVE CONTROL. It is then built
 // against a second test-only build of the library in which the error-bound
@@ -115,6 +119,8 @@ struct Totals {
   // not certify: there the stage must not have decided.
   long undecided_in_domain[NUM_PREDS][NUM_FILTERS] = {};
 };
+
+bool same_bits(double a, double b) { return std::memcmp(&a, &b, sizeof a) == 0; }
 
 // The exact determinant is computed with the oracle's formulas and its own
 // decomposition of the doubles, which is checked on every coordinate. Its
@@ -282,8 +288,10 @@ void examine_extreme(Extremes& extremes, const FilterExtreme& extreme, int shift
   }
   // Inside the range of the 1996 paper (the scaled copies: inside the
   // floating-point domain), and the filter is evaluated.
-  const Extent extent = extent_of(c, NUM_COORDS[pred]);
-  const bool in_range = shift != 0 || (extent.lowest >= -142 && extent.highest - 1 <= 201);
+  bool in_range = true;
+  for (int i = 0; i < NUM_COORDS[pred] && shift == 0; i++) {
+    in_range = in_range && (c[i] == 0.0 || (std::ilogb(c[i]) >= -142 && std::ilogb(c[i]) <= 201));
+  }
   if (!in_floating_point_domain(pred, c) || !in_range || !call.saw(slot)) {
     std::printf("ROW %s %s (%s%s): the filter is not evaluated, or the input is out of range\n",
                 PRED_NAME[pred], filter_slot_name(slot), KIND_NAME[extreme.kind],
@@ -315,12 +323,33 @@ void examine_extreme(Extremes& extremes, const FilterExtreme& extreme, int shift
     extremes.largest[pred][index][extreme.kind] = share;
   }
   const bool as_recorded = qualifies && share >= extreme.share && !violates;
-  std::printf("%-9s %-5s %-10s %9.7f %11.9f %11.9f %11.9f %11.9f  %-9s %-5s %s\n",
+  std::printf("%-9s %-5s %-10s %9.7f %11.9f %11.9f %11.9f %11.6g  %-9s %-5s %s\n",
               PRED_NAME[pred], filter_slot_name(slot), KIND_NAME[extreme.kind], extreme.share,
               share, error.needed, error.ratio, estimate_share, certifies ? "yes" : "no",
               wrong_sign ? "WRONG" : "right",
               violates ? "THE CLAIM FAILS" : as_recorded ? "" : "NOT AS RECORDED");
   if (enforce && !as_recorded) extremes.failures++;
+}
+
+// The ties: the estimate equals the bound, and the stage decides exactly if
+// its comparison is >=. `shift` as for the rows. Returns whether the tie is
+// one and is decided as the source says.
+bool examine_tie(Totals& totals, const FilterTie& tie, int shift) {
+  const Pred pred = tie.pred;
+  const int slot = shift == 0 ? tie.stage : FILTER_A_RECHECK;
+  double c[MAX_COORDS] = {};
+  for (int i = 0; i < NUM_COORDS[pred]; i++) c[i] = std::ldexp(tie.coords[i], shift);
+  examine(totals, pred, c, "tie");
+  const HookedCall call = hooked_call(pred, c);
+  const bool is_tie = in_floating_point_domain(pred, c) && call.saw(slot) &&
+                      call.bound[slot] > 0.0 && std::fabs(call.estimate[slot]) == call.bound[slot];
+  const bool decided = stage_decided(pred, call, slot);
+  std::printf("%-9s %-5s estimate %a, error bound %a: %s, and the stage %s the call (it "
+              "compares with %s)\n",
+              PRED_NAME[pred], filter_slot_name(slot), call.estimate[slot], call.bound[slot],
+              is_tie ? "equal" : "NOT EQUAL", decided ? "decides" : "does not decide",
+              decides_on_equality(pred) ? ">=" : ">");
+  return is_tie && decided == decides_on_equality(pred);
 }
 
 Extremes examine_extremes(int only, bool enforce) {
@@ -481,8 +510,28 @@ int main(int argc, char** argv) {
     }
   }
 
+  // --- The ties
+  std::printf("\nInputs on which the estimate equals the error bound (tests/filter_extremes.h):\n");
+  Totals ties;
+  long ties_examined = 0, tie_failures = 0;
+  for (const FilterTie& tie : FILTER_TIES) {
+    if (only >= 0 && tie.pred != only) continue;
+    ties_examined++;
+    if (!examine_tie(ties, tie, 0)) tie_failures++;
+    if (tie.pred == ORIENT2D && tie.stage == STAGE_A) {
+      ties_examined++;
+      if (!examine_tie(ties, tie, RECHECK_SHIFT)) tie_failures++;
+    }
+  }
+  CHECK(tie_failures == 0);
+  // orient2d: its three filters and the second evaluation of the first;
+  // orient3d: the comparison that the first filters of orient3d, incircle
+  // and insphere share (guard::filter_certifies).
+  if (selected(ORIENT2D)) CHECK(ties_examined >= 4);
+  if (selected(ORIENT3D)) CHECK(ties_examined >= 1);
+
   // --- Verdict
-  const Totals* const all[] = {&corpus, &sweeps, &extremes.totals};
+  const Totals* const all[] = {&corpus, &sweeps, &extremes.totals, &ties};
   long wrong_signs = 0, oracle_differences = 0, oracle_checks = 0, decision_failures = 0;
   for (const Totals* totals : all) {
     wrong_signs += totals->wrong_signs;
