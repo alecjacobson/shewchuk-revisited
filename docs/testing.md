@@ -15,10 +15,10 @@ ctest --test-dir build --output-on-failure -j 4
 That is the quick tier; `ctest --test-dir build -N` lists its tests (a few
 of them are not registered with MSVC). On the hosted runners of the CI, with
 `-j 4` (`-j 3` on macOS), it takes between half a minute and a minute and a
-half: 33 and 34 seconds on Linux arm64, 33 to 66 on Linux x86-64 (Release or
-`-O2`, six legs), 68 on macOS arm64, 52 to 81 on Windows (three legs), in
+half: 33 and 36 seconds on Linux arm64, 34 to 66 on Linux x86-64 (Release or
+`-O2`, six legs), 68 on macOS arm64, 64 to 82 on Windows (three legs), in
 one run of the pull request that added the constructed filter inputs. The
-tests add up to two to five minutes (124 to 309 seconds on those runners),
+tests add up to two to five minutes (125 to 315 seconds on those runners),
 which is what a run without `-j` takes; unoptimized and sanitizer builds
 take several times as long. These are single measurements on shared
 machines, and they are not kept up to date as tests are added. No test
@@ -515,8 +515,9 @@ evaluation of its first test must decide them; the first filters of
 `orient3d`, `incircle` and `insphere` must not. Those three call the same
 function, each from its own line, so each has a tie of its own, and the test
 requires one for every comparison that has a record: with a tie for
-`orient3d` alone, a `>=` in `incircle` or in `insphere` passed every test of
-the quick tier.
+`orient3d` alone, this test passed with a `>=` in `incircle` or in
+`insphere` (and so did every other test of the quick tier that was run with
+the one in `incircle`: all but the benchmark smoke tests).
 
 What this comparison cannot see is a hook that records a number a little
 different from the one the stage compares, unless some input lies between

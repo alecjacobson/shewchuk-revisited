@@ -206,8 +206,8 @@ inline constexpr FilterExtreme FILTER_EXTREMES[] = {
 //                c = (0, 0, 1), d = (x, 0, 0), e = 0, with x = 1 + 16 units
 //                in the last place; estimate and bound are 1.25 * 2^-48
 // (The two last were constructed by the review of the pull request that
-// added the ties, which found that a `>=` in incircle or in insphere passed
-// every test.)
+// added the ties, which found that the test passed with a `>=` in incircle
+// or in insphere.)
 struct FilterTie {
   Pred pred;
   int stage;
