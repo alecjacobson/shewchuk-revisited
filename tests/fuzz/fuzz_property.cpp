@@ -460,18 +460,20 @@ void print_routes(const Tally& tally, std::FILE* out, bool with_first) {
   static const char* const FILTER_NAME[NUM_RECORDED_FILTERS] = {"A", "B (orient2d)",
                                                                 "C (orient2d)"};
   for (int index = 0; index < NUM_RECORDED_FILTERS; index++) {
-    std::fprintf(out, "  %-20s", FILTER_NAME[index]);
-    for (int p = 0; p < NUM_PREDS; p++) {
-      if (index > 0 && p != ORIENT2D) {
-        std::fprintf(out, " %12s", "-");
-        continue;
+    for (const bool share : {false, true}) {
+      std::fprintf(out, "  %-20s", share ? "  largest share" : FILTER_NAME[index]);
+      for (int p = 0; p < NUM_PREDS; p++) {
+        if (index > 0 && p != ORIENT2D) {
+          std::fprintf(out, " %12s", "-");
+        } else if (share) {
+          // Rounded down: a share just below 1 is not printed as 1.
+          std::fprintf(out, " %12.6f", std::floor(tally.largest_needs[p][index] * 1e6) / 1e6);
+        } else {
+          std::fprintf(out, " %12ld", tally.filter_checks[p][index]);
+        }
       }
-      char cell[64];
-      std::snprintf(cell, sizeof cell, "%ld: %.3f", tally.filter_checks[p][index],
-                    tally.largest_needs[p][index]);
-      std::fprintf(out, " %12s", cell);
+      std::fprintf(out, "\n");
     }
-    std::fprintf(out, "\n");
   }
   if (!with_first) return;
   std::fprintf(out, "  seconds from the first call to the first call that took the route\n");

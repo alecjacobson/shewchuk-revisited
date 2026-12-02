@@ -717,22 +717,39 @@ that each route decided, and when each route was first taken. The routes
 are the first test with its guard holding (for `orient2d` A0 and A apart,
 and the two zero products), the first filter returned after the recheck,
 stages B, Bx, C and D of 1996 (for `orient2d` also B, Bx and C under the
-window, outside the floating-point domain), each fast tier of the integer
-stage inside and outside the floating-point domain, the wide tier by the
-number of limbs it computes with (6 to 33; from the width, which
-`tests/width.h` computes), and a coordinate that is not finite: 185 routes
-over the four predicates.
+window, outside the floating-point domain, and the exact route behind a
+stage B whose estimate overflowed), each fast tier of the integer stage
+inside and outside the floating-point domain, the wide tier by the number of
+limbs it computes with (6 to 33; from the width, which `tests/width.h`
+computes), and a coordinate that is not finite: 186 routes over the four
+predicates. A second part of the table counts the calls that the guard of
+the first test stopped, and those among them on which that test had passed
+a wrong sign.
 
 ROUTES_TBD
 
 ### The seed corpus
 
-`tests/fuzz/corpus` holds SEEDS_TBD seeds, SEED_BYTES_TBD bytes in all: the
-corpora of the hosted runs, minimized by the engine (`-merge=1`), and of
-those one call per predicate and route, with the exact sign rotating over
-the routes, plus up to three calls per predicate on which the guard stops a
-first test that had passed a wrong sign (`fuzz_replay --select`). Each file
-is in normal form and is named after its predicate and route.
+`tests/fuzz/corpus` holds SEEDS_TBD seeds, SEED_BYTES_TBD bytes in all. They
+are chosen by `fuzz_replay --select` from the corpora of hosted runs, each
+minimized by the engine (`-merge=1`):
+
+- one call per predicate and route, with the exact sign rotating over the
+  routes; a second call with another sign for the stages of 1996 and the
+  fast integer tiers. Of the wide tier every predicate has the smallest and
+  the largest number of limbs, 6 and 33, and each number between them has a
+  seed of one predicate (the wide tier is one piece of code for every number
+  of limbs, and `integer_stage.unit` runs it with each);
+- per predicate, two calls on which the guard stops a first test that had
+  passed a wrong sign through its comparison (the calls the guard is there
+  for: the 1996 code returns that sign), and a call that the guard stopped
+  for each group of routes such a call can end in;
+- per filter, the call that needs the largest share of the filter's error
+  bound.
+
+Each file is in normal form and is named after its predicate and what it was
+chosen for. The seeds are one call per route, not a cover of the library's
+branches: SEED_COVERAGE_TBD
 
 `fuzz.seed_corpus` (`fuzz_replay --seeds`) runs every seed through the
 property in every build of the CI (GCC, clang, Apple clang and MSVC; x86-64,
@@ -770,7 +787,35 @@ HOSTED_TBD
 ### What it can and cannot show
 
 The fuzzer shows a defect only on an input that it executes, and it executes
-what its mutator makes. LIMITS_TBD
+what its mutator makes: the generator families and edits of them.
+
+- **What it finds fast.** Wrong arithmetic in a stage, a wrong route,
+  exchanged arguments, a dropped carry, an error bound that is far too
+  small: a large share of all inputs takes the route in question, and the
+  oracle, the route rule or the filter check fails on most of them (the
+  table above).
+- **A constant that is a little too small.** A filter whose bound is too
+  small shows only on a call that needs more of the bound than is left.
+  LIMITS_BOUND_TBD That each constant is large enough for every input rests
+  on the derivations, as it does for every other test of the suite.
+- **Thresholds of the guard and of the domain.** LIMITS_GUARD_TBD
+- **The shipped object code.** The fuzzer runs builds of the library with
+  sanitizers and coverage counters (one without sanitizers, still with the
+  counters), on x86-64 Linux in the workflow. What it finds there the seeds
+  replay in every build of the CI; a defect that only another compiler's
+  code has, it cannot find, and the replay sees it only on the seeds.
+- **What the property shares with the library.** The oracle, the width and
+  the domain are the suite's own code and share none with the library, but
+  the route and the filter record come from the test-only build of the same
+  source: a route that is reported wrongly is checked wrongly.
+- **The parts of the property without an oracle** (the three builds return
+  the same double; NaN for a coordinate that is not finite; the sanitizers)
+  see disagreement and undefined behaviour, nothing else: three builds of
+  one wrong source agree.
+- **Everything outside the property**: another floating-point environment
+  than the default one ([above](#the-floating-point-environment)), threads,
+  speed.
+- **A run that finds nothing proves nothing.** LIMITS_COUNT_TBD
 
 ## Sanitizers
 

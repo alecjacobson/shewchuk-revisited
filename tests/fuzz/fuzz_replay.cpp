@@ -42,6 +42,8 @@
 //     in each group of routes where that can happen (a fast tier outside
 //     the domain, the wide tier; for orient2d also a fast tier inside the
 //     domain and the stages of 1996);
+//   * the seeds come close to the error bounds: for each recorded filter a
+//     seed needs at least the share of REQUIRED_SHARE of the filter's bound;
 //   * the corpus stays small: at most 200 files and 100 KB.
 //
 // Exit status: 0 passed, 1 failed, 2 usage.
@@ -264,6 +266,14 @@ struct Selection {
   }
 };
 
+// How close the seeds must come to each error bound: the smallest share of
+// its bound that the seed closest to it may need. Stage A of the four
+// predicates, stages B and C of orient2d. A wrong version of a filter whose
+// bound is smaller than this share of the true one fails the replay of the
+// seeds (docs/testing.md has what the seeds reach).
+const double REQUIRED_SHARE[NUM_PREDS][NUM_RECORDED_FILTERS] = {
+    {0.99, 0.999, 0.54}, {0.84, 0.0, 0.0}, {0.75, 0.0, 0.0}, {0.56, 0.0, 0.0}};
+
 // What --seeds requires of the routes (see the top); counts what is missing.
 long missing_routes(const Tally& tally) {
   long missing = 0;
@@ -436,6 +446,17 @@ int main(int argc, char** argv) {
     CHECK(files.size() <= MAX_SEEDS);
     CHECK(total_bytes <= MAX_SEED_BYTES);
     CHECK(missing_routes(tally) == 0);
+    for (int p = 0; p < NUM_PREDS; p++) {
+      for (int index = 0; index < NUM_RECORDED_FILTERS; index++) {
+        if (tally.largest_needs[p][index] < REQUIRED_SHARE[p][index]) {
+          std::printf("NO SEED NEEDS %g of the error bound of %s, filter %c: the closest "
+                      "needs %.6f\n",
+                      REQUIRED_SHARE[p][index], PRED_NAME[p], "ABC"[index],
+                      tally.largest_needs[p][index]);
+        }
+        CHECK(tally.largest_needs[p][index] >= REQUIRED_SHARE[p][index]);
+      }
+    }
   }
   return finish(seeds ? "the seed corpus holds the property and takes the routes required of it"
                       : "every file holds the property");
