@@ -353,9 +353,15 @@ void aligned_case(Rng& rng, Pred pred, double* c) {
       c[i] = 0.0;
       continue;
     }
-    float f = just_above_a_power_of_two(rng, exponent + rng.range(-1, 1), LARGEST[rng.below(3)]);
+    // One draw per statement: the order in which the arguments of a call are
+    // evaluated is the compiler's choice, and the cases must be the same
+    // with every compiler.
+    const int own_exponent = exponent + rng.range(-1, 1);
+    const int largest = LARGEST[rng.below(3)];
+    float f = just_above_a_power_of_two(rng, own_exponent, largest);
     if (rng.coin()) f = -f;
-    c[i] = just_inside(f, rng.coin() ? 1 : -1);
+    const int side = rng.coin() ? 1 : -1;
+    c[i] = just_inside(f, side);
   }
 }
 
@@ -370,7 +376,10 @@ void cancelling_case(Rng& rng, Pred pred, double* c) {
   const int exponent = rng.range(-20, 60);
   const int span = SPAN[rng.below(6)];
   for (int i = 0; i < NUM_COORDS[pred]; i++) {
-    c[i] = just_inside(just_above_a_power_of_two(rng, exponent, span), rng.coin() ? 1 : -1);
+    // One draw per statement, as in aligned_case().
+    const float f = just_above_a_power_of_two(rng, exponent, span);
+    const int side = rng.coin() ? 1 : -1;
+    c[i] = just_inside(f, side);
   }
 }
 
