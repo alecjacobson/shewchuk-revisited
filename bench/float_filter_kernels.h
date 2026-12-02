@@ -17,6 +17,7 @@
 #include <cstddef>
 
 #include "float_filter.h"
+#include "implementations.h"
 #include "predicate_ids.h"
 
 namespace shewchuk_bench {
@@ -40,6 +41,15 @@ void batch_d(shewchuk_test::Pred pred, const double* soa, std::size_t stride, st
 // coordinates of call i: the same number for all calls on one point set.
 void batch_c(shewchuk_test::Pred pred, const float* soa, std::size_t stride, const float* alpha,
              std::size_t count, signed char* verdicts);
+
+// The second pass of a batch entry point: every call the filter could not
+// certify (verdict CANNOT_TELL) is given to `predicates`, its binary64
+// coordinates gathered from the columns. Returns the sum of the signs of all
+// `count` calls: the certified ones as they are, the others as `predicates`
+// returns them.
+long long finish_with(const shewchuk_test::Implementation& predicates, shewchuk_test::Pred pred,
+                      const double* soa, std::size_t stride, std::size_t count,
+                      const signed char* verdicts);
 
 // Variant C, the one-time step: out[i] = (float)(in[i] - origin) for one
 // coordinate axis of a point set. Returns the largest |out[i]| (0 for an

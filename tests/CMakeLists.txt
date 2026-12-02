@@ -715,6 +715,8 @@ target_include_directories(test_float_filter PRIVATE "${PROJECT_SOURCE_DIR}/benc
 target_link_libraries(test_float_filter PRIVATE shewchuk_test_support)
 if(MSVC)
   target_link_options(test_float_filter PRIVATE /STACK:8388608)
+  # fopen() is fine here.
+  target_compile_definitions(test_float_filter PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 foreach(predicate orient2d orient3d incircle insphere)
   shewchuk_add_test(float_filter.soundness.${predicate}

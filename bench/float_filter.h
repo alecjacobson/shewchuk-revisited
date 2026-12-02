@@ -82,7 +82,7 @@ namespace float_filter {
 
 static_assert(std::numeric_limits<float>::is_iec559 && std::numeric_limits<float>::digits == 24 &&
                   std::numeric_limits<float>::min_exponent == -125 &&
-                  std::numeric_limits<float>::has_denorm == std::denorm_present,
+                  std::numeric_limits<float>::denorm_min() == 0x1p-149f,
               "the float filters assume IEEE 754 binary32 with gradual underflow");
 
 // The unit roundoff of binary32: one correctly rounded operation whose result

@@ -3,7 +3,13 @@
 // library.
 //
 //   test_float_filter [quick|deep] [--predicate NAME] [--control NAME]
+//                     [--json FILE]
 //   test_float_filter kernels
+//
+// --json writes the table it prints (the counts and the "needs" of every
+// section, predicate and variant) as JSON; bench/results/float-filter-
+// soundness.json is that file for the quick tier, and tools/float_filter_table.py
+// puts it into docs/float-filter.md.
 //
 // A filter computes an estimate `det` of the determinant and an error bound
 // `errbound` in binary32 and certifies the sign of `det` if |det| exceeds the
@@ -64,6 +70,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -160,6 +167,14 @@ void check(Row& row, Pred pred, const ff::Evaluation& e, const ExactNumber& dete
   }
 }
 
+// Calls of variant C whose narrowed coordinates exceeded the radius they were
+// given: the filter's precondition was not met, which is an error of this
+// test and not of the filter. (It happened while the test was written: the
+// orient2d calls a triangulation in space makes on projections of its points
+// were narrowed with the origin of another axis, and the check below
+// reported them as violations of the bound.)
+long g_radius_exceeded = 0;
+
 // Variant C on the binary64 coordinates of one call, narrowed around
 // `origin`, with the alpha of a radius that bounds them: `radius`, or their
 // own largest magnitude if `radius` is negative.
@@ -167,6 +182,7 @@ ff::Evaluation variant_c(const Settings& settings, Pred pred, const double* c, c
                          float radius) {
   float narrowed[MAX_COORDS];
   const float largest = ff::narrow_call(pred, c, origin, narrowed);
+  if (radius >= 0.0f && largest > radius) g_radius_exceeded++;
   return ff::filter_c(pred, narrowed, settings.alpha_of_radius(radius < 0.0f ? largest : radius),
                       settings.constants[pred]);
 }
@@ -214,6 +230,27 @@ void print_section(const Section& section, int only) {
                   row.violations, row.wrong_signs, row.largest_needed, row.largest_where.c_str());
     }
   }
+}
+
+void write_section(std::FILE* out, const Section& section, int only, bool last) {
+  std::fprintf(out, "    {\"section\": \"%s\", \"rows\": [\n", section.name);
+  bool first = true;
+  for (int p = 0; p < NUM_PREDS; p++) {
+    if (only >= 0 && p != only) continue;
+    for (int variant = 0; variant < NUM_VARIANTS; variant++) {
+      const Row& row = section.rows[p][variant];
+      if (row.evaluations == 0) continue;
+      std::fprintf(out,
+                   "%s      {\"predicate\": \"%s\", \"variant\": \"%s\", \"evaluations\": %ld, "
+                   "\"not_finite\": %ld, \"certified\": %ld, \"violations\": %ld, "
+                   "\"wrong_signs\": %ld, \"needs\": %.6f, \"where\": \"%s\"}",
+                   first ? "" : ",\n", PRED_NAME[p], VARIANT_NAME[variant], row.evaluations,
+                   row.not_finite, row.certified, row.violations, row.wrong_signs,
+                   row.largest_needed, row.largest_where.c_str());
+      first = false;
+    }
+  }
+  std::fprintf(out, "\n    ]}%s\n", last ? "" : ",");
 }
 
 long violations_of(const Section& section, int pred, int variant) {
@@ -276,6 +313,7 @@ class StreamChecker : public PredicateTap {
       : section_(section),
         settings_(settings),
         only_(only),
+        dimension_(dimension),
         where_(where),
         library_(*find_implementation("library")) {
     const long count = static_cast<long>(points.size()) / dimension;
@@ -299,7 +337,10 @@ class StreamChecker : public PredicateTap {
 
   double call(Pred pred, const double* c) override {
     const double value = library_.call(pred, c);
-    if (only_ >= 0 && pred != only_) return value;
+    // A triangulation in space makes a few orient2d calls on projections of
+    // its points while it looks for its first three: they are not calls on
+    // this point set, and its origin is not theirs.
+    if ((only_ >= 0 && pred != only_) || DIMENSION[pred] != dimension_) return value;
     section_.cases[pred]++;
     const ExactNumber determinant = exact_determinant(pred, c);
     if (sign_of(value) != determinant.mantissa.sign()) library_wrong++;
@@ -319,6 +360,7 @@ class StreamChecker : public PredicateTap {
   Section& section_;
   const Settings& settings_;
   int only_;
+  int dimension_;
   const char* where_;
   const Implementation& library_;
   double centre_[3] = {}, far_[3] = {};
@@ -521,8 +563,11 @@ int run_kernels() {
   // Exponents from the whole range of binary32, and special values: zeros of
   // both signs, infinities, NaNs, the largest and the smallest numbers.
   Rng rng(0x6b65726e656c73ull);
-  static const double SPECIAL[] = {0.0,     -0.0,     HUGE_VAL, -HUGE_VAL, std::nan(""), 0x1p-1074,
-                                   0x1p127, -0x1p128, 0x1p-149, 0x1p-150,  0x1p1023,     1.0};
+  const double infinity = std::numeric_limits<double>::infinity();
+  const double SPECIAL[] = {0.0,       -0.0,     infinity, -infinity,
+                            std::numeric_limits<double>::quiet_NaN(),
+                            0x1p-1074, 0x1p127,  -0x1p128, 0x1p-149,
+                            0x1p-150,  0x1p1023, 1.0};
   for (int p = 0; p < NUM_PREDS; p++) {
     const Pred pred = static_cast<Pred>(p);
     for (long i = 0; i < 40000; i++) {
@@ -566,6 +611,7 @@ int main(int argc, char** argv) {
   const char* tier_name = "quick";
   int only = -1;
   std::string control;
+  const char* json_path = nullptr;
   for (int i = 1; i < argc; i++) {
     if (std::strcmp(argv[i], "kernels") == 0) {
       initialize_implementations();
@@ -581,6 +627,8 @@ int main(int argc, char** argv) {
       }
     } else if (std::strcmp(argv[i], "--control") == 0 && i + 1 < argc) {
       control = argv[++i];
+    } else if (std::strcmp(argv[i], "--json") == 0 && i + 1 < argc) {
+      json_path = argv[++i];
     } else {
       tier_name = argv[i];
     }
@@ -590,7 +638,8 @@ int main(int argc, char** argv) {
                              control == "underflow";
   if (!tier || !known_control) {
     std::printf("usage: test_float_filter [quick|deep] [--predicate NAME] "
-                "[--control relative|narrowing|underflow]\n       test_float_filter kernels\n");
+                "[--control relative|narrowing|underflow] [--json FILE]\n"
+                "       test_float_filter kernels\n");
     return 2;
   }
   const bool deep = std::strcmp(tier->name, "deep") == 0;
@@ -747,7 +796,37 @@ int main(int argc, char** argv) {
     return finish("the check IS failed by filters with a constant that is too small");
   }
 
+  if (json_path) {
+    std::FILE* out = std::fopen(json_path, "w");
+    if (!out) {
+      std::printf("cannot write %s\n", json_path);
+      return 2;
+    }
+    std::fprintf(out,
+                 "{\n  \"context\": {\"experiment\": \"float32 first filters (issue 91): the "
+                 "filters against the exact determinant\", \"tier\": \"%s\",\n"
+                 "    \"needs\": \"the largest |det - determinant| / errbound among the evaluations "
+                 "whose det and errbound are finite\",\n"
+                 "    \"variants\": \"D: differences narrowed; C: coordinates narrowed around the "
+                 "centre of the bounding box (of the call's points; of the point set of a Delaunay "
+                 "stream), around zero, around a point far away\"},\n  \"sections\": [\n",
+                 tier->name);
+    const Section* sections[] = {&corpus, &as_floats, &sweep, &axes, &spikes, &streams};
+    for (int i = 0; i < 6; i++) write_section(out, *sections[i], only, i == 5);
+    std::fprintf(out,
+                 "  ],\n  \"double_rule\": {\"corpus_cases\": %ld, \"corpus_certified\": %ld, "
+                 "\"library_first_test\": %ld, \"values_differing_from_the_library\": %ld,\n"
+                 "    \"certified_that_the_library_decides_elsewhere\": %ld, \"corpus_wrong_signs\": "
+                 "%ld, \"rescaled_cases\": %ld, \"rescaled_certified\": %ld, "
+                 "\"rescaled_wrong_signs\": %ld}\n}\n",
+                 rule.cases, rule.certified, rule.library_first_filter, rule.differs_from_library,
+                 rule.certified_not_library, rule.wrong_signs, rescaled_rule.cases,
+                 rescaled_rule.certified, rescaled_rule.wrong_signs);
+    std::fclose(out);
+  }
+
   CHECK(oracle_checks > 1000);
+  CHECK(g_radius_exceeded == 0);
   CHECK(streams_built);
   CHECK(library_wrong == 0);
   for (int p = 0; p < NUM_PREDS; p++) {

@@ -265,6 +265,22 @@ void batch_c(Pred pred, const float* soa, std::size_t stride, const float* alpha
 #endif
 }
 
+long long finish_with(const shewchuk_test::Implementation& predicates, Pred pred,
+                      const double* soa, std::size_t stride, std::size_t count,
+                      const signed char* verdicts) {
+  long long checksum = 0;
+  double coords[shewchuk_test::MAX_COORDS];
+  for (std::size_t i = 0; i < count; i++) {
+    if (verdicts[i] != CANNOT_TELL) {
+      checksum += verdicts[i];
+      continue;
+    }
+    gather(pred, soa, stride, i, coords);
+    checksum += shewchuk_test::sign_of(predicates.call(pred, coords));
+  }
+  return checksum;
+}
+
 float narrow_column(const double* in, std::size_t count, double origin, float* out) {
 #ifdef SHEWCHUK_FLOAT_FILTER_NEON
   return neon_narrow(in, count, origin, out);
