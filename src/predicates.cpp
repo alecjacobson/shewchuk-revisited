@@ -184,6 +184,27 @@ int shewchuk_hooked_orient2d_pass_on = 0;
 #define SHEWCHUK_NOINLINE
 #endif
 
+// Every public predicate starts on a 64-byte boundary, wherever the linker
+// puts this object. Without that, what a call costs depends on the link: the
+// Apple M4 takes in the instructions of a call in runs of at most 16 (64
+// bytes) that end at a taken branch and at every address that is a multiple
+// of 4096, one run per cycle. The first test of orient2d is 27 or 28
+// instructions, two runs, and with the two of a caller's loop that is the
+// four cycles a call takes. A 4 KiB boundary inside the test makes it three
+// runs, and the call takes five cycles instead of four, unless the boundary
+// happens to cut it into two parts of at most 16 instructions. Behind an
+// entry on a 64-byte boundary a 4 KiB boundary can only stand where a run
+// ends anyway. Measured with tools/placement_scan.py (docs/benchmarking.md,
+// "Link placement"); tests/test_entry_alignment.cpp checks the addresses.
+// Code placement only: no instruction of any function changes.
+//
+// MSVC has no such attribute; there the entries stay where they are put.
+#if defined(__GNUC__) || defined(__clang__)
+#define SHEWCHUK_ENTRY_POINT __attribute__((aligned(64)))
+#else
+#define SHEWCHUK_ENTRY_POINT
+#endif
+
 namespace {
 
 using shewchuk::detail::ccwerrboundA;
@@ -911,6 +932,7 @@ SHEWCHUK_NOINLINE double orient2d_outside_window(const double *pa, const double 
  * likely one, so that the common path falls through to the return and the
  * rare paths branch away. A branch taken on the common path costs this
  * function about a cycle in five (docs/benchmarking.md). */
+SHEWCHUK_ENTRY_POINT
 double shewchuk_orient2d(const double *pa, const double *pb, const double *pc)
 {
   double acx, acy, bcx, bcy;
@@ -1446,6 +1468,7 @@ SHEWCHUK_NOINLINE double orient3d_guard_failed(const double *pa, const double *p
 }  // namespace
 
 /* predicates.c lines 2291-2334: orient3d() */
+SHEWCHUK_ENTRY_POINT
 double shewchuk_orient3d(const double *pa, const double *pb, const double *pc,
                          const double *pd)
 {
@@ -2153,6 +2176,7 @@ SHEWCHUK_NOINLINE double incircle_guard_failed(const double *pa, const double *p
 }  // namespace
 
 /* predicates.c lines 3225-3269: incircle() */
+SHEWCHUK_ENTRY_POINT
 double shewchuk_incircle(const double *pa, const double *pb, const double *pc,
                          const double *pd)
 {
@@ -2757,6 +2781,7 @@ SHEWCHUK_NOINLINE double insphere_guard_failed(const double *pa, const double *p
 }  // namespace
 
 /* predicates.c lines 4157-4262: insphere() */
+SHEWCHUK_ENTRY_POINT
 double shewchuk_insphere(const double *pa, const double *pb, const double *pc,
                          const double *pd, const double *pe)
 {
@@ -2913,23 +2938,27 @@ inline int sign_of_result(double value) noexcept
 
 }  // namespace
 
+SHEWCHUK_ENTRY_POINT
 int shewchuk_orient2d_sign(const double *pa, const double *pb, const double *pc)
 {
   return sign_of_result(shewchuk_orient2d(pa, pb, pc));
 }
 
+SHEWCHUK_ENTRY_POINT
 int shewchuk_orient3d_sign(const double *pa, const double *pb, const double *pc,
                            const double *pd)
 {
   return sign_of_result(shewchuk_orient3d(pa, pb, pc, pd));
 }
 
+SHEWCHUK_ENTRY_POINT
 int shewchuk_incircle_sign(const double *pa, const double *pb, const double *pc,
                            const double *pd)
 {
   return sign_of_result(shewchuk_incircle(pa, pb, pc, pd));
 }
 
+SHEWCHUK_ENTRY_POINT
 int shewchuk_insphere_sign(const double *pa, const double *pb, const double *pc,
                            const double *pd, const double *pe)
 {
