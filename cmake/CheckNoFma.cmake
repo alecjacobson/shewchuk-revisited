@@ -1,5 +1,5 @@
-# cmake -DOBJECT=<object file> -DARCH=<processor> [-DOBJDUMP=<objdump>]
-#       [-DOTOOL=<otool>] [-DDUMPBIN=<dumpbin>] [-DNM=<nm>]
+# cmake -DOBJECT=<object file>[;<object file>...] -DARCH=<processor>
+#       [-DOBJDUMP=<objdump>] [-DOTOOL=<otool>] [-DDUMPBIN=<dumpbin>] [-DNM=<nm>]
 #       [-DEXPECT_FMA=ON | -DEXPECT_FMA_COUNT=<n> | -DEXPECT_FMA_CALL=ON]
 #       -P CheckNoFma.cmake
 #
@@ -7,6 +7,12 @@
 # instruction or a call to the C library's fma(). A fused multiply-add in the
 # predicates' translation unit means the compiler contracted a*b+c, which
 # breaks the error-free transformations the predicates are built from.
+#
+# OBJECT may be a list of object files, separated by semicolons: all the
+# objects of a library. Then every one of them is looked at, the counts are
+# those of all of them together, and the output has one line per object with
+# the number of floating-point multiplications found in it (an object of the
+# library that is not the predicates' may have none).
 #
 # The instructions looked for, scalar and vector:
 #   arm64    fmadd, fmsub, fnmadd, fnmsub; Advanced SIMD fmla, fmls (vector,
@@ -41,30 +47,50 @@
 # number, or to "" if no tool is there to look.
 function(count_fma_calls)
   set(libm_calls "" PARENT_SCOPE)
-  if(NM)
-    execute_process(COMMAND "${NM}" -u "${OBJECT}"
-      OUTPUT_VARIABLE undefined RESULT_VARIABLE result)
-    if(NOT result EQUAL 0)
-      message(FATAL_ERROR "${NM} failed on ${OBJECT}")
+  set(count 0)
+  foreach(object IN LISTS OBJECT)
+    if(NM)
+      execute_process(COMMAND "${NM}" -u "${object}"
+        OUTPUT_VARIABLE undefined RESULT_VARIABLE result)
+      if(NOT result EQUAL 0)
+        message(FATAL_ERROR "${NM} failed on ${object}")
+      endif()
+      string(REGEX MATCHALL "[ \t_]fma[fl]?[ \t\r]*\n" calls " ${undefined}")
+    elseif(DUMPBIN)
+      # One line per symbol; an undefined external one reads
+      #   00A 00000000 UNDEF  notype ()    External     | fma
+      # (__imp_fma when the C runtime is a DLL; _fma on 32-bit x86).
+      execute_process(COMMAND "${DUMPBIN}" /nologo /symbols "${object}"
+        OUTPUT_VARIABLE symbols RESULT_VARIABLE result)
+      if(NOT result EQUAL 0)
+        message(FATAL_ERROR "${DUMPBIN} /symbols failed on ${object}")
+      endif()
+      string(REPLACE ";" ":" symbols "${symbols}")
+      string(REGEX MATCHALL
+        "UNDEF [^\n|]*External[ \t]*[|][ \t]*(__imp_)?_?fma[fl]?[ \t\r]*\n" calls "${symbols}\n")
+    else()
+      return()
     endif()
-    string(REGEX MATCHALL "[ \t_]fma[fl]?[ \t\r]*\n" calls " ${undefined}")
-  elseif(DUMPBIN)
-    # One line per symbol; an undefined external one reads
-    #   00A 00000000 UNDEF  notype ()    External     | fma
-    # (__imp_fma when the C runtime is a DLL; _fma on 32-bit x86).
-    execute_process(COMMAND "${DUMPBIN}" /nologo /symbols "${OBJECT}"
-      OUTPUT_VARIABLE symbols RESULT_VARIABLE result)
-    if(NOT result EQUAL 0)
-      message(FATAL_ERROR "${DUMPBIN} /symbols failed on ${OBJECT}")
-    endif()
-    string(REPLACE ";" ":" symbols "${symbols}")
-    string(REGEX MATCHALL
-      "UNDEF [^\n|]*External[ \t]*[|][ \t]*(__imp_)?_?fma[fl]?[ \t\r]*\n" calls "${symbols}\n")
-  else()
-    return()
-  endif()
-  list(LENGTH calls count)
+    list(LENGTH calls calls_of_object)
+    math(EXPR count "${count} + ${calls_of_object}")
+  endforeach()
   set(libm_calls "${count}" PARENT_SCOPE)
+endfunction()
+
+# One line per object file, for the log. Where several objects were
+# disassembled, with the number of floating-point multiplications found in
+# each (object_multiply_counts, a list parallel to OBJECT).
+function(print_objects)
+  list(LENGTH OBJECT object_count)
+  if(DEFINED object_multiply_counts AND object_count GREATER 1)
+    foreach(object count IN ZIP_LISTS OBJECT object_multiply_counts)
+      message(STATUS "${object}: ${count} floating-point multiplications")
+    endforeach()
+  else()
+    foreach(object IN LISTS OBJECT)
+      message(STATUS "${object}")
+    endforeach()
+  endif()
 endfunction()
 
 if(EXPECT_FMA_CALL)
@@ -73,7 +99,7 @@ if(EXPECT_FMA_CALL)
     message(STATUS "SKIPPED: neither nm nor dumpbin was found to list undefined symbols")
     return()
   endif()
-  message(STATUS "${OBJECT}")
+  print_objects()
   message(STATUS "${libm_calls} references to fma()")
   if(libm_calls EQUAL 0)
     message(FATAL_ERROR
@@ -103,23 +129,32 @@ else()
 endif()
 
 if(OBJDUMP)
-  set(command "${OBJDUMP}" -d "${OBJECT}")
+  set(command "${OBJDUMP}" -d)
 elseif(OTOOL)
-  set(command "${OTOOL}" -tV "${OBJECT}")
+  set(command "${OTOOL}" -tV)
 elseif(DUMPBIN)
-  set(command "${DUMPBIN}" /nologo /disasm "${OBJECT}")
+  set(command "${DUMPBIN}" /nologo /disasm)
 else()
   message(STATUS "SKIPPED: no disassembler (objdump, llvm-objdump, otool or dumpbin) was found")
   return()
 endif()
 
-execute_process(COMMAND ${command}
-  OUTPUT_VARIABLE disassembly ERROR_VARIABLE errors RESULT_VARIABLE result)
-if(NOT result EQUAL 0)
-  message(FATAL_ERROR "disassembler failed on ${OBJECT}: ${errors}")
-endif()
-# Semicolons would split the text into list elements.
-string(REPLACE ";" ":" disassembly "${disassembly}")
+# The disassembly of all the objects, one after the other.
+set(disassembly "")
+set(object_multiply_counts "")
+foreach(object IN LISTS OBJECT)
+  execute_process(COMMAND ${command} "${object}"
+    OUTPUT_VARIABLE disassembly_of_object ERROR_VARIABLE errors RESULT_VARIABLE result)
+  if(NOT result EQUAL 0)
+    message(FATAL_ERROR "disassembler failed on ${object}: ${errors}")
+  endif()
+  # Semicolons would split the text into list elements.
+  string(REPLACE ";" ":" disassembly_of_object "${disassembly_of_object}")
+  string(REGEX MATCHALL "${multiply_regex}" multiplies_of_object "${disassembly_of_object}")
+  list(LENGTH multiplies_of_object multiply_count_of_object)
+  list(APPEND object_multiply_counts "${multiply_count_of_object}")
+  string(APPEND disassembly "${disassembly_of_object}\n")
+endforeach()
 
 # count_instructions(<regex> <count variable> <kinds variable>): how many
 # instructions of the disassembly match, and which mnemonics they are
@@ -169,7 +204,7 @@ endif()
 
 count_fma_calls()
 
-message(STATUS "${OBJECT}")
+print_objects()
 if(libm_calls STREQUAL "")
   message(STATUS "${multiply_count} floating-point multiplications, "
     "${fused_count} fused multiply-add instructions; references to fma() were NOT looked "

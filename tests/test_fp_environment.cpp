@@ -24,13 +24,14 @@
 //                                         platforms
 //
 // A mode is set with fesetround() and the control register of the target
-// (MXCSR on x86, FPCR on arm64; _controlfp_s() with MSVC). Before anything is
+// (MXCSR on x86, FPCR on arm64; _controlfp_s() with MSVC); the code is in
+// fp_modes.h. Before anything is
 // counted, a few operations on volatile operands show what the processor
 // really does in the mode. If this test has no way to set the mode here, the
 // run prints "SKIPPED:" and exits with status 77, which CTest reports as
 // skipped, never as passed. If it has a way and the mode does not show, the
 // run FAILS on the targets where that way is known to work (x86 with SSE2
-// arithmetic, arm64, MSVC for x86-64: must_show() below), so that
+// arithmetic, arm64, MSVC for x86-64: must_show() in fp_modes.h), so that
 // mode-setting code that has stopped working cannot switch the test off; on
 // any other target it is reported as skipped.
 //
@@ -88,15 +89,10 @@
 #include <cstring>
 #include <initializer_list>
 
-#if defined(_MSC_VER)
-#include <float.h>
-#if !defined(__clang__)
-// The compiler must not assume the default environment in this file.
-#pragma fenv_access(on)
-#endif
-#elif (defined(__x86_64__) || defined(__i386__)) && defined(__SSE2__)
-#include <xmmintrin.h>
-#endif
+// The modes and how they are set and seen; shared with
+// test_fp_environment_function.cpp. First of the project's headers: with MSVC
+// it tells the compiler not to assume the default environment in this file.
+#include "fp_modes.h"
 
 #include "integer_stage.h"
 
@@ -109,252 +105,9 @@
 
 using namespace shewchuk_test;
 
-#if defined(_MSC_VER) && !defined(__clang__)
-#define NOINLINE __declspec(noinline)
-#else
-#define NOINLINE __attribute__((noinline))
-#endif
-
 namespace {
 
 const int EXIT_SKIPPED = 77;
-
-// ---------------------------------------------------------------------------
-// Modes
-// ---------------------------------------------------------------------------
-
-enum Mode {
-  MODE_DEFAULT,
-  MODE_ROUND_UP,
-  MODE_ROUND_DOWN,
-  MODE_ROUND_TOWARD_ZERO,
-  MODE_FLUSH_TO_ZERO,
-  MODE_DENORMALS_ARE_ZERO,
-  MODE_FLUSH_AND_DENORMALS_ARE_ZERO,
-  NUM_MODES
-};
-const char* const MODE_NAME[NUM_MODES] = {
-    "default",       "round_up",           "round_down", "round_toward_zero",
-    "flush_to_zero", "denormals_are_zero", "flush_to_zero_and_denormals_are_zero"};
-const char* const MODE_DESCRIPTION[NUM_MODES] = {
-    "round to nearest, gradual underflow: the library's contract",
-    "round toward +infinity",
-    "round toward -infinity",
-    "round toward zero",
-    "results that underflow become zero",
-    "subnormal operands are read as zero",
-    "results that underflow become zero and subnormal operands are read as zero"};
-
-bool is_directed_rounding(Mode mode) {
-  return mode == MODE_ROUND_UP || mode == MODE_ROUND_DOWN || mode == MODE_ROUND_TOWARD_ZERO;
-}
-
-#if !defined(_MSC_VER) && defined(__aarch64__)
-std::uint64_t read_fpcr() {
-  std::uint64_t value;
-  __asm__ volatile("mrs %0, fpcr" : "=r"(value));
-  return value;
-}
-void write_fpcr(std::uint64_t value) { __asm__ volatile("msr fpcr, %0" : : "r"(value)); }
-const std::uint64_t FPCR_FZ = std::uint64_t{1} << 24;
-#endif
-#if !defined(_MSC_VER) && (defined(__x86_64__) || defined(__i386__)) && defined(__SSE2__)
-const unsigned MXCSR_DAZ = 0x0040, MXCSR_FTZ = 0x8000;
-#endif
-
-// How the mode is set on this target, or null if this test has no way to.
-// enter() and leave() below must agree with it.
-const char* mechanism(Mode mode) {
-  switch (mode) {
-    case MODE_DEFAULT:
-      return "nothing is changed";
-#if defined(_MSC_VER)
-    case MODE_ROUND_UP:
-    case MODE_ROUND_DOWN:
-    case MODE_ROUND_TOWARD_ZERO:
-      return "_controlfp_s(_MCW_RC)";
-    case MODE_FLUSH_TO_ZERO:
-      return "_controlfp_s(_DN_SAVE_OPERANDS_FLUSH_RESULTS, _MCW_DN)";
-    case MODE_DENORMALS_ARE_ZERO:
-      return "_controlfp_s(_DN_FLUSH_OPERANDS_SAVE_RESULTS, _MCW_DN)";
-    case MODE_FLUSH_AND_DENORMALS_ARE_ZERO:
-      return "_controlfp_s(_DN_FLUSH, _MCW_DN)";
-#else
-#if defined(FE_UPWARD) && defined(FE_DOWNWARD) && defined(FE_TOWARDZERO)
-    case MODE_ROUND_UP:
-    case MODE_ROUND_DOWN:
-    case MODE_ROUND_TOWARD_ZERO:
-      return "fesetround()";
-#endif
-#if (defined(__x86_64__) || defined(__i386__)) && defined(__SSE2__)
-    case MODE_FLUSH_TO_ZERO:
-      return "MXCSR.FTZ";
-    case MODE_DENORMALS_ARE_ZERO:
-      return "MXCSR.DAZ";
-    case MODE_FLUSH_AND_DENORMALS_ARE_ZERO:
-      return "MXCSR.FTZ and MXCSR.DAZ";
-#elif defined(__aarch64__)
-    // FPCR.FZ flushes results and operands alike; the two halves can be had
-    // separately only with FEAT_AFP, which this test does not use.
-    case MODE_FLUSH_AND_DENORMALS_ARE_ZERO:
-      return "FPCR.FZ";
-#endif
-#endif
-    default:
-      return nullptr;
-  }
-}
-
-// Is this a target on which the mechanism() of the mode is known to work?
-// Then a mode that was requested and does not show is a failure: of enter(),
-// of the probe, or of a platform that has stopped honouring the request.
-// These are the targets on which every mode that has a mechanism has been
-// seen to show (the hosted runners of the CI and the development machine):
-// x86 with SSE2 arithmetic and arm64 with a GCC-style compiler, and MSVC for
-// x86-64. Anywhere else (MSVC for arm64, clang-cl, other architectures)
-// nothing has run this test, and a mode that does not show is reported as
-// skipped.
-bool must_show(Mode mode) {
-  if (mechanism(mode) == nullptr) return false;
-#if defined(_MSC_VER)
-#if defined(_M_X64) && !defined(__clang__)
-  return true;
-#else
-  return false;
-#endif
-#elif ((defined(__x86_64__) || defined(__i386__)) && defined(__SSE2__)) || defined(__aarch64__)
-  return true;
-#else
-  return false;
-#endif
-}
-
-// Selects the mode. Only called for a mode that has a mechanism().
-NOINLINE void enter(Mode mode) {
-#if defined(_MSC_VER)
-  unsigned int current;
-  switch (mode) {
-    case MODE_ROUND_UP: _controlfp_s(&current, _RC_UP, _MCW_RC); break;
-    case MODE_ROUND_DOWN: _controlfp_s(&current, _RC_DOWN, _MCW_RC); break;
-    case MODE_ROUND_TOWARD_ZERO: _controlfp_s(&current, _RC_CHOP, _MCW_RC); break;
-    case MODE_FLUSH_TO_ZERO:
-      _controlfp_s(&current, _DN_SAVE_OPERANDS_FLUSH_RESULTS, _MCW_DN);
-      break;
-    case MODE_DENORMALS_ARE_ZERO:
-      _controlfp_s(&current, _DN_FLUSH_OPERANDS_SAVE_RESULTS, _MCW_DN);
-      break;
-    case MODE_FLUSH_AND_DENORMALS_ARE_ZERO: _controlfp_s(&current, _DN_FLUSH, _MCW_DN); break;
-    default: break;
-  }
-#else
-  switch (mode) {
-#if defined(FE_UPWARD) && defined(FE_DOWNWARD) && defined(FE_TOWARDZERO)
-    case MODE_ROUND_UP: std::fesetround(FE_UPWARD); break;
-    case MODE_ROUND_DOWN: std::fesetround(FE_DOWNWARD); break;
-    case MODE_ROUND_TOWARD_ZERO: std::fesetround(FE_TOWARDZERO); break;
-#endif
-#if (defined(__x86_64__) || defined(__i386__)) && defined(__SSE2__)
-    case MODE_FLUSH_TO_ZERO: _mm_setcsr(_mm_getcsr() | MXCSR_FTZ); break;
-    case MODE_DENORMALS_ARE_ZERO: _mm_setcsr(_mm_getcsr() | MXCSR_DAZ); break;
-    case MODE_FLUSH_AND_DENORMALS_ARE_ZERO:
-      _mm_setcsr(_mm_getcsr() | MXCSR_FTZ | MXCSR_DAZ);
-      break;
-#elif defined(__aarch64__)
-    case MODE_FLUSH_AND_DENORMALS_ARE_ZERO: write_fpcr(read_fpcr() | FPCR_FZ); break;
-#endif
-    default: break;
-  }
-#endif
-}
-
-// Back to the default environment.
-NOINLINE void leave() {
-#if defined(_MSC_VER)
-  unsigned int current;
-  _controlfp_s(&current, _RC_NEAR, _MCW_RC);
-  _controlfp_s(&current, _DN_SAVE, _MCW_DN);
-#else
-  std::fesetround(FE_TONEAREST);
-#if (defined(__x86_64__) || defined(__i386__)) && defined(__SSE2__)
-  _mm_setcsr(_mm_getcsr() & ~(MXCSR_FTZ | MXCSR_DAZ));
-#elif defined(__aarch64__)
-  write_fpcr(read_fpcr() & ~FPCR_FZ);
-#endif
-#endif
-}
-
-// What the processor does with a few operations. The operations are done in
-// the mode, on volatile operands so that nothing is computed at compile time
-// (probe_in_mode()); what they returned is looked at afterwards, in the
-// default environment (classify()). Looking at a result inside the mode would
-// not do: a comparison reads a subnormal number as zero where operands are
-// flushed, and compilers turn a test of the bits of a double into such a
-// comparison. classify() works on what probe_in_mode() returned, so it cannot
-// run before that function has left the mode.
-struct Probe {
-  double up;              // 1 + 2^-60
-  double down;            // -1 - 2^-60
-  double nearest;         // 1 + 0.75 * 2^-52
-  double inexact_tiny;    // (2^-1022 + 2^-1074) / 2
-  double exact_tiny;      // 1.5 * 2^-1022 - 2^-1022
-  double from_subnormal;  // 2^-1074 * 2^100
-};
-NOINLINE Probe probe_in_mode(Mode mode) {
-  enter(mode);
-  volatile double one = 1.0, minus_one = -1.0, small = 0x1p-60, three_quarters = 0x1.8p-53;
-  volatile double just_above_min = 0x1.0000000000001p-1022, half = 0.5;
-  volatile double big_min = 0x1.8p-1022, min = 0x1p-1022;
-  volatile double smallest = 0x1p-1074, large = 0x1p+100;
-  volatile double a = one + small, b = minus_one - small, c = one + three_quarters;
-  volatile double d = just_above_min * half, e = big_min - min, f = smallest * large;
-  Probe result;
-  result.up = a;
-  result.down = b;
-  result.nearest = c;
-  result.inexact_tiny = d;
-  result.exact_tiny = e;
-  result.from_subnormal = f;
-  leave();
-  return result;
-}
-struct Behaviour {
-  bool rounds_up;                    // 1 + 2^-60 > 1
-  bool rounds_down;                  // -1 - 2^-60 < -1
-  bool rounds_to_nearest_or_up;      // 1 + 0.75 * 2^-52 > 1
-  bool inexact_tiny_result_is_zero;  // (2^-1022 + 2^-1074) / 2 == 0
-  bool exact_tiny_result_is_zero;    // 1.5 * 2^-1022 - 2^-1022 == 0
-  bool subnormal_operand_is_zero;    // 2^-1074 * 2^100 == 0
-};
-Behaviour classify(const Probe& p) {
-  Behaviour behaviour;
-  behaviour.rounds_up = p.up != 1.0;
-  behaviour.rounds_down = p.down != -1.0;
-  behaviour.rounds_to_nearest_or_up = p.nearest != 1.0;
-  behaviour.inexact_tiny_result_is_zero = p.inexact_tiny == 0.0;
-  behaviour.exact_tiny_result_is_zero = p.exact_tiny == 0.0;
-  behaviour.subnormal_operand_is_zero = p.from_subnormal == 0.0;
-  return behaviour;
-}
-
-// Does the processor behave as the mode says?
-bool shows(Mode mode, const Behaviour& b) {
-  const bool nearest = !b.rounds_up && !b.rounds_down && b.rounds_to_nearest_or_up;
-  const bool gradual = !b.inexact_tiny_result_is_zero && !b.subnormal_operand_is_zero;
-  switch (mode) {
-    case MODE_DEFAULT: return nearest && gradual && !b.exact_tiny_result_is_zero;
-    case MODE_ROUND_UP: return b.rounds_up && !b.rounds_down && gradual;
-    case MODE_ROUND_DOWN: return b.rounds_down && !b.rounds_up && gradual;
-    case MODE_ROUND_TOWARD_ZERO:
-      return !b.rounds_up && !b.rounds_down && !b.rounds_to_nearest_or_up && gradual;
-    case MODE_FLUSH_TO_ZERO:
-      return nearest && b.inexact_tiny_result_is_zero && !b.subnormal_operand_is_zero;
-    case MODE_DENORMALS_ARE_ZERO:
-      return nearest && !b.inexact_tiny_result_is_zero && b.subnormal_operand_is_zero;
-    case MODE_FLUSH_AND_DENORMALS_ARE_ZERO:
-      return nearest && b.inexact_tiny_result_is_zero && b.subnormal_operand_is_zero;
-    default: return false;
-  }
-}
 
 // ---------------------------------------------------------------------------
 // The calls under test
