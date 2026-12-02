@@ -5,10 +5,11 @@
 //     --cases-per-generator N   a corpus of another size instead of a tier
 //     --predicate NAME          only the cases of one predicate
 //     --relation NAME           only one relation (see --list)
-//     --subject NAME            library (default); naive and reference are
-//                               the negative controls
-//     --expect-violations       negative control: pass only if every relation
-//                               that was run is violated at least once
+//     --subject NAME            library (default); naive, reference and
+//                               negated are the negative controls
+//     --expect-violations       negative control: pass only if the subject
+//                               violates what it must (see the end of this
+//                               comment)
 //     --count-wrong-signs       analysis, used by no registered test: ask the
 //                               exact oracle for the sign of every case and
 //                               print how many cases with a wrong sign had a
@@ -88,7 +89,15 @@
 //                   column by 2 t.p + |t|^2, a combination of the coordinate
 //                   columns and the last one: the determinant is unchanged.
 //                   Used only where p + t is a double for every point p, which
-//                   is checked without rounding (exact_sum()).
+//                   is checked without rounding (exact_sum()). The
+//                   differences of the coordinates are then the same real
+//                   numbers before and after, so the floating-point stages,
+//                   which start from the rounded differences and their
+//                   roundoff, compute what they computed. What changes is
+//                   what reads the coordinates themselves: the guard of the
+//                   first filter, the test for the floating-point domain, and
+//                   the integer stage, which sees other integers of another
+//                   width, hence in another tier. This relation tests those.
 //   composite       A random product of the transformations above except the
 //                   translation, with the product of their factors.
 //   plane-lift      orient2d against orient3d. For points a, b, c at one
@@ -142,9 +151,13 @@
 //
 // Every relation is run on the cases of the stage-targeted corpus
 // (generators.h) and on the constructed cases of metamorphic_cases.h, which
-// reach into the subnormal range and up to the largest exponent. Half of the
-// calls of every relation go through the value-returning function and half
-// through the sign-returning one.
+// reach into the subnormal range and up to the largest exponent. A case gets
+// transformations of every kind if it is narrow and a few, of kinds taken in
+// turn, if it is wide and its calls are slow (CORPUS_PLAN below). Which
+// permutation, which power of two and which axes is taken in turn too: over
+// the run every permutation of the points is applied equally often. Half of
+// the calls of every relation go through the value-returning function and
+// half through the sign-returning one.
 //
 // WHAT IS COUNTED. Per relation and predicate: the comparisons made; how many
 // of them required a nonzero sign (a relation between two zeros cannot see a
@@ -639,27 +652,48 @@ struct Minimum {
   long long other_decider[NUM_PREDS];
 };
 const Minimum MINIMUMS[NUM_RELATIONS] = {
-    /* permutation */ {{0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}},
-    /* scale */ {{0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}},
-    /* axis-exchange */ {{0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}},
-    /* negation */ {{0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}},
-    /* axis-scale */ {{0, 0, -1, -1}, {0, 0, -1, -1}, {0, 0, -1, -1}},
-    /* mirror-and-swap */ {{0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}},
-    /* translation */ {{0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}},
-    /* composite */ {{0, 0, 0, 0}, {0, 0, 0, 0}, {0, 0, 0, 0}},
-    /* plane-lift */ {{0, -1, 0, -1}, {0, -1, 0, -1}, {0, -1, 0, -1}},
-    /* paraboloid */ {{-1, -1, 0, -1}, {-1, -1, 0, -1}, {-1, -1, 0, -1}},
-    /* circle-side */ {{-1, -1, 0, 0}, {-1, -1, 0, 0}, {-1, -1, 0, 0}},
-    /* zero/equal-points */ {{0, 0, 0, 0}, {-1, -1, -1, -1}, {0, 0, 0, 0}},
-    /* zero/axis-parallel */ {{0, 0, 0, 0}, {-1, -1, -1, -1}, {0, 0, 0, 0}},
-    /* zero/integer-circle */ {{-1, -1, 0, 0}, {-1, -1, -1, -1}, {-1, -1, 0, 0}},
-    /* zero/reflections */ {{-1, -1, 0, 0}, {-1, -1, -1, -1}, {-1, -1, 0, 0}},
-    /* zero/box */ {{-1, -1, 0, 0}, {-1, -1, -1, -1}, {-1, -1, 0, 0}},
-    /* zero/scaled-vectors */ {{0, 0, 0, 0}, {-1, -1, -1, -1}, {0, 0, 0, 0}},
-    /* forms */ {{0, 0, 0, 0}, {0, 0, 0, 0}, {-1, -1, -1, -1}},
-    /* interfaces */ {{0, 0, 0, 0}, {0, 0, 0, 0}, {-1, -1, -1, -1}},
-    /* not-finite */ {{0, 0, 0, 0}, {-1, -1, -1, -1}, {-1, -1, -1, -1}},
-    /* anchor */ {{1, 1, 1, 1}, {1, 1, 1, 1}, {-1, -1, -1, -1}},
+    /* permutation */
+    {{610000, 410000, 500000, 430000}, {450000, 290000, 350000, 290000}, {84000, 9900, 26000, 15000}},
+    /* scale */
+    {{360000, 270000, 310000, 230000}, {270000, 200000, 220000, 150000}, {170000, 64000, 73000, 60000}},
+    /* axis-exchange */
+    {{120000, 100000, 110000, 90000}, {90000, 74000, 76000, 60000}, {0, 0, 0, 0}},
+    /* negation */
+    {{250000, 100000, 110000, 92000}, {180000, 75000, 81000, 62000}, {0, 0, 0, 0}},
+    /* axis-scale */
+    {{110000, 97000, -1, -1}, {88000, 71000, -1, -1}, {18000, 33000, -1, -1}},
+    /* mirror-and-swap */
+    {{120000, 99000, 110000, 87000}, {94000, 72000, 79000, 58000}, {14000, 1400, 3900, 1600}},
+    /* translation */
+    {{77000, 70000, 82000, 67000}, {55000, 49000, 56000, 44000}, {0, 440, 1000, 460}},
+    /* composite */
+    {{250000, 180000, 210000, 160000}, {180000, 130000, 150000, 100000}, {100000, 34000, 41000, 33000}},
+    /* plane-lift */
+    {{250000, -1, 220000, -1}, {170000, -1, 140000, -1}, {110000, -1, 59000, -1}},
+    /* paraboloid */
+    {{-1, -1, 11000, -1}, {-1, -1, 2700, -1}, {-1, -1, 400, -1}},
+    /* circle-side */
+    {{-1, -1, 500, 200}, {-1, -1, 340, 150}, {-1, -1, 200, 0}},
+    /* zero/equal-points */
+    {{20000, 16000, 13000, 6000}, {0, 0, 0, 0}, {3500, 290, 0, 0}},
+    /* zero/axis-parallel */
+    {{21000, 16000, 13000, 6100}, {0, 0, 0, 0}, {0, 270, 0, 0}},
+    /* zero/integer-circle */
+    {{-1, -1, 18000, 9300}, {-1, -1, 0, 0}, {-1, -1, 0, 0}},
+    /* zero/reflections */
+    {{-1, -1, 15000, 6500}, {-1, -1, 0, 0}, {-1, -1, 0, 0}},
+    /* zero/box */
+    {{-1, -1, 13000, 6000}, {-1, -1, 0, 0}, {-1, -1, 0, 0}},
+    /* zero/scaled-vectors */
+    {{20000, 14000, 13000, 3800}, {0, 0, 0, 0}, {1800, 240, 0, 0}},
+    /* forms */
+    {{120000, 110000, 120000, 110000}, {90000, 80000, 83000, 79000}, {0, 0, 0, 0}},
+    /* interfaces */
+    {{31000, 29000, 31000, 28000}, {22000, 20000, 20000, 19000}, {0, 0, 0, 0}},
+    /* not-finite */
+    {{31000, 29000, 31000, 28000}, {0, 0, 0, 0}, {0, 0, 0, 0}},
+    /* anchor */
+    {{1, 1, 1, 1}, {1, 1, 1, 1}, {0, 0, 0, 0}},
 };
 
 // ---------------------------------------------------------------------------
@@ -831,7 +865,8 @@ class Driver {
   };
   std::vector<FamilyDeciders> family_deciders_;
   long long calls_ = 0;
-  long long reports_ = 0;
+  // The first violations, in words; printed behind the table.
+  std::vector<std::string> reports_;
   long long violations_ = 0;
   long long hook_differences_ = 0;
   long long unknown_deciders_ = 0;
@@ -840,10 +875,15 @@ class Driver {
   long long right_cases_flagged_[NUM_PREDS] = {};
 };
 
-void print_case(const char* label, Pred pred, const double* c) {
-  std::printf("    %s %s", label, PRED_NAME[pred]);
-  for (int i = 0; i < NUM_COORDS[pred]; i++) std::printf(" %a", c[i]);
-  std::printf("\n");
+// "    <label> <predicate> <coordinates as hexadecimal floating-point>\n"
+std::string case_text(const char* label, Pred pred, const double* c) {
+  std::string text = std::string("    ") + label + " " + PRED_NAME[pred];
+  char number[40];
+  for (int i = 0; i < NUM_COORDS[pred]; i++) {
+    std::snprintf(number, sizeof number, " %a", c[i]);
+    text += number;
+  }
+  return text + "\n";
 }
 
 // One call of the subject, through its value-returning or its sign-returning
@@ -870,7 +910,7 @@ Outcome Driver::call(Pred pred, const double* c, bool by_value, double* value_ou
       if (hook_differences_++ < 3) {
         std::printf("THE TEST-ONLY BUILD RETURNS %a, the shipped library another value or sign:\n",
                     hooked);
-        print_case("for", pred, c);
+        std::printf("%s", case_text("for", pred, c).c_str());
       }
     }
   }
@@ -885,19 +925,21 @@ void Driver::violation(int relation, Pred owner, Pred pred, const double* c, int
     t.first_violation_case = cases_[owner];
     t.first_violation_source = source_;
   }
-  if (t.violations > 2 || reports_ >= 60 || options_.expect_violations) return;
-  reports_++;
-  std::printf("VIOLATION of %s (%s), in %s, case %lld of %s, after %lld calls: %s\n",
-              RELATION_NAME[relation], RELATION_WHAT[relation], source_.c_str(), cases_[owner],
-              PRED_NAME[owner], calls_, what);
-  std::printf("    returned sign %d (decided by %s), required %d\n", outcome.sign,
-              DECIDER_NAME[outcome.decider], expected);
-  print_case("for", pred, c);
+  // The first two of a relation and predicate, twelve in all, are described.
+  if (t.violations > 2 || reports_.size() >= 12) return;
+  char line[600];
+  std::snprintf(line, sizeof line,
+                "VIOLATION of %s, in %s, case %lld of %s, after %lld calls: %s returned sign %d "
+                "(decided by %s), the relation requires %d\n",
+                RELATION_NAME[relation], source_.c_str(), cases_[owner], PRED_NAME[owner], calls_,
+                what, outcome.sign, DECIDER_NAME[outcome.decider], expected);
+  std::string text = line + case_text("for", pred, c);
   if (origin) {
-    std::printf("    compared with sign %d (decided by %s)\n", origin->outcome.sign,
-                DECIDER_NAME[origin->outcome.decider]);
-    print_case("of", origin->pred, origin->coords);
+    std::snprintf(line, sizeof line, "    compared with sign %d (decided by %s)\n",
+                  origin->outcome.sign, DECIDER_NAME[origin->outcome.decider]);
+    text += line + case_text("of", origin->pred, origin->coords);
   }
+  reports_.push_back(text);
 }
 
 // The relation `relation` requires the sign `expected` of the predicate
@@ -1316,6 +1358,10 @@ void Driver::constructed() {
                                         const MetamorphicCase& one) {
     const Pred pred = family.pred;
     source_ = family.name;
+    const int zero_relation =
+        family.promise == Promise::ZERO ? R_ZERO + static_cast<int>(family.zero_kind) : -1;
+    const Outcome outcome =
+        exercise(pred, one.coords, CONSTRUCTED_PLAN[pred], zero_relation, family.translations);
     if (family.promise == Promise::LAST_POINT_SIDE && runs(R_CIRCLE_SIDE)) {
       // The other points are on a circle (sphere) and the side of the last
       // point is known: incircle (insphere) has that side's sign times the
@@ -1326,10 +1372,6 @@ void Driver::constructed() {
         check(R_CIRCLE_SIDE, pred, pred, one.coords, one.side * origin.outcome.sign, &origin);
       }
     }
-    const int zero_relation =
-        family.promise == Promise::ZERO ? R_ZERO + static_cast<int>(family.zero_kind) : -1;
-    const Outcome outcome =
-        exercise(pred, one.coords, CONSTRUCTED_PLAN[pred], zero_relation, family.translations);
     if (family_deciders_.empty() || family_deciders_.back().name != family.name) {
       family_deciders_.push_back({family.name, {}});
     }
@@ -1405,6 +1447,11 @@ bool Driver::report(double seconds) {
              " are required");
       }
     }
+  }
+
+  if (!reports_.empty() && !options_.expect_violations) {
+    std::printf("\nThe first violations:\n");
+    for (const std::string& text : reports_) std::printf("%s", text.c_str());
   }
 
   // Every permutation of the points was applied.

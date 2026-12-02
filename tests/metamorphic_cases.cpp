@@ -569,7 +569,7 @@ std::vector<MetamorphicFamily> build_families() {
     add("whole_format", Promise::NONE, ZERO_EQUAL_POINTS, whole_format(p));
     static void (*const thin[NUM_PREDS])(Rng&, MetamorphicCase&) = {thin_orient2d, thin_orient3d,
                                                                   thin_incircle, thin_insphere};
-    add("thin", Promise::NONE, ZERO_EQUAL_POINTS, thin[p], 4);
+    add("thin", Promise::NONE, ZERO_EQUAL_POINTS, thin[p], 6);
     if (p == INCIRCLE) add("near_rectangle", Promise::NONE, ZERO_EQUAL_POINTS, near_rectangle, 1);
   }
   return families;
