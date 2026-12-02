@@ -21,9 +21,7 @@ extern "C" {
 // The globals of the pristine build (baseline/shewchuk_ref_rename.h).
 extern double shewchuk_ref_splitter, shewchuk_ref_epsilon, shewchuk_ref_resulterrbound;
 extern double shewchuk_ref_ccwerrboundA, shewchuk_ref_ccwerrboundB, shewchuk_ref_ccwerrboundC;
-extern double shewchuk_ref_o3derrboundA, shewchuk_ref_o3derrboundB, shewchuk_ref_o3derrboundC;
-extern double shewchuk_ref_iccerrboundA, shewchuk_ref_iccerrboundB, shewchuk_ref_iccerrboundC;
-extern double shewchuk_ref_isperrboundA, shewchuk_ref_isperrboundB, shewchuk_ref_isperrboundC;
+extern double shewchuk_ref_o3derrboundA, shewchuk_ref_iccerrboundA, shewchuk_ref_isperrboundA;
 }
 
 using namespace shewchuk_test;
@@ -84,22 +82,10 @@ int main() {
        formula(9.0, 64.0, true)},
       {"o3derrboundA", k::o3derrboundA, 0x3CCC000000000007u, &shewchuk_ref_o3derrboundA,
        formula(7.0, 56.0, false)},
-      {"o3derrboundB", k::o3derrboundB, 0x3CB8000000000007u, &shewchuk_ref_o3derrboundB,
-       formula(3.0, 28.0, false)},
-      {"o3derrboundC", k::o3derrboundC, 0x399A000000000009u, &shewchuk_ref_o3derrboundC,
-       formula(26.0, 288.0, true)},
       {"iccerrboundA", k::iccerrboundA, 0x3CD4000000000006u, &shewchuk_ref_iccerrboundA,
        formula(10.0, 96.0, false)},
-      {"iccerrboundB", k::iccerrboundB, 0x3CC0000000000006u, &shewchuk_ref_iccerrboundB,
-       formula(4.0, 48.0, false)},
-      {"iccerrboundC", k::iccerrboundC, 0x39A6000000000009u, &shewchuk_ref_iccerrboundC,
-       formula(44.0, 576.0, true)},
       {"isperrboundA", k::isperrboundA, 0x3CE0000000000007u, &shewchuk_ref_isperrboundA,
        formula(16.0, 224.0, false)},
-      {"isperrboundB", k::isperrboundB, 0x3CC4000000000009u, &shewchuk_ref_isperrboundB,
-       formula(5.0, 72.0, false)},
-      {"isperrboundC", k::isperrboundC, 0x39B1C0000000000Bu, &shewchuk_ref_isperrboundC,
-       formula(71.0, 1408.0, true)},
   };
 
   std::printf("%-15s %-24s %-18s %s\n", "constant", "value", "bits", "exactinit()");

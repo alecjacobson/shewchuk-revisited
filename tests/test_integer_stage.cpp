@@ -83,6 +83,17 @@ static_assert(stage::max_width(1) == 61 && stage::max_width(2) == 125 &&
               "tests/width.h must state the library's tier limits");
 static_assert(stage::wide_tier == INTEGER_STAGE_WIDE_TIER,
               "tests/width.h must state the library's wide tier");
+static_assert(stage::max_finite_width == MAX_FINITE_WIDTH,
+              "tests/width.h must state the largest width of a finite input");
+// The limbs per coordinate difference at a width: tests/width.h counts them
+// its own way.
+constexpr bool limbs_agree() {
+  for (int width = 0; width <= MAX_FINITE_WIDTH; width++) {
+    if (stage::limbs_for_width(width) != wide_tier_limbs(width)) return false;
+  }
+  return true;
+}
+static_assert(limbs_agree(), "tests/width.h must count the wide tier's limbs as the library does");
 static_assert(stage::floating_point_max_exponent == FLOATING_POINT_MAX_EXPONENT &&
                   stage::floating_point_min_grid == FLOATING_POINT_MIN_GRID,
               "tests/width.h must state the library's floating-point domain");
@@ -122,7 +133,7 @@ void print_case(Pred pred, const double* c) {
 // case in 16 is also sent to the wide tier.
 int check_case(Pred pred, const double* c, bool sample_wide = false) {
   const int width = width_of(c, NUM_COORDS[pred]);
-  const int tier = expected_integer_tier(pred, c);
+  const int tier = expected_first_call_tier(pred, c);
   const int exact = oracle_sign(pred, c);
   const int sign = stage_sign(pred, c);
   bool ok = stage::last_width == width && stage::last_tier == tier;

@@ -27,14 +27,21 @@ The claim rests on four things, and on nothing else:
 | | | status |
 |---|---|---|
 | R1 | Each `+ - *` of the library is one correctly rounded binary64 operation, round to nearest, ties to even, with gradual underflow (assumptions 1, 2 and 4 of the ledger). | assumed, as before |
-| R2 | The claims of the 1996 stages (ledger, "Stages") **for arithmetic with an unbounded exponent range**: that is what the paper analyses when it assumes that nothing overflows or underflows. | inherited from the paper, as before |
+| R2 | The claims of the 1996 stages the library has (ledger, "Stages": the first filter of every predicate, and stages B, Bx, C and D of `orient2d`) **for arithmetic with an unbounded exponent range**: that is what the paper analyses when it assumes that nothing overflows or underflows. | inherited from the paper, as before |
 | R3 | The integer stage returns the exact sign of every finite input it is asked to decide ([integer-stage.md](integer-stage.md)). | proved there |
 | R4 | A premise about the structure of the 1996 code, used only in section 5 (which values it multiplies), and the paper's statement that nothing overflows for coordinates below 2^202. | by inspection, and inherited; tested (section 10) |
 
 Sections 2 to 4 are about the first tests, the code almost every call ends
-in. Section 5 is about the stages behind them. Section 6 puts the routing
-together. Section 10 says what is proved, what is only tested, and what the
-mutation tests showed.
+in, and about stages B and C of `orient2d`. Section 5 is about the domain in
+which a floating-point stage may be used without a guard, and says what
+still needs it. Section 6 puts the routing together. Section 10 says what is
+proved, what is only tested, and what the mutation tests showed.
+
+The adaptive stages B, C and D of `orient3d`, `incircle` and `insphere` are
+not in the library (ledger, "Stages"). Nothing in this document is about
+them any more: behind the first filter of these predicates there is only the
+integer stage, which decides every finite input and needs none of R1, R2 and
+R4.
 
 ## 2. Two arithmetics, and clean values
 
@@ -365,9 +372,30 @@ integers `low` and `high` that `scale()` derives from the bit patterns;
 `-914 = -1074 + 160`.) For `L`, that is `L >= -457, -304, -228, -182` for
 `orient2d`, `orient3d`, `incircle`, `insphere`.
 
-**Theorem 3.** For an input in the floating-point domain, no operation of
-stages A, B, C and D of the predicate overflows, and every value they compute
-is clean. Hence they decide as in F∞, and R2 applies to them as they are.
+**Theorem 3.** For an input in the floating-point domain, no operation of a
+floating-point stage of the predicate overflows, and every value it computes
+is clean. Hence these stages decide as in F∞, and R2 applies to them as they
+are. The stages are the ones the library has: stage A of every predicate,
+and stages B, Bx, C and D of `orient2d`.
+
+**What needs it.** Two uses, and no other:
+
+- *the recheck* (section 6, case 2 of `orient3d`, `incircle`, `insphere`):
+  the first filter certified, its guard did not hold, the input is inside
+  the domain: the filter's value is returned. This needs the theorem for
+  stage A only;
+- *`orient2d`*: stage D, which runs only inside the domain; and the first
+  test and stages B and C when the window of section 4 does not hold but the
+  input is inside the domain (section 6, case 4).
+
+Before the adaptive stages B, C and D of `orient3d`, `incircle` and
+`insphere` were removed, the theorem was also what made those stages valid
+on the inputs they still ran on (wider than 317 bits, inside the domain).
+That use is gone: the integer stage decides those inputs, and it does not
+depend on this theorem. The domain itself is unchanged (it could be larger
+for these three predicates now, whose only constant is that of the first
+filter, a multiple of 2^-103; that would send more calls to the recheck
+instead of the integer stage and has not been done).
 
 *Proof, underflow.* Let `u = 2^min(L, 0)`. Every coordinate is an integer
 multiple of `u`. Give every value the stages compute a *degree*: the number
@@ -375,11 +403,11 @@ of coordinate factors in it (a coordinate, a difference or a tail has degree
 1; a product has the sum of the degrees of its factors; a sum has the larger
 degree of its operands). The premise R4 is:
 
-> every multiplication in stages A to D is (i) of two values whose degrees
-> add up to at most `d`, or (ii) of the splitter 2^27 + 1 or the constant 2
-> with a value, or (iii) of an error-bound constant with a value of degree at
-> most `d`, and a value that has an error-bound constant as a factor is never
-> multiplied again.
+> every multiplication in these stages is (i) of two values whose degrees
+> add up to at most `d`, or (ii) of the splitter 2^27 + 1 with a value
+> (`orient2d` only), or (iii) of an error-bound constant with a value of
+> degree at most `d`, and a value that has an error-bound constant as a
+> factor is never multiplied again.
 
 That is the dimensional consistency of the code: every value is a part of the
 determinant, which is homogeneous of degree `d`, or an error bound for such a
@@ -389,31 +417,37 @@ and of `2^-160 u^j` with one: sums and integer multiples of multiples of a
 power of two are multiples of it, so are their roundings, and every
 error-bound constant is a multiple of 2^-160 (`on_error_constant_grid()` in
 `src/predicates.cpp`, a `static_assert` per constant; the lowest is
-`o3derrboundC`, a multiple of 2^-154). Since `j <= d` and `u <= 1`,
-`2^-160 u^j >= 2^(d min(L, 0) - 160) >= 2^-1074`. So every exact result is a
-multiple of 2^-1074, and by Lemma G and induction every value is clean, as
-long as nothing overflows.
+`ccwerrboundC`, a multiple of 2^-153, and the constants of the three first
+filters of the other predicates are multiples of 2^-103). Since `j <= d` and
+`u <= 1`, `2^-160 u^j >= 2^(d min(L, 0) - 160) >= 2^-1074`. So every exact
+result is a multiple of 2^-1074, and by Lemma G and induction every value is
+clean, as long as nothing overflows.
+
+R4 is now a statement about little code: stage A of each predicate is one
+expression for `det` and one for `permanent`, in which every product is of
+differences (or of sums of such products with a difference or a lift), and
+one product of the constant with `permanent`; the stages of `orient2d` are
+those of section 4 and stage D, which multiplies differences, their tails
+and the halves `Split` makes of them.
 
 *Proof, overflow.* The 1996 paper states that the predicates do not overflow
 for coordinates with exponents up to 201; the library keeps that limit, and
 this proof does not extend it. For the record, the bound behind it: every
 coordinate is below `X = 2^(H+1) <= 2^202`, every difference at most `2X`.
 Every double in a stage is a rounded partial sum of terms of the expanded
-determinant, or a part of one such term, and the sum of the magnitudes of
-all terms is at most `N (2X)^d` with `N = 2, 6, 12, 72` terms (for
-`insphereexact()`, which works on the coordinates: 360 terms of size `X^5`).
-For `insphere` that is `72 * 2^1015 < 2^1022`, and the largest value `Split`
-multiplies by `2^27 + 1` has degree `d - 1`. The buffer sizes of the code
-agree with these counts (16, 192, 1152 and 5760 components are the terms of
-the fully expanded determinants, with tails, times 2^(d-1)). ∎
+determinant (in `permanent`: of their magnitudes), or a part of one such
+term, and the sum of the magnitudes of all terms is at most `N (2X)^d` with
+`N = 2, 6, 12, 72` terms. For `insphere` that is `72 * 2^1015 < 2^1022`. In
+`orient2d`, the largest value `Split` multiplies by `2^27 + 1` is a
+difference, at most 2^203. ∎
 
 *Status.* The underflow half is a proof from R4. R4 itself is established by
 reading the code, not mechanically. The overflow half is the paper's
 statement with the supporting bound. Both halves are tested where a test can
 see them: at the corners of the domain no call that a floating-point stage
 decides raises the underflow or the overflow exception flag (section 10).
-Neither half is new risk: before this change the same stages ran on every
-input, and now they run only inside this domain.
+Neither half is new risk: the 1996 code runs these stages on every input,
+and the library only inside this domain or under a guard.
 
 The domain is smaller than "exponents in [-142, 201]", the range of the
 paper, in one place: for `insphere` the paper's range allows `L` down to
@@ -430,10 +464,11 @@ returns a NaN.
 
 *Proof.* By cases, following the code. The integer stage
 ([integer-stage.md](integer-stage.md), section 7) returns `not_finite` if a
-coordinate is not finite; `refused` only
-if the input is in the floating-point domain (and, unless asked with
-`prefer_floating_point`, wider than 317 bits); never `refused` if asked with
-`always_exact`; otherwise the exact sign (R3).
+coordinate is not finite. For a finite input it returns the exact sign (R3),
+except that it returns `refused` in two situations, both inside the
+floating-point domain: when asked with `prefer_floating_point`, and, on the
+call the predicates make first, for coordinates wider than 317 bits. Asked
+with `always_exact` it never refuses.
 
 `orient3d`, `incircle`, `insphere`:
 
@@ -444,18 +479,19 @@ if the input is in the floating-point domain (and, unless asked with
    computed clean values (Theorem 3), its certification is the F∞
    certification (R2), and `det` is returned.
 3. `filter_certifies()` does not hold: `*_after_filter()` asks the integer
-   stage with the default request. A sign is returned as it is. `refused`:
-   the adaptive stages B, C, D of 1996 run, on an input in the floating-point
-   domain (Theorem 3, R2).
+   stage, and, if that call refuses, asks again with `always_exact`. One of
+   the two calls decides: the sign is returned as it is. No floating-point
+   arithmetic follows the first filter, inside the floating-point domain or
+   outside it.
 
 `orient2d`:
 
 1. `errbound` inside the window and `|det| >= errbound`: `det`. Theorem 2.
 2. Inside the window otherwise: `orient2dadapt()`. Stage B's estimate not
-   finite: the integer stage with `always_exact` (the coordinates are finite
-   by Theorem 2, part 1). Stages B, Bx, C: Theorem 2. Then the integer stage
-   with the default request: a sign, or `refused`, and stage D runs on an
-   input in the floating-point domain (Theorem 3, R2).
+   finite: the integer stage with the request `always_exact`, which never
+   refuses (the coordinates are finite by Theorem 2, part 1). Stages B, Bx,
+   C: Theorem 2. Then the integer stage: a sign, or `refused`, and stage D
+   runs on an input in the floating-point domain (Theorem 3, R2).
 3. Outside the window, two zero products with a zero factor each: `det`, a
    zero (section 4).
 4. Outside the window otherwise: `orient2d_outside_window()` asks the integer
@@ -476,8 +512,9 @@ or has the sign bit set), `errbound` is not +0, and the integer stage returns
 `not_finite`.
 
 *Finite results.* Every returned value is `det` of a first test (finite by
-Theorems 1 and 2, or a zero), a sign from the integer stage, or a value of a
-1996 stage inside the floating-point domain, where nothing overflows. ∎
+Theorems 1 and 2, or a zero, or computed inside the floating-point domain), a
+sign from the integer stage, or a value of a stage of `orient2d` under its
+window or inside the floating-point domain, where nothing overflows. ∎
 
 ## 7. The wide tier, and the stack
 
@@ -520,18 +557,20 @@ wide tier's in every case, and they never run together with it: at most
 most 32,224 unoptimized (Apple clang; GCC: 30,832). So they change none of
 the worst cases below.
 
-What that does to the library's worst-case stack use, which `insphere` sets:
-the largest frame the library had before, and still has, holds the arrays of
-`insphereexact()`: about 214,000 bytes optimized, 181,000 unoptimized.
+**The wide tier's frames are the library's largest.** The largest frame of
+the library is that of the wide tier's `insphere` determinant: 17,296 bytes
+optimized (Apple clang; GCC 17,264, LLVM 22 17,280) and 84,800 unoptimized
+(Apple clang; GCC 78,896). With the entry functions of the stage (at most
+2,000 bytes) and of the predicate (at most 128) above it and `mul_limbs`
+below, the deepest chain of the library needs about 20 KB of stack
+optimized and about 90 KB unoptimized.
 
-- GCC keeps `insphereadapt()` (with `insphereexact()` inlined) a function of
-  its own, which the wide tier never runs together with: the worst case stays
-  at about 214 KB.
-- clang inlines it into `shewchuk_insphere()`, whose frame is therefore
-  214 KB on every call; the wide tier's 17 KB and the entry functions' 2 KB
-  come on top: about 233 KB, up from about 216 KB without the wide tier.
-- Unoptimized, the deepest chain is still the exact stage (about 215 KB);
-  the wide tier's is about 90 KB.
+Before the adaptive stages of 1996 were removed, the arrays of
+`insphereexact()` set the worst case: a frame of about 214,000 bytes
+optimized and 181,000 unoptimized, which clang, inlining it into
+`shewchuk_insphere()`, set up on every call of `insphere`, also the calls
+the first filter decides (that frame is now 128 bytes). `incircleadapt()`
+had 26 KB.
 
 These numbers are measurements of three compilers on one target, not a
 guarantee for every compiler; the wide tier's functions are never inlined
@@ -553,15 +592,24 @@ fewer with GCC on the `sliver_shifted` workloads of
 [benchmarking.md](../benchmarking.md), which measure it in CPU cycles: about
 460, 2,000, 3,200 and 9,500 cycles per call with six limbs per difference.)
 
-It is reached only by inputs that are wider than 317 bits, outside the
-floating-point domain, and not decided by the first filter under its guard.
+It is reached by inputs that are wider than 317 bits and not decided by the
+first filter under its guard: for `orient3d`, `incircle` and `insphere`
+wherever they are, for `orient2d` only outside the floating-point domain
+(inside it, stage D of `orient2d` costs less: about 210 cycles against 460
+to 1,100, [benchmarking.md](../benchmarking.md), "The sliver").
 
 ## 8. Inputs inside the range of the 1996 paper
 
 For inputs whose coordinates are zero or have exponents in [-142, 201], the
-library takes the decisions it took before this change and returns the same
-values, with these exceptions, none of which changes a sign:
+first filter of every predicate and the stages of `orient2d` take the
+decisions the 1996 code takes, with the 1996 values. What differs, never in
+sign:
 
+- **Different value, same sign.** Every call of `orient3d`, `incircle` or
+  `insphere` that the first filter does not decide, and every call of
+  `orient2d` that reaches stage D with coordinates of at most 317 bits, is
+  decided by the integer stage, which returns -1, 0 or +1 where a 1996 stage
+  returns an estimate of the determinant.
 - **Route only, same value.** A call whose first filter certifies but whose
   guard fails goes through `*_guard_failed()`, which finds the input in the
   floating-point domain and returns the filter's `det` (case 2 of Theorem
@@ -573,22 +621,25 @@ values, with these exceptions, none of which changes a sign:
   own branch and returns the same zero.
 - **Different value, same sign.** `insphere` with a coordinate whose lowest
   set bit is below 2^-182 (possible in the paper's range, which goes down to
-  2^-194): outside the floating-point domain, so a call the first filter
-  does not return under its guard is decided by the integer stage, which
-  returns -1, 0 or +1 where a 1996 stage would have returned an estimate of
-  the determinant.
+  2^-194): outside the floating-point domain, so a call whose first filter
+  certifies without its guard holding is decided by the integer stage, which
+  returns -1, 0 or +1 where the 1996 code returns the filter's estimate.
 
-The test corpus is inside the paper's range and its recorded value hashes are
-unchanged.
+The test corpus is inside the paper's range. The hash of the values the
+library returns on it is recorded (`tests/corpus.h`); it changed when the
+adaptive stages of `orient3d`, `incircle` and `insphere` were removed,
+because the corpus cases wider than 317 bits that those stages decided
+(116,479 of the 920,000 cases of the quick tier) now return -1, 0 or +1. The
+hashes of the corpus itself and of the 1996 code's values did not change.
 
 ## 9. What is not claimed
 
 - Nothing about inputs with a coordinate that is not finite beyond "the
   result is a NaN" (and, for the sign-returning functions,
   `SHEWCHUK_SIGN_NOT_FINITE`: ledger, "The two return-value contracts").
-- Nothing about the magnitude of a result. Outside the floating-point domain
-  the integer stage decides more calls than before, and those return -1, 0
-  or +1.
+- Nothing about the magnitude of a result. A call the integer stage decides
+  returns -1, 0 or +1, and for `orient3d`, `incircle` and `insphere` that is
+  every call the first filter does not decide.
 - The claim needs R1: the library's translation unit compiled as the project
   compiles it, round-to-nearest, no flush-to-zero. The guard itself does not
   depend on any of that (it compares integers), but the values it guards do.
@@ -612,13 +663,20 @@ What the tests add (`library.input_domain`, see [testing.md](../testing.md)):
   slices at every exponent up to both ends of the format, per-axis
   rescaling, exact cancellation at extreme exponents, subnormal coordinates,
   the whole exponent range mixed), on all of which the pristine 1996 code
-  and the library without guard and integer stage are caught failing;
+  and `orient2d` of the library without guard and integer stage are caught
+  failing;
+- the exact sign on a seventh family inside the floating-point domain, the
+  near-degenerate inputs wider than 317 bits up to the widest the domain
+  admits, which the wide tier decides with 6, 7 or 8 limbs per coordinate
+  difference (`orient2d`: stage D), and on which the 1996 code is exact;
 - every route of section 6 is taken, and on every call the route is one the
-  proof allows;
+  proof allows: in particular no call of `orient3d`, `incircle` or
+  `insphere` is decided by a floating-point stage behind the first filter;
 - at the corners of the floating-point domain, no call decided by a
   floating-point stage raises the underflow or overflow exception flag
-  (evidence for R4 and for the overflow half of Theorem 3), while the same
-  check does fire far outside the domain.
+  (evidence for R4 and for the overflow half of Theorem 3: for stage A of
+  every predicate and for stages B to D of `orient2d`), while the same check
+  does fire far outside the domain.
 
 **A sign test cannot validate a threshold.** Mutants of the guard and of the
 routing, each built and run against the tests that could notice (the mutants
@@ -639,6 +697,12 @@ or an infinity for a finite input.
 | floating-point domain: largest exponent 210 or 260 instead of 201 | **yes** (not finite) | route check |
 | floating-point domain: `d L >= -1200` instead of -914 | **yes** | route check |
 | wide tier replaced by tier 3; wide tier with 32 limbs | **yes** | |
+| `orient3d`, `incircle`, `insphere`: the integer stage's refusal returned as if it were a sign; the second call made with the first request again; the refusal answered with +1 | **yes** | the stage gate of `library.stages` |
+| the request `always_exact` does not reach the wide tier | **yes** | |
+| the wide tier wrong with seven limbs only; the second call wrong only for exponents 400 binades apart | **yes**, in `library.input_domain` alone: the corpus reaches the wide tier with six limbs only | |
+| a first filter whose guard failed is always trusted (the integer stage's answer ignored) | **yes** | |
+| the test for coordinates that are not finite removed behind the first filter | **yes** (a value that is no sign for a NaN input) | |
+| the wide tier reported as stage D | **no** | the stage gates: `library.stages` and `library.input_domain` allow no call of these predicates in a stage B to D |
 | floors of the three guards lowered by 100 (2^-953, 2^-952, 2^-783) | **no** | only a count: fewer than 100 "rechecked" calls per predicate |
 | floors lowered to 2^-1021, and to 2^-1022 | **no** | the same count |
 | `orient2d` window floor 2^-800, 2^-1000 or 2^-1022 instead of 2^-600 | **no** | the route check of `library.orient2d_first_test`, which restates the window; for the last two also a count |

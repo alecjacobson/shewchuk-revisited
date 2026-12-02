@@ -49,7 +49,7 @@ target_include_directories(bench_predicates PRIVATE "${build_info_dir}" "${git_r
 target_link_libraries(bench_predicates PRIVATE shewchuk_test_support)
 add_dependencies(bench_predicates shewchuk_bench_git_revision)
 if(MSVC)
-  # insphereexact() alone needs about 180 KB of stack.
+  # insphereexact() of the pristine reference alone needs about 180 KB of stack.
   target_link_options(bench_predicates PRIVATE /STACK:8388608)
   # fopen() is fine here.
   target_compile_definitions(bench_predicates PRIVATE _CRT_SECURE_NO_WARNINGS)
