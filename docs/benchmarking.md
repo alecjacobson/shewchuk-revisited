@@ -960,9 +960,13 @@ the results.
   instead of 16% and 17% with the library, and a call inside cost 26 to 27
   cycles with the 1996 code and 18 to 19 with the library instead of 18 to
   19 and 11. The other ten triangulations were within 5%, and the ratio of
-  the two implementations within 0.02 (0.1 where it is above 8). The harness
-  also reads the counters at up to 4096 chunk boundaries of a triangulation;
-  what that costs the triangulation was not measured.
+  the two implementations within 0.02 (0.1 where it is above 8). At a load
+  of 32 to 55, latency measurements of five runs each read three of the
+  eight Delaunay rows of Apple clang 1.5% to 3.3% high (two of them with
+  interpolated chunks) and those of GCC within 0.2%, and `bench_suite.py`
+  refused the one of LLVM 22 (too many runs disturbed). The harness also
+  reads the counters at up to 4096 chunk boundaries of a triangulation; what
+  that costs the triangulation was not measured.
 - **`orient2d` and where the linker puts it.** The library's `orient2d`
   takes 4.1 to 4.2 cycles on `uniform` in the binaries of these files and of
   the standard results above. In the Apple clang binary of this section's
@@ -974,7 +978,9 @@ the results.
   run in turn with that one by `compare_revs.py`, took 4.12 cycles where
   that one took 5.01 (ratio 0.821, 95% interval 0.821 to 0.823), 5.45
   instead of 6.17 on `mix_easy`, and the same for the other three
-  predicates. Nothing in the build decides which of the two a binary gets.
+  predicates. Where the entry lies is not the whole condition: an LLVM 22
+  binary whose entry is the last instruction of a line takes 4.1 cycles.
+  Nothing in the build decides which of the two a binary gets.
 - **Latency on this processor.** The first latency files of this section
   were measured with the inputs stored back to back. The processor then let
   the calls overlap in some rows and not in others (see
