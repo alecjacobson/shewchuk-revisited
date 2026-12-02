@@ -75,7 +75,8 @@ shewchuk_add_library_variant(shewchuk_predicates_portable shewchuk_portable_
 
 # --- Support library shared by the test executables
 add_library(shewchuk_test_support STATIC
-  generators.cpp implementations.cpp oracle.cpp oracle_gmp.cpp)
+  generators.cpp implementations.cpp oracle.cpp oracle_gmp.cpp
+  delaunay.cpp point_sets.cpp predicate_tap.cpp)
 target_include_directories(shewchuk_test_support PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(shewchuk_test_support PUBLIC
   shewchuk_ref shewchuk_ref_staged shewchuk_predicates shewchuk_predicates_hooked
@@ -144,7 +145,7 @@ endif()
 # --- Test executables
 foreach(name test_oracle test_oracle_gmp test_stage_coverage differential
     test_constants test_expansions test_threads test_orient2d_first_test
-    test_input_domain)
+    test_input_domain test_delaunay)
   add_executable(${name} ${name}.cpp)
   target_link_libraries(${name} PRIVATE shewchuk_test_support)
   if(MSVC)
@@ -351,6 +352,10 @@ if(TARGET shewchuk_comparator_geometric_predicates)
   shewchuk_add_test(comparator.geometric_predicates
     differential --impl geometric_predicates --tier quick --check-golden --comparator --known-wrong)
 endif()
+
+# The Delaunay triangulators that produce the realistic call streams of the
+# benchmarks (delaunay.h), validated with the exact oracle.
+shewchuk_add_test(delaunay.triangulators test_delaunay quick)
 
 # The integer stage on its own; see test_integer_stage.cpp.
 shewchuk_add_test(integer_stage.unit test_integer_stage quick)
@@ -673,6 +678,8 @@ if(SHEWCHUK_DEEP_TESTS)
     differential --impl library_portable --tier deep --check-golden --integer-stage)
   shewchuk_add_test(deep.integer_stage.checked test_integer_stage_checked deep)
   shewchuk_add_test(deep.integer_stage.checked_portable test_integer_stage_checked_portable deep)
+  shewchuk_add_test(deep.delaunay.triangulators test_delaunay deep)
+  set_tests_properties(deep.delaunay.triangulators PROPERTIES TIMEOUT 3600 LABELS deep)
   set_tests_properties(deep.library.stages deep.library.input_domain deep.library.expansions
     deep.differential.library
     deep.differential.library_expansion_only deep.differential.library_portable

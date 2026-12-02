@@ -43,6 +43,13 @@ struct WorkloadSpec {
   // Cheap stages get many calls; stages that cost thousands of cycles get
   // fewer, so that every workload takes a comparable time.
   long calls[shewchuk_test::NUM_PREDS];
+  // Only for a Delaunay replay workload (delaunay_stream.h), which has no
+  // components and takes its number of calls from the triangulation: the
+  // dimension (2 or 3; 0 for every other workload), the point-set family and
+  // the number of points at scale 1.
+  int dimension = 0;
+  const char* point_set = nullptr;
+  long points = 0;
 };
 
 // All workloads, in a fixed order.
