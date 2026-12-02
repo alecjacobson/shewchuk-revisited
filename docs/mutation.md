@@ -298,14 +298,14 @@ Stages B, Bx, C and D of `orient2d` and the error-free transformations they are 
 - `cmp.orient2d.A.strict`: `orient2d` first test: `>` in place of `>=`. The two comparisons differ only if `|det|` equals the error bound bit for bit, and then the mutant is the cautious one: it goes on to stage B. So no sign can be wrong; the deciding stage and the returned value would change, on inputs no generator produces. The case the ledger gives as the reason for `>=`, two zero products, is outside the window in the shipped library and leaves by a branch of its own; the build without the guard keeps its `>=` in a line this mutant does not touch.
 - `cmp.orient2d.B.strict`: `orient2d` stage B: `>` in place of `>=`. As `cmp.orient2d.A.strict`: a difference only if the estimate equals the bound bit for bit, where the mutant goes on to stages Bx and C. No sign can be wrong, and no input of the suite is such a tie.
 - `cmp.orient2d.C.strict`: `orient2d` stage C: `>` in place of `>=`. As `cmp.orient2d.A.strict`: a difference only if the estimate equals the bound bit for bit, where the mutant goes on to the integer stage. No sign can be wrong, and no input of the suite is such a tie.
-- `guard.no-lift-test`: the test of the lifted coordinates dropped from the guard of `insphere` (floor kept, i.e. D = 1). The guard of `insphere` is then `errbound >= 2^-683` whatever the size of the coordinates. Theorem 1 does not cover that: its step 2 needs `errbound >= 2^-683 D³` with D a bound on the differences ([proofs/input-domain.md](proofs/input-domain.md), section 3). The same mutant of `orient3d` and `incircle`, `guard.no-coordinate-test`, returns wrong results in `library.input_domain`; section 10 of the proof lists the two together as one mutant. For `insphere` no input of the six families has an underflowed product amplified by large differences past an error bound above the floor. Only the proof holds this half of the guard.
-- `guard.incircle.no-halving`: `incircle` guard: the exponent of D is q in place of floor(q / 2). The guard then accepts `errbound >= 2^-852 D` where the proof needs `2^-852 D²` (Theorem 1, step 2: D = 2^floor(q / 2)). The same wrong guard written in the constant, `guard.incircle.power-1`, is stopped by `sound()`. Written in the expression that turns the error bound into the limit for the coordinates it compiles, because no `static_assert` evaluates that expression, and no test has an input between the two bounds on which an underflowed product decides the sign.
-- `guard.insphere.no-third`: `insphere` guard: the exponent of D is q in place of floor(q / 3). As `guard.incircle.no-halving`, for `insphere`: `2^-683 D` where the proof needs `2^-683 D³` (D = 2^floor(q / 3)). Written in the constant, `guard.insphere.power-2`, a too small power of D is stopped by `sound()`.
+- `guard.no-lift-test`: the test of the lifted coordinates dropped from the guard of `insphere` (floor kept, i.e. D = 1). The guard of `insphere` is then `errbound >= 2^-683` whatever the size of the coordinates. Theorem 1 does not cover that: its step 2 needs `errbound >= 2^-683 D³` with D a bound on the differences ([proofs/input-domain.md](proofs/input-domain.md), section 3). The same mutant of `orient3d` and `incircle`, `guard.no-coordinate-test`, returns wrong results in `library.input_domain`; section 10 of the proof lists the two together as one mutant. For `insphere` the quick tier has no input on which an underflowed product is amplified by large differences past an error bound above the floor. The deep tier has: `deep.library.input_domain` finds wrong signs in its larger sample of the spikes family (coordinates near 2^-539 next to coordinates near 2^256). So this half of the guard is held by the proof and by the deep tier, not by the quick tier.
+- `guard.incircle.no-halving`: `incircle` guard: the exponent of D is q in place of floor(q / 2). The guard then accepts `errbound >= 2^-852 D` where the proof needs `2^-852 D²` (Theorem 1, step 2: D = 2^floor(q / 2)). The same wrong guard written in the constant, `guard.incircle.power-1`, is stopped by `sound()`. Written in the expression that turns the error bound into the limit for the coordinates it compiles, because no `static_assert` evaluates that expression, and neither the quick nor the deep tier has an input between the two bounds on which an underflowed product decides the sign.
+- `guard.insphere.no-third`: `insphere` guard: the exponent of D is q in place of floor(q / 3). As `guard.incircle.no-halving`, for `insphere`: `2^-683 D` where the proof needs `2^-683 D³` (D = 2^floor(q / 3)). Written in the constant, `guard.insphere.power-2`, a too small power of D is stopped by `sound()`. The quick tier does not see this one; the deep tier does, with wrong signs in the spikes family of `deep.library.input_domain`.
 - `guard.limit.one-binade`: guard of `orient3d` and `incircle`: the coordinates may be one binade larger than the proof allows. The coordinates may then be below 2^j where the proof needs 2^(j-1), so that the differences are bounded by 2D and not by D (Theorem 1, step 2). The derivation is pessimistic by far more than this factor (Lemma S charges 2^56 for every addition after an unclean value), so no input shows a wrong sign, and no `static_assert` evaluates the run-time expression. Only the proof and review hold it.
 - `guard.limit.squares.one-binade`: guard of `insphere`: the lifted coordinates may be one binade larger than the proof allows. As `guard.limit.one-binade`, for the lifted coordinates of `insphere`: below 2^(2j) where the proof needs 2^(2j-1) (Theorem 1, step 2, `holds_for_squares()`).
 - `route.orient2d.exact-may-refuse`: `orient2d`: the exact route asks the integer stage with the default request, which may refuse. Equivalent, by an argument and not by construction. `orient2d_exact()` is reached only when the estimate of stage B is not finite, which needs a `Split` that overflowed, hence a coordinate difference of about 2^996 or more (Theorem 2, proof of part 2 (b)). Such an input is outside the floating-point domain, where the integer stage refuses under no request. The request `always_exact` makes the route independent of that argument; no test can tell the two apart.
 - `o2d.estimate-order`: stage B: the estimate is summed from the largest component down, `((B3 + B2) + B1) + B0`. A gap in the tests, recorded on issue #7: no input of the corpus or of the other tests makes the two orders of summation round differently, so not even the value hashes see it. It is not known to be equivalent. The order is that of the 1996 `estimate()`, which adds from the smallest component up and for which the bound of stage B is stated; `library.expansions` pins the function `estimate()`, but `orient2dadapt()` has the sum written out. A generator whose stage-B expansion rounds differently in the two orders would close it.
-- `o2d.pair.tail-lanes`: stage Bx on pairs: the two lanes of the tail of `ac` are exchanged. Equivalent by construction: the four tails are read separately only in the test that all four are zero. The compiler produces the same object code.
+- `o2d.pair.tail-lanes`: stage Bx on pairs: the two lanes of the tail of `ac` are exchanged. Equivalent by construction: the four tails are read separately only in the test that all four are zero. Clang produces the same object code; GCC does not, and the tests still cannot tell the two apart.
 
 ### Mutants a single test kills
 
@@ -351,22 +351,39 @@ is regenerated.
   the limit for the coordinates at run time (`holds()`,
   `holds_for_squares()`, `difference_bound_exponent()`) is evaluated by no
   `static_assert`: four mutants of it, and the missing test of the lifted
-  coordinates of `insphere`, are stopped by nothing. Two of the four are
-  stopped when the same error is made in the constant (`sound()`); that is
-  the difference an assertion makes.
+  coordinates of `insphere`, are stopped by nothing in the quick tier. Two
+  of the four are stopped when the same error is made in the constant
+  (`sound()`); that is the difference an assertion makes.
 - **The limits of the tiers and of the floating-point domain are pinned by
   a second statement.** The tests restate them (`tests/width.h`) and
   compare the route of every call with the restatement. A limit that is one
   bit or one exponent off returns no wrong sign, because the bounds of the
   proofs are upper bounds, and is killed by that comparison; eight bits or
   nine exponents off return wrong signs.
-- **What survives everything** is five mutants of the guard's thresholds
-  (above), three comparisons that differ only on exact ties, two mutants
-  that are equivalent (one by construction, one by an argument about where
-  the code is reached from), the last term of the bound of `orient2d`'s
-  stage C, which moves the threshold by three parts in 2^53, and the
-  summation order of the stage-B estimate, a gap in the tests recorded on
-  issue #7.
+- **What survives the assertions and the quick tier** is five mutants of
+  the guard's thresholds (above), three comparisons that differ only on
+  exact ties, two mutants that are equivalent (one by construction, one by
+  an argument about where the code is reached from), the last term of the
+  bound of `orient2d`'s stage C, which moves the threshold by three parts in
+  2^53, and the summation order of the stage-B estimate, a gap in the tests
+  recorded on issue #7.
+- **The deep tier kills two more.** The 19 mutants that the quick tier
+  does not kill were run against the deep tier as well
+  (`-DSHEWCHUK_DEEP_TESTS=ON`, 43 tests). It kills `guard.no-lift-test` and
+  `guard.insphere.no-third`, both with wrong signs of `insphere` in the
+  larger sample of the spikes family of `deep.library.input_domain`. So the
+  part of the `insphere` guard that bounds the differences is tested by the
+  deep tier, which CI runs in its two Linux Release legs, and not by the
+  quick tier. The other 17 survive the deep tier too.
+- **The record does not depend on the run or, so far, on the compiler.** A
+  second complete run with clang gave the same record for every mutant.
+  The same list with GCC 15.2 on the same runners (34 tests: the two that
+  clang skips run there) gave the same verdict, the same failing tests in
+  the same order and the same marks for all 156 mutants; the one difference
+  is that GCC's object code of `o2d.pair.tail-lanes` is not the unmutated
+  one. A sample of 12 mutants with Apple clang on arm64 macOS agrees too,
+  except in which of the failing tests of `wide.32-limbs`, a mutant that
+  writes past its storage, die of a signal.
 
 ## Run it
 
@@ -474,8 +491,8 @@ mutants "tier D computes with D - 1 limbs" stand in for them.
   `same object code` and, for mutants that cause undefined behaviour (an
   integer that no longer fits its limbs), which tests fail can differ
   elsewhere.
-- The quick tier only. The deep tier runs the same tests on 20 times the
-  cases and was not tried on the survivors.
+- The table is that of the quick tier. The deep tier was run on the mutants
+  the quick tier does not kill, and on no others.
 - Whether a failing test saw a wrong result is read from four lines of test
   output (`WRONG_RESULT_MARKS` in `tools/mutation.py`). `verify` fails when a
   test no longer prints its line, so that the reading cannot go stale
