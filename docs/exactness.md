@@ -121,10 +121,12 @@ the exact sign +1:
 | `incircle` of (2^-1040, 2^-400), (2^-300, 2^399), (0, 2^400), (0, 0) | about 2^158 | -2^100 |
 | `insphere` of (2^-1040, 2^-400, 0), (2^-200, 2^450, 0), (0, 0, 2^449), (0, 0, 2^450), (0, 0, 0) | about 2^758 | -2^748 |
 
-(The values are those returned with `FPCR.FZ` on arm64; the test requires a
-negative value in each of the three flush modes, on x86 as well.) How often
-inputs of this kind occur has not been measured: the test has no family of
-them.
+(The same values in every flush mode of every build tried: `MXCSR.FTZ`,
+`MXCSR.DAZ` and both together on x86-64 with GCC 15.2, clang 21.1 and MSVC
+19.52 and on 32-bit x86 with GCC 15.2; `FPCR.FZ` on arm64 with GCC 13.3 and
+16, clang 18.1 and 22 and Apple clang 21. The test requires the sign, not
+the value.) How often inputs of this kind occur has not been measured: the
+test has no family of them.
 
 Two things the test pins so that a change has to be deliberate:
 
