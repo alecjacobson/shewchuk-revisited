@@ -174,10 +174,10 @@
 // case and were therefore not applied. Which stage decided a call is asked of
 // the test-only build, which reports the stage, the path and the integer tier
 // of the same call and must return the shipped library's value. It is asked
-// for every case itself and for every second comparison (those made through
-// the value-returning function), not for all: its call takes as long as the
-// call under test. Each count has a minimum (MINIMUMS): a relation that
-// silently tests nothing is a failure of this test.
+// for every case itself and for every fourth comparison (every second of
+// those made through the value-returning function), not for all: its call
+// takes as long as the call under test. Each count has a minimum (MINIMUMS):
+// a relation that silently tests nothing is a failure of this test.
 //
 // WHAT THIS CANNOT SEE. A defect that respects the relations. An error bound
 // that is too small breaks a relation only on an input where one side is
@@ -657,7 +657,7 @@ struct Tally {
 // tier (10000 cases per generator); other sizes are scaled, except for the
 // anchors, of which there is one per predicate in every tier. Set to half of
 // what the quick tier counts today (two significant digits), and for the
-// comparisons between different stages, which are counted over every second
+// comparisons between different stages, which are counted over every fourth
 // comparison, to a third, or to nothing where there are fewer than 100 of
 // them: so that a change of the generators that removes a relation's cases
 // fails this test instead of silencing it. The margins are a choice, not
@@ -669,41 +669,41 @@ struct Minimum {
 };
 const Minimum MINIMUMS[NUM_RELATIONS] = {
     /* permutation */
-    {{610000, 410000, 570000, 450000}, {450000, 300000, 400000, 310000}, {42000, 5000, 13000, 7700}},
+    {{610000, 410000, 590000, 440000}, {450000, 300000, 430000, 300000}, {21000, 2500, 6700, 3500}},
     /* scale */
-    {{360000, 270000, 320000, 230000}, {270000, 200000, 220000, 150000}, {88000, 32000, 38000, 30000}},
+    {{360000, 270000, 320000, 230000}, {270000, 200000, 230000, 150000}, {44000, 15000, 19000, 15000}},
     /* axis-exchange */
-    {{120000, 100000, 110000, 94000}, {91000, 75000, 79000, 64000}, {0, 0, 0, 0}},
+    {{120000, 100000, 110000, 91000}, {91000, 74000, 79000, 61000}, {0, 0, 0, 0}},
     /* negation */
-    {{250000, 100000, 120000, 98000}, {180000, 77000, 88000, 66000}, {0, 0, 0, 0}},
+    {{250000, 100000, 120000, 95000}, {180000, 76000, 91000, 64000}, {0, 0, 0, 0}},
     /* axis-scale */
-    {{120000, 98000, -1, -1}, {90000, 71000, -1, -1}, {6200, 15000, -1, -1}},
+    {{120000, 96000, -1, -1}, {90000, 70000, -1, -1}, {2300, 7000, -1, -1}},
     /* mirror-and-swap */
-    {{120000, 99000, 110000, 89000}, {96000, 73000, 84000, 60000}, {7600, 740, 1900, 810}},
+    {{120000, 97000, 120000, 85000}, {96000, 72000, 85000, 57000}, {3700, 360, 970, 370}},
     /* translation */
-    {{85000, 73000, 91000, 70000}, {63000, 53000, 64000, 46000}, {73, 360, 760, 330}},
+    {{85000, 72000, 93000, 68000}, {63000, 52000, 67000, 45000}, {0, 180, 370, 180}},
     /* composite */
-    {{250000, 180000, 220000, 160000}, {180000, 130000, 150000, 100000}, {51000, 17000, 21000, 16000}},
+    {{250000, 180000, 220000, 160000}, {180000, 130000, 160000, 100000}, {25000, 8400, 10000, 8100}},
     /* plane-lift */
-    {{260000, -1, 230000, -1}, {170000, -1, 140000, -1}, {57000, -1, 15000, -1}},
+    {{140000, -1, 130000, -1}, {93000, -1, 84000, -1}, {15000, -1, 4600, -1}},
     /* paraboloid */
-    {{-1, -1, 12000, -1}, {-1, -1, 3900, -1}, {-1, -1, 340, -1}},
+    {{-1, -1, 14000, -1}, {-1, -1, 4900, -1}, {-1, -1, 250, -1}},
     /* circle-side */
-    {{-1, -1, 2500, 1000}, {-1, -1, 1800, 730}, {-1, -1, 480, 50}},
+    {{-1, -1, 2500, 1000}, {-1, -1, 1800, 730}, {-1, -1, 240, 0}},
     /* zero/equal-points */
-    {{20000, 16000, 13000, 6000}, {0, 0, 0, 0}, {1700, 130, 0, 0}},
+    {{21000, 20000, 16000, 7500}, {0, 0, 0, 0}, {860, 73, 0, 0}},
     /* zero/axis-parallel */
-    {{21000, 16000, 13000, 6100}, {0, 0, 0, 0}, {35, 110, 0, 0}},
+    {{21000, 20000, 16000, 7700}, {0, 0, 0, 0}, {0, 72, 0, 0}},
     /* zero/integer-circle */
     {{-1, -1, 18000, 9300}, {-1, -1, 0, 0}, {-1, -1, 0, 0}},
     /* zero/reflections */
-    {{-1, -1, 14000, 6500}, {-1, -1, 0, 0}, {-1, -1, 0, 0}},
+    {{-1, -1, 17000, 7600}, {-1, -1, 0, 0}, {-1, -1, 0, 0}},
     /* zero/box */
-    {{-1, -1, 13000, 6000}, {-1, -1, 0, 0}, {-1, -1, 0, 0}},
+    {{-1, -1, 16000, 7700}, {-1, -1, 0, 0}, {-1, -1, 0, 0}},
     /* zero/scaled-vectors */
-    {{20000, 14000, 13000, 3800}, {0, 0, 0, 0}, {890, 110, 0, 0}},
+    {{20000, 17000, 14000, 4800}, {0, 0, 0, 0}, {470, 64, 0, 0}},
     /* forms */
-    {{120000, 110000, 120000, 110000}, {91000, 81000, 85000, 80000}, {0, 0, 0, 0}},
+    {{120000, 110000, 120000, 110000}, {91000, 81000, 86000, 80000}, {0, 0, 0, 0}},
     /* interfaces */
     {{31000, 29000, 32000, 29000}, {22000, 20000, 21000, 20000}, {0, 0, 0, 0}},
     /* not-finite */
@@ -741,10 +741,10 @@ const int NEVER_WIDE = 1 << 20;
 // bits); for insphere, if its first three tiers do not (189 bits).
 const Plan CORPUS_PLAN[NUM_PREDS] = {
     //               perm scale axes neg axis-scale mirror shift composite lift
-    /* orient2d */ {{5, 3, 1, 2, 1, 1, 1, 2, 2}, NEVER_WIDE, 0},
-    /* orient3d */ {{4, 3, 1, 1, 1, 1, 1, 2, 0}, 317, 4},
-    /* incircle */ {{4, 3, 1, 1, 0, 1, 1, 2, 2}, 317, 4},
-    /* insphere */ {{5, 3, 1, 1, 0, 1, 1, 2, 0}, 189, 3},
+    /* orient2d */ {{5, 3, 1, 2, 1, 1, 1, 2, 1}, NEVER_WIDE, 0},
+    /* orient3d */ {{4, 3, 1, 1, 1, 1, 1, 2, 0}, 317, 3},
+    /* incircle */ {{4, 3, 1, 1, 0, 1, 1, 2, 1}, 317, 3},
+    /* insphere */ {{5, 3, 1, 1, 0, 1, 1, 2, 0}, 189, 2},
 };
 // The constructed cases: every permutation of the points, every permutation
 // of the axes and every set of negated axes of a narrow case of orient2d,
@@ -790,10 +790,10 @@ struct InputHashes {
 };
 const std::uint64_t RECORDED_FOR_CORPUS = 0x72db943ef4f693b1ull;
 const InputHashes RECORDED_INPUTS[NUM_PREDS] = {
-    /* orient2d */ {0x63069ec01bcd781full, 0xad4157fb7de59ee1ull},
-    /* orient3d */ {0xccadd1ad939dc699ull, 0xa36896439a8b711aull},
-    /* incircle */ {0xbc39d42be6d12801ull, 0xaba41bc07137772dull},
-    /* insphere */ {0x0544dd7b2174c880ull, 0x488a590edf236cccull},
+    /* orient2d */ {0xdce64b443b3b04d7ull, 0x416caf113a2811e3ull},
+    /* orient3d */ {0xf3a4649e96b897cfull, 0x81af5d3b64cc1f8full},
+    /* incircle */ {0x4f8445d1bd77c9bdull, 0xa632ac114cce1ac3ull},
+    /* insphere */ {0x67f4256504ee0d76ull, 0xdf10c19fbd185d11ull},
 };
 
 // The four fixed calls whose sign include/shewchuk/predicates.h states in
@@ -878,7 +878,8 @@ class Driver {
   double size() const { return static_cast<double>(options_.cases_per_generator) / 10000.0; }
   Tally& tally(int relation, Pred owner) { return tallies_[relation * NUM_PREDS + owner]; }
 
-  Outcome call(Pred pred, const double* c, bool by_value, double* value_out = nullptr);
+  Outcome call(Pred pred, const double* c, bool by_value, bool ask_stage,
+               double* value_out = nullptr);
   Outcome original(Pred pred, const double* c, long long index);
   bool check(int relation, Pred owner, Pred pred, const double* c, int expected,
              const Origin* origin);
@@ -943,9 +944,11 @@ std::string case_text(const char* label, Pred pred, const double* c) {
 }
 
 // One call of the subject, through its value-returning or its sign-returning
-// function, and (for the library) the same call of the test-only build, which
-// says what decided it and must return the same.
-Outcome Driver::call(Pred pred, const double* c, bool by_value, double* value_out) {
+// function, and (for the library, if `ask_stage`, which needs `by_value`) the
+// same call of the test-only build, which says what decided it and must
+// return the same.
+Outcome Driver::call(Pred pred, const double* c, bool by_value, bool ask_stage,
+                     double* value_out) {
   Outcome outcome;
   double value = 0.0;
   calls_++;
@@ -956,13 +959,13 @@ Outcome Driver::call(Pred pred, const double* c, bool by_value, double* value_ou
   } else {
     outcome.sign = subject_.sign(pred, c);
   }
-  // Which stage decided: asked of the test-only build for the calls made
-  // through the value-returning function, which is every second comparison
-  // of each relation and every case itself. (Its call costs what the call of
-  // the shipped library costs; asked every time it was a third of the test.)
-  // DECIDER_NONE: not asked.
+  // Which stage decided: asked of the test-only build for every case itself
+  // and for every fourth comparison of each relation. (Its call costs what
+  // the call of the shipped library costs: asked every time it was a third
+  // of the test, and asked every second time a quarter.) DECIDER_NONE: not
+  // asked.
   outcome.decider = DECIDER_NONE;
-  if (subject_.has_deciders && by_value) {
+  if (subject_.has_deciders && ask_stage && by_value) {
     double hooked;
     outcome.decider = hooked_decider(pred, c, &hooked);
     if (outcome.decider == DECIDER_UNKNOWN) unknown_deciders_++;
@@ -1007,12 +1010,14 @@ void Driver::violation(int relation, Pred owner, Pred pred, const double* c, int
 bool Driver::check(int relation, Pred owner, Pred pred, const double* c, int expected,
                    const Origin* origin) {
   Tally& t = tally(relation, owner);
-  // Alternately through the value-returning and the sign-returning function.
+  // Alternately through the value-returning and the sign-returning function;
+  // every fourth time the test-only build is asked what decided.
   const bool by_value = (t.tested & 1) == 0;
+  const bool ask_stage = (t.tested & 3) == 0;
   t.tested++;
   if (expected != 0) t.nonzero++;
   for (int i = 0; i < NUM_COORDS[pred]; i++) compared_hash_[owner].add_double(c[i]);
-  const Outcome outcome = call(pred, c, by_value);
+  const Outcome outcome = call(pred, c, by_value, ask_stage);
   // The stages of the two calls, where the stage of this one was asked.
   if (outcome.decider != DECIDER_NONE) {
     const Decider from = origin ? origin->outcome.decider : DECIDER_NONE;
@@ -1030,7 +1035,7 @@ bool Driver::check(int relation, Pred owner, Pred pred, const double* c, int exp
 // case in four, its other interfaces.
 Outcome Driver::original(Pred pred, const double* c, long long index) {
   double value;
-  Outcome outcome = call(pred, c, true, &value);
+  Outcome outcome = call(pred, c, true, true, &value);
   const int sign = subject_.sign(pred, c);
   const int sign_of_value = outcome.sign;
   if (runs(R_FORMS)) {
@@ -1301,12 +1306,12 @@ Outcome Driver::exercise(Pred pred, const double* c, const Plan& plan, int zero_
       }
       case R_AXIS_SCALE: {
         // orient2d and orient3d: each axis by its own power of two. One time
-        // in eight as far as the format reaches: an axis to its top, to its
+        // in sixteen as far as the format reaches: an axis to its top, to its
         // bottom, anywhere in between, or not at all, which makes the case as
         // wide as the format (and its call, in the wide tier of the integer
         // stage, the slowest there is). Otherwise by up to 2^60 either way.
         if (pred != ORIENT2D && pred != ORIENT3D) return false;
-        const bool far = r.below(8) == 0;
+        const bool far = r.below(16) == 0;
         bool any = false;
         for (int a = 0; a < dim; a++) {
           const Extent axis = axis_extent(pred, c, a);
@@ -1450,7 +1455,7 @@ void Driver::constructed() {
       // point is known: incircle (insphere) has that side's sign times the
       // sign of orient2d (orient3d) of the other points.
       const Pred base = pred == INCIRCLE ? ORIENT2D : ORIENT3D;
-      const Origin origin = {base, one.coords, call(base, one.coords, true)};
+      const Origin origin = {base, one.coords, call(base, one.coords, true, true)};
       if (is_sign(origin.outcome.sign)) {
         check(R_CIRCLE_SIDE, pred, pred, one.coords, one.side * origin.outcome.sign, &origin);
       }
@@ -1476,9 +1481,8 @@ bool Driver::report(double seconds) {
   std::printf(
       "tested       comparisons of a returned sign with the sign the relation requires\n"
       "nonzero      of those, the required sign was +1 or -1\n"
-      "other stage  of the comparisons made through the value-returning function (every second "
-      "one), for which the test-only build is asked what decided: the two calls compared were "
-      "decided by different stages of the library\n"
+      "other stage  of every fourth comparison, for which the test-only build is asked what "
+      "decided: the two calls compared were decided by different stages of the library\n"
       "not exact    transformations that were not applied: not exact for the case\n\n");
   std::printf("%-21s %-9s %10s %10s %11s %10s %10s\n", "relation", "predicate", "tested",
               "nonzero", "other stage", "not exact", "violations");

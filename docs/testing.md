@@ -73,7 +73,7 @@ Tests of the library (`src/predicates.cpp`):
 | `library.constants` | the compile-time constants equal the globals `exactinit()` computes, their formulas and their documented bit patterns |
 | `library.api`, `library.api_c` | the public headers from C++ and C, including the opt-in 1996 names; both forms of every predicate (the double with the exact sign, and the sign as -1, 0, +1), `SHEWCHUK_SIGN_NOT_FINITE` for a NaN or infinite coordinate, and `shewchuk_fp_environment()` returning 0 in a thread that has changed nothing (which it does where the library reads the control register: x86 with SSE2 arithmetic and arm64. On any other target the function never returns 0 and these two tests fail by construction, as does `library.fp_environment_function.*`; no such target has been built) |
 | `library.threads` | several threads calling the predicates get the single-threaded values |
-| `library.metamorphic.<predicate>` | relations between results that hold exactly and need no oracle, one test per predicate: every permutation of the points multiplies the sign by the sign of the permutation; exact transformations of the coordinates (a power of two up to the largest exponent and down into the subnormal range, an exchange of axes, negated axes, a translation that is exact for the case) change the sign as the determinant says; inputs that are zero by construction return zero, also transformed; one predicate against another (`orient3d` against `orient2d`, `insphere` against `incircle`, `incircle` against `orient3d` on the paraboloid, `incircle` and `insphere` against the side of a known circle or sphere); the sign-returning functions against the value-returning ones; the C interface against the C++ one. On every case of the corpus and on constructed cases from the whole format. No violation is allowed; every relation must have compared at least a minimum number of calls; the inputs must be the recorded ones (a hash of every case and of every compared input, so that the test makes the same comparisons with every compiler); and the test-only build, which is asked which stage decided every second comparison, must return the shipped library's value on those. `deep.library.metamorphic.<predicate>` repeats it on the deep corpus. See [Relations that need no oracle](#relations-that-need-no-oracle) |
+| `library.metamorphic.<predicate>` | relations between results that hold exactly and need no oracle, one test per predicate: every permutation of the points multiplies the sign by the sign of the permutation; exact transformations of the coordinates (a power of two up to the largest exponent and down into the subnormal range, an exchange of axes, negated axes, a translation that is exact for the case) change the sign as the determinant says; inputs that are zero by construction return zero, also transformed; one predicate against another (`orient3d` against `orient2d`, `insphere` against `incircle`, `incircle` against `orient3d` on the paraboloid, `incircle` and `insphere` against the side of a known circle or sphere); the sign-returning functions against the value-returning ones; the C interface against the C++ one. On every case of the corpus and on constructed cases from the whole format. No violation is allowed; every relation must have compared at least a minimum number of calls; the inputs must be the recorded ones (a hash of every case and of every compared input, so that the test makes the same comparisons with every compiler); and the test-only build, which is asked which stage decided every fourth comparison, must return the shipped library's value on those. `deep.library.metamorphic.<predicate>` repeats it on the deep corpus. See [Relations that need no oracle](#relations-that-need-no-oracle) |
 | `negative_control.metamorphic` | those relations ARE violated, every one of them for every predicate, by the same determinants evaluated with the Leibniz formula in double arithmetic |
 | `negative_control.metamorphic_scale_1996` | the relation that scales a case to the largest exponent and into the subnormal range IS violated by the pristine 1996 code, for every predicate |
 | `negative_control.metamorphic_negated` | the library with every sign negated violates the four fixed calls whose sign the header states, and no relation between two calls: that is the limit of what such relations can see |
@@ -416,7 +416,7 @@ the table, for four points at one height and an apex.
 
 **What it runs on.** Every case of the corpus, and constructed cases whose
 coordinates come from the whole format, subnormal numbers and the largest
-binade included (`tests/metamorphic_cases.cpp`; 57,000 in the quick tier):
+binade included (`tests/metamorphic_cases.cpp`; 59,000 in the quick tier):
 
 | Constructed family | What is known |
 |---|---|
@@ -432,40 +432,53 @@ binade included (`tests/metamorphic_cases.cpp`; 57,000 in the quick tier):
 
 How many transformations a case gets goes by its width. A case that the fast
 tiers of the integer stage hold (for `insphere`: its first three) gets 14 to
-18 of all kinds if it is a corpus case and, if it is a constructed one,
+17 of all kinds if it is a corpus case and, if it is a constructed one,
 every permutation of its points (`insphere`: 24 of the 119), every
-permutation of the axes and every set of negated axes. A wider case, whose
-calls take up to hundreds of microseconds, gets three to five in all, of
-kinds taken in turn: such a case is not tried in every permutation. Which
-permutation, which power of two and which axes is taken in turn too, so that
-over the run every permutation of the points is applied equally often (the
-least used one of the 119 of `insphere` to 8,044 cases, of the 23 of
-`orient3d` to 38,476). Half of the calls of each relation go through the
-value-returning function and half through the sign-returning one.
+permutation of the axes and every set of negated axes. A wider case gets
+three in all if it is a corpus case (`insphere`: two) and five if it is a
+constructed one (`insphere`: three), of kinds taken in turn: such a case is
+not tried in every permutation. Which permutation, which power of two and
+which axes is taken in turn too, so that over the run every permutation of
+the points is applied equally often (the least used one of the 119 of
+`insphere` to 7,920 cases, of the 23 of `orient3d` to 38,627). Half of the
+calls of each relation go through the value-returning function and half
+through the sign-returning one.
 
-The counts of the quick tier (977,004 cases), the same with the three
+Where the test's time goes decided those numbers. The calls that the slow
+routes decide are few and take much of it: in a profile of the `insphere`
+test before the last of these choices was made, 2% of the calls made through
+the value-returning function were decided by the last stage of 1996 and
+took, together with the test-only build's call of the same input, 17% of
+the test's time; 0.4% were calls of the wide tier of the integer stage on
+constructed cases from the whole format and took 10%. So a wide case gets
+few transformations; a constructed family takes one case in ten from the
+whole format (the family made for that takes all); `axis-scale` goes as far
+as the format reaches one time in sixteen; and a narrow corpus case gets one
+`plane-lift`, whose second call is a call of the more expensive predicate.
+
+The counts of the quick tier (979,004 cases), the same with the three
 compilers of the development machine (Apple clang 21, clang 22.1, GCC 16.2,
 arm64):
 
 | Relation | Comparisons | A nonzero sign required | Not exact for the case, not applied |
 |---|--:|--:|--:|
-| `permutation` | 4,140,029 | 2,963,714 | |
-| `axis-exchange` | 870,749 | 620,828 | |
-| `negation` | 1,167,939 | 841,813 | |
-| `mirror-and-swap` | 876,077 | 627,514 | |
-| `scale` | 2,414,093 | 1,734,434 | 0 |
-| `axis-scale` | 437,995 | 323,759 | 0 |
-| `translation` | 642,410 | 456,799 | 288,471 |
-| `composite` | 1,662,580 | 1,193,930 | 0 |
-| `plane-lift` | 989,338 | 638,818 | |
-| `paraboloid` | 25,912 | 7,828 | 231,089 |
+| `permutation` | 4,161,479 | 2,988,952 | |
+| `axis-exchange` | 861,708 | 614,942 | |
+| `negation` | 1,166,444 | 841,681 | |
+| `mirror-and-swap` | 867,195 | 622,822 | |
+| `scale` | 2,409,197 | 1,732,886 | 0 |
+| `axis-scale` | 434,413 | 321,864 | 0 |
+| `translation` | 642,928 | 458,739 | 281,068 |
+| `composite` | 1,657,470 | 1,192,258 | 0 |
+| `plane-lift` | 562,002 | 354,950 | |
+| `paraboloid` | 28,116 | 9,828 | 230,885 |
 | `circle-side` | 7,000 | 5,111 | |
-| `zero/...` (six kinds) | 472,016 | | 8,774 |
-| `forms` | 977,004 | 677,200 | |
-| `interfaces` | 244,254 | 169,396 | |
-| `not-finite` | 244,260 | | |
+| `zero/...` (six kinds) | 535,632 | | 8,651 |
+| `forms` | 979,004 | 679,186 | |
+| `interfaces` | 244,754 | 169,879 | |
+| `not-finite` | 244,760 | | |
 | `anchor` | 4 | 4 | |
-| all | 15,171,660 | 10,261,148 | 528,334 |
+| all | 14,802,106 | 9,993,102 | 520,604 |
 
 A relation between two zeros cannot see a flipped sign, hence the second
 column. Each count has a minimum per relation and predicate (`MINIMUMS` in
@@ -492,17 +505,17 @@ recorded again together with that file's.
 
 **Which stages meet.** The test-only build reports which stage decided a
 call, and must return the shipped library's value on it. It is asked for
-every case itself and for every second comparison (those made through the
-value-returning function), not for all: its call takes as long as the call
-under test, and asked every time it was about a third of the test. For the
+every case itself and for every fourth comparison, not for all: its call
+takes as long as the call under test, and asked every time it was about a
+third of the test, asked every second time about a quarter. For the
 comparisons it is asked about, the test prints how many had which pair of
-deciding stages, per relation and predicate. In the quick tier 1,431,186 of
+deciding stages, per relation and predicate. In the quick tier 659,774 of
 them compare two calls that different stages decided:
 
-- `scale` takes a case out of the range of the 1996 paper: 564,474 of its
+- `scale` takes a case out of the range of the 1996 paper: 280,249 of its
   asked comparisons are between a call that a floating-point stage decides
-  and the same case, scaled, decided by an integer tier (485,889 by a fast
-  one, 78,585 by the wide one). `plane-lift` compares two predicates on
+  and the same case, scaled, decided by an integer tier (244,097 by a fast
+  one, 36,152 by the wide one). `plane-lift` compares two predicates on
   different numbers: the first filter of `orient3d` or `insphere` takes
   differences that the two-dimensional case never formed.
 - `translation`: where every translated coordinate is a double, the
@@ -512,9 +525,9 @@ them compare two calls that different stages decided:
   the coordinates themselves: the guard of the first filter, the test for
   the floating-point domain, and the integer stage, which gets other
   integers of another width. So a violation of this relation can only come
-  from one of those. Of its asked comparisons 4,614 are between different
-  stages: 3,679 between two tiers of the integer stage and 935 between an
-  integer tier and a stage of 1996. For 288,471 cases no exact translation
+  from one of those. Of its asked comparisons 2,327 are between different
+  stages: 1,866 between two tiers of the integer stage and 461 between an
+  integer tier and a stage of 1996. For 281,068 cases no exact translation
   was found.
 - `negation` and `axis-exchange` compare two calls that do the same
   operations on numbers of the same magnitudes, and a formula evaluated in
@@ -548,10 +561,11 @@ the integer stage that returns the opposite sign; two points exchanged on
 the way to the integer stage, to the 1996 stages, or behind a failed guard;
 a sign-returning function that negates, or that returns 0 for a NaN). It was
 measured on an earlier version of the test (commit f4f5c43) with the same
-relations. Since then the families made for one relation were enlarged, and
-the heights of `plane-lift` and the powers of `axis-scale` are chosen
-differently: the numbers below describe that version until the run is
-repeated on the present one.
+relations. Since then the families made for one relation were enlarged, the
+heights of `plane-lift` and the powers of `axis-scale` are chosen
+differently, and the slow cases get fewer transformations (above): the
+numbers below describe that version until the run is repeated on the
+present one.
 
 **They can fail, and they add no kill.** Of the 156 mutants the suite kills
 139 with these tests in it, as without them, and no mutant is killed by

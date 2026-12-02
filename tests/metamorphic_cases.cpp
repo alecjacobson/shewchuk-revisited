@@ -66,8 +66,12 @@ Style draw_style(Rng& r) {
   Style style;
   style.bits = r.below(4) == 0 ? r.range(1, 12) : 53;
   style.zero_one_in = r.below(3) == 0 ? 8 : 0;
+  // Six in ten of them ordinary, one in ten each of the other four: a case
+  // from the whole format goes to the wide tier of the integer stage with
+  // its largest sizes, and so does every transformation of it, which is the
+  // slowest call there is (tens of microseconds).
   const int kind = static_cast<int>(r.below(10));
-  if (kind < 4) {
+  if (kind < 6) {
     // An ordinary range: inside the domain of the 1996 paper.
     const int center = r.range(-120, 120);
     const int half = r.range(0, 30);
@@ -572,7 +576,7 @@ std::vector<MetamorphicFamily> build_families() {
                                                                   thin_incircle, thin_insphere};
     add("thin", Promise::NONE, ZERO_EQUAL_POINTS, thin[p], 6, 2);
     if (p == INCIRCLE) {
-      add("near_rectangle", Promise::NONE, ZERO_EQUAL_POINTS, near_rectangle, 1, 2);
+      add("near_rectangle", Promise::NONE, ZERO_EQUAL_POINTS, near_rectangle, 1, 4);
     }
   }
   return families;
