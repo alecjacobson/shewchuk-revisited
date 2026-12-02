@@ -46,11 +46,12 @@ change of the first kind above needs all of this:
    computed by `constexpr` code that mirrors the lemmas
    (`src/filter_guard.h`, `src/integer_stage.h`), and the constants are
    asserted against them. A guard floor below the derived one, a formula
-   for the tier limits that admits one bit too many or an error-bound
+   for the tier limits that admits one bit too many, a threshold of an
+   integer tier that is one bit off in either direction or an error-bound
    constant that is not the value of its formula does not compile. Not
-   everything is tied yet: the comparisons that select a tier compile with
-   a limit one bit too wide (the missing assertion is on issue #66), and so
-   does a wrong step in the run-time arithmetic of the guard.
+   everything is tied: a wrong step in the run-time arithmetic of the guard
+   compiles, and so does a dispatch that asks the checked thresholds about
+   another width or another tier than the one it then runs.
    [docs/mutation.md](docs/mutation.md) lists, mutant by mutant, what an
    assertion stops and what it does not.
 3. **The tests.** Zero sign mismatches against the exact oracle on a corpus

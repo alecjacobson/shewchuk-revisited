@@ -375,8 +375,9 @@ for none of the 63 made in the other.
 
 [mutation.md](mutation.md) records what happens to wrong versions of the
 library: for each mutant of `tools/mutants.json` (error bounds, comparisons,
-guard floors, domain limits, tier limits, routing, limb arithmetic), whether
-a `static_assert` stops it, which test fails first, or that nothing does.
+guard floors, domain limits, tier limits, routing, limb arithmetic, copies
+of the wide tier's integers, the checks of the checked build), whether a
+`static_assert` stops it, which test fails first, or that nothing does.
 The mutants are run by `tools/mutation.py` on hosted runners (the workflow
 `Mutation`, started by hand), not by the test tiers. What a change to such
 code needs besides passing tests is in [CONTRIBUTING.md](../CONTRIBUTING.md).
