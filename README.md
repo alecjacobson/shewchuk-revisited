@@ -48,7 +48,10 @@ The library must be built by its own CMake files: they compile it with the
 floating-point flags that exactness depends on (no contraction into fused
 multiply-add, no fast-math), and copying the source into a build with other
 flags can silently give wrong signs. Your own code can use any flags. Tested:
-GCC and clang on x86-64 and arm64, Apple clang on arm64, MSVC on x86-64.
+GCC and clang on Linux (x86-64, 32-bit x86 with SSE2, arm64), Apple clang on
+macOS (arm64), MSVC on Windows (x86-64), all in CI. Which builds are
+supported, refused and unsupported is listed in
+[docs/building.md](docs/building.md#supported-refused-and-unsupported-build-configurations).
 
 ## Performance
 

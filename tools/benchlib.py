@@ -54,6 +54,10 @@ def run_bench(binary, arguments, keep=None):
 def selection_arguments(options):
     """bench_predicates arguments for the options shared by both tools."""
     arguments = ["--scale", repr(options.scale), "--seed", str(options.seed)]
+    if getattr(options, "suite", None) not in (None, "standard"):
+        arguments += ["--suite", options.suite]
+    if getattr(options, "end_to_end", False):
+        arguments += ["--end-to-end"]
     if options.pred:
         arguments += ["--pred", options.pred]
     if options.workload:
@@ -68,6 +72,16 @@ def metric_of(context):
     if context["primary_metric"] == "cycles":
         return "cycles", "CPU cycles"
     return "ns", "WALL-CLOCK ns (no cycle counter: " + context["counters_fallback_reason"] + ")"
+
+
+def add_suite_arguments(parser):
+    """The options that select what bench_predicates measures besides its default suite."""
+    parser.add_argument("--suite", default="standard", choices=["standard", "delaunay"],
+                        help="standard (default): the synthetic workloads; delaunay: replayed "
+                             "calls of Delaunay triangulations, next to `uniform`")
+    parser.add_argument("--end-to-end", action="store_true",
+                        help="with --suite delaunay: whole triangulations, per inserted point "
+                             "(--impl recorded: the triangulator alone)")
 
 
 def median(values):

@@ -40,8 +40,10 @@ two extra cross-checks of the oracle.
 | `stages.coverage` | every stage (A0, A, B, Bx, C, D) of every predicate decides at least 2% of its cases; prints the stage table |
 | `differential.reference` | the reference has zero sign mismatches against the oracle, and its value hash equals the recorded one |
 | `differential.reference_staged` | the instrumented build returns bit-identical values |
-| `negative_control.fp_contract` | the same file built with `-O2 -ffp-contract=fast` IS caught returning wrong signs (skipped where the compiler has no such mode). On x86-64 it is built with `-mfma -mno-avx2`: when clang may use AVX2 its contracted code returns different values but no wrong sign on the corpus, which only the value hash sees |
+| `negative_control.fp_contract` | the same file built with `-O2 -ffp-contract=fast` IS caught returning wrong signs (skipped where the compiler has no such mode). On x86-64 it is built with `-mfma -mno-avx2`: when clang may use AVX2 its contracted code returns different values but no wrong sign on the corpus, which only the value hash sees. For the same reason clang builds it with `-mtune=apple-m1` on arm64: tuned for another core, as by default on Linux, its contracted code changes values and no sign (issue #65) |
 | `negative_control.default_flags` | the same file built with `-O2` and no floating-point flag at all IS caught returning wrong signs. GCC only (its GNU dialects imply `-ffp-contract=fast`); skipped for other compilers, whose defaults have not been seen to change a sign. On x86-64 the file is built with `-mfma`, as `-march=x86-64-v3` or `-march=native` would, and the test is skipped on a CPU without FMA |
+| `negative_control.fast_math` | the same file built with reassociation allowed and contraction off IS caught returning wrong signs, on a quarter of the quick corpus: `-O2 -fassociative-math -fno-signed-zeros -fno-trapping-math -ffp-contract=off` for GCC and clang, `/fp:fast` with `#pragma fp_contract(off)` for MSVC. This is the part of the fast-math family that is not contraction. The strict build must be exact on the same cases. It also prints whether `exactinit()`, compiled with the same flags, still computes the 1996 constants: it does with GCC and clang, and with MSVC it computes an `epsilon` of 2^-54 instead of 2^-53, so that control has error bounds that are too small as well. In an MSVC Debug build, where `/fp:fast` changes nothing, the test reports itself as skipped |
+| `negative_control.fast_math_without_fma` | the object code of that build contains no fused multiply-add, so what the control shows is not contraction: with GCC and clang it is reassociation alone, with MSVC it is `/fp:fast` without contraction, the `epsilon` of the row above included (skipped as `library.no_fma` is) |
 
 Tests of the library (`src/predicates.cpp`):
 
@@ -55,7 +57,12 @@ Tests of the library (`src/predicates.cpp`):
 | `integer_stage.unit`, `.portable`, `.checked`, `.checked_portable` | the integer stage on its own (`tests/test_integer_stage.cpp`), in four builds: default and portable limb arithmetic, each with and without run-time verification of the proof's bounds. See below |
 | `integer_stage.widths` | the bit widths of `docs/proofs/integer-stage.md`, re-derived with exact integers by `tools/integer_stage_widths.py`, agree with the formulas in `src/integer_stage.h` and fit the limbs of every tier, and for every width a finite input can have the number of limbs the wide tier works with holds every intermediate |
 | `library.orient2d_first_test` | the library's first test of orient2d on 331776 combinations of special products the corpus does not contain (zeros of both signs, equal and opposite products, subnormal, huge, overflowed to infinity): the exact sign on every one; inside the window of the test's guard, and for two zero products, the reference's value in the reference's stage; outside the window the first test decides nothing by itself. The 1996 code is wrong on thousands of these |
+| `library.filter_soundness` | at every evaluation of a floating-point filter (stage A of each predicate, stages B and C of `orient2d`) the estimate is within what the filter's error bound allows of the exact determinant, compared without rounding: on the whole corpus, and on a slice of it rescaled over the whole exponent range, where the check applies only to the evaluations the library trusts. Prints how much of its bound each filter needs. See [The filters and their error bounds](#the-filters-and-their-error-bounds) |
+| `negative_control.filter_soundness` | that check IS failed by a test-only build in which the error bound of `incircle`'s first filter has the leading factor 3 instead of 10 (a build that still returns no wrong sign) |
+| `library.orient2d_forced_stages` | every stage of `orient2d` on every case: stage D as the sole decider returns the oracle's sign; stages B, Bx and C, which the force-stage switch of the test-only build makes see every case, decide only with the oracle's sign and stay within what their error bounds allow. Outside the floating-point domain, where no stage is entitled to decide, stage D alone is wrong on about half of the cases |
+| `library.orient2d_stage_b_estimate` | stage B of `orient2d` returns the double that the 1996 `orient2dadapt()` returns on inputs for which adding the four components of its expansion in the other order gives a different one. Only a forced stage B sees such inputs: behind a first test that did not certify, the expansion has at most two nonzero components, which the test also checks |
 | `library.input_domain` | **the exact sign for every finite input.** See below |
+| `library.fp_environment.<mode>` | what the predicates do when the caller has changed the floating-point environment, one test per mode: `default`, `round_up`, `round_down`, `round_toward_zero`, `flush_to_zero`, `denormals_are_zero`, `flush_to_zero_and_denormals_are_zero`. The integer stage called alone is exact in every mode; the 1996 code is caught returning wrong signs under directed rounding; six fixed known-wrong calls are pinned, among them one per predicate that returns the opposite nonzero sign under flush-to-zero. A mode this test has no way to set on the platform is reported as skipped; a mode it sets and that does not show is a failure on x86, arm64 and MSVC for x86-64. See [below](#the-floating-point-environment) |
 | `library.expansions` | `fast_expansion_sum_zeroelim`, `scale_expansion_zeroelim` and `estimate` return the same components as the reference's routines on random and adversarial expansions, up to the largest lengths any predicate uses |
 | `library.constants` | the compile-time constants equal the globals `exactinit()` computes, their formulas and their documented bit patterns |
 | `library.api`, `library.api_c` | the public headers from C++ and C, including the opt-in 1996 names; both forms of every predicate (the double with the exact sign, and the sign as -1, 0, +1), and `SHEWCHUK_SIGN_NOT_FINITE` for a NaN or infinite coordinate |
@@ -63,9 +70,17 @@ Tests of the library (`src/predicates.cpp`):
 | `library.symbols` | the library exports the four `shewchuk_` predicates, each in its two forms, and nothing else (8 symbols) |
 | `library.lto_fast_math_caller` | a caller compiled with `-O3 -ffast-math` (MSVC: `/fp:fast`) and link-time optimization, linked with those flags against a link-time-optimized build of the library that has the same flags in front of the project's strict ones, gets the recorded values bit for bit on the whole corpus (skipped if the toolchain has no link-time optimization, or on an x86-64 CPU without FMA: the test compiles with `-mfma`) |
 | `negative_control.lto_fast_math_caller` | the same test IS failed by a library copy built with `-ffp-contract=fast` instead of the strict flags. The criterion is the value hash: with clang this copy returns different values but no wrong sign on the corpus, with GCC it returns wrong signs |
-| `library.no_fma` | the library's object code contains no fused multiply-add and no call to `fma()` (skipped if no disassembler is found or the architecture is not arm64 / x86-64) |
+| `library.no_fma` | the library's object code contains no fused multiply-add, scalar or vector, and no call to `fma()` (skipped if no disassembler is found or the architecture is not arm64 / x86-64). It prints the number of floating-point multiplications it recognized and their mnemonics, vector forms included |
 | `negative_control.no_fma` | that check IS triggered by the contracted reference build |
-| `library.refuses_x87` | compiled for x87 extended-precision arithmetic (the build's flags plus `-mfpmath=387`), `src/predicates.cpp` stops at its `#error` on `FLT_EVAL_METHOD` (skipped where the compiler has no such mode: not x86, or clang on x86-64) |
+| `library.refuses_x87` | compiled for x87 extended-precision arithmetic (the build's flags plus `-mfpmath=387`), `src/predicates.cpp` stops at its `#error` on `FLT_EVAL_METHOD` (skipped where the compiler has no such mode: not x86, or clang on x86-64 and on 32-bit x86 with SSE2) |
+| `library.refuses_fast_math` | compiled with the build's flags plus `-ffast-math`, or plus `-Ofast` (MSVC: `/fp:fast`, or `/fp:contract`), and without the project's strict flags, `src/predicates.cpp` stops at its `#error`. Also with `-Werror`: clang 19 and newer warn that `-Ofast` is deprecated, and the check keeps that warning from stopping the compiler before the source is read. For the other flags of the family the test prints whether this compiler is stopped, without failing: where it is not, the configuration is one [building.md](building.md) lists as unsupported and undetected |
+| `library.refuses_unknown_compiler` | `cmake/StrictFloatingPoint.cmake` stops the configuration for a compiler whose floating-point flags it does not know (IntelLLVM, MSVC before Visual Studio 2022, two kinds of compiler for C and C++, ...) unless `SHEWCHUK_ALLOW_UNTESTED_COMPILER` is `ON`, and gives every compiler it knows its flags. With the opt-in it warns, gives a compiler derived from GCC or clang (ARMClang) the GCC-style flags and any other none. The compiler is pretended in a project without a language, so the test runs everywhere |
+| `negative_control.no_fma_call` | the half of `library.no_fma` that looks for a call to the C library's `fma()` (an undefined symbol, listed with `nm` or `dumpbin /symbols`) finds one in an object that makes that call |
+| `ci.all_legs` | the aggregate job of the CI workflow, `all-legs`, needs every other job of `.github/workflows/ci.yml` (`tools/check_ci_all_legs.sh`, which is also the first step of that job). Registered where there is a POSIX shell, not on Windows |
+| `negative_control.ci_all_legs` | that check rejects copies of the workflow with a job `all-legs` does not need: a new job in front of it, behind it, with a comment behind its key, with a quoted key; a job removed from `needs`; a name in `needs` that is no job; `needs` written as a block list. It accepts a new job that is needed |
+| `negative_control.no_fma_vector` | the other half counts exactly six fused multiply-adds in an object written to contain six, all in vector forms (`tests/fma_vector.c`: `fmla` and `fmls` on two lanes, by element and scalar by element on arm64; `vfmadd..pd`, `vfmsub..pd`, `vfnmadd..pd`, `vfnmsub..pd` on x86). These are the forms a contracted build of the library's two-lane code would have, a disassembler does not write them the way it writes the scalar ones (`fmla.2d` for a Mach-O object), and `negative_control.no_fma` is caught by its scalar ones alone. With MSVC it is the only control that reads `dumpbin`'s disassembly |
+| `mutation.table` | the published mutation table ([mutation.md](mutation.md)) is what `tools/mutation.py report` makes of the committed results, both name exactly the mutants of `tools/mutants.json`, and each mutant has the edits it was run with. It does not run the mutants, and it does not check that they still apply to the source (`tools/mutation.py verify` does): see [What the suite notices](#what-the-suite-notices-and-what-it-cannot) |
+| `mutation.harness` | the mutation harness itself (`tools/test_mutation.py`; not registered on Windows or without git): it refuses a work directory that it did not make, the repository and everything that contains it; a test run that one of its caps cut off is an error and never "killed"; a test that ctest stopped at its time limit is not counted as failed; `merge` and `report` refuse such results and results of mutants whose edits changed; SIGTERM also stops the build it waits for. It builds nothing of the project |
 
 Tests of third-party code ([comparators.md](comparators.md)), registered with
 `-DSHEWCHUK_BUILD_COMPARATORS=ON` (`comparator.gmp_rational` whenever GMP is
@@ -75,6 +90,13 @@ found):
 |---|---|
 | `comparator.geogram`, `.cgal`, `.indirect`, `.gmp_rational` | the comparator, through its wrapper, has zero wrong signs against the oracle on the quick corpus (`gmp_rational`: on a tenth of it), which also shows that the wrapper adapts the argument order and the sign convention correctly. What a comparator declares about itself is honoured: Geogram's symbolically perturbed zeros are counted separately, its orientation-free in-circle test is compared with the exact sign times the exact orientation, and its in-sphere test is checked on the inputs that satisfy its precondition |
 | `comparator.geometric_predicates` | GeometricPredicates is recorded as returning wrong signs (its `orient3d`). The test prints them by kind and by generator family and fails if there are none any more, or if there is one on uniform random input, where a wrong sign would mean a wrong wrapper |
+
+Tests of the algorithm that produces the realistic call streams of the
+benchmarks ([benchmarking.md](benchmarking.md#realistic-call-streams)):
+
+| Test | What it proves |
+|---|---|
+| `delaunay.triangulators` | the incremental Delaunay triangulators of `tests/delaunay.h` (two and three dimensions, not part of the library) are correct when driven by exact signs. For every point-set family of `tests/point_sets.h` (uniform, integer grid, jittered grid, rotated grid, circle or sphere, clusters), at a small and at a larger size and with several insertion orders, the triangulation built with the library's predicates is checked with the exact oracle only: every neighbor link is mutual, every finite simplex is positively oriented, no point is strictly inside a circumdisk or circumball or strictly outside a hull facet (small sets: every simplex against every point; larger sets: every simplex against the opposite vertex of each neighbor), every distinct point is a vertex, and the Euler relation holds. The 1996 reference and the library's other builds must build the same simplices, and where the points are in general position two insertion orders must too. Also: repeated points are skipped and counted; input without enough affinely independent points and an implementation that breaks ties symbolically are refused with an error; the grid families do contain exact ties and the rounded families tests the first filter cannot decide; and, as a negative control, the non-robust predicates of the 1996 file (`orient2dfast` and so on) ARE caught on points of a circle or sphere and on the clusters (by the triangulator, or by the validation), while on uniform points and on the integer grid, where they are right, they build the library's triangulation. `deep.delaunay.triangulators` repeats it with larger sets |
 
 A skipped test is reported as skipped, never as passed.
 
@@ -123,11 +145,14 @@ What it requires:
   that a floating-point stage decides does not raise the underflow or the
   overflow flag; far outside, the unguarded stages do (so the check can
   fail). This is measured on the test-only build. The shipped library built
-  by clang can raise a spurious overflow or underflow flag in insphere's
-  first filter inside the domain (its returned values are unaffected and
-  bit-identical to GCC's; seen in an independent review, also before the
-  guard existed, and attributed, unconfirmed, to an unused vector lane), so
-  callers must not rely on the flags;
+  by Apple clang 21 or by LLVM clang 22 for arm64 macOS raises a spurious
+  overflow or underflow flag in insphere's first filter inside the domain
+  (its returned values are unaffected and bit-identical to GCC's): one lane
+  of a vectorized multiplication computes a product the source does not
+  contain and nothing reads
+  ([exactness.md](exactness.md#the-floating-point-environment)). The other
+  builds tried do not, clang 18.1 for Linux arm64 among them, but callers
+  must not rely on the flags;
 - **non-finite input**: NaN for a NaN or an infinity at every coordinate
   position, alone and in combinations, at the case's own scale and at both
   ends of the format; and `SHEWCHUK_SIGN_NOT_FINITE` from the sign-returning
@@ -137,6 +162,76 @@ What it requires:
 
 What these tests cannot do is validate the guard's thresholds; see the
 mutation table in [proofs/input-domain.md](proofs/input-domain.md).
+
+## The floating-point environment
+
+The guarantee holds in the default floating-point environment only
+([exactness.md](exactness.md#the-floating-point-environment)).
+`test_fp_environment MODE` pins what happens outside it. It sets the mode
+with `fesetround()` and the control register of the target (`MXCSR` on x86,
+`FPCR` on arm64, `_controlfp_s()` with MSVC) around the calls under test and
+nothing else: the generators and the oracle run in the default environment.
+Before it counts anything it checks, with a few operations on volatile
+operands, that the processor behaves as the mode says. If the test has no
+way to set the mode on the target (the two halves of flush-to-zero are one
+bit on arm64), it reports itself as skipped. If it has one and the mode does
+not show, it fails on the targets where that way is known to work (x86 with
+SSE2 arithmetic and arm64 with GCC or clang, MSVC for x86-64), so that
+mode-setting code that stops working cannot switch the test off unnoticed;
+on any other target it reports itself as skipped.
+
+Inputs, per mode: 200 cases of every generator of the corpus (fewer of the
+expensive ones; 18,400 calls), and 2,000 per predicate of each of
+
+| family | inputs |
+|---|---|
+| subnormal | every coordinate a subnormal number or zero |
+| bottom | normal coordinates just above the subnormal range whose differences are exact and subnormal |
+| mixed | small integers times powers of two from a list with subnormal and ordinary magnitudes: the ordinary terms of the determinant cancel and the subnormal ones decide |
+| underflow | normal coordinates so small that the terms of the determinant are in the subnormal range |
+
+What it requires:
+
+- **the integer stage, called alone** (`src/integer_stage.h` is compiled into
+  the test) under the request never to decline, **returns the oracle's sign
+  on every case in every mode**; and every call of the library's test-only
+  build that its integer stage decides has the exact sign;
+- **negative controls**: in every mode but the default one the 1996 code
+  returns, on some inputs, another value than in the default environment
+  (the mode reached the arithmetic), and under each directed rounding mode
+  it returns wrong signs on the corpus slice, where it is exact by default;
+- **fixed known-wrong cases**, each with the exact sign +1, which must be
+  returned wrong where differences of subnormal size vanish and right
+  elsewhere, so that a fix has to update the test: `orient2d` of
+  (2^-1074, 0), (0, 2^-1074), (0, 0) returns 0; and five calls, one per
+  predicate and a second one for `orient3d` in which no coordinate is
+  subnormal, return **the opposite nonzero sign**, decided by the first
+  filter with its guard holding (required of the test-only build, which must
+  return the shipped library's value on them). In these one subnormal
+  difference is a factor of the term that decides the sign; the four
+  families above contain no such input
+  ([exactness.md](exactness.md#the-floating-point-environment) lists the
+  calls);
+- **the default mode** is the contract: no wrong sign of the library, the
+  test-only build returns the shipped library's values, the 1996 code is
+  exact on the corpus slice.
+
+What it prints, without thresholds: per predicate, family and deciding stage
+how many signs the shipped library gets wrong in the mode (the stage is the
+one the test-only build reports for the same call), and, in the default
+mode, how many calls that the first filter decides far inside the
+floating-point domain raise the overflow or the underflow flag in this
+build.
+
+## What the suite notices, and what it cannot
+
+[mutation.md](mutation.md) records what happens to wrong versions of the
+library: for each mutant of `tools/mutants.json` (error bounds, comparisons,
+guard floors, domain limits, tier limits, routing, limb arithmetic), whether
+a `static_assert` stops it, which test fails first, or that nothing does.
+The mutants are run by `tools/mutation.py` on hosted runners (the workflow
+`Mutation`, started by hand), not by the test tiers. What a change to such
+code needs besides passing tests is in [CONTRIBUTING.md](../CONTRIBUTING.md).
 
 ## The integer stage and the value contract
 
@@ -199,6 +294,120 @@ covered. The `span_tier_4` and `span_tier_5` families are the same
 near-degenerate configurations with the bands closer together (140 and 206
 binades), for the two widest fast tiers of the integer stage.
 
+## The filters and their error bounds
+
+A filter computes an estimate `det` of the determinant and an error bound
+`errbound = constant * permanent`, and decides the call if `|det|` exceeds
+the bound. No sign test can validate the constant: a filter whose bound is
+too small returns a wrong sign only on an input whose estimate has the wrong
+sign and still exceeds the bound, and mutants with smaller constants pass
+every sign test of the suite (issue #11). Three tests go at the filters
+themselves. They use hooks of the test-only build (`src/test_hooks.h`): a
+record of `det` and `errbound` at every evaluation of a filter, whether or
+not it certifies (stage A of each predicate, stages B and C of `orient2d`),
+and a switch that makes a stage of `orient2d` pass a call on instead of
+deciding it.
+
+**The claim that is checked** is
+
+    |det - determinant| <= errbound + r max(0, |det| - errbound)
+
+([exactness.md](exactness.md), "Stages"), with `r` = ε for stage A,
+3ε + 8ε² for stage B and 0 for stage C, and the determinant computed exactly
+with the oracle's big integers (`tests/exact_determinant.h`); the comparison
+involves no rounding. The simpler `|det - determinant| <= errbound` is what
+the test was first written to check, and it is false: an estimate that is far
+above its bound can be off by more than the bound, because the 1996 bounds
+leave the rounding of the last operation to the comparison. Where a filter
+does not certify, the claim is the simple one.
+
+**`library.filter_soundness`** checks it on every evaluation in the corpus,
+and prints per filter the largest fraction of its bound that an evaluation
+*needs*: the factor by which the bound, and so the constant, could shrink
+before the claim fails for that evaluation. What is left of 1 is the
+headroom.
+
+| filter | error bound | needs, quick corpus | needs, deep corpus | smallest leading factor that passes, deep | error beyond `errbound` itself, deep |
+|---|---|--:|--:|--:|---|
+| `orient2d` A (the first test) | (3ε + 16ε²) detsum | 0.640 | 0.791 | 2.4 of 3 | 7 of 4,700,000 evaluations, up to 1.125 times the bound |
+| `orient2d` B | (2ε + 12ε²) detsum | 0.763 | 0.972 | 1.95 of 2 | none |
+| `orient2d` C | (9ε² + 64ε³) detsum + (3ε + 8ε²) \|det\| | 0.264 | 0.323 | | none |
+| `orient3d` A | (7ε + 56ε²) permanent | 0.473 | 0.568 | 4.0 of 7 | none |
+| `incircle` A | (10ε + 96ε²) permanent | 0.442 | 0.479 | 4.8 of 10 | none |
+| `insphere` A | (16ε + 224ε²) permanent | 0.282 | 0.355 | 5.7 of 16 | none |
+
+The numbers are the same for every compiler tested: they depend only on the
+corpus and on IEEE arithmetic.
+
+Read the table as the limit of what the corpus can say about a constant. A
+constant that is smaller by less than the headroom passes this check as it
+passes every sign test: the deep corpus cannot tell the 10 in the bound of
+`incircle`'s first filter from a 5, or the 16 of `insphere`'s from a 6. Tried
+with `incircle` on the quick corpus: with a leading factor of 6 or of 5 no
+evaluation fails the check, with 4 one of 235,000 does, with 3 23 do; and
+none of those four builds returns a single wrong sign. Only stage B of
+`orient2d` is tested close to its bound. That each constant is large enough
+for every input therefore still rests on the paper's derivations
+([exactness.md](exactness.md), "What is and is not established").
+
+The same test runs a slice of the corpus rescaled over the whole exponent
+range of the format, where intermediate results overflow and underflow.
+There the hooks record numbers that are not the ones the 1996 analysis is
+about, and the check applies only where the proof says the compared values
+are clean, which is where the library lets the filter decide
+(`filter_is_trusted()` in `tests/hooked_filters.h` states the rule per
+filter: inside the floating-point domain always; outside it, stage A of
+`orient3d`, `incircle` and `insphere` only if it certified with its guard
+holding, the first test of `orient2d` under its window, stage B if its
+estimate is finite, stage C only if it certified). The evaluations the rule
+keeps out are counted, and most of them fail the check, tens of thousands
+per predicate: the rule is needed, and the check can fail.
+
+**`negative_control.filter_soundness`** is the same test against one more
+test-only build of the library, in which the error bound of `incircle`'s
+first filter has the leading factor 3 in place of 10. It passes only if the
+check fails for that filter and for no other.
+
+**`library.orient2d_forced_stages`** runs every stage of `orient2d` on every
+case of the corpus (issue #14). In the shipped flow a stage sees only what
+the stages in front of it could not decide, so it is never run on easy
+input. Stage D is called on its own, as the sole decider, and must return the
+oracle's sign. For stages B, Bx and C the first test and all three are made
+to pass the call on, so that each sees every case and reports whether it
+would have decided it; "would decide" must imply the oracle's sign, and the
+claim above must hold for B and C on the calls that never reach them in the
+shipped flow as well. The switch must not change anything else: the values
+each filter records are bit for bit those of the shipped flow, and the stage
+that decides in the shipped flow is the first that reports "would decide".
+On the quick corpus (235,000 cases of `orient2d`) stage B would decide
+123,057 cases, 112,763 of which never reach it in the shipped flow; Bx 81,638
+(52,412); C 176,279 (129,405); and 224,184 of the cases stage D decides
+never reach it.
+
+A stage is entitled to a call only where the proofs say so
+([proofs/input-domain.md](proofs/input-domain.md)): all of the above is
+required for input inside the floating-point domain, which the corpus is. On
+the rescaled slice outside it nothing is required of a forced stage; the
+test counts how often it would decide wrongly there, and requires that stage
+D alone is wrong often (it is on about half of those cases). That is what
+the domain test in front of stage D is for.
+
+**`library.orient2d_stage_b_estimate`** is about the order in which stage B
+adds the four components of its expansion, `((B0 + B1) + B2) + B3` as in
+1996. Mutation testing found that the reversed order passes every test,
+value hashes included. The reason turned out to be that no input of the
+shipped library can show the difference: stage B runs only behind a first
+test that did not certify, the two products then cancel to within a few
+units in the last place, and the expansion has at most two nonzero
+components (the test file gives the argument; it is checked there
+exhaustively in toy floating-point formats with 5 and 6 significand bits, and
+on 168,000 near-degenerate 53-bit cases, among them a constructed family
+with a nonzero `B0`). So the mutant is an equivalent one for the shipped
+flow. The order is visible when stage B is forced onto calls its first test
+would decide: on about one random call in 22 the two orders give different
+doubles. There the test compares the test-only build, bit for bit, with the
+1996 `orient2dadapt()` called directly.
+
 ## Layout
 
 - `reference/predicates.c`: the pristine file. Never edited.
@@ -219,8 +428,16 @@ binades), for the two widest fast tiers of the integer stage.
   flags as the shipped library, compiled a second time with
   `SHEWCHUK_PREDICATES_TEST_HOOKS`: different symbol names, a record of the
   stage that decided each call, of the path the call took past the
-  input-domain guard and of the integer tier, and exported expansion
-  routines. None of it exists in the shipped library.
+  input-domain guard and of the integer tier, a record of the estimate and
+  the error bound of every filter evaluation, a switch that makes stages of
+  `orient2d` pass a call on, and exported expansion routines. None of it
+  exists in the shipped library: every hook expands to nothing there.
+- One more test-only build with those hooks, `shewchuk_predicates_hooked_loosened`:
+  the negative control of `library.filter_soundness`, with one error-bound
+  constant too small.
+- `tests/exact_determinant.h`: the exact value of a determinant and the exact
+  comparison of a filter's error with its bound. `tests/hooked_filters.h`:
+  the filter's claim, the rule for where it applies, and the rescaled slice.
 - Two more test-only builds of the same source under other symbol names
   (`tests/CMakeLists.txt`): `library_expansion_only`
   (`SHEWCHUK_PREDICATES_NO_INTEGER_STAGE`) and `library_portable`
@@ -228,6 +445,11 @@ binades), for the two widest fast tiers of the integer stage.
 - `tests/width.h`: the width of a case, the position of the integer stage,
   the floating-point domain and the integer tier a case must be decided in,
   all independent of the library.
+- `tests/delaunay.*`, `tests/point_sets.*`, `tests/predicate_tap.*`: the
+  Delaunay triangulators, their point-set families, and an implementation
+  that hands every predicate call to an object (to count, record or replay
+  the calls). Used by `test_delaunay` and by the benchmark harness; how ties
+  are resolved is stated at the top of `tests/delaunay.h`.
 
 ## Sanitizers
 

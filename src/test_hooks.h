@@ -6,6 +6,10 @@
  *     shewchuk_<name>, so that it can be linked next to the shipped library;
  *   - records in shewchuk_hooked_last_stage which stage decided each call
  *     and in shewchuk_hooked_last_path how the call got there;
+ *   - records the estimate and the error bound of every floating-point
+ *     filter it evaluates;
+ *   - has a switch that makes stages of orient2d pass a call on instead of
+ *     deciding it, and exports stage D of orient2d on its own;
  *   - exports the internal expansion routines for component-level tests.
  * The shipped library contains none of this.
  *
@@ -60,6 +64,47 @@ extern int shewchuk_hooked_last_path;
  * 1 to 5 for the fast tiers, 33 for the wide tier. */
 extern int shewchuk_hooked_last_integer_tier;
 
+/* The floating-point filters: stage A of every predicate (for orient2d its
+ * first test, which is A0 and A in one), and stages B and C of orient2d.
+ * Each time one of them is evaluated, whether or not it then certifies, it
+ * stores its estimate of the determinant and the error bound it compares the
+ * estimate with at the index of its stage (SHEWCHUK_STAGE_A, _B, _C), and
+ * sets the bit `1 << stage` of shewchuk_hooked_filters_evaluated. Nothing
+ * clears the bits: a test zeroes them before a call. The filters of the
+ * other stages of orient3d, incircle and insphere are not recorded.
+ *
+ * The values are what the filter computed, not what it may be trusted with:
+ * outside the conditions under which the library uses a filter (its guard,
+ * the floating-point domain) they can be the results of overflow and
+ * underflow. */
+enum { SHEWCHUK_NUM_FILTER_STAGES = SHEWCHUK_STAGE_C + 1 };
+extern int shewchuk_hooked_filters_evaluated;
+extern double shewchuk_hooked_filter_estimate[SHEWCHUK_NUM_FILTER_STAGES];
+extern double shewchuk_hooked_filter_bound[SHEWCHUK_NUM_FILTER_STAGES];
+
+/* The force-stage switch, orient2d only. A stage of orient2d whose bit
+ * `1 << stage` is set in shewchuk_hooked_orient2d_pass_on runs as usual but
+ * does not decide: where it would return its value, the call goes on to
+ * what follows the stage. So with SHEWCHUK_STAGE_A set, stage B sees every
+ * call that orient2dadapt() may be given, not only those the first test
+ * could not decide; with A, B and BX set, stage C does. Stages: A (the first
+ * test, A0 and A alike, on each of its three ways out), B, BX, C. Zero, the
+ * default, is the shipped behaviour.
+ *
+ * The switch changes which stage returns, never where a call may go: a call
+ * outside the window of the first test and outside the floating-point domain
+ * still goes to the integer stage. But a stage that a call is passed on to
+ * can be one that the proofs do not entitle to decide it
+ * (docs/proofs/input-domain.md covers stages B and C under the window only
+ * for calls that the first test did not decide), so with the switch on, the
+ * returned value is exact only for input inside the floating-point domain.
+ *
+ * Whether passed on or not, a stage that would have decided sets its bit in
+ * shewchuk_hooked_stages_certified (again A for the first test). Nothing
+ * clears the bits: a test zeroes them before a call. */
+extern int shewchuk_hooked_orient2d_pass_on;
+extern int shewchuk_hooked_stages_certified;
+
 double shewchuk_hooked_orient2d(const double *pa, const double *pb, const double *pc);
 double shewchuk_hooked_orient3d(const double *pa, const double *pb, const double *pc,
                                 const double *pd);
@@ -73,6 +118,11 @@ int shewchuk_hooked_fast_expansion_sum_zeroelim(int elen, const double *e, int f
                                                 const double *f, double *h);
 int shewchuk_hooked_scale_expansion_zeroelim(int elen, const double *e, double b, double *h);
 double shewchuk_hooked_estimate(int elen, const double *e);
+
+/* Stage D of orient2d (the full determinant as an expansion) with no stage
+ * in front of it: the sole decider. Exact only for input inside the
+ * floating-point domain; the library runs it nowhere else. */
+double shewchuk_hooked_orient2d_stage_d(const double *pa, const double *pb, const double *pc);
 
 #ifdef __cplusplus
 }

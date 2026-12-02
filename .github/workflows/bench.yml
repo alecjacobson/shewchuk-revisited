@@ -46,10 +46,12 @@ jobs:
       fail-fast: false
       matrix:
         machine:
-          # x86-64: the baseline target (-march=x86-64, which is also the
-          # default of both compilers) and, separately, x86-64-v3 (AVX2,
+          # x86-64: the baseline target and, separately, x86-64-v3 (AVX2,
           # BMI2, FMA; the library's own flags keep contraction off), as in
-          # the linux-targets job of ci.yml.
+          # the linux and linux-targets jobs of ci.yml. Both are named with
+          # -march: what a compiler targets without it belongs to the runner
+          # image (its GCC is configured for x86-64-v3, its clang for
+          # baseline x86-64).
           - {name: x86-64, runner: ubuntu-latest, targets: "x86-64 x86-64-v3"}
           - {name: arm64, runner: ubuntu-26.04-arm, targets: "arm64"}
         compiler:

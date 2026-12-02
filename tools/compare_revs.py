@@ -76,6 +76,7 @@ def parse_arguments():
     parser.add_argument("--binary-a"), parser.add_argument("--binary-b")
     parser.add_argument("--impl-a", default="reference"), parser.add_argument("--impl-b", default="reference")
     parser.add_argument("--rounds", type=int, default=12, help="A/B rounds (default 12)")
+    benchlib.add_suite_arguments(parser)
     parser.add_argument("--pred", help="comma-separated predicates (default: all)")
     parser.add_argument("--workload", help="comma-separated workloads (default: all)")
     parser.add_argument("--scale", type=float, default=1.0, help="multiply every workload's calls")
