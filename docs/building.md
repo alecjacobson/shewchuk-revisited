@@ -43,16 +43,28 @@ it generates has no fast-math flag on any instruction. And
 the whole corpus in every CI leg.
 
 After the build, `library.no_fma` disassembles the library's object code and
-fails if it contains a fused multiply-add or a call to `fma()`, and the value
-hashes of `differential.library` fail if any returned value differs from the
-recorded one.
+fails if it finds a fused multiply-add instruction or a call to `fma()`. The
+instructions it knows: on arm64 the scalar ones (`fmadd`, `fmsub`, `fnmadd`,
+`fnmsub`), the Advanced SIMD ones (`fmla`, `fmls`, on vectors and by element)
+and the SVE ones; on x86-64 those of FMA3 and FMA4, scalar and packed. The
+vector forms matter because stages B and C of `orient2d` are two-lane vector
+code, and disassemblers write them in two ways (`fmla v2.2d, v1.2d, v0.2d`,
+or `fmla.2d v2, v1, v0` for a Mach-O object), both of which the check reads.
+It prints how many floating-point multiplications it recognized and under
+which mnemonics, so a log shows that the vector forms of that build were
+understood. Three negative controls show that the check sees what it looks
+for: `negative_control.no_fma` (the contracted 1996 file),
+`negative_control.no_fma_vector` (an object with nothing but vector fused
+multiply-adds) and `negative_control.no_fma_call`. And the value hashes of
+`differential.library` fail if any returned value differs from the recorded
+one.
 
 ### Supported: what CI builds and tests
 
-"Supported" means: the whole test suite runs on it for every push and pull
-request (`.github/workflows/ci.yml`), on GitHub-hosted runners, with the
-compilers of the runner images. Versions are those of the images when this
-was written; they move with the images.
+"Supported" means: the whole test suite runs on it for every pull request and
+for every push to `main` (`.github/workflows/ci.yml`), on GitHub-hosted
+runners, with the compilers of the runner images. Versions are those of the
+images when this was written; they move with the images.
 
 | Leg | Compiler | Target | Build types |
 |---|---|---|---|
@@ -97,6 +109,17 @@ the tested ones compute.
 - `-frounding-math`, GCC's `-ffloat-store` and clang's `-ffp-model=strict` in
   the user's flags: the project's options do not undo them and the generated
   code differs. All three ask for stricter semantics, not looser ones.
+- Every other floating-point option in the user's flags. The project's
+  options undo the fast-math family and contraction and nothing else, and
+  not every other option asks for stricter semantics. Seen on arm64: clang's
+  `-fdenormal-fp-math=positive-zero` and `=preserve-sign`, which tell the
+  compiler that subnormal numbers are read or produced as zero (assumption
+  4 of [exactness.md](exactness.md)), stay on its command line behind
+  `-fno-fast-math` (Apple clang 21, LLVM clang 22), and GCC 16 keeps
+  `-fsignaling-nans` and `-fexcess-precision=fast`. `=preserve-sign` and
+  `-fsignaling-nans` change the code generated for `src/predicates.cpp`
+  there, the other two do not, and none of them brings a fused multiply-add;
+  what they do to the returned values was not examined.
 
 ### Refused
 
@@ -107,9 +130,14 @@ the tested ones compute.
   default floating-point model is `fast` according to its documentation),
   Intel, NVHPC, ARMClang, and so on. None of them was tried. Their flags have
   not been worked out, and without flags the build could return wrong signs
-  silently. `-DSHEWCHUK_ALLOW_UNTESTED_COMPILER=ON` builds anyway: the
-  project then adds no floating-point option, prints a warning, and leaves
-  the flags to the user and the verdict to the test suite.
+  silently. `-DSHEWCHUK_ALLOW_UNTESTED_COMPILER=ON` builds anyway, with a
+  warning, and leaves the verdict to the test suite. A compiler whose id
+  contains `Clang` or `GNU` (ARMClang, IBMClang, ...) and whose command line
+  is not MSVC-style then gets the two GCC-style options of the table,
+  because a compiler derived from clang is likely to contract by default as
+  clang does; whether it accepts them and whether they are enough is not
+  known. Any other compiler gets no floating-point option from the project,
+  and the flags are the user's to supply.
 - MSVC older than 19.30. Before Visual Studio 2022, `/fp:precise` allowed
   contraction and there was no `/fp:contract` to switch it off (Microsoft's
   documentation of `/fp`; not tried here).
@@ -158,9 +186,10 @@ compiler says so. Only the test suite, run on that build, would.
   well as with `-std=gnu++20`), clang within an expression. On a target with
   fused multiply-add (arm64; x86-64 with `-march=x86-64-v3`, `-march=native`
   or `-mfma`) a plain `g++ -O2 -c src/predicates.cpp` is such a build: on
-  arm64 the object has 1001 fused multiply-adds with GCC 16 and about 600
-  with clang, none with `-ffp-contract=off`. The same goes for the flags
-  marked "not refused" above.
+  arm64 the object has 1010 fused multiply-adds with GCC 16, 638 with Apple
+  clang 21 and 623 with LLVM clang 22 (`clang++ -std=c++20 -O2`), and none
+  with `-ffp-contract=off`. The same goes for the flags marked "not refused"
+  above.
   `negative_control.lto_fast_math_caller` builds the library with
   `-ffp-contract=fast` on purpose and shows the value hashes catching it; for
   the 1996 code, `negative_control.fp_contract`,

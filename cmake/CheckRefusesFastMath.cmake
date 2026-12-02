@@ -27,11 +27,18 @@ set(fast_math_error "the predicates are not exact under fast-math style floating
 set(contract_error "the predicates are not exact when the compiler may contract")
 
 if(KIND STREQUAL "gnu")
-  set(syntax_only -std=c++20 -fsyntax-only)
+  # -Wno-error, behind every other flag: this test is about the #error, and a
+  # warning that the build's flags turn into an error would stop the compiler
+  # somewhere else. clang 19 and newer warn that -Ofast is deprecated, so
+  # with -Werror in the build's flags the driver rejected that row before the
+  # source was read. The third required row keeps that case tested in builds
+  # whose flags have no -Werror.
+  set(syntax_only -std=c++20 -fsyntax-only -Wno-error)
   set(include_flag "-I")
   set(required
     "-ffast-math=>${fast_math_error}"
-    "-Ofast=>${fast_math_error}")
+    "-Ofast=>${fast_math_error}"
+    "-Werror -Ofast=>${fast_math_error}")
   set(reported
     "-funsafe-math-optimizations=>${fast_math_error}"
     "-fassociative-math -fno-signed-zeros -fno-trapping-math=>${fast_math_error}"

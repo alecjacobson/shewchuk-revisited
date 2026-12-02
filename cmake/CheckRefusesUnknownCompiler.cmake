@@ -9,8 +9,10 @@
 # given compiler, and includes that file, once per row of the table below.
 #
 # A row is "<C id>|<C++ id>|<front end variant>|<version>|<opt-in>|<expected>",
-# where <expected> is the flags separated by spaces, or REFUSED, or NONE
-# (configured, with a warning, and no flag is enforced).
+# where <expected> is the flags separated by spaces (configured without a
+# warning), or REFUSED, or NONE (configured, with the warning for untested
+# compilers, and no flag is enforced), or WARNED followed by the flags
+# (configured, with that warning, and these flags).
 set(rows
   "GNU|GNU||15.2.0|OFF|-fno-fast-math -ffp-contract=off"
   "Clang|Clang|GNU|21.1.8|OFF|-fno-fast-math -ffp-contract=off"
@@ -29,7 +31,12 @@ set(rows
   "MSVC|Clang|MSVC|19.52.37029.0|OFF|REFUSED"
   "GNU|IntelLLVM||15.2.0|OFF|REFUSED"
   "IntelLLVM|IntelLLVM||2025.2.0|ON|NONE"
-  "MSVC|MSVC||19.29.30159.0|ON|NONE")
+  "MSVC|MSVC||19.29.30159.0|ON|NONE"
+  "GNU|IntelLLVM||15.2.0|ON|NONE"
+  "ARMClang|ARMClang||6.22|ON|WARNED -fno-fast-math -ffp-contract=off"
+  "GNU|ARMClang||15.2.0|ON|WARNED -fno-fast-math -ffp-contract=off"
+  "ARMClang|ARMClang|MSVC|6.22|ON|NONE"
+  "GNU|GNU||15.2.0|ON|-fno-fast-math -ffp-contract=off")
 
 file(REMOVE_RECURSE "${WORK_DIR}")
 file(MAKE_DIRECTORY "${WORK_DIR}/source")
@@ -66,6 +73,13 @@ foreach(row IN LISTS rows)
   set(version "${CMAKE_MATCH_4}")
   set(opt_in "${CMAKE_MATCH_5}")
   set(expected "${CMAKE_MATCH_6}")
+  set(expect_warning OFF)
+  if(expected STREQUAL "NONE")
+    set(expect_warning ON)
+  elseif(expected MATCHES "^WARNED (.*)$")
+    set(expected "${CMAKE_MATCH_1}")
+    set(expect_warning ON)
+  endif()
   execute_process(
     COMMAND "${CMAKE_COMMAND}" -S "${WORK_DIR}/source" -B "${WORK_DIR}/build-${index}"
       ${generator_args} "-DSTRICT_FP_MODULE=${ROOT}/cmake/StrictFloatingPoint.cmake"
@@ -93,12 +107,16 @@ foreach(row IN LISTS rows)
       set(verdict "the configuration failed")
     elseif(flags_position EQUAL -1)
       set(verdict "expected the flags [${expected}]")
-    elseif(expected STREQUAL "NONE" AND warning_position EQUAL -1)
-      set(verdict "configured without flags and without the warning")
-    elseif(NOT expected STREQUAL "NONE" AND NOT warning_position EQUAL -1)
-      set(verdict "a known compiler got the warning for unknown ones")
+    elseif(expect_warning AND warning_position EQUAL -1)
+      set(verdict "configured without the warning for untested compilers")
+    elseif(NOT expect_warning AND NOT warning_position EQUAL -1)
+      set(verdict "a known compiler got the warning for untested ones")
     endif()
-    set(shown "flags [${expected}]")
+    if(expect_warning)
+      set(shown "flags [${expected}], with the warning")
+    else()
+      set(shown "flags [${expected}]")
+    endif()
   endif()
 
   if(verdict STREQUAL "")

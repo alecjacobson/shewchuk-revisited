@@ -13,8 +13,11 @@
 // is allowed to say so. The other two negative controls of this kind
 // (negative_control.fp_contract, negative_control.default_flags) are about
 // contraction; this one isolates what is left of fast-math without it, and
-// negative_control.fast_math_isolates_reassociation checks that the object
-// code of this build has no fused multiply-add.
+// negative_control.fast_math_without_fma checks that the object code of this
+// build has no fused multiply-add. With GCC and clang what is left is
+// reassociation in the predicates alone. With MSVC it is /fp:fast as a whole
+// minus contraction: its exactinit() also computes another epsilon (printed
+// below), so that control's error bounds are too small as well.
 //
 // The strict build of the same file is run on the same cases and must have no
 // wrong sign: the two builds differ in their floating-point flags only.

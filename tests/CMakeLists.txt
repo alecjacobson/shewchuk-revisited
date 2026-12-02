@@ -489,12 +489,14 @@ endif()
 shewchuk_add_test(negative_control.fast_math test_negative_control_fast_math)
 if(reassociated_flags)
   # ... and its object code has no fused multiply-add, so that what the control
-  # shows is reassociation.
-  shewchuk_add_test(negative_control.fast_math_isolates_reassociation
+  # shows is not contraction. (With GCC and clang it is reassociation alone;
+  # MSVC's /fp:fast also makes exactinit() compute another epsilon, which the
+  # test prints.)
+  shewchuk_add_test(negative_control.fast_math_without_fma
     "${CMAKE_COMMAND}" "-DOBJECT=$<TARGET_OBJECTS:shewchuk_ref_reassociated>"
     "-DARCH=${target_arch}" ${disassembler_args}
     -P "${PROJECT_SOURCE_DIR}/cmake/CheckNoFma.cmake")
-  set_tests_properties(negative_control.fast_math_isolates_reassociation PROPERTIES
+  set_tests_properties(negative_control.fast_math_without_fma PROPERTIES
     SKIP_REGULAR_EXPRESSION "SKIPPED:")
 endif()
 
@@ -525,6 +527,26 @@ shewchuk_add_test(negative_control.no_fma_call
   "${CMAKE_COMMAND}" "-DOBJECT=$<TARGET_OBJECTS:shewchuk_fma_call>" "-DARCH=${target_arch}"
   ${disassembler_args} -DEXPECT_FMA_CALL=ON -P "${PROJECT_SOURCE_DIR}/cmake/CheckNoFma.cmake")
 set_tests_properties(negative_control.no_fma_call PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
+
+# Negative control for the instruction half, on the forms that a contracted
+# build of the library's two-lane code would contain: an object with six
+# vector fused multiply-adds and no other multiplication (fma_vector.c) must
+# be counted as six. Disassemblers do not write the vector forms the way they
+# write the scalar ones (fmla.2d for a Mach-O object), and the contracted
+# reference of negative_control.no_fma has more than a thousand scalar ones:
+# it is caught whether or not the vector ones are recognized. For MSVC, which
+# has no contracted reference, this is the only control that reads dumpbin's
+# disassembly.
+add_library(shewchuk_fma_vector OBJECT fma_vector.c)
+if(SHEWCHUK_FP_COMPILER_KIND STREQUAL "gnu")
+  # As for the other controls: the intrinsics are one instruction each at any
+  # level, but only an optimizing build keeps the multiply-subtract forms.
+  target_compile_options(shewchuk_fma_vector PRIVATE -O2)
+endif()
+shewchuk_add_test(negative_control.no_fma_vector
+  "${CMAKE_COMMAND}" "-DOBJECT=$<TARGET_OBJECTS:shewchuk_fma_vector>" "-DARCH=${target_arch}"
+  ${disassembler_args} -DEXPECT_FMA_COUNT=6 -P "${PROJECT_SOURCE_DIR}/cmake/CheckNoFma.cmake")
+set_tests_properties(negative_control.no_fma_vector PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
 
 if(SHEWCHUK_DEEP_TESTS)
   shewchuk_add_test(deep.library.stages test_stage_coverage deep library)

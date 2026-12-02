@@ -1,11 +1,21 @@
 # cmake -DOBJECT=<object file> -DARCH=<processor> [-DOBJDUMP=<objdump>]
 #       [-DOTOOL=<otool>] [-DDUMPBIN=<dumpbin>] [-DNM=<nm>]
-#       [-DEXPECT_FMA=ON | -DEXPECT_FMA_CALL=ON] -P CheckNoFma.cmake
+#       [-DEXPECT_FMA=ON | -DEXPECT_FMA_COUNT=<n> | -DEXPECT_FMA_CALL=ON]
+#       -P CheckNoFma.cmake
 #
 # Disassembles one object file and fails if it contains a fused multiply-add
 # instruction or a call to the C library's fma(). A fused multiply-add in the
 # predicates' translation unit means the compiler contracted a*b+c, which
 # breaks the error-free transformations the predicates are built from.
+#
+# The instructions looked for, scalar and vector:
+#   arm64    fmadd, fmsub, fnmadd, fnmsub; Advanced SIMD fmla, fmls (vector,
+#            by element, scalar by element); SVE fmla, fmls, fnmla, fnmls,
+#            fmad, fmsb, fnmad, fnmsb
+#   x86-64   FMA3 and FMA4, with VEX or EVEX encoding: vfmadd132sd,
+#            vfnmsub231pd, vfmaddsub213pd, vfmaddsd, ...
+# What is printed next to the counts is the list of the mnemonics that were
+# seen, so that a log shows which forms the disassembler's syntax has.
 #
 # A call to fma() is an undefined symbol of that name: looked for with nm, or
 # with dumpbin /symbols for MSVC. Without either tool that half of the check
@@ -13,6 +23,11 @@
 #
 # With -DEXPECT_FMA=ON the verdict is inverted (negative control: an object
 # that was deliberately built with contraction must be caught).
+# With -DEXPECT_FMA_COUNT=<n> the object is one written to contain exactly n
+# fused multiply-add instructions and no other multiplication, and the script
+# fails unless it counts n (negative control for forms that a contracted
+# build of scalar code does not contain, or contains next to hundreds of
+# scalar ones: tests/fma_vector.c).
 # With -DEXPECT_FMA_CALL=ON the object is one that does nothing but call
 # fma(), and the script fails unless it finds that call (negative control for
 # the symbol half of the check; no disassembly is needed for it).
@@ -69,9 +84,15 @@ if(EXPECT_FMA_CALL)
 endif()
 
 if(ARCH MATCHES "^(aarch64|arm64|ARM64)$")
-  # Scalar and vector fused multiply-add / multiply-subtract.
-  set(fma_regex "[ \t](fmadd|fmsub|fnmadd|fnmsub|fmla|fmls)[ \t]")
-  set(multiply_regex "[ \t]fmul[ \t]")
+  # A vector instruction is written in one of two ways:
+  #   fmla    v2.2d, v1.2d, v0.2d    GNU objdump; llvm-objdump for ELF
+  #   fmla.2d v2, v1, v0             llvm-objdump and otool for Mach-O
+  # and the scalar-by-element form as "fmla d0, d1, v2.d[1]" or
+  # "fmla.d d0, d1, v2[1]". So a mnemonic may end in an arrangement.
+  set(arrangement "(\\.[0-9]*[a-z])?")
+  set(fma_regex
+    "[ \t](fmadd|fmsub|fnmadd|fnmsub|fn?mla|fn?mls|fn?mad|fn?msb)${arrangement}[ \t]")
+  set(multiply_regex "[ \t]fmul${arrangement}[ \t]")
 elseif(ARCH MATCHES "^(x86_64|AMD64|amd64|x64)$")
   # FMA3 (vfmadd132sd, vfnmsub231pd, ...) and FMA4 (vfmaddsd, ...).
   set(fma_regex "[ \t]vfn?m(add|sub)(add|sub)?[0-9]*[sp][sd][ \t]")
@@ -100,12 +121,45 @@ endif()
 # Semicolons would split the text into list elements.
 string(REPLACE ";" ":" disassembly "${disassembly}")
 
+# count_instructions(<regex> <count variable> <kinds variable>): how many
+# instructions of the disassembly match, and which mnemonics they are
+# ("fmul fmul.2d fmul.d").
+function(count_instructions regex count_variable kinds_variable)
+  string(REGEX MATCHALL "${regex}" matches "${disassembly}")
+  list(LENGTH matches count)
+  set(kinds "")
+  foreach(match IN LISTS matches)
+    string(STRIP "${match}" mnemonic)
+    list(APPEND kinds "${mnemonic}")
+  endforeach()
+  list(REMOVE_DUPLICATES kinds)
+  list(SORT kinds)
+  string(REPLACE ";" " " kinds "${kinds}")
+  if(kinds STREQUAL "")
+    set(kinds "none")
+  endif()
+  set(${count_variable} "${count}" PARENT_SCOPE)
+  set(${kinds_variable} "${kinds}" PARENT_SCOPE)
+endfunction()
+
+count_instructions("${multiply_regex}" multiply_count multiply_kinds)
+count_instructions("${fma_regex}" fused_count fused_kinds)
+
+if(DEFINED EXPECT_FMA_COUNT)
+  message(STATUS "${OBJECT}")
+  message(STATUS "${fused_count} fused multiply-add instructions (${fused_kinds}); "
+    "the object was written to contain ${EXPECT_FMA_COUNT}")
+  if(NOT fused_count EQUAL EXPECT_FMA_COUNT)
+    message(FATAL_ERROR
+      "negative control was NOT detected: the check does not recognize every fused "
+      "multiply-add of this object in the disassembler's syntax")
+  endif()
+  message(STATUS "negative control detected, as expected")
+  return()
+endif()
+
 # The disassembly must be understood before "no match" means anything: the
 # predicates contain hundreds of floating-point multiplications.
-string(REGEX MATCHALL "${multiply_regex}" multiplies "${disassembly}")
-list(LENGTH multiplies multiply_count)
-string(REGEX MATCHALL "${fma_regex}" fused "${disassembly}")
-list(LENGTH fused fused_count)
 math(EXPR recognized "${multiply_count} + ${fused_count}")
 if(recognized LESS 100)
   message(FATAL_ERROR
@@ -125,6 +179,8 @@ else()
   message(STATUS "${multiply_count} floating-point multiplications, "
     "${fused_count} fused multiply-add instructions, ${libm_calls} references to fma()")
 endif()
+message(STATUS "multiplications seen as: ${multiply_kinds}; fused multiply-adds seen as: "
+  "${fused_kinds}")
 
 math(EXPR total "${fused_count} + ${libm_calls}")
 if(EXPECT_FMA)
