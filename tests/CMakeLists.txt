@@ -500,6 +500,21 @@ if(reassociated_flags)
     SKIP_REGULAR_EXPRESSION "SKIPPED:")
 endif()
 
+# The contraction control (negative_control.fp_contract, the build with
+# contracted_flags at the top of this file) with clang on arm64. clang
+# contracts the 1996 file in a way that changes signs only where it tunes for
+# an Apple core, which is its default on macOS. Tuned for any other core, its
+# default on Linux, the contracted code returns about 100,000 other values on
+# the quick corpus and not one wrong sign (clang 16, 17 and 18 at -O1, -O2
+# and -O3, with and without the vectorizers; clang 18 and 21 at -O2 and -Os):
+# such a build would not be a negative control for the sign test. The same
+# reason as -mno-avx2 on x86-64. -mtune changes cost models only; the code
+# runs on every arm64 processor.
+if(TARGET shewchuk_ref_contracted AND CMAKE_C_COMPILER_ID STREQUAL "Clang"
+    AND target_arch MATCHES "^(aarch64|arm64|ARM64)$")
+  target_compile_options(shewchuk_ref_contracted PRIVATE -mtune=apple-m1)
+endif()
+
 # Negative control for the other half of cmake/CheckNoFma.cmake: a call to the
 # C library's fma() is found in an object that makes one (fma_call.c).
 add_library(shewchuk_fma_call OBJECT fma_call.c)
@@ -532,6 +547,27 @@ shewchuk_add_test(negative_control.no_fma_vector
   "${CMAKE_COMMAND}" "-DOBJECT=$<TARGET_OBJECTS:shewchuk_fma_vector>" "-DARCH=${target_arch}"
   ${disassembler_args} -DEXPECT_FMA_COUNT=6 -P "${PROJECT_SOURCE_DIR}/cmake/CheckNoFma.cmake")
 set_tests_properties(negative_control.no_fma_vector PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
+
+# --- The aggregate job of the CI workflow (tools/check_ci_all_legs.sh) --------
+# all-legs, the job meant to be the one required status check, must need
+# every other job of .github/workflows/ci.yml. Its first step checks that; so
+# does ci.all_legs here, in every leg and on a developer's machine, before the
+# aggregate job gets to run. The negative control gives the check workflows
+# with a job that is not needed, in several ways of writing it, and one with
+# a needed new job (cmake/CheckCiAllLegs.cmake). Where there is a POSIX shell
+# and the workflow file; not on Windows, where a checkout may have other line
+# endings. This block depends on nothing else in this file.
+find_program(SHEWCHUK_SH sh)
+set(ci_workflow "${PROJECT_SOURCE_DIR}/.github/workflows/ci.yml")
+if(SHEWCHUK_SH AND NOT WIN32 AND EXISTS "${ci_workflow}")
+  set(ci_all_legs_args "-DSH=${SHEWCHUK_SH}"
+    "-DSCRIPT=${PROJECT_SOURCE_DIR}/tools/check_ci_all_legs.sh" "-DWORKFLOW=${ci_workflow}")
+  shewchuk_add_test(ci.all_legs
+    "${CMAKE_COMMAND}" ${ci_all_legs_args} -P "${PROJECT_SOURCE_DIR}/cmake/CheckCiAllLegs.cmake")
+  shewchuk_add_test(negative_control.ci_all_legs
+    "${CMAKE_COMMAND}" ${ci_all_legs_args} "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/ci_all_legs"
+    -P "${PROJECT_SOURCE_DIR}/cmake/CheckCiAllLegs.cmake")
+endif()
 
 if(SHEWCHUK_DEEP_TESTS)
   shewchuk_add_test(deep.library.stages test_stage_coverage deep library)
