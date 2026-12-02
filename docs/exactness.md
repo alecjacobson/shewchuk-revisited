@@ -41,10 +41,10 @@ Every claim holds only if all of these do.
 
 | # | Assumption | What enforces or checks it |
 |---|---|---|
-| 1 | `double` is IEEE 754 binary64, and every `+ - *` is one correctly rounded operation in round-to-nearest, ties-to-even. The rounding mode is never changed by the caller. | `#error` / `static_assert` on the format and on `FLT_EVAL_METHOD`. The rounding mode is the caller's responsibility: the library neither checks nor sets it. What happens under the three directed modes is pinned by `library.fp_environment.round_*`. Required there: the integer stage stays exact, and the 1996 code returns wrong signs on the corpus slice. Printed, not required: the library's own wrong signs, which so far were all decided in stages Bx and D ([The floating-point environment](#the-floating-point-environment)). Fast-Expansion-Sum specifically needs ties-to-even (paper, section 2.4). |
+| 1 | `double` is IEEE 754 binary64, and every `+ - *` is one correctly rounded operation in round-to-nearest, ties-to-even. The rounding mode is never changed by the caller. | `#error` / `static_assert` on the format and on `FLT_EVAL_METHOD`. The rounding mode is the caller's responsibility: the predicates neither check nor set it. A caller can check it with `shewchuk_fp_environment()`, which returns 0 only if the calling thread rounds to nearest ([The check](#the-check-shewchuk_fp_environment); `library.fp_environment_function.*`). What happens under the three directed modes is pinned by `library.fp_environment.round_*`. Required there: the integer stage stays exact, and the 1996 code returns wrong signs on the corpus slice. Printed, not required: the library's own wrong signs, which so far were all decided in stages Bx and D ([The floating-point environment](#the-floating-point-environment)). Fast-Expansion-Sum specifically needs ties-to-even (paper, section 2.4). |
 | 2 | Operations are evaluated as written: no contraction into fused multiply-add, no reassociation, no extended precision. | The translation unit is compiled with flags set by the project (`cmake/StrictFloatingPoint.cmake`), plus `#error` on fast-math macros. Checked after the build by `library.no_fma` (no fused multiply-add in the object code) and by the value hash. |
 | 3 | No intermediate result of a floating-point stage that decides a call overflows or underflows in a way that changes a value. The paper does not analyse overflow or underflow; it states that the four predicates neither overflow nor underflow for inputs whose exponents are in [-142, 201]. | **Enforced at run time**, see [Input domain](#input-domain): the first filter returns only under a guard that proves it, the later stages run only inside a proven exponent domain, and the integer stage decides everything else. |
-| 4 | Gradual underflow is on (no flush-to-zero, no denormals-are-zero mode), so that `x - y == 0` only if `x == y`. A difference of coordinates in the subnormal range is then exact. Such a difference can occur in a call that the first filter decides with its guard holding, and the guard's proof relies on it being exact (Lemma D of [proofs/input-domain.md](proofs/input-domain.md)); the stages behind the first filter run only inside the [floating-point domain](#input-domain), where no operation is rounded in the subnormal range, or, for stages B and C of `orient2d`, under the window of its first test. This assumption is also what keeps the first sign tests meaningful at the edge. | The caller's responsibility: the library neither checks nor sets it. What happens with flush-to-zero and with denormals-are-zero is pinned by `library.fp_environment.flush_to_zero`, `.denormals_are_zero` and `.flush_to_zero_and_denormals_are_zero`: the integer stage stays exact; `orient2d` returns zero for nonzero determinants of subnormal size; and every predicate can return the opposite nonzero sign, from its first filter with the filter's guard holding, when one subnormal difference is a factor of the term that decides the sign. Six calls of these two kinds are fixed known-wrong cases of the test ([The floating-point environment](#the-floating-point-environment)). |
+| 4 | Gradual underflow is on (no flush-to-zero, no denormals-are-zero mode), so that `x - y == 0` only if `x == y`. A difference of coordinates in the subnormal range is then exact. Such a difference can occur in a call that the first filter decides with its guard holding, and the guard's proof relies on it being exact (Lemma D of [proofs/input-domain.md](proofs/input-domain.md)); the stages behind the first filter run only inside the [floating-point domain](#input-domain), where no operation is rounded in the subnormal range, or, for stages B and C of `orient2d`, under the window of its first test. This assumption is also what keeps the first sign tests meaningful at the edge. | The caller's responsibility: the predicates neither check nor set it. A caller can check it with `shewchuk_fp_environment()`, which returns 0 only if neither mode is on, and which reports the flush-to-zero that the start-up code of a program linked with `-ffast-math` enables ([The check](#the-check-shewchuk_fp_environment); `library.fp_environment_function.*`). What happens with flush-to-zero and with denormals-are-zero is pinned by `library.fp_environment.flush_to_zero`, `.denormals_are_zero` and `.flush_to_zero_and_denormals_are_zero`: the integer stage stays exact; `orient2d` returns zero for nonzero determinants of subnormal size; and every predicate can return the opposite nonzero sign, from its first filter with the filter's guard holding, when one subnormal difference is a factor of the term that decides the sign. Six calls of these two kinds are fixed known-wrong cases of the test ([The floating-point environment](#the-floating-point-environment)). |
 | 5 | Inputs are finite. | Checked: no stage decides a call with a coordinate that is not finite, and such a call returns a NaN. |
 
 The integer stage needs none of these assumptions: it uses no floating-point
@@ -58,15 +58,17 @@ longer assumptions about the input.
 
 Assumptions 1 and 4 are about the state of the calling thread at the time of
 the call: its rounding mode, and whether results or operands in the subnormal
-range are replaced by zero (flush-to-zero, denormals-are-zero). The library
-neither checks that state nor changes it. In the default environment, the
-one a thread starts in unless start-up code of the program has changed it,
-the guarantee holds. Outside it there is no guarantee, and
+range are replaced by zero (flush-to-zero, denormals-are-zero). The
+predicates neither check that state nor change it. In the default
+environment, the one a thread starts in unless start-up code of the program
+has changed it, the guarantee holds. Outside it there is no guarantee, and
 `library.fp_environment.<mode>` (`tests/test_fp_environment.cpp`) pins what
 happens instead, one test per mode, on a slice of the corpus, on four
-families of inputs of subnormal size, and on six fixed calls. A checked
-entry point that would refuse to run in another environment does not exist
-yet (issue #4).
+families of inputs of subnormal size, and on six fixed calls. The library
+exports one function with which a caller can find out which of the two it is
+in, `shewchuk_fp_environment()`: see [The check](#the-check-shewchuk_fp_environment)
+below. A predicate that refuses to run in another environment does not
+exist: the predicates do not call that function (issue #4).
 
 Required in every mode, and so no longer only claimed:
 
@@ -177,6 +179,120 @@ call. `library.fp_environment.default` prints, per predicate, how many calls
 of this kind raise the two flags in the build at hand; it does not fail on
 them.
 
+### The check: `shewchuk_fp_environment()`
+
+`int shewchuk_fp_environment(void)` (`shewchuk::fp_environment()` in C++;
+`include/shewchuk/predicates.h`, `src/fp_environment.cpp`) tells a caller
+whether the calling thread is, at the time of the call, in the environment
+of assumptions 1 and 4, with no trap enabled. It returns 0 if so, and
+otherwise the bitwise OR of:
+
+| Constant | Value | Meaning | What a predicate called now can do |
+|---|--:|---|---|
+| `SHEWCHUK_FP_ROUNDING_NOT_NEAREST` | 1 | the rounding mode is not round-to-nearest | return a wrong sign (table above) |
+| `SHEWCHUK_FP_SUBNORMALS_ARE_ZERO` | 2 | results in the subnormal range are replaced by zero, or subnormal operands are read as zero | return a wrong sign (table above) |
+| `SHEWCHUK_FP_TRAPS_ENABLED` | 4 | at least one floating-point exception is set to trap | stop the program: the predicates raise flags on ordinary calls. The signs are not affected |
+| `SHEWCHUK_FP_UNKNOWN` | 8 | the function cannot tell: it has no way to read the environment, or all of it, on this target, or the processor is in a mode in which the predicates have not been examined | unknown |
+
+The predicates do not call it, so nothing is added to a predicate call, and
+`src/predicates.cpp` and its object code are what they were. The function
+only reads: it changes no control bit, raises and clears no exception flag,
+has no state, performs no floating-point operation (its object code on arm64
+is one read of the register and about 17 integer instructions), and can be
+called from any thread, also with traps enabled.
+
+**What is read.**
+
+| Target | Read | Tested |
+|---|---|---|
+| x86-64 (GCC, clang, MSVC) | `MXCSR`, with the `STMXCSR` intrinsic | every CI leg on x86-64 |
+| 32-bit x86 with SSE2 arithmetic (GCC, clang) | `MXCSR` | the two i386 legs |
+| arm64 (GCC, clang) | `FPCR`, with `mrs` in a volatile assembler statement | the arm64 legs, Linux and macOS |
+| arm64 (MSVC) | `FPCR`, with `_ReadStatusReg()` | written, **not tested**: nothing has compiled or run it |
+| every other target, among them 32-bit x86 with MSVC and Arm64EC | the rounding mode, with `fegetround()`; `SHEWCHUK_FP_UNKNOWN` is always set | on every CI leg, by compiling this code under another name (`library.fp_environment_function.portable`); on no such target |
+
+On a target of the last row the function never returns 0: it does not answer
+"default" for an environment it cannot see.
+
+**x86: `MXCSR`, and not the x87 control word.** The library's arithmetic on
+doubles is SSE2 arithmetic (a build for x87 arithmetic is refused, assumption
+1), and `MXCSR` is the register that governs it: rounding control,
+flush-to-zero (`FTZ`), denormals-are-zero (`DAZ`) and the six exception
+masks. It is read directly, not through `fegetround()`: glibc's
+`fegetround()` returns the rounding mode of the x87 control word only, and a
+caller can change `MXCSR` without it (`_mm_setcsr()`,
+`_MM_SET_ROUNDING_MODE()`). The x87 control word is not read at all:
+
+- on x86-64 the library's object code contains no x87 instruction;
+- on 32-bit x86 a function that returns a `double` returns it on the x87
+  register stack, which is a load and a store of a value that is a double
+  already. Neither is rounded, whatever the x87 rounding and precision
+  controls say, so those controls change nothing the library computes. An
+  unmasked x87 exception could trap on such a load only for a signalling NaN
+  or a subnormal number. That the predicates return neither is an argument
+  from the code and not a test: a NaN they return is the result of an
+  operation, hence quiet, and the value of a floating-point stage is
+  returned only inside the floating-point domain or under a guard of the
+  first filter, where a nonzero determinant is no smaller than about 2^-914.
+
+**arm64: which bits of `FPCR`.** `src/fp_environment_bits.h` decodes both
+registers by one rule: every bit is one the file names, or it sets
+`SHEWCHUK_FP_UNKNOWN`. A control bit of a later processor is therefore never
+read as "default".
+
+| Bits of `FPCR` | Reported as | Why |
+|---|---|---|
+| `RMode` (22, 23) not 00 | rounding not nearest | |
+| `FZ` (24) | subnormals are zero | flushes results, and operands unless `AH` is set |
+| `FIZ` (0), FEAT_AFP | subnormals are zero | a subnormal operand is read as zero whatever `FZ` says: what `MXCSR.DAZ` is on x86. Seen on an Apple M4: with `FIZ` alone the processor behaves as the denormals-are-zero mode of x86 |
+| `IOE`, `DZE`, `OFE`, `UFE`, `IXE` (8 to 12), `IDE` (15) | traps enabled | on a processor without trapped exceptions these bits cannot be set |
+| `AH` (1), `NEP` (2), FEAT_AFP | unknown | the alternate handling that makes arm64 arithmetic resemble x86's. `AH` changes which NaN an invalid operation returns, when underflow is detected, what `FZ` does, and what `FMAX`, `FMIN` and a few other instructions return; `NEP` makes a scalar instruction keep the upper lanes of an operand in its destination, where compiled code expects zeros. Neither changes the result of `+`, `-` or `*` on doubles that are not NaN, but the library was not compiled for a thread that has them set, and no CI runner has FEAT_AFP |
+| `DN` (25), `AHP` (26), `FZ16` (19), `EBF` (13), `Len`, `Stride` | nothing | which NaN is returned; half precision; BFloat16; no function in AArch64 state |
+| every other bit | unknown | reserved today |
+
+One observation about `AH` and `NEP`, which the function does not go by: with
+either or both set for the whole process on an Apple M4, the Apple clang 21
+build returned the recorded value hash on the 920,000 cases of the quick
+corpus (`differential.library`) and passed `library.input_domain`. That is
+one build on one processor.
+
+**The read is not folded.** A compiler that is not told otherwise assumes
+the default environment and computes what it can at compile time. A "read"
+by way of arithmetic (is 1 + 2^-60 still 1?) is therefore folded to
+"default" before the program runs, and a read that the optimizer may take
+for a function of nothing can be merged with an earlier one across the
+caller's change of mode, once link-time optimization has put the function
+into its caller. So the register is read by an instruction the compiler does
+not model (the `STMXCSR` intrinsic, an `mrs` in a *volatile* assembler
+statement, `_ReadStatusReg()`), and the fallback, `fegetround()`, is a call
+into the C library. `library.fp_environment_function.lto_fast_math_caller`
+tests it in a caller compiled with `-O3 -ffast-math` and link-time
+optimization, into which GCC 16, LLVM clang 22 and Apple clang 21 inline the
+function on arm64 (three reads of `FPCR` in the caller's disassembly, one
+before, one inside and one after the change of mode).
+
+**What the function cannot know.**
+
+- Anything but the present state of the calling thread. Code that runs after
+  the check can change the environment: a library call, a signal handler,
+  the start-up code of a module loaded later. Every thread has its own
+  environment, and what a new thread starts with is the platform's choice.
+- How the library was built. A 0 says nothing about assumption 2: a library
+  compiled with contraction or fast-math returns wrong signs in the default
+  environment ([building.md](building.md)).
+- Whether a trap that is enabled would fire on a given call.
+
+**Start-up code of fast-math programs.** A program linked with `-ffast-math`
+by GCC or clang on Linux starts with flush-to-zero enabled for the whole
+process (`crtfastmath.o`). That is the way most callers get into a foreign
+environment without having asked for one, and the function reports it:
+`library.fp_environment_function.fast_math_start_up` links such a program,
+asks before anything else has run, and requires both that the processor
+flushes and that the function said so.
+
+Tested by `library.fp_environment_function.*`, with a negative control
+([testing.md](testing.md#the-function-that-reports-the-environment)).
+
 ### Callers' flags and link-time optimization
 
 Assumption 2 is about the library's translation unit only. Code that calls
@@ -204,7 +320,9 @@ compiled (for example passing `-fp-contract=fast` to the LLVM back end
 through the linker), and compiling `src/predicates.cpp` outside the project's
 build system without the flags of `cmake/StrictFloatingPoint.cmake`. A
 program linked with `-ffast-math` may also start with flush-to-zero enabled
-(GCC links `crtfastmath.o` on some targets), which is assumption 4.
+(GCC links `crtfastmath.o` on some targets), which is assumption 4, and
+which [`shewchuk_fp_environment()`](#the-check-shewchuk_fp_environment)
+reports.
 
 Which builds are tested, which are refused at configure or compile time, and
 which are neither is listed in

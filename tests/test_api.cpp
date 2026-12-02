@@ -79,6 +79,23 @@ int main() {
     CHECK(sign(value) == 0);
   }
 
+  // The floating-point environment of this thread: nothing has changed it,
+  // so it is the one the predicates are exact in, and the function says so
+  // under both names. (What it returns in other environments:
+  // test_fp_environment_function.cpp.)
+  static_assert(SHEWCHUK_FP_ROUNDING_NOT_NEAREST != 0 && SHEWCHUK_FP_SUBNORMALS_ARE_ZERO != 0 &&
+                SHEWCHUK_FP_TRAPS_ENABLED != 0 && SHEWCHUK_FP_UNKNOWN != 0);
+  static_assert((SHEWCHUK_FP_ROUNDING_NOT_NEAREST | SHEWCHUK_FP_SUBNORMALS_ARE_ZERO |
+                 SHEWCHUK_FP_TRAPS_ENABLED | SHEWCHUK_FP_UNKNOWN) ==
+                SHEWCHUK_FP_ROUNDING_NOT_NEAREST + SHEWCHUK_FP_SUBNORMALS_ARE_ZERO +
+                    SHEWCHUK_FP_TRAPS_ENABLED + SHEWCHUK_FP_UNKNOWN);
+  static_assert(shewchuk::fp_rounding_not_nearest == SHEWCHUK_FP_ROUNDING_NOT_NEAREST &&
+                shewchuk::fp_subnormals_are_zero == SHEWCHUK_FP_SUBNORMALS_ARE_ZERO &&
+                shewchuk::fp_traps_enabled == SHEWCHUK_FP_TRAPS_ENABLED &&
+                shewchuk::fp_unknown == SHEWCHUK_FP_UNKNOWN);
+  CHECK(shewchuk_fp_environment() == 0);
+  CHECK(shewchuk::fp_environment() == 0);
+
   // The 1996 names, called the 1996 way: exactinit() first (a no-op here),
   // non-const points.
   double pa[2] = {0.0, 0.0}, pb[2] = {1.0, 0.0}, pc[2] = {0.0, 1.0}, pd[2] = {0.25, 0.25};
