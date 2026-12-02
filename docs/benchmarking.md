@@ -115,9 +115,11 @@ when all difference tails are zero; D: the exact stage). The inputs come from
 the generator families of the test corpus (`tests/generators.cpp`), looked up
 by name.
 
-The tags name the reference's stages. The library decides most inputs tagged
-B, Bx, C or D (for `orient2d`: those tagged D) in its exact integer stage
-instead, in the tier their width selects (`docs/proofs/integer-stage.md`):
+The tags name the reference's stages. The library has no stages B, C and D
+of `orient3d`, `incircle` and `insphere`: it decides every input with those
+tags in its exact integer stage, in the tier their width selects
+(`docs/proofs/integer-stage.md`). `orient2d` keeps its stages B and C, and
+the integer stage decides the inputs tagged D:
 the `near_degenerate`, `degenerate_*`, `stage_B`, `stage_Bx` and `stage_C`
 inputs are at most 64 bits wide (tier 1, a few in tier 2) and the `stage_D`
 inputs 88 to 126 bits (tier 2, a few in tier 3). The `wide_exponents` inputs
@@ -205,14 +207,18 @@ the stage filter.
 
 One class of input is in none of the workloads above: near-degenerate cases
 whose coordinates span more than 317 bits, the widest the fast tiers of the
-integer stage hold. Such a call is decided by the adaptive stages of 1996 if
-its coordinates are inside the floating-point domain
+integer stage hold. Such a call of `orient3d`, `incircle` or `insphere` is
+decided by the wide tier of the integer stage, which computes with as many
+limbs as the width needs. A call of `orient2d` is decided by stage D of 1996
+if its coordinates are inside the floating-point domain
 ([proofs/input-domain.md](proofs/input-domain.md), section 5) and by the wide
-tier of the integer stage, which computes with as many limbs as the width
-needs, if they are not. The `sliver` workloads are a micro-benchmark of
-exactly that class. They are opt-in: a run measures them only when they are
-named with `--workload`, so the standard set, the result files and the charts
-are unaffected.
+tier if they are not. The 1996 code decides all of them in its adaptive
+stages, and so did the library, inside the floating-point domain, until
+those stages of the three predicates were removed: [what that
+cost](#the-sliver-before-and-after) is below. The `sliver` workloads are a
+micro-benchmark of exactly that class. They are opt-in: a run measures them
+only when they are named with `--workload`, so the standard set, the result
+files and the charts are unaffected.
 
 | Workload | Definition |
 |---|---|
@@ -247,6 +253,64 @@ The shifted workloads draw the same cases as the workloads they are named
 after. The reference classifies each case before the shift (it is not exact
 outside the floating-point domain), and the checksum of a shifted workload is
 the reference's on the unshifted cases, which have the same signs.
+
+#### The sliver, before and after
+
+Until the adaptive stages B, C and D of 1996 were removed from `orient3d`,
+`incircle` and `insphere`, they decided the sliver inside the floating-point
+domain. This is what the removal cost and gained on exactly that class: CPU
+cycles per call with the 1996 stages → with the wide tier, and the ratio
+(12 interleaved rounds of `tools/compare_revs.py`, Apple M4):
+
+| predicate | workload | Apple clang 21 | GCC 16 | LLVM 22 |
+|---|---|--:|--:|--:|
+| orient3d | `sliver` | 1,878 → 2,083 (1.11) | 1,792 → 2,034 (1.14) | 1,850 → 2,054 (1.11) |
+| orient3d | `sliver_B` | 479.1 → 2,072 (4.32) | 451.2 → 2,050 (4.54) | 477.5 → 2,039 (4.26) |
+| orient3d | `sliver_Bx` | 452.9 → 2,068 (4.57) | 421.0 → 1,993 (4.75) | 450.3 → 2,034 (4.52) |
+| orient3d | `sliver_C` | 715.2 → 2,098 (2.93) | 686.1 → 2,035 (2.96) | 729.4 → 2,062 (2.82) |
+| orient3d | `sliver_D` | 4,095 → 2,099 (0.51) | 4,077 → 2,073 (0.51) | 4,128 → 2,061 (0.50) |
+| orient3d | `sliver_widest` | 1,832 → 3,194 (1.74) | 1,795 → 3,182 (1.77) | 1,755 → 3,199 (1.82) |
+| incircle | `sliver` | 4,026 → 3,271 (0.81) | 4,014 → 3,243 (0.81) | 4,119 → 3,232 (0.78) |
+| incircle | `sliver_B` | 354.0 → 3,232 (9.13) | 338.7 → 3,252 (9.60) | 388.1 → 3,195 (8.23) |
+| incircle | `sliver_Bx` | 1,076 → 3,262 (3.03) | 1,066 → 3,217 (3.02) | 1,112 → 3,222 (2.90) |
+| incircle | `sliver_C` | 1,772 → 3,288 (1.86) | 1,770 → 3,238 (1.83) | 1,843 → 3,249 (1.76) |
+| incircle | `sliver_D` | 11,379 → 3,284 (0.29) | 11,282 → 3,269 (0.29) | 11,630 → 3,240 (0.28) |
+| incircle | `sliver_widest` | 4,128 → 4,228 (1.02) | 4,027 → 4,506 (1.12) | 4,177 → 4,292 (1.03) |
+| insphere | `sliver` | 21,197 → 9,564 (0.45) | 21,211 → 9,343 (0.44) | 21,446 → 9,423 (0.44) |
+| insphere | `sliver_B` | 3,022 → 9,508 (3.15) | 3,014 → 9,364 (3.10) | 3,018 → 9,358 (3.10) |
+| insphere | `sliver_Bx` | 3,696 → 9,458 (2.56) | 3,697 → 9,303 (2.51) | 3,673 → 9,316 (2.53) |
+| insphere | `sliver_C` | 9,398 → 9,642 (1.02) | 9,394 → 9,341 (0.99) | 9,411 → 9,480 (1.01) |
+| insphere | `sliver_D` | 46,669 → 9,618 (0.21) | 46,822 → 9,384 (0.20) | 47,258 → 9,454 (0.20) |
+| insphere | `sliver_widest` | 20,424 → 9,569 (0.47) | 20,378 → 9,399 (0.46) | 20,609 → 9,415 (0.46) |
+
+- `insphere`: the wide tier takes 0.44 to 0.47 of the time, at every width
+  the domain admits. It costs the same for every case of a width; the 1996
+  stages cost 3,000 cycles where stage B decides and 47,000 where the exact
+  stage does.
+- `incircle`: 0.78 to 0.81 of the time with six limbs per difference (318 to
+  381 bits), and 1.02 to 1.12 times the time with seven (the widest the
+  domain admits). The cases stage B of 1996 decides take eight to ten times
+  as long, the cases its exact stage decides take 0.28 of the time.
+- `orient3d`: slower on average, 1.11 to 1.14 times the time with six limbs
+  and 1.74 to 1.82 times with eight (the widest the domain admits). Its 1996
+  stages are cheap: two thirds of these cases cost them 420 to 730 cycles,
+  and only the cases of the exact stage (a third) cost more than the wide
+  tier, twice as much. The stages were removed all the same: the class is
+  not reached by any of the standard workloads, the predicate then has one
+  route behind its first filter like the other two, and its worst case
+  halves. Keeping `orient3dadapt()` is the alternative (about 8 KB of code).
+- `orient2d` keeps stage D: 210 to 220 cycles, against 456 to 475 for the
+  wide tier at the same width (`sliver_shifted`) and 1,066 to 1,088 at 633
+  to 654 bits (`sliver_widest_shifted`).
+
+The other way to decide the sliver without the 1996 stages, more fast tiers
+compiled for a fixed number of limbs (6, 7 and 8, in front of the wide
+tier), was measured as well and not taken. It is faster than the wide tier,
+0.52 to 0.68 of its time, and faster than the 1996 stages except for
+`orient3d` at eight limbs (1.13 to 1.17 times their time); for `orient2d` a
+compiled tier with six limbs takes 270 to 312 cycles, more than stage D. It
+costs about 36 KB of code per tier (108 KB for the three with Apple clang,
+on a library of 124 KB), for a class of input that no workload here reaches.
 
 ## Comparing two revisions
 

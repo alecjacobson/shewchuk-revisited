@@ -446,8 +446,15 @@ and `high` have no meaning; `prefer_floating_point` excludes that case and tier 
 
 In `predicates.cpp` the stage is called
 - when stage A of `orient3d`, `incircle` or `insphere` has not certified the
-  sign (`*_after_filter()`), with the default request; a refusal leads to the
-  adaptive stages of 1996, with the arguments they always received;
+  sign (`*_after_filter()`), with the default request; on a refusal, which
+  can only be for `W > 317` inside the floating-point domain, the stage is
+  called a second time with `always_exact`, and the wide tier decides. So
+  behind the first filter of these three predicates **the stage decides every
+  finite input**; they have no other stage. (Until the adaptive stages of
+  1996 were removed from them, a refusal led to those. The second call scales
+  the coordinates again: a few percent of what the wide tier costs, and the
+  code of the first call, the one that matters for speed, stays what it
+  was.);
 - when stage A has certified the sign but its guard does not hold
   (`*_guard_failed()`), with `prefer_floating_point`; a refusal means that
   stage A was valid, and its value is returned;
@@ -460,9 +467,10 @@ In `predicates.cpp` the stage is called
 `not_finite` makes every caller return a NaN.
 
 The library built without the integer stage and without the input-domain
-guard (`SHEWCHUK_PREDICATES_NO_INTEGER_STAGE`, test only) still returns the
-1996 values bit for bit on the whole corpus
-(`differential.library_expansion_only`).
+guard (`SHEWCHUK_PREDICATES_NO_INTEGER_STAGE`, test only) has `orient2d`
+only, the one predicate that has stages besides the first filter and the
+integer stage. It still returns the 1996 values bit for bit on the whole
+corpus (`differential.library_expansion_only`).
 
 ## 8. Undefined behavior audit
 

@@ -32,8 +32,8 @@ struct Tier {
 // printed by `differential --impl reference --tier <name>` and
 // `differential --impl library --integer-stage --tier <name>`.
 inline constexpr Tier TIERS[] = {
-    {"quick", 10000, 0x72db943ef4f693b1, 0x3469fcc079369794, 0x7ffb548117ad8342},
-    {"deep", 200000, 0x4d074c83b330aa60, 0x74d6e8c9edb26b2b, 0x186f72b80166ad0f},
+    {"quick", 10000, 0x72db943ef4f693b1, 0x3469fcc079369794, 0xd622e89fadaf1a5f},
+    {"deep", 200000, 0x4d074c83b330aa60, 0x74d6e8c9edb26b2b, 0x35c3611059ff66f6},
 };
 
 inline const Tier* find_tier(const char* name) {

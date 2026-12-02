@@ -38,8 +38,9 @@ SHEWCHUK_REF_DECLARE(shewchuk_default_flags_)
                           const double* pd);                                           \
   double prefix##insphere(const double* pa, const double* pb, const double* pc,        \
                           const double* pd, const double* pe);
-SHEWCHUK_TEST_DECLARE_LIBRARY(shewchuk_expansion_only_)
 SHEWCHUK_TEST_DECLARE_LIBRARY(shewchuk_portable_)
+// The build without the integer stage has orient2d only.
+double shewchuk_expansion_only_orient2d(const double* pa, const double* pb, const double* pc);
 }
 
 namespace shewchuk_test {
@@ -202,18 +203,19 @@ const std::vector<Implementation>& all_implementations() {
       {"reference_staged", "the same file with stage-recording instrumentation (test only)",
        staged_orient2d, staged_orient3d, staged_incircle, staged_insphere, always_available},
       {"library",
-       "the library (src/predicates.cpp): the 1996 filter, the exact integer stage, then the "
-       "1996 adaptive stages",
+       "the library (src/predicates.cpp): the 1996 first filter and the exact integer stage "
+       "(orient2d: the 1996 stages B and C before it and stage D behind it)",
        shewchuk_orient2d, shewchuk_orient3d, shewchuk_incircle, shewchuk_insphere,
        always_available},
       {"library_hooked", "the library's test-only build with stage recording",
        shewchuk_hooked_orient2d, shewchuk_hooked_orient3d, shewchuk_hooked_incircle,
        shewchuk_hooked_insphere, always_available},
+      // The other three predicates have no stage behind their first filter
+      // without the integer stage: they are not in this build.
       {"library_expansion_only",
-       "the library built without its integer stage (test only): bit-identical port of the "
-       "reference",
-       shewchuk_expansion_only_orient2d, shewchuk_expansion_only_orient3d,
-       shewchuk_expansion_only_incircle, shewchuk_expansion_only_insphere, always_available},
+       "orient2d of the library built without its integer stage and its guard (test only): "
+       "bit-identical port of the reference's orient2d",
+       shewchuk_expansion_only_orient2d, nullptr, nullptr, nullptr, always_available},
       {"library_portable",
        "the library with the portable 64x64->128 multiplication forced in its integer stage "
        "(test only)",

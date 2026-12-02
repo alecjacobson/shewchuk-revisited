@@ -64,7 +64,9 @@ function(shewchuk_add_library_variant target prefix)
   target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/include")
   target_link_libraries(${target} PRIVATE shewchuk_strict_fp shewchuk_sanitize)
 endfunction()
-# Without the exact integer stage: must return the 1996 values bit for bit.
+# Without the exact integer stage and the input-domain guard: orient2d alone
+# (the other predicates have nothing behind their first filter without the
+# integer stage), which must return the 1996 values bit for bit.
 shewchuk_add_library_variant(shewchuk_predicates_expansion_only shewchuk_expansion_only_
   SHEWCHUK_PREDICATES_NO_INTEGER_STAGE)
 # With the integer stage's portable arithmetic (the one compilers without a
@@ -148,7 +150,7 @@ foreach(name test_oracle test_oracle_gmp test_stage_coverage differential
   add_executable(${name} ${name}.cpp)
   target_link_libraries(${name} PRIVATE shewchuk_test_support)
   if(MSVC)
-    # insphereexact() alone needs about 180 KB of stack.
+    # insphereexact() of the pristine reference alone needs about 180 KB of stack.
     target_link_options(${name} PRIVATE /STACK:8388608)
   endif()
 endforeach()
@@ -162,7 +164,7 @@ function(shewchuk_add_integer_stage_test target)
   target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/src")
   target_compile_definitions(${target} PRIVATE SHEWCHUK_INTEGER_STAGE_TEST_HOOKS ${ARGN})
   if(MSVC)
-    # It also calls the library, whose insphereexact() needs about 180 KB.
+    # It also calls the pristine reference, whose insphereexact() needs about 180 KB.
     target_link_options(${target} PRIVATE /STACK:8388608)
   endif()
 endfunction()
@@ -313,16 +315,16 @@ shewchuk_add_test(library.threads test_threads)
 shewchuk_add_test(library.stages test_stage_coverage quick library)
 shewchuk_add_test(library.orient2d_first_test test_orient2d_first_test)
 shewchuk_add_test(library.input_domain test_input_domain)
-# Without its integer stage the library is a refactoring of the 1996 code:
-# every value must equal the reference's, and the value hash must equal the
-# recorded one.
+# Without its integer stage and its guard, orient2d of the library is a
+# refactoring of the 1996 code: every value must equal the reference's. (The
+# other three predicates are not in that build.)
 shewchuk_add_test(differential.library_expansion_only
   differential --impl library_expansion_only --tier quick --check-golden --require-identical)
-# With it (the shipped library): zero sign mismatches, and every value is the
-# one the integer-stage contract fixes (differential.cpp): the reference's
-# when the first filter or a 1996 stage decides, exactly -1, 0 or +1 when the
-# integer stage does. The hash of those values is recorded too, and the build
-# with the portable multiplication must reproduce it.
+# The shipped library: zero sign mismatches, and every value is the one the
+# integer-stage contract fixes (differential.cpp): the reference's when the
+# first filter or a 1996 stage of orient2d decides, exactly -1, 0 or +1 when
+# the integer stage does. The hash of those values is recorded too, and the
+# build with the portable multiplication must reproduce it.
 shewchuk_add_test(differential.library
   differential --impl library --tier quick --check-golden --integer-stage)
 shewchuk_add_test(differential.library_hooked

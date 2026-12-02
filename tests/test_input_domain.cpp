@@ -39,23 +39,40 @@
 //                 range of the format, with repeated coordinates;
 //   the reproducer of the wrong nonzero sign that was reported for insphere.
 //
+// And one family INSIDE the floating-point domain, beyond the corpus:
+//
+//   sliver        near-degenerate cases wider than the fast tiers of the
+//                 integer stage hold (318 bits and more), from there to the
+//                 widest the floating-point domain of each predicate admits
+//                 (about 659, 506, 430 and 384 bits). The calls of this
+//                 class that the first filter leaves open are decided by the
+//                 wide tier of the integer stage with 6 to 8 limbs per
+//                 coordinate difference (orient2d: by its stage D); the
+//                 corpus has them at the narrow end only.
+//
 // Scaling by a power of two is exact as long as no coordinate overflows or
 // loses a bit, and cannot change the sign; all other inputs are simply
 // handed to the oracle, which accepts any finite double.
 //
-// Negative control: the pristine 1996 code, and the library built without
-// its guard and integer stage, are run on the same inputs and must be CAUGHT
-// returning wrong results in every family. Without that, a pass of the
-// library would say nothing.
+// Negative control: the pristine 1996 code, and orient2d of the library
+// built without its guard and integer stage, are run on the same inputs and
+// must be CAUGHT returning wrong results in every family outside the
+// floating-point domain. Without that, a pass of the library would say
+// nothing. In the sliver family, which is inside that domain, they must be
+// exact: there the 1996 arithmetic is valid, which is why the library may
+// use it.
 //
 // Routing: the library's test-only build reports which stage decided each
 // call and how the call got there. On every case the test checks that the
 // route is one the proof allows (a floating-point stage behind the first
-// filter only inside the floating-point domain; the integer tier that the
-// width selects), that the test-only build returns the shipped library's
-// value, and, over the whole run, that every new route was taken often: the
-// guard rejecting a certified filter, the recheck accepting one, the fast
-// integer tiers outside the floating-point domain, the wide tier.
+// filter: orient2d only, and only inside the floating-point domain or under
+// the window of its first test; the integer tier that the width selects,
+// with the width the test computes itself), that the test-only build returns
+// the shipped library's value, and, over the whole run, that every route was
+// taken often: the guard rejecting a certified filter, the recheck accepting
+// one, the fast integer tiers inside and outside the floating-point domain,
+// the wide tier inside and outside it, with every number of limbs the domain
+// leaves to it.
 //
 // No underflow or overflow inside the floating-point domain: at the edges of
 // that domain, a call that a floating-point stage decides must not raise the
@@ -72,6 +89,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <limits>
+#include <string>
 #include <vector>
 
 #include "shewchuk/predicates.h"
@@ -146,29 +164,36 @@ struct Tally {
   long wrong() const { return wrong_sign + not_finite; }
 };
 
-enum Family { UPPER, LOWER, AXES, SPIKES, SUBNORMAL, FULL_RANGE, NUM_FAMILIES };
-const char* const FAMILY_NAME[NUM_FAMILIES] = {"upper sweep", "lower sweep", "axes",
-                                               "spikes",      "subnormal",   "full range"};
+enum Family { UPPER, LOWER, AXES, SPIKES, SUBNORMAL, FULL_RANGE, SLIVER, NUM_FAMILIES };
+const char* const FAMILY_NAME[NUM_FAMILIES] = {"upper sweep", "lower sweep", "axes",      "spikes",
+                                               "subnormal",   "full range",  "sliver"};
+// The sliver family is inside the floating-point domain; the others are
+// outside the range of the 1996 paper.
+bool inside_domain_family(int family) { return family == SLIVER; }
 
 // Columns of the route table: how a call of the library was decided.
 enum Route {
   ROUTE_LEAF,          // the first test, its guard held
   ROUTE_ZERO,          // orient2d: two zero products with a zero factor each
   ROUTE_RECHECKED,     // filter certified, guard failed, inside the domain
-  ROUTE_FLOATING,      // an adaptive floating-point stage (B, Bx, C, D)
+  ROUTE_FLOATING,      // orient2d: a floating-point stage behind the first test (B, Bx, C, D)
   ROUTE_TIER_IN,       // a fast integer tier, input inside the domain
   ROUTE_TIER_OUT,      // a fast integer tier, input outside the domain
-  ROUTE_WIDE,          // the wide integer tier
+  ROUTE_WIDE_IN,       // the wide integer tier, input inside the domain (not orient2d)
+  ROUTE_WIDE_OUT,      // the wide integer tier, input outside the domain
   NUM_ROUTES
 };
-const char* const ROUTE_NAME[NUM_ROUTES] = {"leaf", "zero", "recheck", "B-D", "tier/in",
-                                            "tier/out", "wide"};
+const char* const ROUTE_NAME[NUM_ROUTES] = {"leaf",    "zero",     "recheck", "B-D",
+                                            "tier/in", "tier/out", "wide/in", "wide/out"};
 
 struct Totals {
   Tally library[NUM_PREDS][NUM_FAMILIES];
   Tally reference[NUM_PREDS][NUM_FAMILIES];
   Tally unguarded[NUM_PREDS][NUM_FAMILIES];
   long routes[NUM_PREDS][NUM_ROUTES] = {};
+  // Calls the wide tier decided, outside [0] and inside [1] the
+  // floating-point domain, by the number of limbs per coordinate difference.
+  long wide_limbs[NUM_PREDS][2][INTEGER_STAGE_WIDE_TIER + 1] = {};
   // Calls the library's first test did not return although the 1996 code's
   // did; and how many of them the recheck then returned after all.
   long guard_rejections[NUM_PREDS] = {};
@@ -233,10 +258,13 @@ void run_case(const Subjects& subjects, Totals& totals, Family family, Pred pred
   const double reference_value = subjects.reference->call(pred, c);
   count(totals.reference[pred][family], reference_value, exact);
   if (reference_tally) count(*reference_tally, reference_value, exact);
-  count(totals.unguarded[pred][family], subjects.unguarded->call(pred, c), exact);
+  if (subjects.unguarded->has(pred)) {
+    count(totals.unguarded[pred][family], subjects.unguarded->call(pred, c), exact);
+  }
 
   // The route, from the test-only build.
   shewchuk_hooked_last_integer_tier = -1;
+  shewchuk_hooked_last_integer_width = -1;
   shewchuk_hooked_last_path = -1;
   int stage = -1;
   const double hooked = staged_library_call(pred, c, &stage);
@@ -245,18 +273,28 @@ void run_case(const Subjects& subjects, Totals& totals, Family family, Pred pred
   if (std::memcmp(&hooked, &value, sizeof value) != 0) totals.hook_value_differences++;
 
   const bool in_domain = in_floating_point_domain(pred, c);
+  const int width = width_of(c, NUM_COORDS[pred]);
   const bool floating_stage =
       stage == STAGE_B || stage == STAGE_BX || stage == STAGE_C || stage == STAGE_D;
   bool allowed = true;
   Route route = ROUTE_LEAF;
   if (stage == STAGE_I) {
-    // The tier is the one the width and the domain select (tests/width.h):
-    // a fast tier by width, the wide tier only outside the domain. The
-    // integer stage is asked behind the first filter; for orient2d, also
-    // behind the window of the first test.
+    // The tier is the one the width selects (tests/width.h): a fast tier up
+    // to 317 bits, the wide tier beyond (never for orient2d inside the
+    // domain, where its stage D decides), and the stage worked with the
+    // width this test computes. The integer stage is asked behind the first
+    // filter; for orient2d, also behind the window of the first test.
     allowed = tier != 0 && tier == expected_integer_tier(pred, c) &&
+              shewchuk_hooked_last_integer_width == width &&
               (path == SHEWCHUK_PATH_AFTER || (pred == ORIENT2D && path == SHEWCHUK_PATH_LEAF));
-    route = tier == INTEGER_STAGE_WIDE_TIER ? ROUTE_WIDE : in_domain ? ROUTE_TIER_IN : ROUTE_TIER_OUT;
+    if (tier == INTEGER_STAGE_WIDE_TIER) {
+      route = in_domain ? ROUTE_WIDE_IN : ROUTE_WIDE_OUT;
+      if (width > INTEGER_STAGE_MAX_WIDTH && width <= MAX_FINITE_WIDTH) {
+        totals.wide_limbs[pred][in_domain][wide_tier_limbs(width)]++;
+      }
+    } else {
+      route = in_domain ? ROUTE_TIER_IN : ROUTE_TIER_OUT;
+    }
   } else if (path == SHEWCHUK_PATH_RECHECKED) {
     allowed = in_domain && (stage == STAGE_A || stage == STAGE_A0);
     route = ROUTE_RECHECKED;
@@ -264,10 +302,13 @@ void run_case(const Subjects& subjects, Totals& totals, Family family, Pred pred
     allowed = pred == ORIENT2D && stage == STAGE_A0 && exact == 0;
     route = ROUTE_ZERO;
   } else if (floating_stage) {
-    // Behind the first filter, floating-point arithmetic only inside the
-    // domain. orient2d's stages B, Bx and C may also run under the window of
-    // its first test (path LEAF); its stage D may not.
-    allowed = in_domain || (pred == ORIENT2D && stage != STAGE_D && path == SHEWCHUK_PATH_LEAF);
+    // Behind its first test only orient2d has floating-point stages. B, Bx
+    // and C run inside the domain or under the window of the first test
+    // (path LEAF). Stage D runs only inside the domain, and only on a call
+    // the integer stage left to it: wider than the fast tiers hold.
+    allowed = pred == ORIENT2D &&
+              (stage == STAGE_D ? in_domain && expected_integer_tier(pred, c) == 0
+                                : in_domain || path == SHEWCHUK_PATH_LEAF);
     route = ROUTE_FLOATING;
   } else {
     allowed = path == SHEWCHUK_PATH_LEAF && (stage == STAGE_A || stage == STAGE_A0);
@@ -453,14 +494,20 @@ void full_range(const Subjects& subjects, Totals& totals, Rng& r, long per_predi
     const Pred pred = static_cast<Pred>(p);
     for (long n = 0; n < per_predicate; n++) {
       double c[MAX_COORDS];
-      const int style = static_cast<int>(r.below(4));
+      const int style = static_cast<int>(r.below(5));
+      // For the last style: a window of exponents of any size, anywhere, so
+      // that the widths, and with them the number of limbs the wide tier
+      // works with, are spread over everything a finite input can have.
+      const int span = r.range(250, 2045);
+      const int base = r.range(-1022, 1023 - span);
       for (int i = 0; i < NUM_COORDS[p]; i++) {
         int e;
         switch (style) {
           case 0: e = r.range(-1022, 1023); break;                     // anywhere
           case 1: e = r.coin() ? r.range(900, 1023) : r.range(-1022, -900); break;  // both ends
           case 2: e = r.range(-1022, -400); break;                     // tiny, far apart
-          default: e = r.range(300, 1023); break;                      // huge, far apart
+          case 3: e = r.range(300, 1023); break;                       // huge, far apart
+          default: e = r.coin() ? base : base + span; break;           // two ends of a window
         }
         c[i] = r.coin() ? r.with_exponent(e) : r.with_exponent_short(e, r.range(1, 8));
         if (r.below(10) == 0) c[i] = 0.0;
@@ -470,6 +517,56 @@ void full_range(const Subjects& subjects, Totals& totals, Rng& r, long per_predi
       run_case(subjects, totals, FULL_RANGE, pred, c);
     }
   }
+}
+
+// The sliver: near-degenerate cases inside the floating-point domain that are
+// wider than the fast tiers of the integer stage hold. The cases of the
+// "wide_span" configurations (generators.cpp) with their two exponent bands
+// moved apart in steps, from just past the fast tiers to the edge of the
+// domain of each predicate. Returns the number of cases run for `pred`.
+long sliver(const Subjects& subjects, Totals& totals, Pred pred, long budget) {
+  // The lowest exponent the domain admits for the lowest set bit of a
+  // coordinate (-457, -304, -228, -182), and the largest exponent of a low
+  // band that stays above it: a full significand reaches 52 binades down, the
+  // configurations shift values by up to three, one to spare.
+  const int lowest_bit = -((-FLOATING_POINT_MIN_GRID) / DEGREE[pred]);
+  const int low_limit = -lowest_bit - 56;
+  const int high_limit = FLOATING_POINT_MAX_EXPONENT - 4;
+  // A case with values of both bands is about high + low + 55 bits wide.
+  const int first_target = INTEGER_STAGE_MAX_WIDTH + 8, step = 10;
+  const int last_target = (low_limit - 5) + (high_limit - 4) + 55;
+  const int targets = (last_target - first_target) / step + 1;
+  const long per_generator = budget / (5 * targets) + 1;
+  long cases = 0, skipped = 0;
+  for (int target = first_target; target <= last_target; target += step) {
+    int low = (target - 55) / 2;
+    low = std::max(low, target - 55 - (high_limit - 4));
+    low = std::min(low, low_limit - 5);
+    const int high = target - 55 - low;
+    const std::vector<Generator> generators = span_generators(
+        pred, "sliver_" + std::to_string(target), low, low + 5, high, high + 4);
+    for (const Generator& generator : generators) {
+      Hash64 seed;
+      for (char ch : generator.name) seed.add(static_cast<unsigned char>(ch));
+      Rng rng(seed.value());
+      for (long i = 0; i < per_generator; i++) {
+        double c[MAX_COORDS];
+        generator.fn(rng, c);
+        // Cases whose values all come from one band are narrow.
+        if (!in_floating_point_domain(pred, c) ||
+            width_of(c, NUM_COORDS[pred]) <= INTEGER_STAGE_MAX_WIDTH) {
+          skipped++;
+          continue;
+        }
+        run_case(subjects, totals, SLIVER, pred, c);
+        cases++;
+      }
+    }
+  }
+  std::printf("%-9s sliver: %ld cases from %d pairs of exponent bands (%ld drawn cases were "
+              "narrow or outside the floating-point domain)\n",
+              PRED_NAME[pred], cases, targets, skipped);
+  return cases;
 }
 
 // ---------------------------------------------------------------------------
@@ -514,8 +611,9 @@ void flags_at_the_edge(Totals& totals, const std::vector<Case>& cases) {
   }
 }
 
-// The same check must be able to fail: far outside the domain the unguarded
-// floating-point stages do underflow and overflow, and the flags say so.
+// The same check must be able to fail: far outside the domain the
+// floating-point stages of 1996, without a guard, do underflow and overflow,
+// and the flags say so.
 long flags_outside(const Subjects& subjects, const std::vector<Case>& cases) {
   long raised = 0;
   for (const Case& one : cases) {
@@ -523,7 +621,7 @@ long flags_outside(const Subjects& subjects, const std::vector<Case>& cases) {
       double scaled[MAX_COORDS];
       if (!rescale(one, k, scaled)) continue;
       std::feclearexcept(FE_UNDERFLOW | FE_OVERFLOW);
-      subjects.unguarded->call(one.pred, scaled);
+      subjects.reference->call(one.pred, scaled);
       if (std::fetestexcept(FE_UNDERFLOW | FE_OVERFLOW) != 0) raised++;
     }
   }
@@ -553,14 +651,11 @@ void reproducer(const Subjects& subjects) {
   for (int i = 0; i < 15; i++) c[i] = from_bits(bits[i]);
   const int exact = oracle_sign(INSPHERE, c);
   const double reference = subjects.reference->call(INSPHERE, c);
-  const double unguarded = subjects.unguarded->call(INSPHERE, c);
   const double library = subjects.library->call(INSPHERE, c);
-  std::printf("reported insphere case: exact sign %d, 1996 code %a, library without guard %a, "
-              "library %a\n",
-              exact, reference, unguarded, library);
+  std::printf("reported insphere case: exact sign %d, 1996 code %a, library %a\n", exact,
+              reference, library);
   CHECK(exact == -1);
   CHECK(reference > 0.0);  // the opposite sign, silently
-  CHECK(unguarded > 0.0);
   CHECK(library < 0.0);
 }
 
@@ -683,6 +778,7 @@ void print_first_wrong(Pred pred, const Outcome& o, bool* printed) {
 void print_sweep(const Implementation& implementation, const std::vector<Case>& cases, int step) {
   for (int p = 0; p < NUM_PREDS; p++) {
     const Pred pred = static_cast<Pred>(p);
+    if (!implementation.has(pred)) continue;
     bool printed_upper = false, printed_lower = false;
     std::printf("%s, largest coordinate exponent T: cases, wrong sign, not finite\n",
                 PRED_NAME[p]);
@@ -745,9 +841,12 @@ int main(int argc, char** argv) {
   Subjects subjects;
   subjects.library = find_implementation("library");
   subjects.reference = &reference_implementation();
-  // The library without its guard and its integer stage: the floating-point
-  // stages of 1996 alone.
+  // orient2d of the library without its guard and its integer stage: the
+  // floating-point stages of 1996 alone. (The other predicates have no such
+  // build: without the integer stage nothing follows their first filter.)
   subjects.unguarded = find_implementation("library_expansion_only");
+  CHECK(subjects.unguarded->has(ORIENT2D) && !subjects.unguarded->has(ORIENT3D) &&
+        !subjects.unguarded->has(INCIRCLE) && !subjects.unguarded->has(INSPHERE));
   const std::vector<Case> cases = collect_cases();
   std::printf("%zu corpus cases in the slice\n", cases.size());
   CHECK(cases.size() > 1000);
@@ -759,10 +858,15 @@ int main(int argc, char** argv) {
   spikes(subjects, totals, r, deep ? 60000 : 8000);
   subnormals(subjects, totals, r, deep ? 20000 : 3000);
   full_range(subjects, totals, r, deep ? 15000 : 2000);
+  for (int p = 0; p < NUM_PREDS; p++) {
+    sliver(subjects, totals, static_cast<Pred>(p), deep ? 20000 : 3000);
+  }
 
   print_tallies("the library", totals.library);
-  print_tallies("the 1996 code (negative control)", totals.reference);
-  print_tallies("the library without guard and integer stage (negative control)",
+  print_tallies("the 1996 code (negative control; exact in the sliver family, which is inside "
+                "the floating-point domain)",
+                totals.reference);
+  print_tallies("orient2d of the library without guard and integer stage (the same control)",
                 totals.unguarded);
 
   for (int p = 0; p < NUM_PREDS; p++) {
@@ -776,10 +880,19 @@ int main(int argc, char** argv) {
       CHECK(library.cases >= 2000);
       CHECK(library.wrong_sign == 0);
       CHECK(library.not_finite == 0);
+      const Tally& unguarded = totals.unguarded[p][f];
+      CHECK(unguarded.cases == (p == ORIENT2D ? library.cases : 0));
+      if (inside_domain_family(f)) {
+        // Inside the floating-point domain the 1996 arithmetic is valid: the
+        // 1996 code is exact there, with and without the library's guard.
+        CHECK(totals.reference[p][f].wrong() == 0);
+        CHECK(unguarded.wrong() == 0);
+        continue;
+      }
       // The negative control: the same inputs do make the 1996 code fail,
       // and the library's floating-point stages alone too.
       CHECK(totals.reference[p][f].wrong() > 20);
-      CHECK(totals.unguarded[p][f].wrong() > 20);
+      if (p == ORIENT2D) CHECK(unguarded.wrong() > 20);
     }
     // Underflow gives the 1996 code finite wrong signs, with nothing to
     // signal them; overflow gives it NaN or an infinity.
@@ -803,16 +916,49 @@ int main(int argc, char** argv) {
     std::printf("%-9s", PRED_NAME[p]);
     for (int route = 0; route < NUM_ROUTES; route++) std::printf(" %9ld", totals.routes[p][route]);
     std::printf("\n");
-    // Every new route is taken, often.
+    // Every route a predicate has is taken, often; and no other. Only
+    // orient2d has the branch for two zero products and floating-point
+    // stages behind its first test; and only orient2d leaves wide
+    // coordinates inside the floating-point domain to one of those (stage
+    // D) instead of the wide tier.
     for (int route = 0; route < NUM_ROUTES; route++) {
-      if (route == ROUTE_ZERO && p != ORIENT2D) {
-        CHECK(totals.routes[p][route] == 0);
-      } else {
+      const bool exists = p == ORIENT2D ? route != ROUTE_WIDE_IN
+                                        : route != ROUTE_ZERO && route != ROUTE_FLOATING;
+      if (exists) {
         CHECK(totals.routes[p][route] >= 100);
+      } else {
+        CHECK(totals.routes[p][route] == 0);
       }
     }
   }
   CHECK(totals.route_violations == 0);
+
+  // The wide tier by the number of limbs it worked with. Inside the
+  // floating-point domain the widest case has 384 bits (insphere), 430
+  // (incircle) or 506 (orient3d): 6 limbs per coordinate difference up to 381
+  // bits, 7 up to 445, 8 up to 509. Each of these must be seen (insphere's
+  // 7 limbs would need one of three widths), and nothing beyond them.
+  std::printf("\ncalls the wide tier decided, by limbs per coordinate difference (inside the "
+              "floating-point domain / outside it)\n");
+  for (int p = 0; p < NUM_PREDS; p++) {
+    std::printf("%-9s", PRED_NAME[p]);
+    int limb_counts_outside = 0;
+    for (int limbs = 1; limbs <= INTEGER_STAGE_WIDE_TIER; limbs++) {
+      const long inside = totals.wide_limbs[p][1][limbs], outside = totals.wide_limbs[p][0][limbs];
+      if (inside != 0 || outside != 0) std::printf(" %d: %ld/%ld", limbs, inside, outside);
+      if (outside != 0) limb_counts_outside++;
+      const int widest_inside = FLOATING_POINT_MAX_EXPONENT + 1 +
+                                (-FLOATING_POINT_MIN_GRID) / DEGREE[p];
+      const bool must_be_seen = p != ORIENT2D && limbs >= 6 &&
+                                limbs < wide_tier_limbs(widest_inside) + (p == INSPHERE ? 0 : 1);
+      if (must_be_seen) CHECK(inside >= 50);
+      if (p == ORIENT2D || limbs > wide_tier_limbs(widest_inside)) CHECK(inside == 0);
+      if (limbs < 6) CHECK(inside == 0 && outside == 0);
+    }
+    std::printf("\n");
+    // Outside the domain: every number of limbs from 6 to 33.
+    CHECK(limb_counts_outside == INTEGER_STAGE_WIDE_TIER - 5);
+  }
   for (int p = 0; p < NUM_PREDS; p++) {
     std::printf("%-9s the 1996 code returns from its first test, the library's guard does not let "
                 "it: %ld calls (%ld returned by the recheck)\n",
@@ -844,11 +990,12 @@ int main(int argc, char** argv) {
     }
     std::printf("\n");
     CHECK(totals.flag_checks[p][STAGE_A] > 100);
-    CHECK(behind_filter > 20);
+    // Behind the first filter only orient2d has floating-point stages.
+    CHECK(p == ORIENT2D ? behind_filter > 20 : behind_filter == 0);
   }
   CHECK(totals.flags_raised == 0);
   const long outside = flags_outside(subjects, cases);
-  std::printf("far outside it, the unguarded stages raised a flag in %ld calls\n", outside);
+  std::printf("far outside it, the 1996 code raised a flag in %ld calls\n", outside);
   CHECK(outside > 1000);
 
   reproducer(subjects);

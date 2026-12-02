@@ -47,16 +47,16 @@ Tests of the library (`src/predicates.cpp`):
 
 | Test | What it proves |
 |---|---|
-| `differential.library_expansion_only` | the library built without its integer stage and its input-domain guard is a refactoring of the 1996 code: zero sign mismatches, every value equals the reference's bit for bit, the value hash equals the recorded reference hash |
+| `differential.library_expansion_only` | `orient2d` of the library built without its integer stage and its input-domain guard is a refactoring of the 1996 `orient2d`: zero sign mismatches, and every value equals the reference's bit for bit, on every `orient2d` case of the corpus (that includes stage D on the cases the shipped library decides in its integer stage). The build has no other predicate: without the integer stage nothing follows the first filter of `orient3d`, `incircle` and `insphere` |
 | `differential.library` | the shipped library: zero sign mismatches against the oracle, and every value is the one the integer-stage contract fixes (below); the value hash equals the recorded library hash |
 | `differential.library_hooked` | the same for the library's test-only build |
 | `differential.library_portable` | the same, with the same hash, for the library built without compiler extensions (`SHEWCHUK_INTEGER_STAGE_PORTABLE`): the integer stage's portable 64x64->128 multiplication (the one compilers without a 128-bit integer use), and stages B and C of `orient2d` in scalar code instead of the compiler's two-lane vector type |
-| `library.stages` | every stage of the library decides enough cases: at least 2% for the stages before the integer stage and for the integer stage, at least 0.5% (and 200 cases) for the stages behind it, which only inputs too wide for the integer stage reach. Every single case is decided by the stage it must be decided in: the reference's stage, or the integer stage if the reference's stage comes after it and the case's width is at most 317. For orient2d the library has one first test where the reference has two (A0 and A); a call that test decides is counted as A0 if its two products have opposite signs or one is zero, the class the reference decides in A0, and as A otherwise. **The input-domain guard is never in the way of the corpus**, which is inside the range of the 1996 paper: every case the reference decides in its first test is decided by the library's first test with its guard holding (exceptions, with the reference's value: `orient2d` with two zero products, which leaves by a branch of its own, and `insphere` with every coordinate below 2^-100, or with coordinates that span more than 253 bits, whose first filter is confirmed by the domain check; within each of these two classes that must stay the exception: at most one in 4 of the first kind and one in 100 of the second, counted against the cases of that class the reference decides in its first filter), every case is inside the floating-point domain, and the wide tier decides none |
+| `library.stages` | every stage the library has decides enough cases, and no other stage decides any: at least 2% for the stages before the integer stage and for the integer stage; for `orient3d`, `incircle` and `insphere` nothing for B, Bx, C and D, which the library does not have, and at least 0.5% (and 200 cases) for the wide tier of the integer stage; for `orient2d` at least 0.5% (and 200 cases) for stage D, and nothing for the wide tier (the corpus is inside the floating-point domain). Every single case is decided by the stage it must be decided in: the reference's stage if that comes before the integer stage; otherwise the integer stage, in the tier the case's width selects and at the width the test computes itself; except `orient2d` beyond 317 bits, which stage D decides as in the reference. For orient2d the library has one first test where the reference has two (A0 and A); a call that test decides is counted as A0 if its two products have opposite signs or one is zero, the class the reference decides in A0, and as A otherwise. **The input-domain guard is never in the way of the corpus**, which is inside the range of the 1996 paper: every case the reference decides in its first test is decided by the library's first test with its guard holding (exceptions, with the reference's value: `orient2d` with two zero products, which leaves by a branch of its own, and `insphere` with every coordinate below 2^-100, or with coordinates that span more than 253 bits, whose first filter is confirmed by the domain check; within each of these two classes that must stay the exception: at most one in 4 of the first kind and one in 100 of the second, counted against the cases of that class the reference decides in its first filter), and every case is inside the floating-point domain. Prints how many cases the wide tier decided per predicate and per number of limbs |
 | `integer_stage.unit`, `.portable`, `.checked`, `.checked_portable` | the integer stage on its own (`tests/test_integer_stage.cpp`), in four builds: default and portable limb arithmetic, each with and without run-time verification of the proof's bounds. See below |
 | `integer_stage.widths` | the bit widths of `docs/proofs/integer-stage.md`, re-derived with exact integers by `tools/integer_stage_widths.py`, agree with the formulas in `src/integer_stage.h` and fit the limbs of every tier, and for every width a finite input can have the number of limbs the wide tier works with holds every intermediate |
 | `library.orient2d_first_test` | the library's first test of orient2d on 331776 combinations of special products the corpus does not contain (zeros of both signs, equal and opposite products, subnormal, huge, overflowed to infinity): the exact sign on every one; inside the window of the test's guard, and for two zero products, the reference's value in the reference's stage; outside the window the first test decides nothing by itself. The 1996 code is wrong on thousands of these |
 | `library.input_domain` | **the exact sign for every finite input.** See below |
-| `library.expansions` | `fast_expansion_sum_zeroelim`, `scale_expansion_zeroelim` and `estimate` return the same components as the reference's routines on random and adversarial expansions, up to the largest lengths any predicate uses |
+| `library.expansions` | `fast_expansion_sum_zeroelim`, the one expansion routine the library has left (stage D of `orient2d`), returns the same components as the reference's routine on random and adversarial expansions, far beyond the 12 + 4 components stage D asks for |
 | `library.constants` | the compile-time constants equal the globals `exactinit()` computes, their formulas and their documented bit patterns |
 | `library.api`, `library.api_c` | the public headers from C++ and C, including the opt-in 1996 names; both forms of every predicate (the double with the exact sign, and the sign as -1, 0, +1), and `SHEWCHUK_SIGN_NOT_FINITE` for a NaN or infinite coordinate |
 | `library.threads` | several threads calling the predicates get the single-threaded values |
@@ -81,7 +81,9 @@ A skipped test is reported as skipped, never as passed.
 ## The whole finite range
 
 `test_input_domain` compares the library's sign with the oracle's on inputs
-from everywhere outside the range of the 1996 paper, in six families:
+from everywhere outside the range of the 1996 paper, in six families, and on
+one family inside the floating-point domain that the corpus has only the
+narrow end of:
 
 | family | inputs |
 |---|---|
@@ -90,7 +92,8 @@ from everywhere outside the range of the 1996 paper, in six families:
 | axes | `orient2d`, `orient3d`: each axis rescaled by its own power of two (the sign is unchanged), so that products underflow next to products that do not and next to factors that amplify them |
 | spikes | small integers times powers of two from a list of exponents around the thresholds where products of 2 to 5 coordinates overflow or underflow, zeros of both signs: exact cancellation everywhere |
 | subnormal | every coordinate a subnormal number or zero |
-| full range | every coordinate with its own exponent from the whole format, repeated coordinates |
+| full range | every coordinate with its own exponent from the whole format, repeated coordinates; or two exponents any distance apart, so that the wide tier is seen with every number of limbs from 6 to 33 |
+| sliver | inside the floating-point domain: the near-degenerate configurations of the corpus's `wide_span` families with their two exponent bands moved apart in steps of ten binades, from 318 bits wide to the widest the domain of each predicate admits (about 655, 500, 425 and 380 bits). What the first filter leaves open of these is decided by the wide tier with 6, 7 or 8 limbs per coordinate difference (`orient2d`: by stage D) |
 
 plus the insphere call for which the 1996 code was reported to return the
 opposite nonzero sign. In the quick tier one case of the slice in 48 is used
@@ -100,29 +103,41 @@ and larger random families.
 What it requires:
 
 - **the library**: zero wrong signs and zero non-finite results;
-- **negative control**: the pristine 1996 code and the library without guard
-  and integer stage, on the same inputs, are wrong (wrong sign, NaN or
-  infinity) more than 20 times in every family and for every predicate; in
-  the lower sweep with finite wrong signs, in the upper sweep with NaN or
-  infinity; and they are exact as long as the slice stays within the limits
-  recorded in docs/exactness.md;
+- **negative control**: the pristine 1996 code, on the same inputs, is wrong
+  (wrong sign, NaN or infinity) more than 20 times in each of the six
+  families outside the 1996 range and for every predicate; in the lower
+  sweep with finite wrong signs, in the upper sweep with NaN or infinity;
+  and it is exact as long as the slice stays within the limits recorded in
+  docs/exactness.md. So is `orient2d` of the library without guard and
+  integer stage (the other predicates have no such build). In the sliver
+  family, inside the floating-point domain, both must be exact on every
+  case: that is where the library may use the 1996 arithmetic;
 - **routes**: the test-only build reports the stage and the path of every
-  call (`shewchuk_hooked_last_stage`, `shewchuk_hooked_last_path`,
-  `shewchuk_hooked_last_integer_tier`). On every case the route must be one
-  the proof allows: a floating-point stage behind the first filter only
-  inside the floating-point domain (`orient2d`: stage D; its stages B and C
-  also under the window), the integer tier that the width and the domain
-  select (computed independently in `tests/width.h`), a recheck only inside
-  the domain. Over the run every route must be taken at least 100 times per
-  predicate: the first test with its guard holding, the recheck, the adaptive
-  stages, a fast integer tier inside and outside the domain, the wide tier;
-  and the guard must have stopped the first test at least 300 times where
-  the 1996 code returned from its own;
+  call, and for a call the integer stage decided its tier and the width it
+  measured (`shewchuk_hooked_last_stage`, `shewchuk_hooked_last_path`,
+  `shewchuk_hooked_last_integer_tier`, `shewchuk_hooked_last_integer_width`).
+  On every case the route must be one the proof allows: a floating-point
+  stage behind the first test for `orient2d` only (stage D only inside the
+  floating-point domain and only beyond 317 bits; stages B and C also under
+  the window), the integer tier that the width selects, at the width the
+  test computes independently (`tests/width.h`), a recheck only inside the
+  domain. Over the run every route a predicate has must be taken at least
+  100 times, and no other at all: the first test with its guard holding, the
+  recheck, a fast integer tier inside and outside the domain, the wide tier
+  outside the domain; the wide tier inside the domain for `orient3d`,
+  `incircle` and `insphere` (never for `orient2d`); the floating-point
+  stages behind the first test for `orient2d` (never for the others). The
+  wide tier must have worked with every number of limbs from 6 to 33 outside
+  the domain, and inside it with 6 (`insphere`), 6 and 7 (`incircle`), and
+  6, 7 and 8 (`orient3d`), which is all the domain leaves to it. And the
+  guard must have stopped the first test at least 300 times where the 1996
+  code returned from its own;
 - **the test-only build** returns the shipped library's value on every case;
 - **no exception flags**: at the corners of the floating-point domain, a call
-  that a floating-point stage decides does not raise the underflow or the
-  overflow flag; far outside, the unguarded stages do (so the check can
-  fail). This is measured on the test-only build. The shipped library built
+  that a floating-point stage decides (the first filter of any predicate, a
+  later stage of `orient2d`) does not raise the underflow or the overflow
+  flag; far outside, the 1996 code does (so the check can fail). This is
+  measured on the test-only build. The shipped library built
   by clang can raise a spurious overflow or underflow flag in insphere's
   first filter inside the domain (its returned values are unaffected and
   bit-identical to GCC's; seen in an independent review, also before the
@@ -147,15 +162,17 @@ stage (`src/integer_stage.h`) knows only the sign and returns -1.0, 0.0 or
 - zero sign mismatches against the oracle, as for every implementation;
 - per case, exactly this value: the reference's, bit for bit, if the
   reference decides the case in a stage that comes before the integer stage
-  (A0, A; for `orient2d` also B, Bx, C) or if the case's width exceeds 317
-  (it falls through to the 1996 stages); otherwise the oracle's sign as
-  -1.0, +0.0 or +1.0. The deciding stage comes from the stage-instrumented
-  reference and the width from `tests/width.h`, which shares no code with the
-  library;
+  (A0, A; for `orient2d` also B, Bx, C), or if the case is one of `orient2d`
+  whose width exceeds 317 (it goes on to stage D of 1996); otherwise the
+  oracle's sign as -1.0, +0.0 or +1.0. The deciding stage comes from the
+  stage-instrumented reference and the width from `tests/width.h`, which
+  shares no code with the library;
 - the hash of all these values equals the one recorded in `tests/corpus.h`.
 
-The recorded reference hash still binds the reference itself and the library
-built without the integer stage (`differential.library_expansion_only`).
+The recorded reference hash binds the reference itself and its
+stage-instrumented copy. `differential.library_expansion_only` compares every
+`orient2d` value of the build without the integer stage with the reference's
+case by case, which is the same requirement for that predicate.
 
 `test_integer_stage` calls the stage directly (the header is compiled into
 the test):
@@ -174,14 +191,16 @@ the test):
 - the scaling of doubles to integers against an independent decomposition:
   zeros, negative zero, subnormals, the largest doubles, random bit patterns
   from the whole format, infinities and NaNs;
-- force-stage: on every corpus case the stage, as the sole decider, returns
-  the oracle's sign or declines; it declines exactly the cases wider than
-  317 (the corpus is inside the floating-point domain), uses the tier the
-  width selects, and every fast tier and the refusal see at least 2% of each
-  predicate's cases. Under the request `always_exact` it decides every case
-  (the declined ones in the wide tier; one in 16 of them is run), and under
-  `prefer_floating_point` it declines exactly the cases inside the
-  floating-point domain;
+- force-stage: on every corpus case the stage, as the sole decider and
+  asked the way the predicates ask it first, returns the oracle's sign in
+  the tier the width selects, or declines exactly the cases wider than 317
+  bits (the corpus is inside the floating-point domain). Every fast tier
+  sees at least 2% of each predicate's cases, and so does the refusal. Under
+  the request `always_exact`, the second call of `orient3d`, `incircle` and
+  `insphere`, every case is decided, the declined ones by the wide tier (one
+  of them in 16 is run for this: the library's own second call runs on all
+  of them, in `library.stages`), and under `prefer_floating_point` exactly
+  the cases inside the floating-point domain are declined;
 - worst-case magnitudes: every coordinate at the largest value of the width,
   with every sign pattern, at widths exactly at each fast tier's limit and
   one past it (and around the limb boundaries), anywhere in the exponent
@@ -191,8 +210,8 @@ the test):
   widest width of that number;
 - a negative control: a tier forced onto inputs 5 bits too wide returns wrong
   signs;
-- non-finite coordinates are reported as such under every request, and the
-  library returns NaN;
+- non-finite coordinates are reported as such however the stage is asked,
+  and the library returns NaN;
 - in the checked builds (`SHEWCHUK_INTEGER_STAGE_CHECKED`): no addition or
   subtraction overflowed, every intermediate stayed within the bit width the
   proof states for it, the worst-case inputs came within 5 bits of every
@@ -202,12 +221,21 @@ the test):
   wide tier, not for the fast tier with that many limbs (checked first, on
   empty statistics).
 
-The `wide_span` generator families exist for the fall-through path: their
-coordinates come from two exponent bands at least 269 binades apart, so the
-integer stage declines them and stages B, Bx, C and D of the library stay
-covered. The `span_tier_4` and `span_tier_5` families are the same
-near-degenerate configurations with the bands closer together (140 and 206
-binades), for the two widest fast tiers of the integer stage.
+The `wide_span` generator families exist for the inputs the fast tiers do
+not hold: their coordinates come from two exponent bands at least 269
+binades apart, so that the cases with values of both bands are 318 to 347
+bits wide. Those the first filter leaves open are the corpus's cases of the
+wide tier of the integer stage (six limbs per coordinate difference) for
+`orient3d`, `incircle` and `insphere`, and of stage D of the library for
+`orient2d`. The reference decides them in its stages B, Bx, C and D, each
+with its share, which is what kept those stages of the library covered
+while it had them; the families are unchanged, and so are the corpus hash
+and the reference's value hash. The `span_tier_4` and `span_tier_5` families
+are the same near-degenerate configurations with the bands closer together
+(140 and 206 binades), for the two widest fast tiers of the integer stage.
+Wider inputs than the corpus has, up to the edge of the floating-point
+domain and through the rest of the format, are in `library.input_domain`
+(the sliver and full-range families).
 
 ## Layout
 
@@ -229,11 +257,13 @@ binades), for the two widest fast tiers of the integer stage.
   flags as the shipped library, compiled a second time with
   `SHEWCHUK_PREDICATES_TEST_HOOKS`: different symbol names, a record of the
   stage that decided each call, of the path the call took past the
-  input-domain guard and of the integer tier, and exported expansion
-  routines. None of it exists in the shipped library.
+  input-domain guard, of the integer tier and of the width the integer
+  stage measured, and the exported expansion routine. None of it exists in
+  the shipped library.
 - Two more test-only builds of the same source under other symbol names
   (`tests/CMakeLists.txt`): `library_expansion_only`
-  (`SHEWCHUK_PREDICATES_NO_INTEGER_STAGE`) and `library_portable`
+  (`SHEWCHUK_PREDICATES_NO_INTEGER_STAGE`: `orient2d` alone, without the
+  integer stage and the guard) and `library_portable`
   (`SHEWCHUK_INTEGER_STAGE_PORTABLE`).
 - `tests/width.h`: the width of a case, the position of the integer stage,
   the floating-point domain and the integer tier a case must be decided in,
@@ -272,3 +302,11 @@ different hash on a new platform, that is a finding to report, not a number
 to update. Update the hashes only when the generators change on purpose (the
 library's also when a change to the library is meant to change returned
 values, which needs its own justification).
+
+The library's hash last changed when the adaptive stages of `orient3d`,
+`incircle` and `insphere` were removed: the cases of these predicates behind
+the first filter that are wider than 317 bits (116,479 of the 920,000 cases
+of the quick tier: 45,499, 32,353 and 38,627) now return
+the exact sign as -1.0, +0.0 or +1.0 from the wide tier of the integer
+stage, where they returned the 1996 stages' estimates. No sign changed, and
+neither did the corpus hash or the reference's value hash.

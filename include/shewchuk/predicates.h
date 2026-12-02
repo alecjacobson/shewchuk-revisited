@@ -1,4 +1,4 @@
-/* Adaptive exact geometric predicates (after Shewchuk, 1996). C and C++.
+/* Exact geometric predicates (after Shewchuk, 1996). C and C++.
  *
  * Each predicate comes in two forms.
  *
@@ -10,9 +10,13 @@
  * shewchuk_<name>() returns a double whose SIGN is that sign, as the 1996
  * functions do. Only the sign means anything. The magnitude must not be
  * relied on: depending on which internal stage decides a call, the value is
- * an approximation of the determinant or just -1.0, 0.0 or +1.0. If a
- * coordinate is an infinity or a NaN the value is a NaN, which is neither
- * > 0 nor < 0: code that tests only those two treats it as zero.
+ * an approximation of the determinant or just -1.0, 0.0 or +1.0. (A call
+ * that a floating-point stage of 1996 decides returns that stage's
+ * approximation. A call decided in exact integer arithmetic, which knows the
+ * sign only, returns -1.0, 0.0 or +1.0; for orient3d, incircle and insphere
+ * that is every call their first filter leaves open.) If a coordinate is an
+ * infinity or a NaN the value is a NaN, which is neither > 0 nor < 0: code
+ * that tests only those two treats it as zero.
  *
  *   orient2d(a, b, c)        > 0 if a, b, c are in counterclockwise order,
  *                            < 0 if clockwise, 0 if collinear

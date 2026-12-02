@@ -21,13 +21,16 @@
 //
 // The stage answers for EVERY finite input for which the caller may not rely
 // on floating-point arithmetic. Widths up to 317 go to one of five fast
-// tiers. A wider input is either inside the domain in which the
-// floating-point expansion stages of 1996 are valid
-// (in_floating_point_domain() below, docs/proofs/input-domain.md): then the
-// stage returns `refused` and the caller runs those stages, as before this
-// stage existed; or it is not, and the wide tier decides it, with as many
-// limbs as the width needs (at most 33 per coordinate difference, which hold
-// any finite double). A coordinate that is not finite gives `not_finite`.
+// tiers. A wider input is decided by the wide tier, with as many limbs as the
+// width needs (at most 33 per coordinate difference, which hold any finite
+// double). The call the predicates make first does not enter the wide tier
+// if the input is inside the domain in which floating-point stages are valid
+// (in_floating_point_domain() below, docs/proofs/input-domain.md): it returns
+// `refused`, and the caller chooses. orient2d runs its stage D of 1996 there,
+// which costs less than the wide tier. orient3d, incircle and insphere have
+// no floating-point stage behind their first filter: they ask again with the
+// request `always_exact`, and the wide tier decides. A coordinate that is not
+// finite gives `not_finite`.
 //
 // All limb arithmetic is unsigned (no signed overflow is possible), and the
 // only floating-point operation in this file is copying the bits of a double.
@@ -89,7 +92,8 @@ using limb = std::uint64_t;
 // What a predicate of this stage returns when it does not decide; otherwise
 // it returns the sign, -1, 0 or +1.
 //   refused     the coordinates are finite and inside the domain of the
-//               floating-point stages: the caller runs those
+//               floating-point stages: the caller runs one of those, or
+//               asks again with `always_exact`
 //   not_finite  a coordinate is an infinity or a NaN
 inline constexpr int refused = 2;
 inline constexpr int not_finite = 3;
@@ -129,9 +133,10 @@ static_assert(max_width(wide_tier - 1) < max_finite_width,
 // the binary exponent of the largest magnitude, no operation of the stages A
 // to D of a predicate of degree d overflows or underflows if
 //   H <= floating_point_max_exponent   and   d * L >= floating_point_min_grid.
-// The floating-point stages B, C and D are used only on such inputs (for
-// orient2d: stage D; its stages B and C have their own guard). Every other
-// input is decided by the integer stage.
+// Stage D of orient2d is used only on such inputs (its stages B and C have
+// their own guard), and so is a first filter whose own guard failed
+// (`prefer_floating_point`). Every other input is decided by the integer
+// stage.
 // ---------------------------------------------------------------------------
 inline constexpr int floating_point_max_exponent = 201;
 // -1074 is the exponent of the smallest subnormal number; 160 covers the

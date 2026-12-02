@@ -10,19 +10,22 @@
 // "reference" (the default) uses the instrumented copy of the pristine file.
 //
 // "library" uses the library's test-only build. The library has one stage the
-// 1996 code lacks: the exact integer stage (I). It sits directly behind the
-// first filter (for orient2d: behind stage C; see integer_stage_precedes() in
-// width.h) and takes every case that reaches it whose coordinates are narrow
-// enough (width.h); wider cases fall through to the 1996 stages. So for the
-// library the gate additionally requires, for every single case:
+// 1996 code lacks, the exact integer stage (I), and lacks stages the 1996
+// code has: for orient3d, incircle and insphere the integer stage sits
+// directly behind the first filter and is the last stage, there is no B, Bx,
+// C or D. For orient2d it sits behind stage C (integer_stage_precedes() in
+// width.h) and leaves the cases too wide for its fast tiers to stage D. So
+// for the library the gate additionally requires, for every single case:
 //   * decided in the reference by a stage before the integer stage: the same
 //     stage in the library;
-//   * otherwise, width at most INTEGER_STAGE_MAX_WIDTH: stage I;
-//   * otherwise (the fall-through path): the same stage as in the reference.
-// The stages of the library behind the integer stage (B, Bx, C and D; for
-// orient2d, D) are therefore reached only by cases too wide for it, and the
-// gate requires enough of those for each of them: the fall-through path must
-// stay covered.
+//   * otherwise stage I, in the tier the width selects (width.h): a fast tier
+//     up to INTEGER_STAGE_MAX_WIDTH bits, the wide tier beyond, with the
+//     width the test computes independently;
+//   * except orient2d beyond that width: stage D, as in the reference.
+// Stages B, Bx, C and D of orient3d, incircle and insphere must decide
+// nothing. The wide tier (those three predicates) and stage D of orient2d see
+// only cases wider than the fast tiers hold, which only the wide_span
+// generator families produce, and the gate requires enough of them for each.
 //
 // The corpus is inside the exponent range of the 1996 paper, so the library's
 // input-domain guard (src/filter_guard.h) must never be in its way: the gate
@@ -39,7 +42,7 @@
 //     bound on the differences, cubed, can exceed the error bound. Within
 //     each of the two kinds the recheck must stay the exception
 //     (MAX_RECHECKED_... below);
-//   * the wide tier of the integer stage decides none.
+//   * every case is inside the floating-point domain.
 //
 // Also checks that the stage-recording build returns exactly the values of
 // the build it instruments (the pristine reference, or the shipped library),
@@ -64,10 +67,10 @@ namespace {
 const double MIN_SHARE = 0.02;
 // ...and at least this many cases in absolute terms.
 const long MIN_COUNT = 200;
-// The stages behind the library's integer stage only see cases too wide for
-// it, which only the wide_span generator families (and a few others)
-// produce. Each must still decide at least this share of its predicate's
-// cases, and MIN_COUNT cases.
+// Stage D of the library's orient2d and the wide tier of its integer stage
+// only see cases too wide for the fast tiers, which only the wide_span
+// generator families (and a few others) produce. Each must still decide at
+// least this share of its predicate's cases, and MIN_COUNT cases.
 const double MIN_FALL_THROUGH_SHARE = 0.005;
 // insphere cases whose first filter certifies while its guard does not hold
 // are "rechecked": the filter's value is returned after the domain check,
@@ -114,6 +117,10 @@ int main(int argc, char** argv) {
   // insphere cases the reference decides in its first filter, by the class
   // that may be rechecked, and how many of each were.
   long tiny_cases = 0, very_wide_cases = 0, rechecked_tiny = 0, rechecked_very_wide = 0;
+  // Cases the wide tier of the integer stage decided, and by the number of
+  // limbs per coordinate difference it worked with.
+  long wide_tier_cases[NUM_PREDS] = {};
+  static long wide_tier_limbs_seen[NUM_PREDS][INTEGER_STAGE_WIDE_TIER + 1] = {};
 
   std::printf("Share of cases decided by each stage of the %s, in percent (tier %s)\n", subject,
               tier->name);
@@ -138,6 +145,7 @@ int main(int argc, char** argv) {
     if (library) {
       shewchuk_hooked_last_path = -1;
       shewchuk_hooked_last_integer_tier = -1;
+      shewchuk_hooked_last_integer_width = -1;
       staged_value = staged_library_call(generator.pred, c, &stage);
       const int path = shewchuk_hooked_last_path;
       int reference_stage = -1;
@@ -170,9 +178,6 @@ int main(int argc, char** argv) {
       } else {
         expected_path = path == SHEWCHUK_PATH_AFTER;
       }
-      if (stage == STAGE_I && shewchuk_hooked_last_integer_tier == INTEGER_STAGE_WIDE_TIER) {
-        expected_path = false;
-      }
       if (!in_floating_point_domain(generator.pred, c)) expected_path = false;
       if (!expected_path) {
         if (path_differences < 5) {
@@ -181,18 +186,28 @@ int main(int argc, char** argv) {
         }
         path_differences++;
       }
-      // The stage the library must decide this case in (see the top).
+      // The stage the library must decide this case in (see the top), and
+      // for the integer stage the tier and the width it worked with.
       const int width = width_of(c, NUM_COORDS[generator.pred]);
-      const bool narrow = width >= 0 && width <= INTEGER_STAGE_MAX_WIDTH;
-      const int expected_stage = integer_stage_precedes(generator.pred, reference_stage) && narrow
-                                     ? static_cast<int>(STAGE_I)
-                                     : reference_stage;
-      if (stage != expected_stage) {
+      const int expected_tier = expected_integer_tier(generator.pred, c);
+      const bool by_integer_stage =
+          integer_stage_precedes(generator.pred, reference_stage) && expected_tier != 0;
+      const int expected_stage = by_integer_stage ? static_cast<int>(STAGE_I) : reference_stage;
+      const bool right_tier = stage != STAGE_I ||
+                              (shewchuk_hooked_last_integer_tier == expected_tier &&
+                               shewchuk_hooked_last_integer_width == width);
+      if (stage != expected_stage || !right_tier) {
         if (stage_differences < 5) {
-          std::printf("WRONG STAGE in %s: decided by stage %d, expected %d (width %d)\n",
-                      generator.name.c_str(), stage, expected_stage, width);
+          std::printf("WRONG STAGE in %s: decided by stage %d (integer tier %d at width %d), "
+                      "expected stage %d (tier %d, width %d)\n",
+                      generator.name.c_str(), stage, shewchuk_hooked_last_integer_tier,
+                      shewchuk_hooked_last_integer_width, expected_stage, expected_tier, width);
         }
         stage_differences++;
+      }
+      if (stage == STAGE_I && expected_tier == INTEGER_STAGE_WIDE_TIER) {
+        wide_tier_cases[generator.pred]++;
+        wide_tier_limbs_seen[generator.pred][wide_tier_limbs(width)]++;
       }
     } else {
       staged_value = staged_reference_call(generator.pred, c, &stage);
@@ -233,9 +248,18 @@ int main(int argc, char** argv) {
         CHECK(totals[p][s] == 0);
         continue;
       }
-      // In the library, the stages behind stage I are the fall-through path.
-      const bool fall_through = library && integer_stage_precedes(static_cast<Pred>(p), s);
-      const double min_share = fall_through ? MIN_FALL_THROUGH_SHARE : MIN_SHARE;
+      // In the library, the stages behind stage I exist for orient2d only
+      // (its stage D, the fall-through path).
+      const bool behind_integer_stage = library && integer_stage_precedes(static_cast<Pred>(p), s);
+      if (behind_integer_stage && p != ORIENT2D) {
+        if (totals[p][s] != 0) {
+          std::printf("STAGE THAT DOES NOT EXIST: %s stage %s decided %ld cases\n", PRED_NAME[p],
+                      STAGE_NAME[s], totals[p][s]);
+        }
+        CHECK(totals[p][s] == 0);
+        continue;
+      }
+      const double min_share = behind_integer_stage ? MIN_FALL_THROUGH_SHARE : MIN_SHARE;
       const bool enough = totals[p][s] >= MIN_COUNT && totals[p][s] >= min_share * cases[p];
       if (!enough) {
         std::printf("STAGE UNDER-COVERED: %s stage %s decided only %ld of %ld cases\n",
@@ -271,6 +295,29 @@ int main(int argc, char** argv) {
     CHECK(tiny_cases >= MIN_COUNT && very_wide_cases >= MIN_COUNT);
     CHECK(rechecked_tiny * MAX_RECHECKED_TINY_DIVISOR <= tiny_cases);
     CHECK(rechecked_very_wide * MAX_RECHECKED_VERY_WIDE_DIVISOR <= very_wide_cases);
+
+    // The wide tier of the integer stage: the cases of orient3d, incircle
+    // and insphere behind the first filter that are wider than the fast tiers
+    // hold. For orient2d those go to stage D (the corpus is inside the
+    // floating-point domain), so its wide tier decides nothing here.
+    std::printf("\nCases the wide tier of the integer stage decided, by the number of limbs per "
+                "coordinate difference it worked with\n");
+    for (int p = 0; p < NUM_PREDS; p++) {
+      std::printf("%-9s %8ld (%4.1f%%):", PRED_NAME[p], wide_tier_cases[p],
+                  100.0 * wide_tier_cases[p] / cases[p]);
+      for (int limbs = 1; limbs <= INTEGER_STAGE_WIDE_TIER; limbs++) {
+        if (wide_tier_limbs_seen[p][limbs] != 0) {
+          std::printf(" %ld with %d limbs", wide_tier_limbs_seen[p][limbs], limbs);
+        }
+      }
+      std::printf("\n");
+      if (p == ORIENT2D) {
+        CHECK(wide_tier_cases[p] == 0);
+      } else {
+        CHECK(wide_tier_cases[p] >= MIN_COUNT);
+        CHECK(wide_tier_cases[p] >= MIN_FALL_THROUGH_SHARE * cases[p]);
+      }
+    }
   }
   CHECK(path_differences == 0);
   return finish("stage coverage");

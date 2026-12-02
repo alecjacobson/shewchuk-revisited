@@ -82,6 +82,17 @@ const std::vector<Generator>& all_generators();
 // for orient2d, orient3d and incircle is below the 2^-142 of the corpus.
 const std::vector<Generator>& widest_span_generators();
 
+// The same five families of near-degenerate cases (exactly degenerate; every
+// coordinate moved by up to 2 ulps; one coordinate moved by up to 2^51 ulps;
+// box corners; box corners moved by up to 2 ulps) for one predicate and any
+// two exponent bands: every nonzero coordinate has its exponent in
+// [high_min, high_max] or in [-low_max, -low_min], up to three binades more
+// or less. Named "<predicate>/<name>_degenerate" and so on. Not part of the
+// corpus either: library.input_domain builds the cases between the widths of
+// the corpus and the edge of the floating-point domain with it.
+std::vector<Generator> span_generators(Pred pred, const std::string& name, int low_min,
+                                       int low_max, int high_min, int high_max);
+
 // 64-bit FNV-1a over 64-bit words, byte order independent.
 class Hash64 {
  public:

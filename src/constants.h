@@ -1,4 +1,7 @@
-// The constants of the 1996 predicates, as compile-time values.
+// The constants of the 1996 predicates that the library uses, as compile-time
+// values: the error bounds of every stage of orient2d and of the first
+// filter of orient3d, incircle and insphere. (The error bounds of the later
+// stages of those three are not here: the library has no such stages.)
 //
 // predicates.c computes these at run time in exactinit() and keeps them in
 // mutable globals; forgetting to call exactinit() leaves every error bound at
@@ -33,14 +36,8 @@ inline constexpr double ccwerrboundA = 0x1.8000000000004p-52;
 inline constexpr double ccwerrboundB = 0x1.0000000000003p-52;
 inline constexpr double ccwerrboundC = 0x1.2000000000004p-103;
 inline constexpr double o3derrboundA = 0x1.c000000000007p-51;
-inline constexpr double o3derrboundB = 0x1.8000000000007p-52;
-inline constexpr double o3derrboundC = 0x1.a000000000009p-102;
 inline constexpr double iccerrboundA = 0x1.4000000000006p-50;
-inline constexpr double iccerrboundB = 0x1.0000000000006p-51;
-inline constexpr double iccerrboundC = 0x1.6000000000009p-101;
 inline constexpr double isperrboundA = 0x1.0000000000007p-49;
-inline constexpr double isperrboundB = 0x1.4000000000009p-51;
-inline constexpr double isperrboundC = 0x1.1c0000000000bp-100;
 
 // The loop of exactinit() (predicates.c lines 649-666), evaluated by the
 // compiler: halve epsilon until 1 + epsilon rounds to 1, doubling the
@@ -76,13 +73,7 @@ static_assert(ccwerrboundA == (3.0 + 16.0 * epsilon) * epsilon);
 static_assert(ccwerrboundB == (2.0 + 12.0 * epsilon) * epsilon);
 static_assert(ccwerrboundC == (9.0 + 64.0 * epsilon) * epsilon * epsilon);
 static_assert(o3derrboundA == (7.0 + 56.0 * epsilon) * epsilon);
-static_assert(o3derrboundB == (3.0 + 28.0 * epsilon) * epsilon);
-static_assert(o3derrboundC == (26.0 + 288.0 * epsilon) * epsilon * epsilon);
 static_assert(iccerrboundA == (10.0 + 96.0 * epsilon) * epsilon);
-static_assert(iccerrboundB == (4.0 + 48.0 * epsilon) * epsilon);
-static_assert(iccerrboundC == (44.0 + 576.0 * epsilon) * epsilon * epsilon);
 static_assert(isperrboundA == (16.0 + 224.0 * epsilon) * epsilon);
-static_assert(isperrboundB == (5.0 + 72.0 * epsilon) * epsilon);
-static_assert(isperrboundC == (71.0 + 1408.0 * epsilon) * epsilon * epsilon);
 
 }  // namespace shewchuk::detail

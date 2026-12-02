@@ -13,8 +13,9 @@
  * exactinit() does nothing: the constants it used to compute are compile-time
  * constants here. It is kept so that existing calls still compile.
  *
- * Only the four adaptive predicates are provided. The *fast, *exact and *slow
- * variants of predicates.c are not part of this library. */
+ * Only orient2d, orient3d, incircle and insphere are provided, under the
+ * names of the four adaptive predicates of predicates.c. The *fast, *exact
+ * and *slow variants of predicates.c are not part of this library. */
 #ifndef SHEWCHUK_PREDICATES_1996_H
 #define SHEWCHUK_PREDICATES_1996_H
 

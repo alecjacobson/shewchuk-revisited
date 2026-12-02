@@ -45,8 +45,22 @@ struct Implementation {
   bool same_signs_as_reference(Pred pred) const {
     return !perturbs_zero[pred] && !unoriented[pred] && required_base_orientation[pred] == 0;
   }
+  // False for a predicate the implementation does not have (its function
+  // pointer is null): the drivers skip it.
+  bool has(Pred pred) const {
+    switch (pred) {
+      case ORIENT2D: return orient2d != nullptr;
+      case ORIENT3D: return orient3d != nullptr;
+      case INCIRCLE: return incircle != nullptr;
+      default: return insphere != nullptr;
+    }
+  }
+  bool has_every_predicate() const {
+    return orient2d != nullptr && orient3d != nullptr && incircle != nullptr &&
+           insphere != nullptr;
+  }
 
-  // Calls the predicate `pred` on a flat coordinate array.
+  // Calls the predicate `pred` on a flat coordinate array. Requires has(pred).
   double call(Pred pred, const double* c) const {
     switch (pred) {
       case ORIENT2D: return orient2d(c, c + 2, c + 4);

@@ -52,10 +52,11 @@ void usage() {
       "  --require-identical      fail unless every value equals the reference's\n"
       "  --integer-stage          the library with its exact integer stage: fail unless\n"
       "                           every value decided before the integer stage equals\n"
-      "                           the reference's, every other value of a case narrow\n"
-      "                           enough for the integer stage is exactly -1, 0 or +1,\n"
-      "                           and every remaining value equals the reference's; with\n"
-      "                           --check-golden the value hash must be the recorded one\n"
+      "                           the reference's, every other value is exactly -1, 0 or\n"
+      "                           +1, and (orient2d, coordinates too wide for the fast\n"
+      "                           integer tiers) every remaining value equals the\n"
+      "                           reference's; with --check-golden the value hash must\n"
+      "                           be the recorded one\n"
       "  --expect-mismatch        negative control: pass only if the implementation\n"
       "                           DISAGREES with the oracle at least once\n"
       "  --comparator             third-party code: break the wrong signs down by kind and\n"
@@ -106,26 +107,26 @@ struct FamilyTotals {
 };
 
 // The value the library must return now that it has the exact integer stage
-// (--integer-stage). The stage knows only the sign, so the library is no
-// longer bit-identical to the 1996 code, and this is the whole difference:
+// (--integer-stage). The stage knows only the sign, so the library is not
+// bit-identical to the 1996 code, and this is the whole difference:
 //   * a call decided by a stage that comes before the integer stage (the
 //     first filter; for orient2d also stages B, Bx and C: see
 //     integer_stage_precedes() in width.h) returns the reference's value, bit
 //     for bit. Which stage decides is found with the stage-instrumented
 //     reference;
-//   * any other call whose coordinates are narrow enough (width.h) is decided
-//     by the integer stage and returns exactly -1.0, +0.0 or +1.0, the exact
-//     sign;
-//   * any other call falls through to the 1996 stages and returns the
+//   * any other call is decided by the integer stage and returns exactly
+//     -1.0, +0.0 or +1.0, the exact sign;
+//   * except a call of orient2d whose coordinates are too wide for the fast
+//     tiers of the integer stage (width.h; the corpus is inside the
+//     floating-point domain): it goes on to stage D of 1996 and returns the
 //     reference's value, bit for bit.
 // `*by_integer_stage` reports whether the second rule applied.
 double integer_stage_value(Pred pred, const double* c, double reference_value, int exact_sign,
                            bool* by_integer_stage) {
   int reference_stage = -1;
   staged_reference_call(pred, c, &reference_stage);
-  const int width = width_of(c, NUM_COORDS[pred]);
-  *by_integer_stage = integer_stage_precedes(pred, reference_stage) && width >= 0 &&
-                      width <= INTEGER_STAGE_MAX_WIDTH;
+  *by_integer_stage =
+      integer_stage_precedes(pred, reference_stage) && expected_integer_tier(pred, c) != 0;
   return *by_integer_stage ? static_cast<double>(exact_sign) : reference_value;
 }
 
@@ -239,8 +240,11 @@ int main(int argc, char** argv) {
   for_each_case(cases_per_generator, [&](const Generator& generator, const double* c) {
     const Pred pred = generator.pred;
     Totals& t = totals[pred];
-    t.cases++;
     for (int i = 0; i < NUM_COORDS[pred]; i++) corpus_hash.add_double(c[i]);
+    // A predicate the implementation does not have: its cases count for the
+    // corpus hash only.
+    if (!impl->has(pred)) return;
+    t.cases++;
 
     const int expected = oracle_sign(pred, c);
     const double value = impl->call(pred, c);
@@ -317,6 +321,10 @@ int main(int argc, char** argv) {
   Totals sum;
   for (int p = 0; p < NUM_PREDS; p++) {
     const Totals& t = totals[p];
+    if (!impl->has(static_cast<Pred>(p))) {
+      std::printf("%-9s not in this implementation\n", PRED_NAME[p]);
+      continue;
+    }
     std::printf("%-9s %10ld %16ld %18ld %19ld\n", PRED_NAME[p], t.cases, t.oracle_mismatches,
                 t.reference_mismatches, t.value_differences);
     sum.cases += t.cases;
@@ -380,8 +388,14 @@ int main(int argc, char** argv) {
       ok = false;
     }
     // The recorded value hash binds the reference and every implementation
-    // declared refactor-only.
-    if ((is_reference || require_identical) && value_hash.value() != tier->reference_value_hash) {
+    // declared refactor-only that has all four predicates (for one that has
+    // not, --require-identical compares every value it returns with the
+    // reference's, which is the same requirement case by case).
+    if (!impl->has_every_predicate()) {
+      std::printf("value hash not compared with a recorded one: the implementation lacks "
+                  "predicates\n");
+    } else if ((is_reference || require_identical) &&
+               value_hash.value() != tier->reference_value_hash) {
       std::printf("FAIL: value hash differs from the recorded reference value hash %016" PRIx64
                   ": this build does not return the recorded values\n",
                   tier->reference_value_hash);

@@ -8,11 +8,12 @@
 // lowest set bit of any coordinate, as binary exponents. W is 0 if every
 // coordinate is zero.
 //
-// The library's exact integer stage (src/integer_stage.h) decides exactly the
-// calls that reach it whose width is at most INTEGER_STAGE_MAX_WIDTH, and
-// every call that reaches it from outside the floating-point domain (below).
-// This header shares no code with it: it uses frexp and ldexp where the
-// library reads the bits of the double.
+// The library's exact integer stage (src/integer_stage.h) decides every call
+// that reaches it, in the tier the width selects (expected_integer_tier()
+// below), with one exception: a call of orient2d wider than
+// INTEGER_STAGE_MAX_WIDTH inside the floating-point domain, which it leaves
+// to stage D of orient2d. This header shares no code with the library: it
+// uses frexp and ldexp where the library reads the bits of the double.
 #pragma once
 
 #include <climits>
@@ -24,12 +25,13 @@
 
 namespace shewchuk_test {
 
-// Where the library tries its integer stage: whether it comes before the
-// stage `stage` of the 1996 code. For orient3d, incircle and insphere it sits
-// directly behind the first filter, before B, Bx, C and D. For orient2d,
-// whose stages B, Bx and C are cheaper than the integer stage, only before D.
-// So a call the reference decides in `stage` is decided by the integer stage
-// in the library exactly if this is true and its width is small enough.
+// Where the library asks its integer stage: whether a call that the 1996
+// code decides in its stage `stage` reaches it. For orient3d, incircle and
+// insphere it sits directly behind the first filter and is the last stage:
+// it gets, and decides, every call the 1996 code decides in B, Bx, C or D.
+// For orient2d, whose stages B, Bx and C are cheaper than the integer stage,
+// it gets the calls the 1996 code decides in D, and decides them unless
+// expected_integer_tier() below is 0.
 inline bool integer_stage_precedes(Pred pred, int stage) {
   if (pred == ORIENT2D) return stage == STAGE_D;
   return stage == STAGE_B || stage == STAGE_BX || stage == STAGE_C || stage == STAGE_D;
@@ -80,9 +82,10 @@ inline int width_of(const double* coords, int count) {
 // again here independently of the library: the largest coordinate has a
 // binary exponent of at most 201, and the degree of the determinant times
 // the exponent of the lowest set bit of any coordinate is at least -914.
-// Inside it the library may use the adaptive floating-point stages of 1996;
-// outside it, its integer stage decides whatever the first filter and its
-// guard do not.
+// Inside it the library may use a floating-point stage of 1996 without a
+// guard (the value of a first filter whose guard failed; stage D of
+// orient2d); outside it, its integer stage decides whatever the first filter
+// and its guard do not (orient2d: and stages B and C under their guard).
 inline constexpr int DEGREE[NUM_PREDS] = {2, 3, 4, 5};
 inline constexpr int FLOATING_POINT_MAX_EXPONENT = 201;
 inline constexpr int FLOATING_POINT_MIN_GRID = -914;
@@ -98,12 +101,12 @@ inline bool in_floating_point_domain(Pred pred, const double* coords) {
 // against the library's own constant in test_integer_stage.cpp).
 inline constexpr int INTEGER_STAGE_WIDE_TIER = 33;
 
-// The tier of the integer stage that must decide a case once the stage is
-// asked to: 1 to 5 by width; for a wider case the wide tier if the case is
-// outside the floating-point domain, and 0 (the stage leaves the case to the
-// floating-point stages) if it is inside. 0 also for a case that is not
-// finite.
-inline int expected_integer_tier(Pred pred, const double* coords) {
+// The tier in which the integer stage decides a case on the call the
+// predicates make first: 1 to 5 by width; for a wider case the wide tier if
+// the case is outside the floating-point domain, and 0 (the stage refuses,
+// and leaves the choice to its caller) if it is inside. 0 also for a case
+// that is not finite.
+inline int expected_first_call_tier(Pred pred, const double* coords) {
   const int width = width_of(coords, NUM_COORDS[pred]);
   if (width < 0) return 0;
   if (width <= 61) return 1;
@@ -113,5 +116,28 @@ inline int expected_integer_tier(Pred pred, const double* coords) {
   if (width <= INTEGER_STAGE_MAX_WIDTH) return 5;
   return in_floating_point_domain(pred, coords) ? 0 : INTEGER_STAGE_WIDE_TIER;
 }
+
+// The tier of the integer stage that must decide a case once the library
+// asks the stage behind its floating-point stages: 1 to 5 by width, and the
+// wide tier for a wider case (orient3d, incircle and insphere ask a second
+// time when the first call refuses). One exception: 0, the case is left to
+// stage D, for a case of orient2d that is wider than the fast tiers hold and
+// inside the floating-point domain. 0 also for a case that is not finite.
+inline int expected_integer_tier(Pred pred, const double* coords) {
+  const int tier = expected_first_call_tier(pred, coords);
+  if (tier != 0 || pred == ORIENT2D || width_of(coords, NUM_COORDS[pred]) < 0) return tier;
+  return INTEGER_STAGE_WIDE_TIER;
+}
+
+// Limbs per coordinate difference the wide tier computes with at a width:
+// the smallest D with width <= 64 D - 3 (checked against the library's own
+// function in test_integer_stage.cpp). 6 for widths 318 to 381, 33 for the
+// largest width a finite input has, 2098.
+constexpr int wide_tier_limbs(int width) {
+  int limbs = 1;
+  while (width > 64 * limbs - 3) limbs++;
+  return limbs;
+}
+inline constexpr int MAX_FINITE_WIDTH = 2098;
 
 }  // namespace shewchuk_test

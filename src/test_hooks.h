@@ -4,9 +4,10 @@
  * the test suite does that, see tests/CMakeLists.txt) it
  *   - exports the four predicates as shewchuk_hooked_<name> instead of
  *     shewchuk_<name>, so that it can be linked next to the shipped library;
- *   - records in shewchuk_hooked_last_stage which stage decided each call
- *     and in shewchuk_hooked_last_path how the call got there;
- *   - exports the internal expansion routines for component-level tests.
+ *   - records in shewchuk_hooked_last_stage which stage decided each call,
+ *     in shewchuk_hooked_last_path how the call got there, and for a call the
+ *     integer stage decided its tier and the width of the coordinates;
+ *   - exports the internal expansion routine for a component-level test.
  * The shipped library contains none of this.
  *
  * Private header: not installed, not part of the public interface. */
@@ -21,6 +22,8 @@ enum {
    * class and A when it decides any other call. */
   SHEWCHUK_STAGE_A0 = 0,
   SHEWCHUK_STAGE_A = 1,  /* first floating-point filter (errboundA) */
+  /* The next four are stages of orient2d only: the library has no such stage
+   * for orient3d, incircle and insphere. */
   SHEWCHUK_STAGE_B = 2,  /* second filter (errboundB) */
   SHEWCHUK_STAGE_BX = 3, /* all coordinate-difference tails are zero */
   SHEWCHUK_STAGE_C = 4,  /* third filter (errboundC) */
@@ -41,8 +44,9 @@ enum {
    * coordinates are inside the floating-point domain, so the filter's value
    * was returned after all (stage A or A0). */
   SHEWCHUK_PATH_RECHECKED = 2,
-  /* Everything else behind the first filter: the integer stage, or the
-   * adaptive floating-point stages inside the floating-point domain. */
+  /* Everything else behind the first filter: the integer stage (orient2d
+   * outside the window of its first test: also its floating-point stages,
+   * inside the floating-point domain). */
   SHEWCHUK_PATH_AFTER = 3,
   /* A coordinate is an infinity or a NaN; no stage is recorded. */
   SHEWCHUK_PATH_NOT_FINITE = 4
@@ -57,8 +61,11 @@ extern "C" {
 extern int shewchuk_hooked_last_stage;
 extern int shewchuk_hooked_last_path;
 /* The tier of the integer stage that decided the most recent call it decided:
- * 1 to 5 for the fast tiers, 33 for the wide tier. */
+ * 1 to 5 for the fast tiers, 33 for the wide tier; and the width W of that
+ * call's coordinates as the stage measured it. The wide tier computes with
+ * ceil((W + 3) / 64) limbs per coordinate difference. */
 extern int shewchuk_hooked_last_integer_tier;
+extern int shewchuk_hooked_last_integer_width;
 
 double shewchuk_hooked_orient2d(const double *pa, const double *pb, const double *pc);
 double shewchuk_hooked_orient3d(const double *pa, const double *pb, const double *pc,
@@ -68,11 +75,9 @@ double shewchuk_hooked_incircle(const double *pa, const double *pb, const double
 double shewchuk_hooked_insphere(const double *pa, const double *pb, const double *pc,
                                 const double *pd, const double *pe);
 
-/* The expansion routines the predicates are built from. */
+/* The expansion routine stage D of orient2d is built from. */
 int shewchuk_hooked_fast_expansion_sum_zeroelim(int elen, const double *e, int flen,
                                                 const double *f, double *h);
-int shewchuk_hooked_scale_expansion_zeroelim(int elen, const double *e, double b, double *h);
-double shewchuk_hooked_estimate(int elen, const double *e);
 
 #ifdef __cplusplus
 }

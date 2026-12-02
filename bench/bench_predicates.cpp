@@ -727,6 +727,8 @@ int main(int argc, char** argv) {
   std::vector<double> buffer;  // one chunk of inputs, reused for every chunk
   for (int p = 0; p < NUM_PREDS; p++) {
     if (!contains(preds, PRED_NAME[p])) continue;
+    // An implementation need not have every predicate.
+    if (!settings.implementation->has(static_cast<Pred>(p))) continue;
     for (const WorkloadSpec& workload : all_workloads()) {
       if (workload.calls[p] == 0 || !contains(workloads, workload.name)) continue;
       // An opt-in workload runs only when it is named.
