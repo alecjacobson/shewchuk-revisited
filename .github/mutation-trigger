@@ -1,4 +1,4 @@
-bound.*,cmp.orient2d.*,guard.orient2d.*,route.orient2d.*
+
 clang
 
-calibration 5: the freshness check
+full run 4
