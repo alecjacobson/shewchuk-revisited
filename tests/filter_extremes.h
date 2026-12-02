@@ -14,7 +14,7 @@
 // WHERE THE ROWS COME FROM. From search_filter_extremes.cpp, whose comment
 // says how such inputs are constructed and searched for. The comment above
 // each group of rows is the command line that printed them (the tool is
-// built with the tests; every run is one process of less than four minutes
+// built with the tests; every run is one process of less than five minutes
 // on the machine the table was made on). The search is deterministic, so
 // the same command line prints the same rows again. The one row that is not
 // from the search is the first: the input that the review of pull request

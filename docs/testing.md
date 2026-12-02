@@ -12,9 +12,15 @@ cmake --build build -j 10
 ctest --test-dir build --output-on-failure -j 4
 ```
 
-The whole quick tier takes under a minute in Release. No test process uses
-more than a few MB of memory: the corpus is generated as a stream and never
-stored.
+The quick tier is 76 tests (68 with MSVC). With `-j 4`, as above, it takes
+between half a minute and a little over a minute on the hosted runners of
+the CI: 34 seconds on Linux arm64, 47 on macOS arm64, 55 on Windows, 66 on
+Linux x86-64 (Release or `-O2`; one run each, of the pull request that added
+the constructed filter inputs). The tests add up to two to four minutes
+(126 to 256 seconds on those runners), which is what a run without `-j`
+takes; unoptimized and sanitizer builds take several times as long. No test
+process uses more than a few MB of memory: the corpus is generated as a
+stream and never stored.
 
 Options:
 
@@ -57,7 +63,7 @@ Tests of the library (`src/predicates.cpp`):
 | `integer_stage.unit`, `.portable`, `.checked`, `.checked_portable` | the integer stage on its own (`tests/test_integer_stage.cpp`), in four builds: default and portable limb arithmetic, each with and without run-time verification of the proof's bounds. See below |
 | `integer_stage.widths` | the bit widths of `docs/proofs/integer-stage.md`, re-derived with exact integers by `tools/integer_stage_widths.py`, agree with the formulas in `src/integer_stage.h` and fit the limbs of every tier, and for every width a finite input can have the number of limbs the wide tier works with holds every intermediate |
 | `library.orient2d_first_test` | the library's first test of orient2d on 331776 combinations of special products the corpus does not contain (zeros of both signs, equal and opposite products, subnormal, huge, overflowed to infinity): the exact sign on every one; inside the window of the test's guard, and for two zero products, the reference's value in the reference's stage; outside the window the first test decides nothing by itself. The 1996 code is wrong on thousands of these |
-| `library.filter_soundness` | at every evaluation of a floating-point filter (stage A of each predicate, stages B and C of `orient2d`, and the second evaluation of `orient2d`'s first test for calls outside its window) the estimate is within what the filter's error bound allows of the exact determinant, compared without rounding: on the whole corpus; on a slice of it rescaled over the whole exponent range, where the check applies only to the evaluations the library trusts; and on constructed inputs that need 0.89 to 0.9999999 of each bound (`tests/filter_extremes.h`), each of which must still need the share recorded with it. And every stage decides on the values that are checked: inside the floating-point domain "this stage decided the call" is exactly the comparison of the estimate and the bound its hook recorded. Prints how much of its bound each filter needs. See [The filters and their error bounds](#the-filters-and-their-error-bounds) |
+| `library.filter_soundness` | at every evaluation of a floating-point filter (stage A of each predicate, stages B and C of `orient2d`, and the second evaluation of `orient2d`'s first test for calls outside its window) the estimate is within what the filter's error bound allows of the exact determinant, compared without rounding: on the whole corpus; on a slice of it rescaled over the whole exponent range, where the check applies only to the evaluations the library trusts; and on constructed inputs that need 0.81 to 0.9999999 of each bound (`tests/filter_extremes.h`), each of which must still need the share recorded with it. And every stage decides on the values that are checked: inside the floating-point domain "this stage decided the call" is exactly the comparison of the estimate and the bound its hook recorded. Prints how much of its bound each filter needs. See [The filters and their error bounds](#the-filters-and-their-error-bounds) |
 | `negative_control.filter_soundness` | that check IS failed, for every one of the six filters, by a test-only build in which the leading factor of every error-bound constant is a little too small: 2.99999 for 3, 1.99999 for 2 and 7.2 for 9 (`orient2d` A, B, C), 6.9999 for 7 (`orient3d`), 9.95 for 10 (`incircle`), 14.2 for 16 (`insphere`). Run on the constructed inputs only |
 | `library.filter_extremes_search`, `library.filter_extremes_refine` | the search that found the constructed inputs (`tests/search_filter_extremes.cpp`) still runs, from its skeletons and from the rows of the table, and finds no input that violates a filter's claim. Short runs (a second or two); the table itself comes from longer ones, whose command lines are at the top of `tests/filter_extremes.h` |
 | `library.orient2d_forced_stages` | every stage of `orient2d` on every case: stage D as the sole decider returns the oracle's sign; stages B, Bx and C, which the force-stage switch of the test-only build makes see every case, decide only with the oracle's sign and stay within what their error bounds allow, and the first test and stages B and C report "would decide" exactly if the estimate and the bound they recorded pass the comparison. Outside the floating-point domain, where no stage is entitled to decide, stage D alone is wrong on about half of the cases |
@@ -358,20 +364,20 @@ sign the constant decides.
 
 | filter | error bound | needs, quick corpus | needs, deep corpus | not certified, deep corpus: largest error / bound | needs, constructed inputs | not certified, constructed: largest error / bound | constructed: an estimate with the wrong sign is this share of the bound |
 |---|---|--:|--:|--:|--:|--:|--:|
-| `orient2d` A (the first test) | (3ε + 16ε²) detsum | 0.640 | 0.791 | @@DU_O2A@@ | 0.9999997 | 0.9999995 | 0.667 |
-| `orient2d` B | (2ε + 12ε²) detsum | 0.763 | 0.972 | @@DU_O2B@@ | 0.999999999 | 0.999999999 | 0.99999997 |
-| `orient2d` C | (9ε² + 64ε³) detsum + (3ε + 8ε²) \|det\| | 0.264 | 0.323 | @@DU_O2C@@ | 0.806 | 0.400 | 0.111 |
-| `orient3d` A | (7ε + 56ε²) permanent | 0.473 | 0.568 | @@DU_O3@@ | 0.99999 | 0.92857 | 0.714 |
-| `incircle` A | (10ε + 96ε²) permanent | 0.442 | 0.479 | @@DU_IC@@ | 0.9963 | 0.698 | 0.599 |
-| `insphere` A | (16ε + 224ε²) permanent | 0.282 | 0.355 | @@DU_IS@@ | 0.890 | 0.597 | 0.431 |
+| `orient2d` A (the first test) | (3ε + 16ε²) detsum | 0.640 | 0.791 | 0.735 | 0.9999997 | 0.9999995 | 0.667 |
+| `orient2d` B | (2ε + 12ε²) detsum | 0.763 | 0.972 | 0.972 | 0.999999999 | 0.999999999 | 0.99999997 |
+| `orient2d` C | (9ε² + 64ε³) detsum + (3ε + 8ε²) \|det\| | 0.264 | 0.323 | 0.192 | 0.806 | 0.400 | 0.111 |
+| `orient3d` A | (7ε + 56ε²) permanent | 0.473 | 0.568 | 0.467 | 0.99999 | 0.92857 | 0.714 |
+| `incircle` A | (10ε + 96ε²) permanent | 0.442 | 0.479 | 0.315 | 0.9963 | 0.698 | 0.599 |
+| `insphere` A | (16ε + 224ε²) permanent | 0.282 | 0.355 | 0.247 | 0.890 | 0.597 | 0.431 |
 
 The numbers are the same for every compiler tested: they depend only on the
 inputs and on IEEE arithmetic. In the corpus the error is beyond `errbound`
 itself (which the claim allows for estimates above the bound) on 7 of
 4,700,000 deep evaluations of `orient2d`'s first test, by up to 1.125 times;
-on the constructed inputs it is up to 1.333 times (`orient2d` A), 1.143
-times (`orient3d`), 1.096 times (`incircle`) and 0.953 times (`insphere`)
-the bound.
+on the constructed inputs it is up to 1.333 times the bound (`orient2d` A),
+1.143 times (`orient3d`) and 1.096 times (`incircle`), and for `insphere`
+it stays below the bound (0.953).
 
 **The corpus columns** are the limit of what sampling can say about a
 constant. A constant that is smaller by less than the headroom passes the
@@ -490,7 +496,9 @@ small: 2.99999 for 3 (`orient2d` A), 1.99999 for 2 (B), 7.2 for 9 (C),
 filters and for the second evaluation of `orient2d`'s first test. The
 factors are the smallest loosening that the constructed inputs detect, with
 a margin: each is the true factor times a number just below the largest
-share of the filter's rows. @@LOOSENED_CORPUS@@
+share of the filter's rows. Run by hand on the whole quick corpus, that build
+fails the check on no evaluation and returns no wrong sign: the constructed
+inputs are what notices it, and on two of them it returns a wrong sign.
 
 **`library.orient2d_forced_stages`** runs every stage of `orient2d` on every
 case of the corpus (issue #14). In the shipped flow a stage sees only what
