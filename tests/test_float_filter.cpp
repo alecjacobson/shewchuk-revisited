@@ -23,7 +23,9 @@
 // bound that is too small returns a wrong sign only on an input whose
 // estimate has the wrong sign and still exceeds it. A certified sign must
 // also be the exact sign, which follows from the claim and is checked
-// separately.
+// separately. And no evaluation may have |det| > errbound with a det that is
+// not finite: the page says that the comparison alone refuses whatever has
+// overflowed.
 //
 // The variants (bench/float_filter.h): D, the differences taken in binary64
 // and converted; C, the coordinates converted once after an origin has been
@@ -47,7 +49,16 @@
 //               range: huge differences next to tiny ones;
 //   streams     every predicate call of Delaunay triangulations of the
 //               point-set families of point_sets.h, as they are and rounded
-//               to binary32, with one origin per point set for variant C.
+//               to binary32, with one origin per point set for variant C;
+//   directed    inputs aimed at the two terms of the bound, each followed by
+//               a hill climb: coordinates half a unit in the last place away
+//               from binary32 numbers just above a power of two, so that
+//               every conversion has nearly the largest error it can have,
+//               with the last point at the origin (the first term, variant
+//               D), or all close to one power of two, so that the narrowed
+//               differences cancel (the conversion term, variant C with the
+//               origin at zero). Random inputs leave half of the first term
+//               of incircle and insphere unused; these do not.
 // It prints, per predicate and variant, the largest share of its bound that
 // an evaluation needs.
 //
@@ -59,8 +70,9 @@
 //
 // --control NAME is a NEGATIVE CONTROL: the same checks with one constant of
 // the filters made too small, which must be caught for every predicate.
-//   relative    the constant c of the permanent divided by 8
-//   narrowing   the constant K of the conversion error divided by 256
+//   relative    the constant c of the permanent divided by 2 (insphere: by 4)
+//   narrowing   the constant K of the conversion error divided by 2 (incircle
+//               and insphere: by 4)
 //   underflow   no allowance for underflow: alpha without its 2^-148 (D) or
 //               2^-146 (C), and tau = 0
 //
@@ -119,6 +131,10 @@ struct Row {
   long certified = 0;
   long violations = 0;   // finite, and |det - determinant| > errbound
   long wrong_signs = 0;  // certified, and not the exact sign
+  // det is not finite and |det| > errbound all the same: only the second
+  // test of verdict_of(), that |det| is finite, refuses. Section 6 of the
+  // page says that this cannot happen (that test is redundant).
+  long refused_by_finite_test_only = 0;
   // Among the finite evaluations: the largest |det - determinant| / errbound.
   double largest_needed = 0.0;
   std::string largest_where;
@@ -147,6 +163,7 @@ void check(Row& row, Pred pred, const ff::Evaluation& e, const ExactNumber& dete
   }
   if (!std::isfinite(e.det) || !std::isfinite(e.errbound)) {
     row.not_finite++;
+    if (std::fabs(e.det) > e.errbound) row.refused_by_finite_test_only++;
     return;
   }
   // A finite error bound is at least tau, or zero in the control without it.
@@ -295,6 +312,180 @@ void spikes_case(Rng& rng, Pred pred, double* c) {
       c[i] = c[rng.below(static_cast<std::uint64_t>(i))];
     } else {
       c[i] = rng.with_exponent(EXPONENTS[rng.below(static_cast<std::uint64_t>(count))]);
+    }
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Directed inputs: every conversion with nearly the largest error it can have
+// ---------------------------------------------------------------------------
+
+// The binary64 number furthest from the binary32 number f, on the side
+// `direction` (+1 or -1), that still converts to f: f plus or minus half a
+// unit in the last place of f, less 2^-27 of that half. (Right below a power
+// of two the binary32 numbers lie half as far apart; the callers do not go
+// there.)
+double just_inside(float f, int direction) {
+  int exponent;
+  std::frexp(f, &exponent);  // |f| = m 2^exponent with 0.5 <= m < 1
+  const double half_unit = std::ldexp(1.0, exponent - 25);
+  return static_cast<double>(f) + direction * half_unit * (1.0 - 0x1p-27);
+}
+
+// A binary32 number 2^exponent (1 + k 2^-23) with 1 <= k <= largest: its
+// significand is just above 1, where half a unit in the last place is the
+// largest share of the number that it can be.
+float just_above_a_power_of_two(Rng& rng, int exponent, int largest) {
+  return std::ldexp(1.0f + static_cast<float>(rng.range(1, largest)) * 0x1p-23f, exponent);
+}
+
+// Aimed at the first term of the bound, through variant D: the last point
+// is the origin, so that every difference is a coordinate and no binary64
+// subtraction rounds, and every other coordinate converts with nearly the
+// largest relative error. Signs, sides and low bits are random: the hill
+// climb aligns them.
+void aligned_case(Rng& rng, Pred pred, double* c) {
+  static const int LARGEST[] = {8, 64, 4096};
+  const int exponent = rng.range(-8, 8);
+  const int moving = NUM_COORDS[pred] - DIMENSION[pred];
+  for (int i = 0; i < NUM_COORDS[pred]; i++) {
+    if (i >= moving) {
+      c[i] = 0.0;
+      continue;
+    }
+    float f = just_above_a_power_of_two(rng, exponent + rng.range(-1, 1), LARGEST[rng.below(3)]);
+    if (rng.coin()) f = -f;
+    c[i] = just_inside(f, rng.coin() ? 1 : -1);
+  }
+}
+
+// Aimed at the conversion term, through variant C with the origin at zero:
+// every coordinate is 2^k (1 + m 2^-23) plus or minus almost half a unit in
+// the last place, with small m. The narrowed differences are then small
+// multiples of the unit 2^(k - 23), they cancel, while the differences
+// themselves are off by up to one unit: the points are far from their
+// origin, measured in their own extent.
+void cancelling_case(Rng& rng, Pred pred, double* c) {
+  static const int SPAN[] = {1, 2, 4, 16, 256, 4096};
+  const int exponent = rng.range(-20, 60);
+  const int span = SPAN[rng.below(6)];
+  for (int i = 0; i < NUM_COORDS[pred]; i++) {
+    c[i] = just_inside(just_above_a_power_of_two(rng, exponent, span), rng.coin() ? 1 : -1);
+  }
+}
+
+// The share of its bound that variant D, or variant C with the origin at
+// zero, needs on one call (rounded: it only steers the search); 0 if the
+// evaluation is not finite.
+double needed_by(const Settings& settings, Pred pred, const double* c, Variant variant) {
+  const double zero[3] = {0.0, 0.0, 0.0};
+  const ff::Evaluation e =
+      variant == VARIANT_D
+          ? ff::filter_d(pred, c, settings.constants[pred], settings.alpha_differences)
+          : variant_c(settings, pred, c, zero, -1.0f);
+  if (!std::isfinite(e.det) || !std::isfinite(e.errbound) || !(e.errbound > 0.0f)) return 0.0;
+  return filter_error(static_cast<double>(e.det), static_cast<double>(e.errbound), 0.0,
+                      exact_determinant(pred, c))
+      .ratio;
+}
+
+// A hill climb on one call: one of its first `movable` coordinates moves to
+// a neighbouring binary32 number (and stays just inside the interval that
+// converts to it), changes the side it lies on, or changes its sign; the
+// move is kept if the variant then needs more of its bound.
+void climb(Rng& rng, const Settings& settings, Pred pred, Variant variant, int movable, int steps,
+           double* c) {
+  static const int DISTANCE[] = {1, 1, 2, 3, 7, 16, 64, 300, 1000, 3000, 20000};
+  double best = needed_by(settings, pred, c, variant);
+  for (int step = 0; step < steps; step++) {
+    const int i = static_cast<int>(rng.below(static_cast<std::uint64_t>(movable)));
+    const double old = c[i];
+    float f = static_cast<float>(old);
+    int direction = old > static_cast<double>(f) ? 1 : -1;
+    const std::uint64_t move = rng.below(4);
+    if (move == 0) {
+      direction = -direction;
+    } else if (move == 1) {
+      f = -f;
+      direction = -direction;
+    } else {
+      // The next or an earlier binary32 number of the same sign: their bit
+      // patterns are consecutive integers.
+      std::uint32_t bits;
+      std::memcpy(&bits, &f, sizeof bits);
+      const std::uint32_t distance =
+          static_cast<std::uint32_t>(DISTANCE[rng.below(sizeof DISTANCE / sizeof DISTANCE[0])]);
+      bits = rng.coin() ? bits + distance : bits - distance;
+      std::memcpy(&f, &bits, sizeof f);
+      if (!std::isfinite(f) || f == 0.0f) continue;
+    }
+    // Not to the side of a power of two on which the interval is half as wide.
+    int exponent;
+    if (std::frexp(std::fabs(f), &exponent) == 0.5f && (direction < 0) == (f > 0.0f)) continue;
+    c[i] = just_inside(f, direction);
+    const double needed = needed_by(settings, pred, c, variant);
+    if (needed > best) {
+      best = needed;
+    } else {
+      c[i] = old;
+    }
+  }
+}
+
+// What the directed inputs must reach, per predicate: the share of its bound
+// that the worst evaluation of variant D, and of variant C with the origin
+// at zero, needs. A tenth or so below what they do reach in the quick tier
+// (docs/float-filter.md, section 8, has the numbers); the divisors of the
+// negative controls rest on it.
+const double DIRECTED_NEEDS[NUM_PREDS][2] = {{0.95, 0.65}, {0.60, 0.55}, {0.55, 0.28}, {0.35, 0.28}};
+
+// What a negative control divides its constant by, per predicate: the
+// smallest power of two for which these inputs catch it. Without the
+// directed inputs c had to be divided by 8 and K by 256.
+const float RELATIVE_DIVISOR[NUM_PREDS] = {2.0f, 2.0f, 2.0f, 4.0f};
+const float NARROWING_DIVISOR[NUM_PREDS] = {2.0f, 2.0f, 4.0f, 4.0f};
+
+// The two directed families for one predicate: random cases, then a hill
+// climb from each of the few that need the most of the bound. Every case,
+// drawn or climbed to, is examined like any other input.
+void run_directed(Section& section, const Settings& settings, Pred pred, bool deep) {
+  const long count = deep ? 20000 : 3000;
+  const int steps = deep ? 20000 : 2500;
+  const std::size_t num_starts = 4;
+  struct Family {
+    const char* name;
+    const char* climbed;
+    void (*draw)(Rng&, Pred, double*);
+    Variant variant;
+    int movable;
+  };
+  const Family families[] = {
+      {"aligned", "aligned, climbed", aligned_case, VARIANT_D, NUM_COORDS[pred] - DIMENSION[pred]},
+      {"cancelling", "cancelling, climbed", cancelling_case, VARIANT_C_ZERO, NUM_COORDS[pred]}};
+  struct Start {
+    double needed;
+    double c[MAX_COORDS];
+  };
+  std::uint64_t seed = 0x6469726563746564ull + static_cast<std::uint64_t>(pred);
+  for (const Family& family : families) {
+    Rng rng(seed);
+    seed += 0x100;
+    std::vector<Start> starts;  // the num_starts cases that need the most, the first the most
+    for (long i = 0; i < count; i++) {
+      Start start;
+      family.draw(rng, pred, start.c);
+      examine(section, settings, pred, start.c, family.name, i);
+      start.needed = needed_by(settings, pred, start.c, family.variant);
+      std::size_t place = starts.size();
+      while (place > 0 && starts[place - 1].needed < start.needed) place--;
+      if (place < num_starts) {
+        starts.insert(starts.begin() + static_cast<std::ptrdiff_t>(place), start);
+        if (starts.size() > num_starts) starts.pop_back();
+      }
+    }
+    for (Start& start : starts) {
+      climb(rng, settings, pred, family.variant, family.movable, steps, start.c);
+      examine(section, settings, pred, start.c, family.climbed, 0);
     }
   }
 }
@@ -648,9 +839,9 @@ int main(int argc, char** argv) {
 
   Settings settings;
   if (control == "relative") {
-    for (ff::Constants& k : settings.constants) k.c /= 8.0f;
+    for (int p = 0; p < NUM_PREDS; p++) settings.constants[p].c /= RELATIVE_DIVISOR[p];
   } else if (control == "narrowing") {
-    for (ff::Constants& k : settings.constants) k.K /= 256.0f;
+    for (int p = 0; p < NUM_PREDS; p++) settings.constants[p].K /= NARROWING_DIVISOR[p];
   } else if (control == "underflow") {
     settings.alpha_differences = 0.0f;
     settings.alpha_floor = 0.0f;
@@ -664,6 +855,7 @@ int main(int argc, char** argv) {
   // A control needs only the sections that can catch it, on a quarter of the
   // corpus.
   const bool run_corpus = control != "underflow";
+  const bool run_directed_inputs = control != "underflow";
   const bool run_exponents = control.empty() || control == "underflow";
   const bool run_rest = control.empty();
   const long cases_per_generator = control.empty() ? tier->cases_per_generator
@@ -745,6 +937,15 @@ int main(int argc, char** argv) {
     print_section(spikes, only);
   }
 
+  // --- Directed inputs
+  Section directed("directed inputs: conversions with the largest error, and a hill climb");
+  if (run_directed_inputs) {
+    for (int p = 0; p < NUM_PREDS; p++) {
+      if (selected(p)) run_directed(directed, settings, static_cast<Pred>(p), deep);
+    }
+    print_section(directed, only);
+  }
+
   // --- Delaunay call streams
   Section streams("Delaunay call streams (C: one origin per point set; C far: 2^10 extents away)");
   long library_wrong = 0;
@@ -780,17 +981,21 @@ int main(int argc, char** argv) {
                 control.c_str());
     for (int p = 0; p < NUM_PREDS; p++) {
       if (!selected(p)) continue;
-      long caught = 0;
+      long caught = 0, by_directed = 0;
       if (control == "relative") {
-        caught = violations_of(corpus, p, VARIANT_D) + violations_of(corpus, p, VARIANT_C_CENTRE);
+        by_directed = violations_of(directed, p, VARIANT_D);
+        caught = violations_of(corpus, p, VARIANT_D) + violations_of(corpus, p, VARIANT_C_CENTRE) +
+                 by_directed;
       } else if (control == "narrowing") {
-        caught = violations_of(corpus, p, VARIANT_C_FAR);
+        by_directed = violations_of(directed, p, VARIANT_C_ZERO);
+        caught = violations_of(corpus, p, VARIANT_C_FAR) + by_directed;
       } else {
         for (const Section* section : {&sweep, &axes, &spikes}) {
           caught += violations_of(*section, p, VARIANT_D);
         }
       }
-      std::printf("  %-9s %ld\n", PRED_NAME[p], caught);
+      std::printf("  %-9s %ld (of them on the directed inputs: %ld)\n", PRED_NAME[p], caught,
+                  by_directed);
       CHECK(caught > 0);
     }
     return finish("the check IS failed by filters with a constant that is too small");
@@ -811,8 +1016,8 @@ int main(int argc, char** argv) {
                  "centre of the bounding box (of the call's points; of the point set of a Delaunay "
                  "stream), around zero, around a point far away\"},\n  \"sections\": [\n",
                  tier->name);
-    const Section* sections[] = {&corpus, &as_floats, &sweep, &axes, &spikes, &streams};
-    for (int i = 0; i < 6; i++) write_section(out, *sections[i], only, i == 5);
+    const Section* sections[] = {&corpus, &as_floats, &sweep, &axes, &spikes, &streams, &directed};
+    for (int i = 0; i < 7; i++) write_section(out, *sections[i], only, i == 6);
     std::fprintf(out,
                  "  ],\n  \"double_rule\": {\"corpus_cases\": %ld, \"corpus_certified\": %ld, "
                  "\"library_first_test\": %ld, \"values_differing_from_the_library\": %ld,\n"
@@ -836,6 +1041,7 @@ int main(int argc, char** argv) {
         const Row& row = section->rows[p][variant];
         CHECK(row.violations == 0);
         CHECK(row.wrong_signs == 0);
+        CHECK(row.refused_by_finite_test_only == 0);
         // Every section evaluates every variant it has, and (but for the
         // origin far away) certifies and refuses.
         if (section == &streams && variant == VARIANT_C_ZERO) continue;
@@ -855,6 +1061,17 @@ int main(int argc, char** argv) {
     // far inside the range where products underflow.
     CHECK(sweep.rows[p][VARIANT_D].not_finite > 100);
     CHECK(spikes.rows[p][VARIANT_D].not_finite > 100);
+    // The directed inputs: no violation either, and they need at least these
+    // shares of the bound (what makes them worth having: see DIRECTED_NEEDS).
+    for (int variant = 0; variant < NUM_VARIANTS; variant++) {
+      const Row& row = directed.rows[p][variant];
+      CHECK(row.violations == 0);
+      CHECK(row.wrong_signs == 0);
+      CHECK(row.refused_by_finite_test_only == 0);
+      CHECK(row.evaluations == directed.cases[p] && row.evaluations > 1000);
+    }
+    CHECK(directed.rows[p][VARIANT_D].largest_needed >= DIRECTED_NEEDS[p][0]);
+    CHECK(directed.rows[p][VARIANT_C_ZERO].largest_needed >= DIRECTED_NEEDS[p][1]);
   }
   // The binary64 rule: the library's values, and exact signs.
   CHECK(rule.differs_from_library == 0);

@@ -702,8 +702,10 @@ endif()
 #                                        bound, compared exactly, at every
 #                                        evaluation of the binary32 filters, on
 #                                        the corpus, over the exponent range
-#                                        of binary32 and on Delaunay call
-#                                        streams; no certified sign is wrong
+#                                        of binary32, on Delaunay call
+#                                        streams and on inputs directed at
+#                                        the terms of the bound; no certified
+#                                        sign is wrong
 #   float_filter.kernels                 the batch kernels return the verdicts
 #                                        of the scalar filters
 #   negative_control.float_filter.<c>    the same check IS failed, for every

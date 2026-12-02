@@ -106,6 +106,24 @@
       {"predicate": "insphere", "variant": "D", "evaluations": 114458, "not_finite": 0, "certified": 81504, "violations": 0, "wrong_signs": 0, "needs": 0.320986, "where": "delaunay3d_jittered_grid"},
       {"predicate": "insphere", "variant": "C centre", "evaluations": 114458, "not_finite": 0, "certified": 69068, "violations": 0, "wrong_signs": 0, "needs": 0.019807, "where": "delaunay3d_jittered_grid"},
       {"predicate": "insphere", "variant": "C far", "evaluations": 114458, "not_finite": 0, "certified": 14944, "violations": 0, "wrong_signs": 0, "needs": 0.055329, "where": "delaunay3d_rotated_grid"}
+    ]},
+    {"section": "directed inputs: conversions with the largest error, and a hill climb", "rows": [
+      {"predicate": "orient2d", "variant": "D", "evaluations": 6008, "not_finite": 0, "certified": 5502, "violations": 0, "wrong_signs": 0, "needs": 0.998690, "where": "aligned, climbed"},
+      {"predicate": "orient2d", "variant": "C centre", "evaluations": 6008, "not_finite": 0, "certified": 5367, "violations": 0, "wrong_signs": 0, "needs": 0.333840, "where": "aligned"},
+      {"predicate": "orient2d", "variant": "C zero", "evaluations": 6008, "not_finite": 0, "certified": 4146, "violations": 0, "wrong_signs": 0, "needs": 0.749128, "where": "cancelling, climbed"},
+      {"predicate": "orient2d", "variant": "C far", "evaluations": 6008, "not_finite": 0, "certified": 5143, "violations": 0, "wrong_signs": 0, "needs": 0.582585, "where": "aligned"},
+      {"predicate": "orient3d", "variant": "D", "evaluations": 6008, "not_finite": 52, "certified": 5468, "violations": 0, "wrong_signs": 0, "needs": 0.678303, "where": "aligned, climbed"},
+      {"predicate": "orient3d", "variant": "C centre", "evaluations": 6008, "not_finite": 52, "certified": 5346, "violations": 0, "wrong_signs": 0, "needs": 0.153274, "where": "aligned"},
+      {"predicate": "orient3d", "variant": "C zero", "evaluations": 6008, "not_finite": 52, "certified": 3768, "violations": 0, "wrong_signs": 0, "needs": 0.625048, "where": "cancelling, climbed"},
+      {"predicate": "orient3d", "variant": "C far", "evaluations": 6008, "not_finite": 52, "certified": 5084, "violations": 0, "wrong_signs": 0, "needs": 0.281685, "where": "aligned"},
+      {"predicate": "incircle", "variant": "D", "evaluations": 6008, "not_finite": 315, "certified": 4608, "violations": 0, "wrong_signs": 0, "needs": 0.626572, "where": "aligned, climbed"},
+      {"predicate": "incircle", "variant": "C centre", "evaluations": 6008, "not_finite": 330, "certified": 4477, "violations": 0, "wrong_signs": 0, "needs": 0.126392, "where": "aligned"},
+      {"predicate": "incircle", "variant": "C zero", "evaluations": 6008, "not_finite": 391, "certified": 3325, "violations": 0, "wrong_signs": 0, "needs": 0.325721, "where": "cancelling, climbed"},
+      {"predicate": "incircle", "variant": "C far", "evaluations": 6008, "not_finite": 350, "certified": 4006, "violations": 0, "wrong_signs": 0, "needs": 0.192586, "where": "aligned"},
+      {"predicate": "insphere", "variant": "D", "evaluations": 6008, "not_finite": 579, "certified": 4456, "violations": 0, "wrong_signs": 0, "needs": 0.404582, "where": "aligned, climbed"},
+      {"predicate": "insphere", "variant": "C centre", "evaluations": 6008, "not_finite": 601, "certified": 4381, "violations": 0, "wrong_signs": 0, "needs": 0.041544, "where": "aligned"},
+      {"predicate": "insphere", "variant": "C zero", "evaluations": 6008, "not_finite": 650, "certified": 3062, "violations": 0, "wrong_signs": 0, "needs": 0.319702, "where": "cancelling, climbed"},
+      {"predicate": "insphere", "variant": "C far", "evaluations": 6008, "not_finite": 612, "certified": 3277, "violations": 0, "wrong_signs": 0, "needs": 0.074434, "where": "aligned"}
     ]}
   ],
   "double_rule": {"corpus_cases": 920000, "corpus_certified": 315518, "library_first_test": 328394, "values_differing_from_the_library": 0,
