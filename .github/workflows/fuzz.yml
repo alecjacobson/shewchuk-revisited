@@ -29,8 +29,10 @@ on:
       - "tests/fuzz/**"
       - ".github/workflows/fuzz.yml"
 
+# One run per branch and mutator: a run with the other mutator, to compare
+# with, does not cancel this one.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.mutator }}
   cancel-in-progress: true
 
 # The jobs read the repository and upload artifacts; nothing is written back.

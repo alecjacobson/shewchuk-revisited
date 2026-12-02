@@ -18,8 +18,8 @@
 //                                       not a test: writes a seed corpus to
 //                                       DIRECTORY, chosen from the files (the
 //                                       corpus of a fuzzing run after the
-//                                       engine's -merge=1): one call per
-//                                       predicate and route, in normal form
+//                                       engine has minimized it), in normal
+//                                       form; see Selection below
 //
 // The files are inputs of the fuzz target (fuzz_case.h): seeds, the corpus
 // of a run, or the crash-<hash> file of a finding, which this program runs
@@ -33,11 +33,15 @@
 //   * every route the library has is taken by at least one seed, for every
 //     predicate (the routes of fuzz_property.h: the first test, the recheck,
 //     each stage of 1996, each fast integer tier inside and outside the
-//     floating-point domain, the wide tier with each number of limbs, a
-//     coordinate that is not finite);
-//   * for every predicate, a seed on which the guard of the first test
-//     (orient2d: its window) stops a test that had passed a wrong sign
-//     through its comparison;
+//     floating-point domain, a coordinate that is not finite). Of the wide
+//     tier: every predicate with the smallest and with the largest number
+//     of limbs, 6 and 33, and each number between them for some predicate;
+//   * the guard at work, for every predicate: a seed on which the guard of
+//     the first test (orient2d: its window) stops a test that had passed a
+//     WRONG sign through its comparison; and a seed that the guard stopped
+//     in each group of routes where that can happen (a fast tier outside
+//     the domain, the wide tier; for orient2d also a fast tier inside the
+//     domain and the stages of 1996);
 //   * the corpus stays small: at most 200 files and 100 KB.
 //
 // Exit status: 0 passed, 1 failed, 2 usage.
@@ -128,25 +132,68 @@ std::string slug(const char* text) {
   return out;
 }
 
-// --select: the calls kept so far, per predicate and route one for each
-// exact sign (the one with the smallest hash, so that the choice does not
-// depend on the order of the files).
+int group_of(int route) {
+  for (int group = 0; group < NUM_ROUTE_GROUPS; group++) {
+    if (route >= ROUTE_GROUPS[group].first && route <= ROUTE_GROUPS[group].last) return group;
+  }
+  return -1;
+}
+
+// Which numbers of limbs of the wide tier a predicate has a seed for: the
+// smallest and the largest, and of those between them every fourth, another
+// one for each predicate, so that each number has a seed of some predicate.
+// (The wide tier is one piece of code for every number of limbs, which
+// integer_stage.unit runs with each of them.)
+bool wide_route_has_seed(int pred, int route) {
+  return route == ROUTE_WIDE_6 || route == ROUTE_WIDE_33 || (route - ROUTE_WIDE_6 - 1) % 4 == pred;
+}
+
+// The routes with two seeds, of different exact signs where the files have
+// them: the stages of 1996 and the fast integer tiers.
+bool route_has_second_seed(int route) {
+  return (route >= ROUTE_B && route <= ROUTE_C_WINDOW) ||
+         (route >= ROUTE_TIER_1_IN && route <= ROUTE_TIER_5_OUT);
+}
+
+// --select: what a seed corpus is made of. Where several files qualify, the
+// one whose normal form has the smallest hash is taken, so that the choice
+// does not depend on the order of the files.
+//   * per predicate and route, one call (of the wide tier: see
+//     wide_route_has_seed()). Which exact sign it has, where there is a
+//     choice, rotates over the routes, so that the three signs are spread
+//     over the tiers and the limb counts;
+//   * for the routes of route_has_second_seed(), a second call with another
+//     sign;
+//   * per predicate, two calls on which the guard stopped a first test that
+//     had passed a wrong sign through its comparison;
+//   * per predicate and group of routes, a call that the guard stopped;
+//   * per recorded filter, the call that needs the largest share of the
+//     filter's error bound: how close the corpus comes to each bound.
 struct Selection {
   struct Candidate {
     bool present = false;
     std::uint64_t hash = 0;
     Bytes bytes;
+
+    void offer(std::uint64_t other_hash, const Bytes& other) {
+      if (!present || other_hash < hash) *this = {true, other_hash, other};
+    }
   };
   Candidate best[NUM_PREDS][NUM_ROUTES][3];
-  // Per predicate, a few more: calls on which the guard stopped a first test
-  // that had passed a wrong sign through its comparison (those with the
-  // smallest hashes).
-  static constexpr std::size_t SAVED_PER_PREDICATE = 3;
+  static constexpr std::size_t SAVED_PER_PREDICATE = 2;
   std::map<std::uint64_t, Bytes> saved[NUM_PREDS];
+  Candidate stopped[NUM_PREDS][NUM_ROUTE_GROUPS];
+  struct Record {
+    bool present = false;
+    double needs = 0.0;
+    std::uint64_t hash = 0;
+    Bytes bytes;
+  };
+  Record closest[NUM_PREDS][NUM_RECORDED_FILTERS];
 
   void offer(const Case& one, const Outcome& outcome) {
     if (outcome.route < 0) return;
-    Bytes bytes = normal_form(one);
+    const Bytes bytes = normal_form(one);
     const std::uint64_t hash = hash_of(bytes);
     if (outcome.guard_saved) {
       saved[one.pred][hash] = bytes;
@@ -154,13 +201,20 @@ struct Selection {
         saved[one.pred].erase(std::prev(saved[one.pred].end()));
       }
     }
-    Candidate& slot = best[one.pred][outcome.route][outcome.finite ? outcome.exact + 1 : 1];
-    if (!slot.present || hash < slot.hash) slot = {true, hash, std::move(bytes)};
+    const int group = group_of(outcome.route);
+    if (outcome.guard_stopped && group >= 0) stopped[one.pred][group].offer(hash, bytes);
+    for (int index = 0; index < NUM_RECORDED_FILTERS; index++) {
+      if (!outcome.filter_checked[index]) continue;
+      Record& record = closest[one.pred][index];
+      const double needs = outcome.filter_needs[index];
+      if (!record.present || needs > record.needs ||
+          (needs == record.needs && hash < record.hash)) {
+        record = {true, needs, hash, bytes};
+      }
+    }
+    best[one.pred][outcome.route][outcome.finite ? outcome.exact + 1 : 1].offer(hash, bytes);
   }
 
-  // One call per predicate and route. Which sign, where there is a choice,
-  // rotates over the routes, so that the three signs are spread over the
-  // tiers and the limb counts.
   int write(const std::filesystem::path& directory) const {
     std::filesystem::create_directories(directory);
     int written = 0;
@@ -175,26 +229,81 @@ struct Selection {
       written++;
     };
     for (int p = 0; p < NUM_PREDS; p++) {
+      const std::string predicate = PRED_NAME[p];
       for (int route = 0; route < NUM_ROUTES; route++) {
-        static const int ORDER[3][3] = {{2, 0, 1}, {0, 2, 1}, {1, 2, 0}};
-        const Candidate* chosen = nullptr;
-        for (const int sign : ORDER[(route + p) % 3]) {
-          if (best[p][route][sign].present) {
-            chosen = &best[p][route][sign];
-            break;
-          }
+        if (route >= ROUTE_WIDE_6 && route <= ROUTE_WIDE_33 && !wide_route_has_seed(p, route)) {
+          continue;
         }
-        if (chosen == nullptr) continue;
-        put(std::string(PRED_NAME[p]) + "-" + slug(route_name(route)), chosen->hash,
-            chosen->bytes);
+        // The exact signs as indices: 0, 1, 2 for -1, 0, +1.
+        static const int ORDER[3][3] = {{2, 0, 1}, {0, 2, 1}, {1, 2, 0}};
+        int seeds = 0;
+        for (const int sign : ORDER[(route + p) % 3]) {
+          const Candidate& candidate = best[p][route][sign];
+          if (!candidate.present) continue;
+          put(predicate + "-" + slug(route_name(route)), candidate.hash, candidate.bytes);
+          if (++seeds == (route_has_second_seed(route) ? 2 : 1)) break;
+        }
       }
       for (const auto& [hash, bytes] : saved[p]) {
-        put(std::string(PRED_NAME[p]) + "-guard-stops-a-wrong-sign", hash, bytes);
+        put(predicate + "-guard-stops-a-wrong-sign", hash, bytes);
+      }
+      for (int group = 0; group < NUM_ROUTE_GROUPS; group++) {
+        const Candidate& candidate = stopped[p][group];
+        if (!candidate.present) continue;
+        put(predicate + "-guard-stops-" + slug(ROUTE_GROUPS[group].name), candidate.hash,
+            candidate.bytes);
+      }
+      static const char* const FILTER[NUM_RECORDED_FILTERS] = {"a", "b", "c"};
+      for (int index = 0; index < NUM_RECORDED_FILTERS; index++) {
+        const Record& record = closest[p][index];
+        if (!record.present) continue;
+        put(predicate + "-closest-to-the-bound-of-" + FILTER[index], record.hash, record.bytes);
       }
     }
     return written;
   }
 };
+
+// What --seeds requires of the routes (see the top); counts what is missing.
+long missing_routes(const Tally& tally) {
+  long missing = 0;
+  for (int p = 0; p < NUM_PREDS; p++) {
+    const Pred pred = static_cast<Pred>(p);
+    for (int route = 0; route < NUM_ROUTES; route++) {
+      const bool wide = route >= ROUTE_WIDE_6 && route <= ROUTE_WIDE_33;
+      if (!route_exists(pred, route) || tally.count[p][route] > 0) continue;
+      if (wide && route != ROUTE_WIDE_6 && route != ROUTE_WIDE_33) continue;
+      std::printf("NO SEED TAKES THE ROUTE: %s, %s\n", PRED_NAME[p], route_name(route));
+      missing++;
+    }
+    if (tally.guard_saved[p] == 0) {
+      std::printf("NO SEED on which the guard stops a first test that passed a wrong sign: %s\n",
+                  PRED_NAME[p]);
+      missing++;
+    }
+    for (int group = 0; group < NUM_ROUTE_GROUPS; group++) {
+      if (!guard_can_stop(pred, group)) continue;
+      long stopped = 0;
+      for (int route = ROUTE_GROUPS[group].first; route <= ROUTE_GROUPS[group].last; route++) {
+        stopped += tally.guard_stopped[p][route];
+      }
+      if (stopped == 0) {
+        std::printf("NO SEED that the guard stopped ends in: %s, %s\n", PRED_NAME[p],
+                    ROUTE_GROUPS[group].name);
+        missing++;
+      }
+    }
+  }
+  for (int route = ROUTE_WIDE_6; route <= ROUTE_WIDE_33; route++) {
+    long taken = 0;
+    for (int p = 0; p < NUM_PREDS; p++) taken += tally.count[p][route];
+    if (taken == 0) {
+      std::printf("NO SEED of any predicate TAKES THE ROUTE: %s\n", route_name(route));
+      missing++;
+    }
+  }
+  return missing;
+}
 
 int usage() {
   std::printf("usage: fuzz_replay [--seeds] [--subject NAME --expect-violations] "
@@ -326,25 +435,8 @@ int main(int argc, char** argv) {
     }
     CHECK(files.size() <= MAX_SEEDS);
     CHECK(total_bytes <= MAX_SEED_BYTES);
-    long missing = 0;
-    for (int p = 0; p < NUM_PREDS; p++) {
-      for (int route = 0; route < NUM_ROUTES; route++) {
-        if (route_exists(static_cast<Pred>(p), route) && tally.count[p][route] == 0) {
-          std::printf("NO SEED TAKES THE ROUTE: %s, %s\n", PRED_NAME[p], route_name(route));
-          missing++;
-        }
-      }
-    }
-    CHECK(missing == 0);
-    // The calls the guard is there for.
-    for (int p = 0; p < NUM_PREDS; p++) {
-      if (tally.guard_saved[p] == 0) {
-        std::printf("NO SEED on which the guard stops a first test that passed a wrong sign: "
-                    "%s\n", PRED_NAME[p]);
-      }
-      CHECK(tally.guard_saved[p] > 0);
-    }
+    CHECK(missing_routes(tally) == 0);
   }
-  return finish(seeds ? "the seed corpus holds the property and takes every route"
+  return finish(seeds ? "the seed corpus holds the property and takes the routes required of it"
                       : "every file holds the property");
 }

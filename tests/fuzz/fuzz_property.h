@@ -59,6 +59,10 @@ enum Route {
   ROUTE_B_WINDOW,
   ROUTE_BX_WINDOW,
   ROUTE_C_WINDOW,
+  // orient2d: the estimate of stage B is not finite (a Split overflowed on a
+  // huge coordinate difference), and the integer stage is asked for the sign
+  // whatever the width.
+  ROUTE_EXACT_AFTER_B,
   // The fast tiers of the integer stage, input inside the domain ...
   ROUTE_TIER_1_IN,
   ROUTE_TIER_5_IN = ROUTE_TIER_1_IN + 4,
@@ -76,6 +80,27 @@ enum Route {
 const char* route_name(int route);
 // Whether the library has this route for this predicate at all.
 bool route_exists(Pred pred, int route);
+
+// The routes in groups: the lines of the second part of the route table, and
+// the groups in which the seed corpus has a call that the guard stopped.
+struct RouteGroup {
+  const char* name;
+  int first, last;
+};
+inline constexpr RouteGroup ROUTE_GROUPS[] = {
+    {"A after recheck", ROUTE_RECHECK, ROUTE_RECHECK},
+    {"B, Bx, C, D", ROUTE_B, ROUTE_D},
+    {"tiers, in domain", ROUTE_TIER_1_IN, ROUTE_TIER_5_IN},
+    {"tiers, outside", ROUTE_TIER_1_OUT, ROUTE_TIER_5_OUT},
+    {"wide", ROUTE_WIDE_6, ROUTE_WIDE_33}};
+inline constexpr int NUM_ROUTE_GROUPS = 5;
+// Whether the guard of the first test (orient2d: its window) can have
+// stopped a call that ends in this group. A fast tier inside the domain and
+// the stages of 1996 are reached that way only by orient2d, whose window is
+// narrower than its floating-point domain.
+inline bool guard_can_stop(Pred pred, int group) {
+  return pred == shewchuk_test::ORIENT2D || (group != 1 && group != 2);
+}
 
 // The filters whose estimate and error bound the test-only build records:
 // stage A of every predicate, stages B and C of orient2d.

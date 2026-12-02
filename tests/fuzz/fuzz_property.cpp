@@ -55,6 +55,9 @@ int wide_tier_limbs_at(int width) { return (width + 3 + 63) / 64; }
 int route_of(Pred pred, const HookedCall& call, int tier, int width, bool in_domain) {
   switch (call.stage) {
     case STAGE_I:
+      if (pred == ORIENT2D && call.saw(STAGE_B) && !std::isfinite(call.estimate[STAGE_B])) {
+        return ROUTE_EXACT_AFTER_B;
+      }
       if (tier == INTEGER_STAGE_WIDE_TIER) {
         const int limbs = wide_tier_limbs_at(width);
         return limbs >= 6 && limbs <= 33 ? ROUTE_WIDE_6 + limbs - 6 : -1;
@@ -159,10 +162,11 @@ void check_not_finite(const Case& one, Outcome& outcome) {
 const char* route_name(int route) {
   static const char* const FIXED[] = {
       "A0 (first test)", "A (first filter)", "zero products", "A after recheck",
-      "B", "Bx", "C", "D", "B under window", "Bx under window", "C under window"};
+      "B", "Bx", "C", "D", "B under window", "Bx under window", "C under window",
+      "exact, B overflowed"};
   static char names[NUM_ROUTES][24];
   if (route < 0 || route >= NUM_ROUTES) return "?";
-  if (route <= ROUTE_C_WINDOW) return FIXED[route];
+  if (route <= ROUTE_EXACT_AFTER_B) return FIXED[route];
   if (route == ROUTE_NOT_FINITE) return "not finite";
   if (names[route][0] == '\0') {
     if (route <= ROUTE_TIER_5_IN) {
@@ -185,7 +189,8 @@ bool route_exists(Pred pred, int route) {
     case ROUTE_ZERO_PRODUCTS:
     case ROUTE_B_WINDOW:
     case ROUTE_BX_WINDOW:
-    case ROUTE_C_WINDOW: return pred == ORIENT2D;
+    case ROUTE_C_WINDOW:
+    case ROUTE_EXACT_AFTER_B: return pred == ORIENT2D;
     default: return route >= 0 && route < NUM_ROUTES;
   }
 }
@@ -429,15 +434,7 @@ void print_routes(const Tally& tally, std::FILE* out, bool with_first) {
   }
   std::fprintf(out, "  of these, calls that the guard of the first test stopped (orient2d: "
                     "error bound outside the window)\n");
-  static const struct {
-    const char* name;
-    int first, last;
-  } GROUPS[] = {{"A after recheck", ROUTE_RECHECK, ROUTE_RECHECK},
-                {"B, Bx, C, D", ROUTE_B, ROUTE_D},
-                {"tiers, in domain", ROUTE_TIER_1_IN, ROUTE_TIER_5_IN},
-                {"tiers, outside", ROUTE_TIER_1_OUT, ROUTE_TIER_5_OUT},
-                {"wide", ROUTE_WIDE_6, ROUTE_WIDE_33}};
-  for (const auto& group : GROUPS) {
+  for (const RouteGroup& group : ROUTE_GROUPS) {
     std::fprintf(out, "  %-20s", group.name);
     for (int p = 0; p < NUM_PREDS; p++) {
       long stopped = 0;
