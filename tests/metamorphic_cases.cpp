@@ -314,7 +314,8 @@ CaseFn integer_circle_side(Pred pred) {
       case 3:
       case 4: {  // one unit off the circle, on either side
         for (int d = 0; d < dim; d++) offset[d] = placement.multiple * point[d];
-        offset[r.below(dim)] += r.coin() ? 1 : -1;
+        const int step = r.coin() ? 1 : -1;
+        offset[r.below(dim)] += step;
         break;
       }
       default:  // anywhere within twice the radius
