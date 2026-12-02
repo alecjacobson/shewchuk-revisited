@@ -1039,12 +1039,16 @@ int main(int argc, char** argv) {
   CHECK(shows(MODE_DEFAULT, classify(probe())));
 
   // What the comparison of the thread's state around the calls amounts to.
-  std::printf("the state of the thread was compared around %d calls made with %s and around %d "
-              "calls made with %s (the flags are written by %s): %d and %d of these calls "
-              "changed it\n",
-              calls_compared[FLAGS_RAISED], FLAGS_NAME[FLAGS_RAISED], calls_compared[FLAGS_CLEAR],
-              FLAGS_NAME[FLAGS_CLEAR], exception_flags_mechanism(), calls_that_wrote[FLAGS_RAISED],
-              calls_that_wrote[FLAGS_CLEAR]);
+  // (register_rounding and threads make their calls without it, and a part
+  // that was skipped made none.)
+  if (calls_compared[FLAGS_RAISED] + calls_compared[FLAGS_CLEAR] != 0) {
+    std::printf("the state of the thread was compared around %d calls made with %s and around "
+                "%d calls made with %s (the flags are written by %s): %d and %d of these calls "
+                "changed it\n",
+                calls_compared[FLAGS_RAISED], FLAGS_NAME[FLAGS_RAISED],
+                calls_compared[FLAGS_CLEAR], FLAGS_NAME[FLAGS_CLEAR], exception_flags_mechanism(),
+                calls_that_wrote[FLAGS_RAISED], calls_that_wrote[FLAGS_CLEAR]);
+  }
   if (calls_not_raised != 0) {
     std::printf("(for %d of the calls of the first kind, made inside an environment, the flags "
                 "could not all be raised on this target and were left as they were: "

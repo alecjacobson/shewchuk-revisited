@@ -213,7 +213,7 @@ call and once with none raised.
 | x86-64 (MSVC) | `MXCSR`, with the intrinsic `_mm_getcsr()` | the three Windows legs |
 | 32-bit x86 with SSE2 arithmetic (GCC, clang) | `MXCSR`, as for x86-64 | the two i386 legs |
 | arm64 (GCC, clang) | `FPCR`, with `mrs` in a volatile assembler statement | the arm64 legs, Linux and macOS |
-| arm64 (MSVC) | `FPCR`, with `_ReadStatusReg()` | **not in CI.** Run once by hand on a hosted Windows arm64 runner (MSVC 19.52), where the tests of the function passed |
+| arm64 (MSVC) | `FPCR`, with `_ReadStatusReg()` | **not in CI.** Run by hand on a hosted Windows arm64 runner (MSVC 19.52), where the tests of the function pass; the traps and the bits of FEAT_AFP cannot be set there, and those tests are skipped |
 | every other target, among them 32-bit x86 with MSVC and Arm64EC | the rounding mode, with `fegetround()`; `SHEWCHUK_FP_UNKNOWN` is always set | on every CI leg, by compiling this code under another name (`library.fp_environment_function.portable`); on no such target |
 
 On a target of the last row the function never returns 0: it does not answer
