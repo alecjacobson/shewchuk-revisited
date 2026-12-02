@@ -68,6 +68,8 @@ struct MetamorphicFamily {
   // Exact translations to try on every case, in addition to what every case
   // gets: the family is made for them.
   int translations;
+  // This many times the cases of an ordinary family.
+  int share;
   std::function<void(Rng&, MetamorphicCase&)> fn;
 };
 
@@ -75,15 +77,16 @@ struct MetamorphicFamily {
 const std::vector<MetamorphicFamily>& metamorphic_families();
 
 // Streams the constructed cases: calls visit(family, case) for
-// counts[predicate] cases of every family, in order. Each family has its own
-// stream, seeded from its name. Nothing is stored.
+// counts[predicate] cases of every family (times the family's share), in
+// order. Each family has its own stream, seeded from its name. Nothing is
+// stored.
 template <class Visit>
 void for_each_metamorphic_case(const long* counts, Visit&& visit) {
   for (const MetamorphicFamily& family : metamorphic_families()) {
     Hash64 seed;
     for (char ch : family.name) seed.add(static_cast<unsigned char>(ch));
     Rng rng(seed.value());
-    for (long i = 0; i < counts[family.pred]; i++) {
+    for (long i = 0; i < counts[family.pred] * family.share; i++) {
       MetamorphicCase one;
       family.fn(rng, one);
       visit(family, static_cast<const MetamorphicCase&>(one));

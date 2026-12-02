@@ -548,8 +548,8 @@ std::vector<MetamorphicFamily> build_families() {
     const std::string prefix = std::string(PRED_NAME[p]) + "/";
     const bool round = p == INCIRCLE || p == INSPHERE;
     auto add = [&](const std::string& name, Promise promise, ZeroKind kind, CaseFn fn,
-                   int translations = 0) {
-      families.push_back({prefix + name, p, promise, kind, translations, std::move(fn)});
+                   int translations = 0, int share = 1) {
+      families.push_back({prefix + name, p, promise, kind, translations, share, std::move(fn)});
     };
     auto zero = [&](const char* name, ZeroKind kind, const CaseFn& fn) {
       add(name, Promise::ZERO, kind, fn);
@@ -564,13 +564,15 @@ std::vector<MetamorphicFamily> build_families() {
       zero("reflections", ZERO_REFLECTIONS, reflections(p));
       zero(p == INCIRCLE ? "rectangle" : "box", ZERO_BOX, box_corners(p));
       add(p == INCIRCLE ? "integer_circle_side" : "integer_sphere_side", Promise::LAST_POINT_SIDE,
-          ZERO_INTEGER_CIRCLE, integer_circle_side(p));
+          ZERO_INTEGER_CIRCLE, integer_circle_side(p), 0, 5);
     }
     add("whole_format", Promise::NONE, ZERO_EQUAL_POINTS, whole_format(p));
     static void (*const thin[NUM_PREDS])(Rng&, MetamorphicCase&) = {thin_orient2d, thin_orient3d,
                                                                   thin_incircle, thin_insphere};
-    add("thin", Promise::NONE, ZERO_EQUAL_POINTS, thin[p], 6);
-    if (p == INCIRCLE) add("near_rectangle", Promise::NONE, ZERO_EQUAL_POINTS, near_rectangle, 1);
+    add("thin", Promise::NONE, ZERO_EQUAL_POINTS, thin[p], 6, 2);
+    if (p == INCIRCLE) {
+      add("near_rectangle", Promise::NONE, ZERO_EQUAL_POINTS, near_rectangle, 1, 2);
+    }
   }
   return families;
 }
