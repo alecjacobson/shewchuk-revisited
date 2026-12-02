@@ -77,6 +77,12 @@ MIN_VALID_ROUNDS = 6
 CONFIDENCE = 0.95
 # A chunk is disturbed if it cost more than 1 + this, times what the same
 # chunk costs in the median round, relative to the median chunk of the pass.
+# Why a tenth: on the hosted jobs measured when the rule was written, a
+# quiet chunk varies far less (arm64, counted in cycles: 0.01% of the chunks
+# exceed it), and the choice matters little. Of the x86-64 chunks 4.0% are
+# disturbed at 0.05, 1.7% at 0.10 and 0.65% at 0.20, and the median change
+# of a ratio without them is 0.6%, 0.3% and 0.1%. It is a diagnostic, not
+# an estimator: no published number leaves a disturbed chunk out.
 DISTURBED_EXCESS = 0.10
 # Passes whose median chunk is shorter than this are not judged.
 MIN_JUDGED_CHUNK_NS = 10_000
