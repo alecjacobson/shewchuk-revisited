@@ -113,7 +113,10 @@ if(Python3_FOUND)
     "${PROJECT_SOURCE_DIR}/tools/readme_chart.py" --check)
   add_test(NAME bench.comparator_table COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/comparator_table.py" --check)
-  set_tests_properties(bench.readme_chart bench.comparator_table PROPERTIES TIMEOUT 60)
+  add_test(NAME bench.delaunay_table COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/delaunay_table.py" --check)
+  set_tests_properties(bench.readme_chart bench.comparator_table bench.delaunay_table
+    PROPERTIES TIMEOUT 60)
 else()
   message(STATUS "Python 3 not found: bench.compare_smoke and bench.suite_smoke are not registered")
 endif()
