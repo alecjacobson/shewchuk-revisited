@@ -536,10 +536,10 @@ the alignment.
   block of 256 bytes, 64 of the 256 placements in steps of one instruction
   (Apple clang, the library of `main`), the same block whether or not the
   harness moves along; 4 of the 16 placements that are 64 bytes apart. What
-  decides it lies in the integer stage (padding between the first filters
-  and the integer stage moved the block by its size); which instructions,
-  and what the processor does there, was not found. GCC's code does not
-  show it.
+  decides it lies in the integer stage (with 76 bytes of padding between
+  the first filters and the integer stage, the block lay 28 to 91 bytes
+  earlier relative to the first filters); which instructions, and what the
+  processor does there, was not found. GCC's code does not show it.
 - **So a change that makes the library's code longer or shorter moves that
   row by 9%** in either direction unless the difference is a multiple of
   1024 bytes. A user's link draws from the same lot.
