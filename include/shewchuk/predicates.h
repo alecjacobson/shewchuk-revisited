@@ -36,8 +36,9 @@
  * This holds in the default floating-point environment: rounding to nearest,
  * and subnormal numbers enabled. A thread that has selected another rounding
  * mode, or flush-to-zero / denormals-are-zero (as -ffast-math start-up code
- * does on some platforms), can get wrong signs. The functions neither check
- * nor change the rounding mode or the handling of subnormal numbers.
+ * does on some platforms), can get wrong signs: zero for a nonzero
+ * determinant, and the opposite of the exact sign. The functions neither
+ * check nor change the rounding mode or the handling of subnormal numbers.
  *
  * Floating-point exception flags: the functions may raise inexact (on most
  * calls), overflow, underflow and invalid, also on calls whose exact sign

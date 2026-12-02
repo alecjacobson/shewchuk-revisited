@@ -56,7 +56,7 @@ Tests of the library (`src/predicates.cpp`):
 | `integer_stage.widths` | the bit widths of `docs/proofs/integer-stage.md`, re-derived with exact integers by `tools/integer_stage_widths.py`, agree with the formulas in `src/integer_stage.h` and fit the limbs of every tier, and for every width a finite input can have the number of limbs the wide tier works with holds every intermediate |
 | `library.orient2d_first_test` | the library's first test of orient2d on 331776 combinations of special products the corpus does not contain (zeros of both signs, equal and opposite products, subnormal, huge, overflowed to infinity): the exact sign on every one; inside the window of the test's guard, and for two zero products, the reference's value in the reference's stage; outside the window the first test decides nothing by itself. The 1996 code is wrong on thousands of these |
 | `library.input_domain` | **the exact sign for every finite input.** See below |
-| `library.fp_environment.<mode>` | what the predicates do when the caller has changed the floating-point environment, one test per mode: `default`, `round_up`, `round_down`, `round_toward_zero`, `flush_to_zero`, `denormals_are_zero`, `flush_to_zero_and_denormals_are_zero`. The integer stage called alone is exact in every mode; the 1996 code is caught returning wrong signs under directed rounding; a fixed known-wrong `orient2d` call is pinned. A mode the platform cannot set is reported as skipped. See [below](#the-floating-point-environment) |
+| `library.fp_environment.<mode>` | what the predicates do when the caller has changed the floating-point environment, one test per mode: `default`, `round_up`, `round_down`, `round_toward_zero`, `flush_to_zero`, `denormals_are_zero`, `flush_to_zero_and_denormals_are_zero`. The integer stage called alone is exact in every mode; the 1996 code is caught returning wrong signs under directed rounding; six fixed known-wrong calls are pinned, among them one per predicate that returns the opposite nonzero sign under flush-to-zero. A mode this test has no way to set on the platform is reported as skipped; a mode it sets and that does not show is a failure on x86, arm64 and MSVC for x86-64. See [below](#the-floating-point-environment) |
 | `library.expansions` | `fast_expansion_sum_zeroelim`, `scale_expansion_zeroelim` and `estimate` return the same components as the reference's routines on random and adversarial expansions, up to the largest lengths any predicate uses |
 | `library.constants` | the compile-time constants equal the globals `exactinit()` computes, their formulas and their documented bit patterns |
 | `library.api`, `library.api_c` | the public headers from C++ and C, including the opt-in 1996 names; both forms of every predicate (the double with the exact sign, and the sign as -1, 0, +1), and `SHEWCHUK_SIGN_NOT_FINITE` for a NaN or infinite coordinate |
@@ -124,12 +124,14 @@ What it requires:
   that a floating-point stage decides does not raise the underflow or the
   overflow flag; far outside, the unguarded stages do (so the check can
   fail). This is measured on the test-only build. The shipped library built
-  by clang for arm64 raises a spurious overflow or underflow flag in
-  insphere's first filter inside the domain (its returned values are
-  unaffected and bit-identical to GCC's): one lane of a vectorized
-  multiplication computes a product the source does not contain and nothing
-  reads ([exactness.md](exactness.md#the-floating-point-environment)), so
-  callers must not rely on the flags;
+  by Apple clang 21 or by LLVM clang 22 for arm64 macOS raises a spurious
+  overflow or underflow flag in insphere's first filter inside the domain
+  (its returned values are unaffected and bit-identical to GCC's): one lane
+  of a vectorized multiplication computes a product the source does not
+  contain and nothing reads
+  ([exactness.md](exactness.md#the-floating-point-environment)). The other
+  builds tried do not, clang 18.1 for Linux arm64 among them, but callers
+  must not rely on the flags;
 - **non-finite input**: NaN for a NaN or an infinity at every coordinate
   position, alone and in combinations, at the case's own scale and at both
   ends of the format; and `SHEWCHUK_SIGN_NOT_FINITE` from the sign-returning
@@ -149,9 +151,13 @@ with `fesetround()` and the control register of the target (`MXCSR` on x86,
 `FPCR` on arm64, `_controlfp_s()` with MSVC) around the calls under test and
 nothing else: the generators and the oracle run in the default environment.
 Before it counts anything it checks, with a few operations on volatile
-operands, that the processor behaves as the mode says; if the mode cannot be
-set (the two halves of flush-to-zero are one bit on arm64) or does not show,
-the test reports itself as skipped.
+operands, that the processor behaves as the mode says. If the test has no
+way to set the mode on the target (the two halves of flush-to-zero are one
+bit on arm64), it reports itself as skipped. If it has one and the mode does
+not show, it fails on the targets where that way is known to work (x86 with
+SSE2 arithmetic and arm64 with GCC or clang, MSVC for x86-64), so that
+mode-setting code that stops working cannot switch the test off unnoticed;
+on any other target it reports itself as skipped.
 
 Inputs, per mode: 200 cases of every generator of the corpus (fewer of the
 expensive ones; 18,400 calls), and 2,000 per predicate of each of
@@ -173,9 +179,18 @@ What it requires:
   returns, on some inputs, another value than in the default environment
   (the mode reached the arithmetic), and under each directed rounding mode
   it returns wrong signs on the corpus slice, where it is exact by default;
-- **a fixed known-wrong case**: `orient2d` of (2^-1074, 0), (0, 2^-1074),
-  (0, 0) returns 0 where differences of subnormal size vanish, and +1, the
-  exact sign, elsewhere. A fix has to update the test;
+- **fixed known-wrong cases**, each with the exact sign +1, which must be
+  returned wrong where differences of subnormal size vanish and right
+  elsewhere, so that a fix has to update the test: `orient2d` of
+  (2^-1074, 0), (0, 2^-1074), (0, 0) returns 0; and five calls, one per
+  predicate and a second one for `orient3d` in which no coordinate is
+  subnormal, return **the opposite nonzero sign**, decided by the first
+  filter with its guard holding (required of the test-only build, which must
+  return the shipped library's value on them). In these one subnormal
+  difference is a factor of the term that decides the sign; the four
+  families above contain no such input
+  ([exactness.md](exactness.md#the-floating-point-environment) lists the
+  calls);
 - **the default mode** is the contract: no wrong sign of the library, the
   test-only build returns the shipped library's values, the 1996 code is
   exact on the corpus slice.

@@ -41,10 +41,10 @@ Every claim holds only if all of these do.
 
 | # | Assumption | What enforces or checks it |
 |---|---|---|
-| 1 | `double` is IEEE 754 binary64, and every `+ - *` is one correctly rounded operation in round-to-nearest, ties-to-even. The rounding mode is never changed by the caller. | `#error` / `static_assert` on the format and on `FLT_EVAL_METHOD`. The rounding mode is the caller's responsibility: the library neither checks nor sets it. What happens under the three directed modes is pinned by `library.fp_environment.round_*`: the integer stage stays exact, the 1996 stages Bx and D return wrong signs ([The floating-point environment](#the-floating-point-environment)). Fast-Expansion-Sum specifically needs ties-to-even (paper, section 2.4). |
+| 1 | `double` is IEEE 754 binary64, and every `+ - *` is one correctly rounded operation in round-to-nearest, ties-to-even. The rounding mode is never changed by the caller. | `#error` / `static_assert` on the format and on `FLT_EVAL_METHOD`. The rounding mode is the caller's responsibility: the library neither checks nor sets it. What happens under the three directed modes is pinned by `library.fp_environment.round_*`. Required there: the integer stage stays exact, and the 1996 code returns wrong signs on the corpus slice. Printed, not required: the library's own wrong signs, which so far were all decided in stages Bx and D ([The floating-point environment](#the-floating-point-environment)). Fast-Expansion-Sum specifically needs ties-to-even (paper, section 2.4). |
 | 2 | Operations are evaluated as written: no contraction into fused multiply-add, no reassociation, no extended precision. | The translation unit is compiled with flags set by the project (`cmake/StrictFloatingPoint.cmake`), plus `#error` on fast-math macros. Checked after the build by `library.no_fma` (no fused multiply-add in the object code) and by the value hash. |
 | 3 | No intermediate result of a floating-point stage that decides a call overflows or underflows in a way that changes a value. The paper does not analyse overflow or underflow; it states that the four predicates neither overflow nor underflow for inputs whose exponents are in [-142, 201]. | **Enforced at run time**, see [Input domain](#input-domain): the first filter returns only under a guard that proves it, the later stages run only inside a proven exponent domain, and the integer stage decides everything else. |
-| 4 | Gradual underflow is on (no flush-to-zero, no denormals-are-zero mode), so that `x - y == 0` only if `x == y`. Inside the domain of assumption 3 no subnormal number should arise at all; this assumption is what keeps the first sign tests meaningful at the edge. | The caller's responsibility: the library neither checks nor sets it. What happens with flush-to-zero and with denormals-are-zero is pinned by `library.fp_environment.flush_to_zero`, `.denormals_are_zero` and `.flush_to_zero_and_denormals_are_zero`: the integer stage stays exact, `orient2d` returns zero for nonzero determinants of subnormal size, and one such call is a fixed known-wrong case of the test ([The floating-point environment](#the-floating-point-environment)). |
+| 4 | Gradual underflow is on (no flush-to-zero, no denormals-are-zero mode), so that `x - y == 0` only if `x == y`. Inside the domain of assumption 3 no subnormal number should arise at all; this assumption is what keeps the first sign tests meaningful at the edge. | The caller's responsibility: the library neither checks nor sets it. What happens with flush-to-zero and with denormals-are-zero is pinned by `library.fp_environment.flush_to_zero`, `.denormals_are_zero` and `.flush_to_zero_and_denormals_are_zero`: the integer stage stays exact; `orient2d` returns zero for nonzero determinants of subnormal size; and every predicate can return the opposite nonzero sign, from its first filter with the filter's guard holding, when one subnormal difference is a factor of the term that decides the sign. Six such calls are fixed known-wrong cases of the test ([The floating-point environment](#the-floating-point-environment)). |
 | 5 | Inputs are finite. | Checked: no stage decides a call with a coordinate that is not finite, and such a call returns a NaN. |
 
 The integer stage needs none of these assumptions: it uses no floating-point
@@ -63,9 +63,10 @@ neither checks that state nor changes it. In the default environment, the
 one a thread starts in unless start-up code of the program has changed it,
 the guarantee holds. Outside it there is no guarantee, and
 `library.fp_environment.<mode>` (`tests/test_fp_environment.cpp`) pins what
-happens instead, one test per mode, on a slice of the corpus and on four
-families of inputs of subnormal size. A checked entry point that would
-refuse to run in another environment does not exist yet (issue #4).
+happens instead, one test per mode, on a slice of the corpus, on four
+families of inputs of subnormal size, and on six fixed calls. A checked
+entry point that would refuse to run in another environment does not exist
+yet (issue #4).
 
 Required in every mode, and so no longer only claimed:
 
@@ -84,18 +85,46 @@ it was run on except for a few calls under directed rounding (thirteen CI
 configurations on x86-64, 32-bit x86 and arm64 with GCC, clang, Apple clang
 and MSVC, and three compilers on the development machine):
 
-| Mode | Wrong signs of the library | Where |
+| Mode | Wrong signs of the library on these 50,400 calls | Where |
 |---|---|---|
 | default | 0 | |
 | round toward +infinity, toward -infinity, toward zero | 1,029 to 1,094, all on the corpus slice (18,400 calls) | stages Bx and D, the two that claim exactness, in each of the four predicates: 421 to 483 of the 1,213 calls decided in Bx, 608 to 617 of the 988 decided in D. None in stages A0, A, B, C on these inputs, which is an observation and not a bound: the error bounds assume rounding to nearest |
-| flush-to-zero (x86 `MXCSR.FTZ`) | 3,562, all in `orient2d` on inputs of subnormal size | the first test (A0), 3,532: differences of coordinates that are exact, nonzero and subnormal become zero, the test sees two zero products with a zero factor each and returns 0; stage Bx, 30: the tails of the differences vanish the same way |
-| denormals-are-zero (x86 `MXCSR.DAZ`), and both together (x86; arm64 `FPCR.FZ`) | 3,542, all in `orient2d` on inputs of subnormal size | the same two places: 3,512 and 30 |
+| flush-to-zero (x86 `MXCSR.FTZ`) | 3,562, all of them zero returned by `orient2d` for a nonzero determinant, on the families of subnormal size (these families hold nothing worse: see below the table) | the first test (A0), 3,532: differences of coordinates that are exact, nonzero and subnormal become zero, the test sees two zero products with a zero factor each and returns 0; stage Bx, 30: the tails of the differences vanish the same way |
+| denormals-are-zero (x86 `MXCSR.DAZ`), and both together (x86; arm64 `FPCR.FZ`) | 3,542, of the same kind | the same two places: 3,512 and 30 |
 
 `orient3d`, `incircle` and `insphere` had no wrong sign in the three flush
-modes: on these inputs their first filter certified correct signs only, and
+modes on these inputs: their first filter certified correct signs only, and
 every other call went to the integer stage. On x86, flush-to-zero replaces
 every result in the subnormal range by zero, exact ones included (measured
 by the test, on the processors of the CI runners).
+
+**The table understates the flush modes.** Its inputs are of subnormal size
+throughout, and there a vanished difference turns a product into zero. The
+worse inputs are those in which one subnormal difference is multiplied by
+large ones, so that its term decides the sign, next to a smaller term of
+the other sign whose factors are ordinary numbers. Where the subnormal
+difference vanishes, the deciding term vanishes with it, and the first
+filter certifies what is left: **the opposite nonzero sign**. The filter's
+guard holds on such a call. What the guard proves starts from coordinate
+differences that are correctly rounded (premise R1 and Lemma D of
+[proofs/input-domain.md](proofs/input-domain.md)), and that is what these
+modes take away. No coordinate has to be subnormal for it: the difference
+of two normal numbers is enough. The four families contain no such input, so the test has them as
+fixed cases, one per predicate and a second one for `orient3d`, each with
+the exact sign +1:
+
+| Call | Exact determinant | Returned with flush-to-zero |
+|---|---|---|
+| `orient2d` of (2^-1040, 2^-50), (2^-50, 2^1000), (0, 0) | 2^-40 - 2^-100 | -2^-100 |
+| `orient3d` of (2^-1040, 2^-400, 0), (2^-200, 2^500, 0), (0, 0, 2^500), (0, 0, 0) | about 2^-40 | -2^-100 |
+| `orient3d` of (2^-1000 + 2^-1040, 2^-400, 0), (2^-200, 2^500, 0), (2^-1000, 0, 2^500), (2^-1000, 0, 0): three of the four points moved by 2^-1000 along the first axis, so that no coordinate is subnormal | about 2^-40 | -2^-100 |
+| `incircle` of (2^-1040, 2^-400), (2^-300, 2^399), (0, 2^400), (0, 0) | about 2^158 | -2^100 |
+| `insphere` of (2^-1040, 2^-400, 0), (2^-200, 2^450, 0), (0, 0, 2^449), (0, 0, 2^450), (0, 0, 0) | about 2^758 | -2^748 |
+
+(The values are those returned with `FPCR.FZ` on arm64; the test requires a
+negative value in each of the three flush modes, on x86 as well.) How often
+inputs of this kind occur has not been measured: the test has no family of
+them.
 
 Two things the test pins so that a change has to be deliberate:
 
@@ -104,9 +133,13 @@ Two things the test pins so that a change has to be deliberate:
   in every mode but the default one it returns other values than by default.
   These are the negative controls: the mode reached the arithmetic;
 - `orient2d` of (2^-1074, 0), (0, 2^-1074), (0, 0), whose determinant is
-  2^-2148 > 0, returns 0 in the three flush modes and +1 in the others. The
-  test requires exactly that. A change of the library that makes this call
-  exact has to change the test, this section and the public header.
+  2^-2148 > 0, returns 0 in the three flush modes and +1 in the others, and
+  each of the five calls of the table above returns a negative value in the
+  three flush modes and a positive one in the others. The test requires
+  exactly that, and for the five that the test-only build decides the call
+  in its first filter with the guard holding. A change of the library that
+  makes one of these calls exact has to change the test, this section and
+  the public header.
 
 **Exception flags and traps.** The predicates may raise the inexact,
 overflow, underflow and invalid flags, and the flags a call leaves behind

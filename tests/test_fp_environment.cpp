@@ -26,9 +26,13 @@
 // A mode is set with fesetround() and the control register of the target
 // (MXCSR on x86, FPCR on arm64; _controlfp_s() with MSVC). Before anything is
 // counted, a few operations on volatile operands show what the processor
-// really does in the mode; if the mode cannot be set here, or does not show,
-// the run prints "SKIPPED:" and exits with status 77, which CTest reports as
-// skipped, never as passed.
+// really does in the mode. If this test has no way to set the mode here, the
+// run prints "SKIPPED:" and exits with status 77, which CTest reports as
+// skipped, never as passed. If it has a way and the mode does not show, the
+// run FAILS on the targets where that way is known to work (x86 with SSE2
+// arithmetic, arm64, MSVC for x86-64: must_show() below), so that
+// mode-setting code that has stopped working cannot switch the test off; on
+// any other target it is reported as skipped.
 //
 // Inputs: a slice of the corpus (every generator, so every stage of every
 // predicate), and four families in which subnormal numbers decide the sign
@@ -49,11 +53,16 @@
 //       of the code under test. And under each directed rounding mode it
 //       returns wrong signs on the corpus slice, where it is exact by
 //       default.
-//   (c) A fixed known-wrong case. With subnormal operands read as zero,
-//       orient2d of (2^-1074, 0), (0, 2^-1074), (0, 0) returns 0; the exact
-//       sign is +1. The test requires the wrong answer in the modes that
-//       have it and the right one in the others, so that a change of that
-//       behaviour, a fix above all, has to come here and say so.
+//   (c) Fixed known-wrong cases (KNOWN_CASES below), each with the exact sign
+//       +1. With subnormal operands read as zero, orient2d of (2^-1074, 0),
+//       (0, 2^-1074), (0, 0) returns 0. And each predicate has a call for
+//       which it returns the OPPOSITE nonzero sign there, from its first
+//       filter with the filter's guard holding: one subnormal difference is
+//       multiplied by large ones in the term that decides the sign, and
+//       vanishes. The four families of inputs do not contain that kind. The
+//       test requires the wrong answer in the modes that have it and the
+//       right one in the others, so that a change of that behaviour, a fix
+//       above all, has to come here and say so.
 //   (d) In the default environment the library has no wrong sign.
 //
 // What is only printed, without a threshold:
@@ -96,6 +105,7 @@
 #include "implementations.h"
 #include "oracle.h"
 #include "stages.h"
+#include "test_hooks.h"
 
 using namespace shewchuk_test;
 
@@ -193,6 +203,30 @@ const char* mechanism(Mode mode) {
     default:
       return nullptr;
   }
+}
+
+// Is this a target on which the mechanism() of the mode is known to work?
+// Then a mode that was requested and does not show is a failure: of enter(),
+// of the probe, or of a platform that has stopped honouring the request.
+// These are the targets on which every mode that has a mechanism has been
+// seen to show (the hosted runners of the CI and the development machine):
+// x86 with SSE2 arithmetic and arm64 with a GCC-style compiler, and MSVC for
+// x86-64. Anywhere else (MSVC for arm64, clang-cl, other architectures)
+// nothing has run this test, and a mode that does not show is reported as
+// skipped.
+bool must_show(Mode mode) {
+  if (mechanism(mode) == nullptr) return false;
+#if defined(_MSC_VER)
+#if defined(_M_X64) && !defined(__clang__)
+  return true;
+#else
+  return false;
+#endif
+#elif ((defined(__x86_64__) || defined(__i386__)) && defined(__SSE2__)) || defined(__aarch64__)
+  return true;
+#else
+  return false;
+#endif
 }
 
 // Selects the mode. Only called for a mode that has a mechanism().
@@ -348,6 +382,7 @@ struct Outcome {
   double library;
   double hooked;     // the library's test-only build
   int hooked_stage;  // the stage that decided its call
+  int hooked_path;   // and how the call got there (src/test_hooks.h)
   double reference;
   int integer_stage;
 };
@@ -357,7 +392,9 @@ NOINLINE Outcome call_in_mode(Mode mode, const Subjects& subjects, Pred pred, co
   Outcome outcome;
   enter(mode);
   outcome.library = subjects.library->call(pred, c);
+  shewchuk_hooked_last_path = -1;
   outcome.hooked = staged_library_call(pred, c, &outcome.hooked_stage);
+  outcome.hooked_path = shewchuk_hooked_last_path;
   outcome.reference = subjects.reference->call(pred, c);
   outcome.integer_stage = integer_stage_alone(pred, c);
   leave();
@@ -593,6 +630,103 @@ void report_exception_flags(const Subjects& subjects) {
   std::feclearexcept(FE_ALL_EXCEPT);
 }
 
+// ---------------------------------------------------------------------------
+// (c) The fixed known-wrong cases
+// ---------------------------------------------------------------------------
+
+// Calls with the exact sign +1 for which the shipped library is recorded as
+// returning something else where differences of subnormal size vanish: where
+// a subnormal operand is read as zero, or an exact subnormal result becomes
+// zero. `flushed_sign` is the sign it returns there.
+struct KnownCase {
+  Pred pred;
+  const char* points;
+  double c[MAX_COORDS];
+  int flushed_sign;
+};
+const KnownCase KNOWN_CASES[] = {
+    // Zero for a nonzero determinant. Three points a subnormal distance
+    // apart; the determinant is 2^-2148. Every difference of coordinates
+    // vanishes: the first test sees two zero products with a zero factor
+    // each and returns 0.
+    {ORIENT2D, "(2^-1074, 0), (0, 2^-1074), (0, 0)", {0x1p-1074, 0.0, 0.0, 0x1p-1074, 0.0, 0.0}, 0},
+
+    // The opposite nonzero sign, one call per predicate (two for orient3d).
+    // One difference is subnormal, 2^-1040. It is multiplied by large
+    // differences, and that term decides the sign; next to it stands a
+    // smaller term of the other sign whose factors are all ordinary numbers.
+    // Where the subnormal difference vanishes, the deciding term does, and
+    // the first filter certifies the other one. The filter's guard holds:
+    // what it proves (docs/proofs/input-domain.md) starts from coordinate
+    // differences that are correctly rounded, which is what these modes
+    // take away.
+    //
+    // determinant 2^-1040 2^1000 - 2^-50 2^-50 = 2^-40 - 2^-100; flushed: -2^-100
+    {ORIENT2D,
+     "(2^-1040, 2^-50), (2^-50, 2^1000), (0, 0)",
+     {0x1p-1040, 0x1p-50, 0x1p-50, 0x1p+1000, 0.0, 0.0},
+     -1},
+    // determinant 2^500 (2^-1040 2^500 - 2^-200 2^-400); flushed: -2^-100
+    {ORIENT3D,
+     "(2^-1040, 2^-400, 0), (2^-200, 2^500, 0), (0, 0, 2^500), (0, 0, 0)",
+     {0x1p-1040, 0x1p-400, 0.0, 0x1p-200, 0x1p+500, 0.0, 0.0, 0.0, 0x1p+500, 0.0, 0.0, 0.0},
+     -1},
+    // The same with three of the points moved by 2^-1000 along the first
+    // axis (the abscissa 2^-200 of the fourth does not change when 2^-1000
+    // is added to it): no coordinate is subnormal, and the subnormal number
+    // is the exact difference of two normal ones.
+    {ORIENT3D,
+     "(2^-1000 + 2^-1040, 2^-400, 0), (2^-200, 2^500, 0), (2^-1000, 0, 2^500), (2^-1000, 0, 0)",
+     {0x1.0000000001p-1000, 0x1p-400, 0.0, 0x1p-200, 0x1p+500, 0.0, 0x1p-1000, 0.0, 0x1p+500,
+      0x1p-1000, 0.0, 0.0},
+     -1},
+    // determinant about 2^158; flushed: about -2^100
+    {INCIRCLE,
+     "(2^-1040, 2^-400), (2^-300, 2^399), (0, 2^400), (0, 0)",
+     {0x1p-1040, 0x1p-400, 0x1p-300, 0x1p+399, 0.0, 0x1p+400, 0.0, 0.0},
+     -1},
+    // determinant 2^449 2^450 (2^450 - 2^449) (2^-1040 2^450 - 2^-200 2^-400),
+    // about 2^758; flushed: -2^748
+    {INSPHERE,
+     "(2^-1040, 2^-400, 0), (2^-200, 2^450, 0), (0, 0, 2^449), (0, 0, 2^450), (0, 0, 0)",
+     {0x1p-1040, 0x1p-400, 0.0, 0x1p-200, 0x1p+450, 0.0, 0.0, 0.0, 0x1p+449, 0.0, 0.0, 0x1p+450,
+      0.0, 0.0, 0.0},
+     -1},
+};
+
+// `differences_vanish`: what the probe saw in the mode (see above).
+void check_known_cases(Mode mode, const Subjects& subjects, bool differences_vanish) {
+  for (const KnownCase& known : KNOWN_CASES) {
+    CHECK(oracle_sign(known.pred, known.c) == 1);
+    const Outcome outcome = call_in_mode(mode, subjects, known.pred, known.c);
+    const int pinned = differences_vanish ? known.flushed_sign : 1;
+    // 2: not a sign (a NaN or an infinity).
+    const int returned = std::isfinite(outcome.library) ? sign_of(outcome.library) : 2;
+    std::printf("known case, %s of %s, exact sign +1: the library returns %a (stage %s%s), which "
+                "is %s\n",
+                PRED_NAME[known.pred], known.points, outcome.library,
+                stage_name(outcome.hooked_stage),
+                outcome.hooked_path == SHEWCHUK_PATH_LEAF ? ", the guard of the first test held"
+                                                          : "",
+                returned == 1 ? "right"
+                : returned == 0 ? "WRONG: zero"
+                : returned == -1 ? "WRONG: the opposite sign" : "WRONG: not finite");
+    // KNOWN WRONG where `pinned` is not 1. If the library is changed so that
+    // it returns the exact sign there too, this is the line to update,
+    // together with docs/exactness.md and the public header.
+    CHECK(returned == pinned);
+    CHECK(outcome.integer_stage == 1);
+    if (pinned == -1) {
+      // What is recorded is more than a wrong sign: it comes out of the first
+      // filter, with the filter's guard holding. (The stage and the path are
+      // those of the test-only build, which must have returned this value.)
+      CHECK(bits_of(outcome.hooked) == bits_of(outcome.library));
+      CHECK(outcome.hooked_stage == STAGE_A || outcome.hooked_stage == STAGE_A0);
+      CHECK(outcome.hooked_path == SHEWCHUK_PATH_LEAF);
+    }
+  }
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -640,6 +774,15 @@ int main(int argc, char** argv) {
   CHECK(shows(MODE_DEFAULT, after));
   if (failure_count() != 0) return finish("the default floating-point environment");
   if (!shows(mode, behaviour)) {
+    if (must_show(mode)) {
+      // Not a skip: here the mechanism is known to work, so the mode-setting
+      // code of this test is broken or the platform ignores the request, and
+      // a skip would switch the test off without anybody noticing.
+      std::printf("the mode was requested with %s, which works on this kind of target, but the "
+                  "processor does not behave that way\n", mechanism(mode));
+      CHECK(shows(mode, behaviour));
+      return finish("the mode can be set on this target");
+    }
     std::printf("SKIPPED: the mode was requested but the processor does not behave that way\n");
     return EXIT_SKIPPED;
   }
@@ -650,28 +793,11 @@ int main(int argc, char** argv) {
   run.subjects.library = find_implementation("library");
   run.subjects.reference = &reference_implementation();
 
-  // --- (c) The fixed known-wrong case ---------------------------------------
-  // orient2d of a = (2^-1074, 0), b = (0, 2^-1074), c = (0, 0): the
-  // determinant is 2^-2148, positive. Where a subnormal operand is read as
-  // zero, or an exact subnormal difference becomes zero, the library sees
-  // three equal points and returns 0 from its first test.
-  {
-    const double known[6] = {0x1p-1074, 0.0, 0.0, 0x1p-1074, 0.0, 0.0};
-    CHECK(oracle_sign(ORIENT2D, known) == 1);
-    const Outcome outcome = call_in_mode(mode, run.subjects, ORIENT2D, known);
-    const bool differences_vanish =
-        behaviour.subnormal_operand_is_zero || behaviour.exact_tiny_result_is_zero;
-    const int pinned = differences_vanish ? 0 : 1;
-    std::printf("known case, orient2d of (2^-1074, 0), (0, 2^-1074), (0, 0), exact sign +1: the "
-                "library returns %a (stage %s), which is %s\n",
-                outcome.library, stage_name(outcome.hooked_stage),
-                sign_of(outcome.library) == 1 ? "right" : "WRONG, as recorded for this mode");
-    // KNOWN WRONG where `pinned` is 0. If the library is changed so that it
-    // returns the exact sign there too, this is the line to update, together
-    // with docs/exactness.md and the public header.
-    CHECK(std::isfinite(outcome.library) && sign_of(outcome.library) == pinned);
-    CHECK(outcome.integer_stage == 1);
-  }
+  // --- (c) The fixed known-wrong cases --------------------------------------
+  // Wrong where a subnormal operand is read as zero, or an exact subnormal
+  // difference becomes zero; right in every other mode.
+  check_known_cases(mode, run.subjects,
+                    behaviour.subnormal_operand_is_zero || behaviour.exact_tiny_result_is_zero);
 
   // --- The inputs -------------------------------------------------------------
   for_each_case(cases_per_generator, [&](const Generator& generator, const double* c) {
