@@ -113,8 +113,11 @@ def parse_arguments():
 
 
 def run(command, **kwargs):
-    process = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                             text=True, **kwargs)
+    try:
+        process = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                 text=True, **kwargs)
+    except OSError as error:
+        raise benchlib.BenchError(f"cannot run {command[0]}: {error}")
     if process.returncode != 0:
         raise benchlib.BenchError(
             f"command failed: {' '.join(command)}\n{process.stdout[-4000:]}")
