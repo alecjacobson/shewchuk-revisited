@@ -21,16 +21,21 @@ on:
       seconds:
         description: Seconds of fuzzing per run (three runs from an empty corpus and three from the seeds, per defect)
         default: "60"
+      starts:
+        description: "Where the fuzzing runs start: from an empty corpus, from the seeds, or both"
+        type: choice
+        options: ["empty,seeds", empty, seeds]
+        default: "empty,seeds"
       mutator:
         description: "The mutator: this target's structure-aware one, or the engine's own byte-level mutators (to compare with)"
         type: choice
         options: [custom, default]
         default: custom
 
-# One run per branch and mutator: a run with the other mutator, to compare
-# with, does not cancel this one.
+# One run per branch, mutator and start: a run with the other mutator, to
+# compare with, does not cancel this one.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.mutator }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ inputs.mutator }}-${{ inputs.starts }}
   cancel-in-progress: true
 
 # The jobs read the repository and upload artifacts; nothing is written back.
@@ -52,6 +57,7 @@ jobs:
       PLANTED: ${{ inputs.planted || 'det.orient3d.term' }}
       PLANTED_SECONDS: ${{ inputs.seconds || '20' }}
       SHEWCHUK_FUZZ_MUTATOR: ${{ inputs.mutator || 'custom' }}
+      STARTS: ${{ inputs.starts || 'empty,seeds' }}
     steps:
       - uses: actions/checkout@v4
       - name: Time the planted defects of this part
@@ -59,7 +65,8 @@ jobs:
           set -f
           python3 tools/fuzz_planted.py --work "$RUNNER_TEMP/planted" \
             --shard ${{ matrix.shard }}/${{ strategy.job-total }} \
-            --runs 3 --seconds "$PLANTED_SECONDS" --memory-limit-mb 2048 --jobs 4 \
+            --runs 3 --seconds "$PLANTED_SECONDS" --starts "$STARTS" \
+            --memory-limit-mb 2048 --jobs 4 \
             --out "planted-${{ matrix.shard }}.json" $PLANTED
       - name: Keep the logs
         if: always()

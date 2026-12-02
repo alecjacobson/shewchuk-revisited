@@ -23,8 +23,10 @@ The record of every run is written to --out (JSON), and a table is printed:
 per mutant, what the replay says, and for the fuzzer the number of runs that
 found the defect and the median of the seconds and of the executions they
 needed (a run that did not find it counts as longer than any that did).
---shard I/N takes every N-th of the mutants named, from the I-th; --table
-prints the table of the records of several such runs and builds nothing.
+--shard I/N takes every N-th of the mutants named, from the I-th; --starts
+empty or --starts seeds leaves out the fuzzing runs of the other start;
+--table prints the table of the records of several such runs and builds
+nothing.
 
 The working tree is never touched: the copy and the build are in the work
 directory, which must be a directory this script made, a new one or an
@@ -199,7 +201,7 @@ def judge(builds, kind, name, log):
     scratch = os.path.join(builds.work, "corpus")
     for start in ("empty", "seeds"):
         runs = []
-        for number in range(1, options.runs + 1):
+        for number in range(1, options.runs + 1 if start in options.starts else 1):
             shutil.rmtree(scratch, ignore_errors=True)
             os.makedirs(scratch)
             command = [os.path.join(directory, "fuzz_predicates"), scratch]
@@ -283,6 +285,9 @@ def table(records, seconds):
             runs = record[start]
             found = [run for run in runs if run["found"]]
             labels += [label(run["found"]) for run in found]
+            if not runs:
+                cells.append("not run")
+                continue
             cell = f"{len(found)} of {len(runs)}"
             middle = median_of_found(runs, "seconds")
             if middle is not None:
@@ -305,6 +310,8 @@ def main():
     parser.add_argument("--out", default=None)
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--seconds", type=int, default=60)
+    parser.add_argument("--starts", default="empty,seeds", type=lambda text: text.split(","),
+                        help="where the fuzzing runs start: empty, seeds or both (the default)")
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--memory-limit-mb", type=int, default=1024)
     parser.add_argument("--sanitize", default="address,undefined")
