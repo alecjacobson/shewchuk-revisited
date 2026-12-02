@@ -15,8 +15,13 @@ on:
   workflow_dispatch:
     inputs:
       minutes:
-        description: Minutes of fuzzing in every job
+        description: Minutes of fuzzing in every job (at most 120)
         default: "30"
+      mutator:
+        description: "The mutator: this target's structure-aware one, or the engine's own byte-level mutators (to compare with)"
+        type: choice
+        options: [custom, default]
+        default: custom
       planted:
         description: "Also time planted defects: ids of tools/mutants.json (shell wildcards, separated by spaces); empty: none"
         default: ""
@@ -48,7 +53,8 @@ jobs:
   fuzz:
     name: fuzz ${{ matrix.sanitize }}, from ${{ matrix.start }}
     runs-on: ubuntu-latest
-    timeout-minutes: ${{ fromJSON(inputs.minutes || '1') + 30 }}
+    # The fuzzing itself stops after `minutes`; this is for a job that hangs.
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
@@ -58,6 +64,7 @@ jobs:
       MINUTES: ${{ inputs.minutes || '1' }}
       START: ${{ matrix.start }}
       JOB_INDEX: ${{ strategy.job-index }}
+      SHEWCHUK_FUZZ_MUTATOR: ${{ inputs.mutator || 'custom' }}
       ASAN_OPTIONS: quarantine_size_mb=16
       UBSAN_OPTIONS: print_stacktrace=1
     steps:
@@ -169,6 +176,7 @@ jobs:
     env:
       PLANTED: ${{ inputs.planted }}
       PLANTED_SECONDS: ${{ inputs.planted_seconds }}
+      SHEWCHUK_FUZZ_MUTATOR: ${{ inputs.mutator || 'custom' }}
     steps:
       - uses: actions/checkout@v4
       - name: Time the planted defects of this part

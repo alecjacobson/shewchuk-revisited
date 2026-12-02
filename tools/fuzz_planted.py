@@ -31,6 +31,10 @@ directory, which must be a directory this script made, a new one or an
 empty one. Mutants that a static_assert stops are built with every
 static_assert disabled, as tools/mutation.py does, and marked so.
 
+The fuzzer reads its environment (tests/fuzz/fuzz_predicates.cpp):
+SHEWCHUK_FUZZ_MUTATOR=default runs it with the engine's own byte-level
+mutators in place of the target's structure-aware one.
+
 Caps: --jobs (parallel compilations, default 4); one fuzzer process at a
 time, with -rss_limit_mb (--memory-limit-mb, default 1024) and at most
 --seconds (default 60) of fuzzing per run.
@@ -303,7 +307,9 @@ def main():
         if options.out:
             with open(options.out, "w", encoding="utf-8") as file:
                 json.dump({"seconds": options.seconds, "runs": options.runs,
-                           "sanitize": options.sanitize, "records": records}, file, indent=1)
+                           "sanitize": options.sanitize,
+                           "mutator": os.environ.get("SHEWCHUK_FUZZ_MUTATOR", "custom"),
+                           "records": records}, file, indent=1)
 
     log = os.path.join(builds.logs, "unmutated.log")
     status, output = builds.build("normal", log)
