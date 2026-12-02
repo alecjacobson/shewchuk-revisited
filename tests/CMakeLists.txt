@@ -407,6 +407,9 @@ endforeach()
 #       control register the library cannot read, under another symbol name;
 #     as the NEGATIVE CONTROL, with a function that returns 0 in every
 #       environment in place of the library's;
+#     as the two NEGATIVE CONTROLS of the check that the function writes
+#       nothing, with the library's function followed by a store that clears
+#       the exception flags of the thread, and by one that raises them;
 #   for test_fp_environment_function_fast_math, with -O3 -ffast-math (MSVC:
 #     /fp:fast) and link-time optimization, against a copy of
 #     src/fp_environment.cpp built the way a consumer with those flags and
@@ -460,9 +463,16 @@ shewchuk_add_fp_environment_copy(shewchuk_fp_environment_portable
 shewchuk_add_fp_environment_caller(shewchuk_fp_environment_caller_always_default
   SHEWCHUK_FP_ENVIRONMENT_CALLER=shewchuk_test_fp_environment_caller_always_default
   SHEWCHUK_FP_ENVIRONMENT_CALLER_ALWAYS_DEFAULT)
+shewchuk_add_fp_environment_caller(shewchuk_fp_environment_caller_clears_flags
+  SHEWCHUK_FP_ENVIRONMENT_CALLER=shewchuk_test_fp_environment_caller_clears_flags
+  SHEWCHUK_FP_ENVIRONMENT_CALLER_THEN=shewchuk_test_clear_exception_flags)
+shewchuk_add_fp_environment_caller(shewchuk_fp_environment_caller_raises_flags
+  SHEWCHUK_FP_ENVIRONMENT_CALLER=shewchuk_test_fp_environment_caller_raises_flags
+  SHEWCHUK_FP_ENVIRONMENT_CALLER_THEN=shewchuk_test_raise_exception_flags)
 shewchuk_add_fp_environment_test(test_fp_environment_function
   shewchuk_fp_environment_caller shewchuk_fp_environment_caller_portable
-  shewchuk_fp_environment_portable shewchuk_fp_environment_caller_always_default)
+  shewchuk_fp_environment_portable shewchuk_fp_environment_caller_always_default
+  shewchuk_fp_environment_caller_clears_flags shewchuk_fp_environment_caller_raises_flags)
 target_link_libraries(test_fp_environment_function PRIVATE shewchuk::predicates)
 
 if(MSVC)
@@ -513,6 +523,10 @@ shewchuk_add_test(library.fp_environment_function.portable
   test_fp_environment_function all --subject portable)
 shewchuk_add_test(negative_control.fp_environment_function
   test_fp_environment_function all --subject always_default --expect-failure)
+shewchuk_add_test(negative_control.fp_environment_function_clears_flags
+  test_fp_environment_function all --subject clears_flags --expect-written-flags)
+shewchuk_add_test(negative_control.fp_environment_function_raises_flags
+  test_fp_environment_function all --subject raises_flags --expect-written-flags)
 shewchuk_add_test(library.fp_environment_function.lto_fast_math_caller
   test_fp_environment_function_fast_math all --require-lto)
 shewchuk_add_test(library.fp_environment_function.lto_fast_math_caller_portable
@@ -551,12 +565,8 @@ endif()
 if(CMAKE_NM AND NOT MSVC)
   list(APPEND disassembler_args "-DNM=${CMAKE_NM}")
 endif()
-# (The object of predicates.cpp: the library's other object, of
-# fp_environment.cpp, contains no floating-point arithmetic at all.)
 shewchuk_add_test(library.no_fma
-  "${CMAKE_COMMAND}"
-  "-DOBJECT=$<FILTER:$<TARGET_OBJECTS:shewchuk_predicates>,INCLUDE,/predicates[.]>"
-  "-DARCH=${target_arch}"
+  "${CMAKE_COMMAND}" "-DOBJECT=$<TARGET_OBJECTS:shewchuk_predicates>" "-DARCH=${target_arch}"
   ${disassembler_args} -P "${PROJECT_SOURCE_DIR}/cmake/CheckNoFma.cmake")
 set_tests_properties(library.no_fma PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
 if(contracted_flags)

@@ -63,19 +63,20 @@ Tests of the library (`src/predicates.cpp`):
 | `library.orient2d_stage_b_estimate` | stage B of `orient2d` returns the double that the 1996 `orient2dadapt()` returns on inputs for which adding the four components of its expansion in the other order gives a different one. Only a forced stage B sees such inputs: behind a first test that did not certify, the expansion has at most two nonzero components, which the test also checks |
 | `library.input_domain` | **the exact sign for every finite input.** See below |
 | `library.fp_environment.<mode>` | what the predicates do when the caller has changed the floating-point environment, one test per mode: `default`, `round_up`, `round_down`, `round_toward_zero`, `flush_to_zero`, `denormals_are_zero`, `flush_to_zero_and_denormals_are_zero`. The integer stage called alone is exact in every mode; the 1996 code is caught returning wrong signs under directed rounding; six fixed known-wrong calls are pinned, among them one per predicate that returns the opposite nonzero sign under flush-to-zero. A mode this test has no way to set on the platform is reported as skipped; a mode it sets and that does not show is a failure on x86, arm64 and MSVC for x86-64. See [below](#the-floating-point-environment) |
-| `library.fp_environment_function.<what>` | `shewchuk_fp_environment()`, the exported function that reports the floating-point environment of the calling thread, returns exactly the bits of the environment it is called in, and 0 before and after: one test per environment, set by the code of the test above. `default`; the six other modes of the test above; `traps` (each exception made to trap, and all of them); `alternate_handling` (arm64: `FPCR.FIZ`, `FPCR.AH`, `FPCR.NEP`); `combined` (a rounding mode, flush-to-zero and a trap at once); `register_rounding` (the rounding mode changed by one write to the control register, in the function that asks: on x86 `MXCSR` alone, without the x87 control word); `threads` (two threads in different environments at the same time). The function writes nothing, and the environment is the default one again afterwards. An environment the test cannot set on the platform is reported as skipped; one it sets and that does not show is a failure where the way of setting it is known to work. See [below](#the-function-that-reports-the-environment) |
+| `library.fp_environment_function.<what>` | `shewchuk_fp_environment()`, the exported function that reports the floating-point environment of the calling thread, returns exactly the bits of the environment it is called in, and 0 before and after: one test per environment, set by the code of the test above. `default`; the six other modes of the test above; `traps` (each exception made to trap, and all of them); `alternate_handling` (arm64: `FPCR.FIZ`, `FPCR.AH`, `FPCR.NEP`); `combined` (a rounding mode, flush-to-zero and a trap at once); `register_rounding` (the rounding mode changed by one write to the control register, in the function that asks: on x86 `MXCSR` alone, without the x87 control word); `threads` (two threads in different environments at the same time). The function writes nothing (the thread's control and status registers are the same before and after each call, made once with every exception flag raised and once with none raised), and the environment is the default one again afterwards. An environment the test cannot set on the platform is reported as skipped; one it sets and that does not show is a failure where the way of setting it is known to work. See [below](#the-function-that-reports-the-environment) |
 | `library.fp_environment_function.portable` | the same for the code that the function is on a target whose control register the library cannot read (`src/fp_environment.cpp` compiled a second time, with `SHEWCHUK_FP_ENVIRONMENT_PORTABLE`): it never returns 0, always sets `SHEWCHUK_FP_UNKNOWN`, and sets the rounding bit where the rounding mode is not the default |
 | `library.fp_environment_function.lto_fast_math_caller`, `.lto_fast_math_caller_portable` | the same for a caller compiled with `-O3 -ffast-math` (MSVC: `/fp:fast`) and link-time optimization, against the function, and against its portable code, built the way a consumer with those flags gets them, in a program linked with the fast-math flags: the read of the environment is not computed at compile time and not merged with an earlier one when the function is inlined into such a caller (skipped if the toolchain has no link-time optimization) |
 | `library.fp_environment_function.fast_math_start_up` | in that program, the function reports the flush-to-zero that the start-up code of a program linked with `-ffast-math` enables, before the test has changed anything (`crtfastmath.o`, which GCC and clang link on Linux). Skipped where the program starts in the default environment: macOS, MSVC |
 | `negative_control.fp_environment_function` | those checks ARE failed by a function that returns 0 in every environment, which is what a read computed at compile time amounts to |
+| `negative_control.fp_environment_function_clears_flags`, `negative_control.fp_environment_function_raises_flags` | the check that the function writes nothing IS failed by the library's function followed by a store that clears the raised exception flags, and by the same followed by a store that raises them: functions that return the right bits and do not only read. Each control passes only if that check fails with the flags in the state that shows the write (raised for the first, not raised for the second), does not fail in the other state, and no other check fails |
 | `library.expansions` | `fast_expansion_sum_zeroelim`, `scale_expansion_zeroelim` and `estimate` return the same components as the reference's routines on random and adversarial expansions, up to the largest lengths any predicate uses |
 | `library.constants` | the compile-time constants equal the globals `exactinit()` computes, their formulas and their documented bit patterns |
-| `library.api`, `library.api_c` | the public headers from C++ and C, including the opt-in 1996 names; both forms of every predicate (the double with the exact sign, and the sign as -1, 0, +1), `SHEWCHUK_SIGN_NOT_FINITE` for a NaN or infinite coordinate, and `shewchuk_fp_environment()` returning 0 in a thread that has changed nothing |
+| `library.api`, `library.api_c` | the public headers from C++ and C, including the opt-in 1996 names; both forms of every predicate (the double with the exact sign, and the sign as -1, 0, +1), `SHEWCHUK_SIGN_NOT_FINITE` for a NaN or infinite coordinate, and `shewchuk_fp_environment()` returning 0 in a thread that has changed nothing (which it does where the library reads the control register: x86 with SSE2 arithmetic and arm64. On any other target the function never returns 0 and these two tests fail by construction, as does `library.fp_environment_function.*`; no such target has been built) |
 | `library.threads` | several threads calling the predicates get the single-threaded values |
 | `library.symbols` | the library exports the four `shewchuk_` predicates, each in its two forms, `shewchuk_fp_environment`, and nothing else (9 symbols) |
 | `library.lto_fast_math_caller` | a caller compiled with `-O3 -ffast-math` (MSVC: `/fp:fast`) and link-time optimization, linked with those flags against a link-time-optimized build of the library that has the same flags in front of the project's strict ones, gets the recorded values bit for bit on the whole corpus (skipped if the toolchain has no link-time optimization, or on an x86-64 CPU without FMA: the test compiles with `-mfma`) |
 | `negative_control.lto_fast_math_caller` | the same test IS failed by a library copy built with `-ffp-contract=fast` instead of the strict flags. The criterion is the value hash: with clang this copy returns different values but no wrong sign on the corpus, with GCC it returns wrong signs |
-| `library.no_fma` | the object code of `src/predicates.cpp` in the library contains no fused multiply-add, scalar or vector, and no call to `fma()` (the library's other object, of `src/fp_environment.cpp`, has no floating-point arithmetic; skipped if no disassembler is found or the architecture is not arm64 / x86-64). It prints the number of floating-point multiplications it recognized and their mnemonics, vector forms included |
+| `library.no_fma` | the library's object code, both objects of it (of `src/predicates.cpp` and of `src/fp_environment.cpp`), contains no fused multiply-add, scalar or vector, and no call to `fma()` (skipped if no disassembler is found or the architecture is not arm64 / x86-64). It prints the number of floating-point multiplications it recognized, per object and in all, and their mnemonics, vector forms included |
 | `negative_control.no_fma` | that check IS triggered by the contracted reference build |
 | `library.refuses_x87` | compiled for x87 extended-precision arithmetic (the build's flags plus `-mfpmath=387`), `src/predicates.cpp` stops at its `#error` on `FLT_EVAL_METHOD` (skipped where the compiler has no such mode: not x86, or clang on x86-64 and on 32-bit x86 with SSE2) |
 | `library.refuses_fast_math` | compiled with the build's flags plus `-ffast-math`, or plus `-Ofast` (MSVC: `/fp:fast`, or `/fp:contract`), and without the project's strict flags, `src/predicates.cpp` stops at its `#error`. Also with `-Werror`: clang 19 and newer warn that `-Ofast` is deprecated, and the check keeps that warning from stopping the compiler before the source is read. For the other flags of the family the test prints whether this compiler is stopped, without failing: where it is not, the configuration is one [building.md](building.md) lists as unsupported and undetected |
@@ -231,10 +232,19 @@ build.
 
 ### The function that reports the environment
 
-`shewchuk_fp_environment()` returns 0 in the default environment and
-otherwise says what is different
-([exactness.md](exactness.md#the-check-shewchuk_fp_environment)).
-`test_fp_environment_function WHAT` calls it in every environment the suite
+`shewchuk_fp_environment()` returns 0 only if the calling thread rounds to
+nearest, keeps subnormal numbers and has no floating-point trap enabled, and
+otherwise says what is different, or that it cannot tell
+([exactness.md](exactness.md#the-check-shewchuk_fp_environment)). Where the
+library reads the control register (x86 with SSE2 arithmetic, arm64) it does
+return 0 in a thread that has changed nothing, and the test requires that.
+On a target of the library's fallback code the function never returns 0, so
+this test of the shipped library, `library.api` and `library.api_c` fail
+there by construction: a failure that tells a port that the register of its
+processor has to be added, on a platform that nobody has examined. (No such
+target has been built. The fallback code is tested on every target of the
+CI under another name: `.portable` below.)
+`test_fp_environment_function WHAT` calls the function in every environment the suite
 can put a thread in. The modes and the code that sets them are those of the
 test above (`tests/fp_modes.h`), which also enables traps: one exception at
 a time, through the same register, read back and never taken. On arm64 the
@@ -251,9 +261,21 @@ no store between the read before and the read inside. Required:
 - inside, **exactly the bits the environment implies and no other**; before
   and after, 0;
 - **the function writes nothing**: what the test can read of the thread's
-  control and status without a floating-point operation (the register, the
-  rounding mode, the raised exception flags) is the same before and after
-  the call;
+  control and status without a floating-point operation (the control
+  register, the rounding mode, the status register, the raised exception
+  flags) is the same before and after each of the three calls. For this the
+  three calls are made twice, once with **every exception flag raised**
+  before each call and once with **none raised**. The test writes the flags
+  by a store to the status register (the low six bits of `MXCSR`, six bits
+  of `FPSR`), which does not trap, also not while the exception is unmasked;
+  on a target without such a register it would use the C library, and not
+  raise the flags while a trap is enabled. It takes both states. A function
+  that clears flags changes nothing where none is raised. A function that
+  raises a flag changes nothing where that flag is raised already, and
+  after the first of the three calls it is: comparing only around the call
+  inside, in whatever state the flags happen to be, sees neither (the first
+  version of this test did that, and passed a function that executes
+  `msr fpsr, xzr`);
 - after the change is undone the processor behaves as in the default
   environment again, by the probe of the test above, run without entering a
   mode;
@@ -321,7 +343,11 @@ The other builds of the same calls:
     when nothing was stored in between, so `register_rounding` returns
     "unknown" where it must return "unknown, and not rounding to nearest"
     (GCC 16 on arm64; the two clangs do not merge them). The shipped code
-    calls it through a volatile pointer for that reason.
+    calls it through a volatile pointer for that reason. This test is the
+    only one that holds the pointer in place, and it does so where GCC puts
+    the function into its caller, which was seen on arm64. With GCC on x86,
+    which keeps the function out of line there, the direct call was not
+    tried.
 - **`.fast_math_start_up`**: the same program, asked before `main()` has
   changed anything. With GCC and clang on Linux a link with `-ffast-math`
   brings start-up code that enables flush-to-zero for the whole process
@@ -332,6 +358,18 @@ The other builds of the same calls:
 **`negative_control.fp_environment_function`** runs all of it against a
 function that returns 0 in every environment, and passes only if the checks
 fail.
+
+**`negative_control.fp_environment_function_clears_flags`** and
+**`..._raises_flags`** run all of it against the library's function followed
+by a store that clears the raised exception flags, and followed by one that
+raises them. Both return the right bits in every environment and do not
+only read, which is what a function that asked with `feholdexcept()`, or by
+doing arithmetic, would do. Each passes only if the check that the function
+writes nothing fails where the flags are in the state that shows the write
+(raised before the call for the first, not raised for the second), does not
+fail in the other state, and no other check fails. On the development
+machine each fails that check for all 63 calls made in the one state and
+for none of the 63 made in the other.
 
 ## What the suite notices, and what it cannot
 

@@ -38,8 +38,8 @@ is exact. It is exact for every finite input, whatever the magnitudes of the
 coordinates (the 1996 code silently returns wrong signs when an intermediate
 overflows or underflows), provided the caller has not changed the rounding
 mode or enabled flush-to-zero (`shewchuk::fp_environment()`,
-`shewchuk_fp_environment()` in C, returns 0 if that is so for the calling
-thread); a NaN or infinite coordinate gives NaN.
+`shewchuk_fp_environment()` in C, returns 0 only if that is so for the
+calling thread); a NaN or infinite coordinate gives NaN.
 `shewchuk::orient2d_sign` etc. (`shewchuk_orient2d_sign` in C) return the sign
 as an `int`: -1, 0 or +1, and `SHEWCHUK_SIGN_NOT_FINITE` for a NaN or infinite
 coordinate. There is no initialization call and no global state. Code written

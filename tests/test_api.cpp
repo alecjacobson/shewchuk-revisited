@@ -82,7 +82,10 @@ int main() {
   // The floating-point environment of this thread: nothing has changed it,
   // so it is the one the predicates are exact in, and the function says so
   // under both names. (What it returns in other environments:
-  // test_fp_environment_function.cpp.)
+  // test_fp_environment_function.cpp.) That holds where the library reads
+  // the control register, x86 with SSE2 arithmetic and arm64. On a target
+  // of its fallback code the function never returns 0, and this check fails
+  // by construction: the register of that processor has to be added first.
   static_assert(SHEWCHUK_FP_ROUNDING_NOT_NEAREST != 0 && SHEWCHUK_FP_SUBNORMALS_ARE_ZERO != 0 &&
                 SHEWCHUK_FP_TRAPS_ENABLED != 0 && SHEWCHUK_FP_UNKNOWN != 0);
   static_assert((SHEWCHUK_FP_ROUNDING_NOT_NEAREST | SHEWCHUK_FP_SUBNORMALS_ARE_ZERO |

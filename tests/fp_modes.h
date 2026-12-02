@@ -9,7 +9,8 @@
 // rounding modes, the two halves of flush-to-zero and both together), set
 // with fesetround() and the control register of the target (MXCSR on x86,
 // FPCR on arm64; _controlfp_s() with MSVC). Traps: one floating-point
-// exception at a time made to trap, through the same registers.
+// exception at a time made to trap, through the same registers. Exception
+// flags: all raised or all cleared, by a store to the status register.
 //
 // A mode is never taken on trust. probe() does a few operations on volatile
 // operands, and shows() says whether their results are what the mode means;
@@ -37,6 +38,8 @@
 #endif
 #if defined(_M_X64) && !defined(_M_ARM64EC)
 #include <xmmintrin.h>
+#elif defined(_M_ARM64)
+#include <intrin.h>
 #endif
 #elif (defined(__x86_64__) || defined(__i386__)) && defined(__SSE2__)
 #include <xmmintrin.h>
@@ -426,6 +429,150 @@ NOINLINE inline void disable_traps() {
 #elif defined(SHEWCHUK_TEST_TRAPS_BY_CONTROLFP)
   unsigned int current;
   _controlfp_s(&current, CONTROLFP_ALL_MASKS, CONTROLFP_ALL_MASKS);
+#endif
+}
+
+// ---------------------------------------------------------------------------
+// Exception flags
+// ---------------------------------------------------------------------------
+// The raised floating-point exception flags of the thread: status, not
+// control. All of them are raised, or all cleared, without a floating-point
+// operation, so that a test can see whether code it calls leaves them alone.
+// It takes both: a flag that the code clears shows only if it was raised
+// before the call, and a flag that the code raises only if it was not.
+//
+// Where this file knows the status register, the flags are written by one
+// store to it: bits 0 to 5 of MXCSR on x86, six bits of FPSR on arm64. Such
+// a store does not trap, also not while the exception of a flag is unmasked.
+// On x86 an SSE exception is delivered by the instruction that detects its
+// condition, and a flag that is set in MXCSR is not a pending exception (a
+// flag in the x87 status word is; that word is not written here). On arm64
+// the flags of FPSR are cumulative bits and nothing else. On any other
+// target the C library is asked, and feraiseexcept() may raise a flag by
+// performing an operation: there the flags are not raised while a trap is
+// enabled, and raise_exception_flags() says when they are not all raised.
+//
+// SHEWCHUK_TEST_FLAGS_BY_C_LIBRARY, defined by the build, selects the code
+// of "any other target" on every target (to see it compile and run).
+
+#if defined(SHEWCHUK_TEST_TRAPS_BY_MXCSR)
+// MXCSR, which holds the flags next to the control bits. It is read and
+// written the way the library reads it: by a volatile assembler statement
+// where the compiler has one. (With clang, a read by the intrinsic was
+// answered from an earlier read in sanitizer builds: src/fp_environment.cpp.
+// The mode-setting code above uses the intrinsics and is checked by the
+// probe; here the contents of the register are themselves what a test
+// compares.)
+#define SHEWCHUK_TEST_HAVE_MXCSR 1
+inline std::uint32_t read_mxcsr() {
+#if defined(_MSC_VER) && !defined(__clang__)
+  return _mm_getcsr();
+#else
+  std::uint32_t value;
+  __asm__ volatile("stmxcsr %0" : "=m"(value));
+  return value;
+#endif
+}
+inline void write_mxcsr(std::uint32_t value) {
+#if defined(_MSC_VER) && !defined(__clang__)
+  _mm_setcsr(value);
+#else
+  __asm__ volatile("ldmxcsr %0" : : "m"(value));
+#endif
+}
+#elif defined(SHEWCHUK_TEST_TRAPS_BY_FPCR) || (defined(_MSC_VER) && defined(_M_ARM64))
+// FPSR, the status register of arm64. (With MSVC for arm64, which is not in
+// the CI, this is the one register this file touches directly: the modes and
+// the traps go through _controlfp_s() there.)
+#define SHEWCHUK_TEST_HAVE_FPSR 1
+inline std::uint64_t read_fpsr() {
+#if defined(_MSC_VER)
+  // ARM64_SYSREG(3, 3, 4, 4, 1), which <winnt.h> calls ARM64_FPSR.
+  return static_cast<std::uint64_t>(_ReadStatusReg(0x5A21));
+#else
+  std::uint64_t value;
+  __asm__ volatile("mrs %0, fpsr" : "=r"(value));
+  return value;
+#endif
+}
+inline void write_fpsr(std::uint64_t value) {
+#if defined(_MSC_VER)
+  _WriteStatusReg(0x5A21, static_cast<__int64>(value));
+#else
+  __asm__ volatile("msr fpsr, %0" : : "r"(value));
+#endif
+}
+#endif
+
+#if defined(SHEWCHUK_TEST_FLAGS_BY_C_LIBRARY)
+inline const std::uint64_t ALL_EXCEPTION_FLAGS = FE_ALL_EXCEPT;
+#elif defined(SHEWCHUK_TEST_HAVE_MXCSR)
+#define SHEWCHUK_TEST_FLAGS_BY_MXCSR 1
+// IE, DE, ZE, OE, UE, PE.
+inline const std::uint64_t ALL_EXCEPTION_FLAGS = 0x003F;
+#elif defined(SHEWCHUK_TEST_HAVE_FPSR)
+#define SHEWCHUK_TEST_FLAGS_BY_FPSR 1
+// IOC, DZC, OFC, UFC, IXC (bits 0 to 4) and IDC (bit 7).
+inline const std::uint64_t ALL_EXCEPTION_FLAGS = 0x009F;
+#else
+#define SHEWCHUK_TEST_FLAGS_BY_C_LIBRARY 1
+inline const std::uint64_t ALL_EXCEPTION_FLAGS = FE_ALL_EXCEPT;
+#endif
+
+// How the flags are written on this target.
+inline const char* exception_flags_mechanism() {
+#if defined(SHEWCHUK_TEST_FLAGS_BY_MXCSR)
+  return "a store to MXCSR";
+#elif defined(SHEWCHUK_TEST_FLAGS_BY_FPSR)
+  return "a store to FPSR";
+#else
+  return "feraiseexcept() and feclearexcept()";
+#endif
+}
+
+// The flags that are raised now: bits of ALL_EXCEPTION_FLAGS.
+NOINLINE inline std::uint64_t exception_flags() {
+#if defined(SHEWCHUK_TEST_FLAGS_BY_MXCSR)
+  return read_mxcsr() & ALL_EXCEPTION_FLAGS;
+#elif defined(SHEWCHUK_TEST_FLAGS_BY_FPSR)
+  return read_fpsr() & ALL_EXCEPTION_FLAGS;
+#else
+  return static_cast<std::uint64_t>(std::fetestexcept(FE_ALL_EXCEPT));
+#endif
+}
+
+// No flag is raised afterwards.
+NOINLINE inline void clear_exception_flags() {
+#if defined(SHEWCHUK_TEST_FLAGS_BY_MXCSR)
+  write_mxcsr(read_mxcsr() & ~static_cast<std::uint32_t>(ALL_EXCEPTION_FLAGS));
+#elif defined(SHEWCHUK_TEST_FLAGS_BY_FPSR)
+  write_fpsr(read_fpsr() & ~ALL_EXCEPTION_FLAGS);
+#else
+  std::feclearexcept(FE_ALL_EXCEPT);
+#endif
+}
+
+// Every flag is raised afterwards. Returns false where that is not so, which
+// can only be through the C library: while a trap is enabled nothing is
+// attempted, because feraiseexcept() could trap, and in an environment in
+// which feraiseexcept() does not raise every flag the flags are left as it
+// left them. (Seen with the code of "any other target" on an Apple M4: with
+// FPCR.FIZ, FPCR.AH and FPCR.NEP set together, feraiseexcept(FE_ALL_EXCEPT)
+// returns 0 and the flag of the denormal-operand exception stays down.)
+NOINLINE inline bool raise_exception_flags() {
+#if defined(SHEWCHUK_TEST_FLAGS_BY_MXCSR)
+  write_mxcsr(read_mxcsr() | static_cast<std::uint32_t>(ALL_EXCEPTION_FLAGS));
+  return true;
+#elif defined(SHEWCHUK_TEST_FLAGS_BY_FPSR)
+  write_fpsr(read_fpsr() | ALL_EXCEPTION_FLAGS);
+  return true;
+#else
+  for (int t = 0; t < NUM_TRAPS; t++) {
+    const Trap trap = static_cast<Trap>(t);
+    if (trap_mechanism(trap) != nullptr && trap_is_enabled(trap)) return false;
+  }
+  std::feraiseexcept(FE_ALL_EXCEPT);
+  return std::fetestexcept(FE_ALL_EXCEPT) == FE_ALL_EXCEPT;
 #endif
 }
 

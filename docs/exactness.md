@@ -184,8 +184,8 @@ them.
 `int shewchuk_fp_environment(void)` (`shewchuk::fp_environment()` in C++;
 `include/shewchuk/predicates.h`, `src/fp_environment.cpp`) tells a caller
 whether the calling thread is, at the time of the call, in the environment
-of assumptions 1 and 4, with no trap enabled. It returns 0 if so, and
-otherwise the bitwise OR of:
+of assumptions 1 and 4, with no trap enabled. It returns 0 only if so, and
+in every other case, also when it cannot tell, the bitwise OR of:
 
 | Constant | Value | Meaning | What a predicate called now can do |
 |---|--:|---|---|
@@ -199,7 +199,11 @@ The predicates do not call it, so nothing is added to a predicate call, and
 only reads: it changes no control bit, raises and clears no exception flag,
 has no state, performs no floating-point operation (its object code on arm64
 is one read of the register and about 17 integer instructions), and can be
-called from any thread, also with traps enabled.
+called from any thread, also with traps enabled. That it writes nothing is
+tested: `library.fp_environment_function.*` compares the thread's control
+and status registers before and after each of the three calls it makes
+around an environment, once with every exception flag raised before each
+call and once with none raised.
 
 **What is read.**
 
@@ -213,7 +217,12 @@ called from any thread, also with traps enabled.
 | every other target, among them 32-bit x86 with MSVC and Arm64EC | the rounding mode, with `fegetround()`; `SHEWCHUK_FP_UNKNOWN` is always set | on every CI leg, by compiling this code under another name (`library.fp_environment_function.portable`); on no such target |
 
 On a target of the last row the function never returns 0: it does not answer
-"default" for an environment it cannot see.
+"default" for an environment it cannot see. The tests that require 0 in a
+thread that has changed nothing (`library.api`, `library.api_c`,
+`library.fp_environment_function.*` for the shipped library) therefore fail
+on such a target by construction. No such target has been built; the
+failure is what tells a port that the register of its processor has to be
+added.
 
 **x86: `MXCSR`, and not the x87 control word.** The library's arithmetic on
 doubles is SSE2 arithmetic (a build for x87 arithmetic is refused, assumption
@@ -344,7 +353,8 @@ Tested by `library.fp_environment_function.*`, with a negative control
 
 ### Callers' flags and link-time optimization
 
-Assumption 2 is about the library's translation unit only. Code that calls
+Assumption 2 is about the translation unit of the predicates,
+`src/predicates.cpp`, only. Code that calls
 the library may be compiled with any flags, including `-Ofast` /
 `-ffast-math`, and the whole program may be link-time optimized (`-flto`,
 `CMAKE_INTERPROCEDURAL_OPTIMIZATION`, MSVC `/GL`), with those flags on the
@@ -675,7 +685,7 @@ and +1 means that there was no determinant to take the sign of.
 
 The sign-returning functions are the double-returning ones followed by
 `value > 0 ? 1 : value < 0 ? -1 : value == 0 ? 0 : SHEWCHUK_SIGN_NOT_FINITE`,
-inside the library's translation unit (a caller compiled with
+inside the translation unit of the predicates (a caller compiled with
 `-ffinite-math-only` could not make the last comparison). That this is the
 contract above follows from [proofs/input-domain.md](proofs/input-domain.md),
 Theorem 4: the double-returning function returns a finite value with the

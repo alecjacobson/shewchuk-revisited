@@ -82,11 +82,12 @@ int shewchuk_insphere_sign(const double *pa, const double *pb, const double *pc,
 
 /* shewchuk_fp_environment() says whether the calling thread is, at the time
  * of the call, in the floating-point environment in which the predicates
- * above return the exact sign. It returns 0 if the thread rounds to nearest,
- * subnormal numbers are neither replaced by zero as results nor read as zero
- * as operands, and no floating-point exception traps. Otherwise it returns
- * the bitwise OR of those of the four constants below that apply. Any value
- * other than 0 means: do not rely on a predicate called now.
+ * above return the exact sign. It returns 0 only if the thread rounds to
+ * nearest, subnormal numbers are neither replaced by zero as results nor read
+ * as zero as operands, and no floating-point exception traps. In every other
+ * case, also when it cannot tell, it returns the bitwise OR of those of the
+ * four constants below that apply. Any value other than 0 means: do not rely
+ * on a predicate called now.
  *
  * It reads the control register of the thread (MXCSR on x86-64 and on 32-bit
  * x86 with SSE2 arithmetic, FPCR on arm64) at every call, and it only reads:

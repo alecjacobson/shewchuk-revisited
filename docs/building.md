@@ -42,11 +42,8 @@ it generates has no fast-math flag on any instruction. And
 `-O3 -ffast-math` in front of the project's options (`/fp:fast` for MSVC) on
 the whole corpus in every CI leg.
 
-After the build, `library.no_fma` disassembles the object code of
-`src/predicates.cpp` in the library and
-fails if it finds a fused multiply-add instruction or a call to `fma()`. (The
-library's second translation unit, `src/fp_environment.cpp`, reads a control
-register and has no floating-point arithmetic.) The
+After the build, `library.no_fma` disassembles the library's object code and
+fails if it finds a fused multiply-add instruction or a call to `fma()`. The
 instructions it knows: on arm64 the scalar ones (`fmadd`, `fmsub`, `fnmadd`,
 `fnmsub`), the Advanced SIMD ones (`fmla`, `fmls`, on vectors and by element)
 and the SVE ones; on x86-64 those of FMA3 and FMA4, scalar and packed. The
@@ -229,8 +226,10 @@ compiler says so. Only the test suite, run on that build, would.
   This is not a build configuration of the library, but a build can cause
   it: a program linked with `-ffast-math` can start with flush-to-zero on
   (GCC and clang link `crtfastmath.o` on Linux). Nothing detects it unless
-  the caller asks: `shewchuk_fp_environment()` returns 0 in the default
-  environment and says what is different otherwise, and it does report that
-  start-up code (`library.fp_environment_function.fast_math_start_up`). See
-  issue #4 and
+  the caller asks: `shewchuk_fp_environment()` returns 0 only if the calling
+  thread has both and no floating-point trap enabled, and otherwise says
+  what is different or that it cannot tell (on a target whose control
+  register the library cannot read it always says the latter, and never
+  returns 0). It does report that start-up code
+  (`library.fp_environment_function.fast_math_start_up`). See issue #4 and
   [exactness.md](exactness.md#the-check-shewchuk_fp_environment).

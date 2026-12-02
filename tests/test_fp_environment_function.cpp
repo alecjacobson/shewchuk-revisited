@@ -1,14 +1,19 @@
 // shewchuk_fp_environment(): what the function says in every floating-point
 // environment this test can put a thread in.
 //
-//   test_fp_environment_function WHAT [--subject SUBJECT] [--expect-failure]
-//                                     [--require-lto]
+//   test_fp_environment_function WHAT [--subject SUBJECT] [--require-lto]
+//                                     [--expect-failure | --expect-written-flags]
 //
 // The function (include/shewchuk/predicates.h, src/fp_environment.cpp)
-// returns 0 if the calling thread rounds to nearest, keeps subnormal numbers
-// and has no floating-point trap enabled, and otherwise the bitwise OR of
-// SHEWCHUK_FP_ROUNDING_NOT_NEAREST, SHEWCHUK_FP_SUBNORMALS_ARE_ZERO,
-// SHEWCHUK_FP_TRAPS_ENABLED and SHEWCHUK_FP_UNKNOWN. WHAT is one of:
+// returns 0 only if the calling thread rounds to nearest, keeps subnormal
+// numbers and has no floating-point trap enabled, and in every other case
+// the bitwise OR of SHEWCHUK_FP_ROUNDING_NOT_NEAREST,
+// SHEWCHUK_FP_SUBNORMALS_ARE_ZERO, SHEWCHUK_FP_TRAPS_ENABLED and
+// SHEWCHUK_FP_UNKNOWN. Where the library reads the control register (x86
+// with SSE2 arithmetic, arm64) it does return 0 in a thread that has changed
+// nothing, and this test requires that: on a target of the library's
+// fallback code, which never returns 0, the subject "library" fails by
+// construction, as library.api and library.api_c do. WHAT is one of:
 //
 //   default              nothing is changed: 0, on every call; the C++ name
 //                        is the same function; and what the function makes
@@ -40,8 +45,15 @@
 //   * inside: EXACTLY the bits the environment implies, and no other;
 //   * before and after: 0;
 //   * the function writes nothing: what this test can read of the thread's
-//     control and status (the register, the rounding mode and the raised
-//     exception flags) is the same before and after the call inside;
+//     control and status (the control register, the rounding mode, the
+//     status register and the raised exception flags) is the same before
+//     and after each of the three calls. For that the three calls are made
+//     twice: with every exception flag raised before each call, and with
+//     none raised (fp_modes.h writes them, by a store to the status register
+//     that does not trap). It takes both. A function that clears flags
+//     changes nothing where none is raised, and one that raises a flag
+//     changes nothing where that flag is raised already, which after the
+//     first of three calls it is;
 //   * after the change is undone the processor behaves as in the default
 //     environment again (the probe of fp_modes.h, without entering a mode).
 //
@@ -65,6 +77,18 @@
 //   always_default  NEGATIVE CONTROL: a function that returns 0 whatever the
 //                   environment is. With --expect-failure the run passes only
 //                   if the checks above fail
+//   clears_flags    NEGATIVE CONTROL: the library's function, followed by a
+//                   store that clears the raised exception flags. The bits it
+//                   returns are right, and it does not only read: what a
+//                   function that asked with feholdexcept() would do
+//   raises_flags    NEGATIVE CONTROL: the library's function, followed by a
+//                   store that raises the exception flags: what a function
+//                   that asked by doing arithmetic would do
+//                   With --expect-written-flags the run of either passes
+//                   only if the check that the function writes nothing
+//                   fails, with the flags in the state that shows the write
+//                   (raised for clears_flags, not raised for raises_flags)
+//                   and not in the other state, and no other check fails
 //
 // The second executable built from this file, test_fp_environment_function_
 // fast_math, has the subjects library and portable in another build: the
@@ -116,6 +140,18 @@ void shewchuk_test_fp_environment_caller_always_default(void (*)(void*), void (*
                                                         int[3]);
 int shewchuk_test_fp_environment_caller_always_default_register_change(void (*)(void*), void*,
                                                                        int[3]);
+void shewchuk_test_fp_environment_caller_clears_flags(void (*)(void*), void (*)(void*), void*,
+                                                      int[3]);
+int shewchuk_test_fp_environment_caller_clears_flags_register_change(void (*)(void*), void*,
+                                                                     int[3]);
+void shewchuk_test_fp_environment_caller_raises_flags(void (*)(void*), void (*)(void*), void*,
+                                                      int[3]);
+int shewchuk_test_fp_environment_caller_raises_flags_register_change(void (*)(void*), void*,
+                                                                     int[3]);
+// What the callers of the last two subjects call after the library's
+// function (fp_environment_caller.cpp, SHEWCHUK_FP_ENVIRONMENT_CALLER_THEN).
+void shewchuk_test_clear_exception_flags(void) { clear_exception_flags(); }
+void shewchuk_test_raise_exception_flags(void) { (void)raise_exception_flags(); }
 #endif
 }
 
@@ -156,12 +192,22 @@ const char* describe(int bits) {
 // Subjects
 // ---------------------------------------------------------------------------
 
+// The state of the exception flags in which the function is called. A
+// function that clears flags shows in the first, one that raises a flag in
+// the second.
+enum Flags { FLAGS_RAISED, FLAGS_CLEAR, NUM_FLAGS };
+const char* const FLAGS_NAME[NUM_FLAGS] = {"every exception flag raised",
+                                           "no exception flag raised"};
+
 struct Subject {
   const char* name;
   const char* description;
   Caller caller;                         // the change is a callback
   RegisterChangeCaller register_change;  // the change is made in the caller
   bool portable;  // the code for targets whose control register cannot be read
+  // The two NEGATIVE CONTROLS that write the flags: the state of the flags in
+  // which that shows. NUM_FLAGS for every other subject.
+  Flags write_shows_with;
 };
 #if SHEWCHUK_FP_ENVIRONMENT_HAVE_LTO
 #define LINK_TIME_OPTIMIZATION_TEXT " and with link-time optimization"
@@ -175,20 +221,30 @@ const Subject SUBJECTS[] = {
   ", in a program linked with those flags"
     {"library", "src/fp_environment.cpp and its caller" HOW_BUILT,
      shewchuk_test_fp_environment_caller, shewchuk_test_fp_environment_caller_register_change,
-     false},
+     false, NUM_FLAGS},
     {"portable",
      "src/fp_environment.cpp with SHEWCHUK_FP_ENVIRONMENT_PORTABLE and its caller" HOW_BUILT,
      shewchuk_test_fp_environment_caller_portable,
-     shewchuk_test_fp_environment_caller_portable_register_change, true},
+     shewchuk_test_fp_environment_caller_portable_register_change, true, NUM_FLAGS},
 #else
     {"library", "the shipped library", shewchuk_test_fp_environment_caller,
-     shewchuk_test_fp_environment_caller_register_change, false},
+     shewchuk_test_fp_environment_caller_register_change, false, NUM_FLAGS},
     {"portable", "src/fp_environment.cpp compiled with SHEWCHUK_FP_ENVIRONMENT_PORTABLE",
      shewchuk_test_fp_environment_caller_portable,
-     shewchuk_test_fp_environment_caller_portable_register_change, true},
+     shewchuk_test_fp_environment_caller_portable_register_change, true, NUM_FLAGS},
     {"always_default", "NEGATIVE CONTROL: a function that returns 0 in every environment",
      shewchuk_test_fp_environment_caller_always_default,
-     shewchuk_test_fp_environment_caller_always_default_register_change, false},
+     shewchuk_test_fp_environment_caller_always_default_register_change, false, NUM_FLAGS},
+    {"clears_flags",
+     "NEGATIVE CONTROL: the shipped library's function, followed by a store that clears the "
+     "raised exception flags",
+     shewchuk_test_fp_environment_caller_clears_flags,
+     shewchuk_test_fp_environment_caller_clears_flags_register_change, false, FLAGS_RAISED},
+    {"raises_flags",
+     "NEGATIVE CONTROL: the shipped library's function, followed by a store that raises the "
+     "exception flags",
+     shewchuk_test_fp_environment_caller_raises_flags,
+     shewchuk_test_fp_environment_caller_raises_flags_register_change, false, FLAGS_CLEAR},
 #endif
 };
 
@@ -236,8 +292,8 @@ int implied(const Setting& setting) {
 struct ControlState {
   long rounding;         // fegetround()
   long flags;            // fetestexcept(FE_ALL_EXCEPT)
-  std::uint64_t word;    // MXCSR, or FPCR, or the word of _controlfp_s()
-  std::uint64_t status;  // with MSVC: _statusfp()
+  std::uint64_t word;    // MXCSR (control bits and flags), or FPCR, or the word of _controlfp_s()
+  std::uint64_t status;  // FPSR; with MSVC: _statusfp(), and on arm64 FPSR above it
   bool operator==(const ControlState& other) const {
     return rounding == other.rounding && flags == other.flags && word == other.word &&
            status == other.status;
@@ -252,46 +308,105 @@ NOINLINE ControlState control_state() {
   _controlfp_s(&control, 0, 0);
   state.word = control;
   state.status = _statusfp();
-#if defined(SHEWCHUK_TEST_TRAPS_BY_MXCSR)
-  state.word |= static_cast<std::uint64_t>(_mm_getcsr()) << 32;
+#if defined(SHEWCHUK_TEST_HAVE_MXCSR)
+  state.word |= static_cast<std::uint64_t>(read_mxcsr()) << 32;
+#elif defined(SHEWCHUK_TEST_HAVE_FPSR)
+  state.status |= read_fpsr() << 32;
 #endif
-#elif (defined(__x86_64__) || defined(__i386__)) && defined(__SSE2__)
-  state.word = _mm_getcsr();
+#elif defined(SHEWCHUK_TEST_HAVE_MXCSR)
+  state.word = read_mxcsr();
 #elif defined(__aarch64__)
   state.word = read_fpcr();
+  state.status = read_fpsr();
 #endif
   return state;
 }
 
-// What the caller is given: the change, its undoing, and what was read
-// around the call that is made inside.
+// Puts the flags into the state, and requires that they read that way.
+// Returns false where they cannot all be raised, which happens only on a
+// target whose flags this test writes through the C library, with a trap
+// enabled or in an environment in which feraiseexcept() does not raise them
+// all (fp_modes.h). The flags are then left as they are.
+bool set_flags(Flags flags) {
+  if (flags == FLAGS_CLEAR) {
+    clear_exception_flags();
+    CHECK(exception_flags() == 0);
+    return true;
+  }
+  if (!raise_exception_flags()) return false;
+  CHECK(exception_flags() == ALL_EXCEPTION_FLAGS);
+  return true;
+}
+
+// The calls of the function around which the thread's state was compared,
+// and those of them after which it was not what it was before, by the state
+// of the flags. calls_not_raised: the calls that were to be made with every
+// flag raised and for which the flags could not be raised.
+int calls_compared[NUM_FLAGS] = {0, 0};
+int calls_that_wrote[NUM_FLAGS] = {0, 0};
+int calls_not_raised = 0;
+
+// The function wrote nothing: the thread's control and status, read before
+// a call of the function and read after it, are the same.
+void check_nothing_written(const ControlState& before, const ControlState& after, const char* call,
+                           Flags flags, bool flags_were_set) {
+  calls_compared[flags]++;
+  if (!flags_were_set) calls_not_raised++;
+  if (before == after) return;
+  std::printf("    the call %s, made with %s%s, CHANGED the state of the thread:\n"
+              "      before it: rounding mode %#lx, raised flags %#lx, control register %#llx, "
+              "status register %#llx\n"
+              "      after it:  rounding mode %#lx, raised flags %#lx, control register %#llx, "
+              "status register %#llx\n",
+              call, FLAGS_NAME[flags], flags_were_set ? "" : " (NOT SET HERE: left as they were)",
+              before.rounding, before.flags, static_cast<unsigned long long>(before.word),
+              static_cast<unsigned long long>(before.status), after.rounding, after.flags,
+              static_cast<unsigned long long>(after.word),
+              static_cast<unsigned long long>(after.status));
+  calls_that_wrote[flags]++;
+  CHECK(before == after);
+}
+
+// What the caller is given: the change, its undoing, the state of the flags
+// for the three calls, and what was read around each call.
 struct Context {
   Setting setting;
-  ControlState after_change;
-  ControlState before_undo;
+  Flags flags;
+  bool flags_set_inside;       // false: they could not be raised in this environment
+  ControlState after_first;    // read first in change(): behind the call before the change
+  ControlState before_second;  // read last in change(): ahead of the call inside
+  ControlState after_second;   // read first in undo(): behind the call inside
+  ControlState before_third;   // read last in undo(): ahead of the call after
 };
 void change(void* pointer) {
   Context& context = *static_cast<Context*>(pointer);
+  context.after_first = control_state();
   const Setting& setting = context.setting;
   if (setting.rounding != MODE_DEFAULT) enter(setting.rounding);
   if (setting.flush != MODE_DEFAULT) enter(setting.flush);
 #if SHEWCHUK_TEST_HAVE_FPCR
   if (setting.fpcr != 0) write_fpcr(read_fpcr() | setting.fpcr);
 #endif
-  // Last, and nothing after it that computes with floating-point numbers.
+  // Last, and nothing after them that computes with floating-point numbers:
+  // the traps, and then the flags (enabling a trap clears the flags on x86).
   for (int t = 0; t < NUM_TRAPS; t++) {
     if (setting.traps & (1u << t)) enable_trap(static_cast<Trap>(t));
   }
-  context.after_change = control_state();
+  context.flags_set_inside = set_flags(context.flags);
+  context.before_second = control_state();
 }
 void undo(void* pointer) {
   Context& context = *static_cast<Context*>(pointer);
-  context.before_undo = control_state();
+  context.after_second = control_state();
   if (context.setting.traps != 0) disable_traps();
 #if SHEWCHUK_TEST_HAVE_FPCR
   if (context.setting.fpcr != 0) write_fpcr(read_fpcr() & ~context.setting.fpcr);
 #endif
   leave();
+  // The default environment again, where the flags can be written on every
+  // target.
+  CHECK(set_flags(context.flags));
+  context.before_third = control_state();
 }
 void change_nothing(void*) {}
 
@@ -308,31 +423,61 @@ int report_once(const Subject& subject) {
 int environments_checked = 0;
 
 // The three calls around the setting, and everything that is required of
-// them. Only called for a setting that is known to take on this target.
+// them, once per state of the exception flags. Only called for a setting
+// that is known to take on this target.
 void check_setting(const Subject& subject, const Setting& setting, const char* name) {
-  Context context;
-  context.setting = setting;
-  int reports[3] = {-1, -1, -1};
-  subject.caller(change, undo, &context, reports);
-  // The thread as the caller left it: no mode is entered for this probe.
-  const Behaviour afterwards = classify(probe());
   const int inside = expected(subject, implied(setting));
   const int outside = expected(subject, 0);
-  std::printf("  %-50s returned %s; before: %s, after: %s%s\n", name, describe(reports[1]),
-              describe(reports[0]), describe(reports[2]),
-              reports[1] == inside && reports[0] == outside && reports[2] == outside
-                  ? ""
-                  : "   <-- WRONG");
-  if (reports[1] != inside) std::printf("    expected inside: %s\n", describe(inside));
-  // Exactly the bits the environment implies, and no other.
-  CHECK(reports[1] == inside);
-  CHECK(reports[0] == outside);
-  CHECK(reports[2] == outside);
-  // The function wrote nothing: no control bit, no exception flag.
-  CHECK(context.after_change == context.before_undo);
-  // The environment was undone.
-  CHECK(shows(MODE_DEFAULT, afterwards));
-  CHECK(report_once(subject) == outside);
+  int first_reports[3] = {-1, -1, -1};
+  for (int f = 0; f < NUM_FLAGS; f++) {
+    Context context;
+    context.setting = setting;
+    context.flags = static_cast<Flags>(f);
+    context.flags_set_inside = false;
+    int reports[3] = {-1, -1, -1};
+    // The thread is in the default environment here, where the flags can be
+    // written on every target.
+    CHECK(set_flags(context.flags));
+    const ControlState before_first = control_state();
+    subject.caller(change, undo, &context, reports);
+    const ControlState after_third = control_state();
+    // The thread as the caller left it: no mode is entered for this probe.
+    const Behaviour afterwards = classify(probe());
+    // One line per setting. A second one only if the answers depend on the
+    // state of the flags, which they must not.
+    const bool same_as_first =
+        reports[0] == first_reports[0] && reports[1] == first_reports[1] &&
+        reports[2] == first_reports[2];
+    if (f == 0 || !same_as_first) {
+      std::printf("  %-50s returned %s; before: %s, after: %s%s\n", name, describe(reports[1]),
+                  describe(reports[0]), describe(reports[2]),
+                  reports[1] == inside && reports[0] == outside && reports[2] == outside
+                      ? ""
+                      : "   <-- WRONG");
+      if (f != 0) {
+        std::printf("    (that was with %s; the line before it with %s)\n", FLAGS_NAME[f],
+                    FLAGS_NAME[0]);
+      }
+      if (reports[1] != inside) std::printf("    expected inside: %s\n", describe(inside));
+    }
+    if (f == 0) {
+      for (int i = 0; i < 3; i++) first_reports[i] = reports[i];
+    }
+    // Exactly the bits the environment implies, and no other.
+    CHECK(reports[1] == inside);
+    CHECK(reports[0] == outside);
+    CHECK(reports[2] == outside);
+    // The function wrote nothing: no control bit, no exception flag.
+    check_nothing_written(before_first, context.after_first, "before the change", context.flags,
+                          true);
+    check_nothing_written(context.before_second, context.after_second, "inside", context.flags,
+                          context.flags_set_inside);
+    check_nothing_written(context.before_third, after_third, "after the change was undone",
+                          context.flags, true);
+    // The environment was undone.
+    CHECK(shows(MODE_DEFAULT, afterwards));
+    CHECK(report_once(subject) == outside);
+  }
   if (implied(setting) != 0) environments_checked++;
 }
 
@@ -798,10 +943,13 @@ int main(int argc, char** argv) {
                                "start_up", "all"};
   const char* what = nullptr;
   const Subject* subject = &SUBJECTS[0];
-  bool expect_failure = false, require_lto = false, usage = argc < 2;
+  bool expect_failure = false, expect_written_flags = false, require_lto = false;
+  bool usage = argc < 2;
   for (int i = 1; i < argc && !usage; i++) {
     if (std::strcmp(argv[i], "--expect-failure") == 0) {
       expect_failure = true;
+    } else if (std::strcmp(argv[i], "--expect-written-flags") == 0) {
+      expect_written_flags = true;
     } else if (std::strcmp(argv[i], "--require-lto") == 0) {
       require_lto = true;
     } else if (std::strcmp(argv[i], "--subject") == 0 && i + 1 < argc) {
@@ -819,9 +967,14 @@ int main(int argc, char** argv) {
       usage = true;
     }
   }
+  // --expect-written-flags is for the two subjects that write the flags.
+  if (subject != nullptr && expect_written_flags &&
+      (expect_failure || subject->write_shows_with == NUM_FLAGS)) {
+    usage = true;
+  }
   if (usage || what == nullptr || subject == nullptr) {
-    std::printf("usage: test_fp_environment_function WHAT [--subject SUBJECT] [--expect-failure] "
-                "[--require-lto]\n  WHAT:");
+    std::printf("usage: test_fp_environment_function WHAT [--subject SUBJECT] [--require-lto] "
+                "[--expect-failure | --expect-written-flags]\n  WHAT:");
     for (const char* name : WHATS) std::printf(" %s", name);
     std::printf("\n  SUBJECT:");
     for (const Subject& s : SUBJECTS) std::printf(" %s", s.name);
@@ -885,6 +1038,49 @@ int main(int argc, char** argv) {
   CHECK(control_state().rounding == FE_TONEAREST);
   CHECK(shows(MODE_DEFAULT, classify(probe())));
 
+  // What the comparison of the thread's state around the calls amounts to.
+  std::printf("the state of the thread was compared around %d calls made with %s and around %d "
+              "calls made with %s (the flags are written by %s): %d and %d of these calls "
+              "changed it\n",
+              calls_compared[FLAGS_RAISED], FLAGS_NAME[FLAGS_RAISED], calls_compared[FLAGS_CLEAR],
+              FLAGS_NAME[FLAGS_CLEAR], exception_flags_mechanism(), calls_that_wrote[FLAGS_RAISED],
+              calls_that_wrote[FLAGS_CLEAR]);
+  if (calls_not_raised != 0) {
+    std::printf("(for %d of the calls of the first kind, made inside an environment, the flags "
+                "could not all be raised on this target and were left as they were: "
+                "feraiseexcept() is not called while a trap is enabled, and does not raise every "
+                "flag in every environment)\n", calls_not_raised);
+  }
+
+  if (expect_written_flags) {
+    // NEGATIVE CONTROL of the check that the function writes nothing: a
+    // function that returns the right bits and writes the exception flags
+    // must have failed that check, in the state of the flags that shows its
+    // write and in no other, and no other check.
+    const Flags shows_it = subject->write_shows_with;
+    const Flags hides_it = shows_it == FLAGS_RAISED ? FLAGS_CLEAR : FLAGS_RAISED;
+    if (calls_compared[shows_it] == 0) {
+      std::printf("SKIPPED: no call was made with %s\n", FLAGS_NAME[shows_it]);
+      return EXIT_SKIPPED;
+    }
+    if (calls_that_wrote[shows_it] == 0) {
+      std::printf("FAIL: negative control was NOT detected: a function that writes the exception "
+                  "flags passed the check that it writes nothing, around %d calls made with %s\n",
+                  calls_compared[shows_it], FLAGS_NAME[shows_it]);
+      return 1;
+    }
+    if (calls_that_wrote[hides_it] != 0 || failure_count() != calls_that_wrote[shows_it]) {
+      std::printf("FAIL: the negative control failed more than the check it is the control of: %d "
+                  "failed checks, of which %d are that a call made with %s changed nothing\n",
+                  failure_count(), calls_that_wrote[shows_it], FLAGS_NAME[shows_it]);
+      return 1;
+    }
+    std::printf("PASS: negative control detected, as expected (%d of the %d calls made with %s "
+                "changed the state of the thread, none of the %d made with %s, and no other "
+                "check failed)\n", calls_that_wrote[shows_it], calls_compared[shows_it],
+                FLAGS_NAME[shows_it], calls_compared[hides_it], FLAGS_NAME[hides_it]);
+    return 0;
+  }
   if (expect_failure) {
     // NEGATIVE CONTROL: a function that says "default" in every environment
     // must have failed the checks, in an environment other than the default.

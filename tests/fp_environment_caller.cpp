@@ -45,10 +45,19 @@
 // CONTROL of the test: not the library's function but one that answers "the
 // default environment" in every environment, which is what a read that was
 // computed at compile time amounts to.
+//
+// With SHEWCHUK_FP_ENVIRONMENT_CALLER_THEN, the name of a function of the
+// test, this is the NEGATIVE CONTROL of the check that the function writes
+// nothing: the library's function, and after it a call of that function,
+// which writes the exception flags of the thread. Together they are a
+// function that returns the right bits and does not only read.
 #if !defined(SHEWCHUK_FP_ENVIRONMENT_FUNCTION)
 #define SHEWCHUK_FP_ENVIRONMENT_FUNCTION shewchuk_fp_environment
 #endif
 extern "C" int SHEWCHUK_FP_ENVIRONMENT_FUNCTION(void);
+#if defined(SHEWCHUK_FP_ENVIRONMENT_CALLER_THEN)
+extern "C" void SHEWCHUK_FP_ENVIRONMENT_CALLER_THEN(void);
+#endif
 
 #if defined(_M_ARM64EC)
 // Not examined.
@@ -68,6 +77,12 @@ namespace {
 
 #if defined(SHEWCHUK_FP_ENVIRONMENT_CALLER_ALWAYS_DEFAULT)
 inline int report() { return 0; }
+#elif defined(SHEWCHUK_FP_ENVIRONMENT_CALLER_THEN)
+inline int report() {
+  const int result = SHEWCHUK_FP_ENVIRONMENT_FUNCTION();
+  SHEWCHUK_FP_ENVIRONMENT_CALLER_THEN();
+  return result;
+}
 #else
 inline int report() { return SHEWCHUK_FP_ENVIRONMENT_FUNCTION(); }
 #endif
