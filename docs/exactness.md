@@ -208,7 +208,7 @@ called from any thread, also with traps enabled.
 | x86-64 (GCC, clang, MSVC) | `MXCSR`, with the `STMXCSR` intrinsic | every CI leg on x86-64 |
 | 32-bit x86 with SSE2 arithmetic (GCC, clang) | `MXCSR` | the two i386 legs |
 | arm64 (GCC, clang) | `FPCR`, with `mrs` in a volatile assembler statement | the arm64 legs, Linux and macOS |
-| arm64 (MSVC) | `FPCR`, with `_ReadStatusReg()` | written, **not tested**: nothing has compiled or run it |
+| arm64 (MSVC) | `FPCR`, with `_ReadStatusReg()` | **not in CI.** Run once by hand on a hosted Windows arm64 runner (MSVC 19.52), where the tests of the function passed |
 | every other target, among them 32-bit x86 with MSVC and Arm64EC | the rounding mode, with `fegetround()`; `SHEWCHUK_FP_UNKNOWN` is always set | on every CI leg, by compiling this code under another name (`library.fp_environment_function.portable`); on no such target |
 
 On a target of the last row the function never returns 0: it does not answer
@@ -223,17 +223,25 @@ masks. It is read directly, not through `fegetround()`: glibc's
 caller can change `MXCSR` without it (`_mm_setcsr()`,
 `_MM_SET_ROUNDING_MODE()`). The x87 control word is not read at all:
 
-- on x86-64 the library's object code contains no x87 instruction;
+- on x86-64 the library's object code contains no x87 instruction (looked
+  for in the disassembly of the GCC 15.2 and clang 21.1 builds, for baseline
+  x86-64 and for x86-64-v3: none among 48,563 to 73,226 instructions);
 - on 32-bit x86 a function that returns a `double` returns it on the x87
-  register stack, which is a load and a store of a value that is a double
-  already. Neither is rounded, whatever the x87 rounding and precision
-  controls say, so those controls change nothing the library computes. An
-  unmasked x87 exception could trap on such a load only for a signalling NaN
-  or a subnormal number. That the predicates return neither is an argument
-  from the code and not a test: a NaN they return is the result of an
-  operation, hence quiet, and the value of a floating-point stage is
-  returned only inside the floating-point domain or under a guard of the
-  first filter, where a nonzero determinant is no smaller than about 2^-914.
+  register stack, and that is all the library uses x87 for: the only x87
+  instructions in its object code are the load (`fldl`) with which each of
+  the four `double`-returning predicates returns its value, and the store
+  (`fstpl`) with which a `_sign` function takes the value of the predicate
+  it calls (GCC 15.2: 5 and 1; clang 21.1: 10 and 3; no arithmetic, no
+  conversion, nothing that touches the control word). A load and a store of
+  a value that is a double already are not rounded, whatever the x87
+  rounding and precision controls say, so those controls change nothing the
+  library computes. An unmasked x87 exception could trap on such a load only
+  for a signalling NaN or a subnormal number. That the predicates return
+  neither is an argument from the code and not a test: a NaN they return is
+  the result of an operation, hence quiet, and the value of a floating-point
+  stage is returned only inside the floating-point domain or under a guard
+  of the first filter, where a nonzero determinant is no smaller than about
+  2^-914.
 
 **arm64: which bits of `FPCR`.** `src/fp_environment_bits.h` decodes both
 registers by one rule: every bit is one the file names, or it sets
@@ -250,8 +258,15 @@ read as "default".
 | `DN` (25), `AHP` (26), `FZ16` (19), `EBF` (13), `Len`, `Stride` | nothing | which NaN is returned; half precision; BFloat16; no function in AArch64 state |
 | every other bit | unknown | reserved today |
 
-One observation about `AH` and `NEP`, which the function does not go by: with
-either or both set for the whole process on an Apple M4, the Apple clang 21
+Two observations about `AH` and `NEP`, which the function does not go by.
+The floating-point instructions in the object code of `src/predicates.cpp`
+in the three arm64 builds of the development machine (Apple clang 21, LLVM
+clang 22, GCC 16) are additions, subtractions, multiplications, negations,
+absolute values, comparisons and moves (`fadd`, `faddp`, `fsub`, `fabd`,
+`fmul`, `fnmul`, `fneg`, `fabs`, `fcmp`, `fcmpe`, `fccmp`, `fcmeq`, `fcsel`,
+`fmov`): none of `FMAX`, `FMIN` or the reciprocal estimates, whose results
+`AH` changes for operands that are not NaN. And with either
+bit or both set for the whole process on an Apple M4, the Apple clang 21
 build returned the recorded value hash on the 920,000 cases of the quick
 corpus (`differential.library`) and passed `library.input_domain`. That is
 one build on one processor.
@@ -264,12 +279,28 @@ for a function of nothing can be merged with an earlier one across the
 caller's change of mode, once link-time optimization has put the function
 into its caller. So the register is read by an instruction the compiler does
 not model (the `STMXCSR` intrinsic, an `mrs` in a *volatile* assembler
-statement, `_ReadStatusReg()`), and the fallback, `fegetround()`, is a call
-into the C library. `library.fp_environment_function.lto_fast_math_caller`
-tests it in a caller compiled with `-O3 -ffast-math` and link-time
+statement, `_ReadStatusReg()`), and the fallback calls `fegetround()`
+through a volatile pointer, so that the compiler does not know what is
+called. `library.fp_environment_function.lto_fast_math_caller` and
+`.lto_fast_math_caller_portable`
+test it in a caller compiled with `-O3 -ffast-math` and link-time
 optimization, into which GCC 16, LLVM clang 22 and Apple clang 21 inline the
 function on arm64 (three reads of `FPCR` in the caller's disassembly, one
-before, one inside and one after the change of mode).
+before, one inside and one after the change of mode). Both precautions are
+held in place by those two tests and by nothing else:
+
+- without the word `volatile` in the assembler statement, each of the three
+  compilers leaves one read in the caller where there were three, and the
+  function returns inside the mode what it returned before it;
+- with a direct call of `fegetround()`, GCC 16 uses the value of the call
+  before the change again for the call inside it, when the change is made
+  by an instruction and nothing is stored in between: GCC takes
+  `fegetround()` for a function whose value depends on memory only. (The
+  two clangs call it twice.)
+
+In both cases every other test still passes: where the function is called
+in the library as it is shipped, without link-time optimization, the
+optimizer never sees the function next to its caller.
 
 **What the function cannot know.**
 

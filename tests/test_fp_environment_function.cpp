@@ -22,6 +22,9 @@
 //                        a time, and all of them
 //   alternate_handling   arm64 with FEAT_AFP: FPCR.FIZ, FPCR.AH, FPCR.NEP
 //   combined             a rounding mode, flush-to-zero and a trap at once
+//   register_rounding    rounding toward zero, selected by one write to the
+//                        control register in the function that calls
+//                        shewchuk_fp_environment(), with no call in between
 //   threads              two threads in different environments at the same
 //                        time: each gets its own answer
 //   start_up             what the function said before this test changed
@@ -64,11 +67,12 @@
 //                   if the checks above fail
 //
 // The second executable built from this file, test_fp_environment_function_
-// fast_math, has one subject: the caller compiled with -O3 -ffast-math (MSVC:
-// /fp:fast) and link-time optimization, against a copy of
-// src/fp_environment.cpp built the way a consumer with those flags gets it,
-// in a program linked with the fast-math flags. --require-lto makes a build
-// without link-time optimization report itself as skipped.
+// fast_math, has the subjects library and portable in another build: the
+// caller compiled with -O3 -ffast-math (MSVC: /fp:fast) and link-time
+// optimization, against a copy of src/fp_environment.cpp built the way a
+// consumer with those flags gets it, in a program linked with the fast-math
+// flags. --require-lto makes a build without link-time optimization report
+// itself as skipped.
 //
 // Exit status: 0 pass, 1 fail, 2 usage error, 77 skipped.
 
@@ -101,12 +105,17 @@ static_assert(shewchuk::fp_rounding_not_nearest == SHEWCHUK_FP_ROUNDING_NOT_NEAR
 
 extern "C" {
 typedef void (*Caller)(void (*change)(void*), void (*undo)(void*), void* context, int reports[3]);
+typedef int (*RegisterChangeCaller)(void (*observe)(void*), void* context, int reports[3]);
 // fp_environment_caller.cpp, as tests/CMakeLists.txt compiles it.
 void shewchuk_test_fp_environment_caller(void (*)(void*), void (*)(void*), void*, int[3]);
-#if !SHEWCHUK_FP_ENVIRONMENT_FAST_MATH_BUILD
+int shewchuk_test_fp_environment_caller_register_change(void (*)(void*), void*, int[3]);
 void shewchuk_test_fp_environment_caller_portable(void (*)(void*), void (*)(void*), void*, int[3]);
+int shewchuk_test_fp_environment_caller_portable_register_change(void (*)(void*), void*, int[3]);
+#if !SHEWCHUK_FP_ENVIRONMENT_FAST_MATH_BUILD
 void shewchuk_test_fp_environment_caller_always_default(void (*)(void*), void (*)(void*), void*,
                                                         int[3]);
+int shewchuk_test_fp_environment_caller_always_default_register_change(void (*)(void*), void*,
+                                                                       int[3]);
 #endif
 }
 
@@ -150,7 +159,8 @@ const char* describe(int bits) {
 struct Subject {
   const char* name;
   const char* description;
-  Caller caller;
+  Caller caller;                         // the change is a callback
+  RegisterChangeCaller register_change;  // the change is made in the caller
   bool portable;  // the code for targets whose control register cannot be read
 };
 #if SHEWCHUK_FP_ENVIRONMENT_HAVE_LTO
@@ -160,16 +170,25 @@ struct Subject {
 #endif
 const Subject SUBJECTS[] = {
 #if SHEWCHUK_FP_ENVIRONMENT_FAST_MATH_BUILD
-    {"library",
-     "src/fp_environment.cpp and its caller, compiled with " SHEWCHUK_FP_ENVIRONMENT_FAST_MATH_FLAGS
-     LINK_TIME_OPTIMIZATION_TEXT ", in a program linked with those flags",
-     shewchuk_test_fp_environment_caller, false},
+#define HOW_BUILT                                                                \
+  ", compiled with " SHEWCHUK_FP_ENVIRONMENT_FAST_MATH_FLAGS LINK_TIME_OPTIMIZATION_TEXT \
+  ", in a program linked with those flags"
+    {"library", "src/fp_environment.cpp and its caller" HOW_BUILT,
+     shewchuk_test_fp_environment_caller, shewchuk_test_fp_environment_caller_register_change,
+     false},
+    {"portable",
+     "src/fp_environment.cpp with SHEWCHUK_FP_ENVIRONMENT_PORTABLE and its caller" HOW_BUILT,
+     shewchuk_test_fp_environment_caller_portable,
+     shewchuk_test_fp_environment_caller_portable_register_change, true},
 #else
-    {"library", "the shipped library", shewchuk_test_fp_environment_caller, false},
+    {"library", "the shipped library", shewchuk_test_fp_environment_caller,
+     shewchuk_test_fp_environment_caller_register_change, false},
     {"portable", "src/fp_environment.cpp compiled with SHEWCHUK_FP_ENVIRONMENT_PORTABLE",
-     shewchuk_test_fp_environment_caller_portable, true},
+     shewchuk_test_fp_environment_caller_portable,
+     shewchuk_test_fp_environment_caller_portable_register_change, true},
     {"always_default", "NEGATIVE CONTROL: a function that returns 0 in every environment",
-     shewchuk_test_fp_environment_caller_always_default, false},
+     shewchuk_test_fp_environment_caller_always_default,
+     shewchuk_test_fp_environment_caller_always_default_register_change, false},
 #endif
 };
 
@@ -605,6 +624,74 @@ Status test_combined(const Subject& subject) {
 }
 
 // ---------------------------------------------------------------------------
+// register_rounding
+// ---------------------------------------------------------------------------
+
+// What the test sees inside the change that the caller makes itself.
+struct Observation {
+  bool called;
+  bool c_library_rounds_to_nearest;  // what fegetround() says there
+  Probe probe;
+};
+void observe(void* pointer) {
+  Observation& seen = *static_cast<Observation*>(pointer);
+  seen.called = true;
+  seen.c_library_rounds_to_nearest = std::fegetround() == FE_TONEAREST;
+  seen.probe = probe();
+}
+
+// Rounding toward zero, selected by the caller with one write to the control
+// register, between two of its calls of the function and with no other call
+// between them (fp_environment_caller.cpp). Two things are different from
+// round_toward_zero. On x86 only MXCSR changes, and the x87 control word,
+// which is all that glibc's fegetround() looks at, still says "to nearest".
+// And the optimizer sees the change as an instruction that stores nothing,
+// so a read that it takes for a function of memory is merged with the read
+// before it.
+Status test_register_rounding(const Subject& subject) {
+  Observation seen = {};
+  int reports[3] = {-1, -1, -1};
+  if (!subject.register_change(observe, &seen, reports)) {
+    return skipped("register_rounding",
+                   "this test has no way to write the control register on this target");
+  }
+  const Behaviour inside_behaviour = classify(seen.probe);
+  const Behaviour afterwards = classify(probe());
+  CHECK(seen.called);
+  if (!shows(MODE_ROUND_TOWARD_ZERO, inside_behaviour)) {
+    if (must_show(MODE_ROUND_TOWARD_ZERO)) {
+      std::printf("rounding toward zero was written to the control register, which works on this "
+                  "kind of target, but the processor does not behave that way\n");
+      CHECK(shows(MODE_ROUND_TOWARD_ZERO, inside_behaviour));
+      return SKIPPED;
+    }
+    return skipped("register_rounding", "rounding toward zero was written to the control "
+                                        "register but the processor does not behave that way");
+  }
+  // The code without a register to read sees what the C library sees.
+  const int inside = subject.portable
+                         ? (UNKNOWN | (seen.c_library_rounds_to_nearest ? 0 : ROUNDING))
+                         : ROUNDING;
+  const int outside = expected(subject, 0);
+  std::printf("  %-50s returned %s; before: %s, after: %s%s\n",
+              "rounding toward zero, written to the register", describe(reports[1]),
+              describe(reports[0]), describe(reports[2]),
+              reports[1] == inside && reports[0] == outside && reports[2] == outside
+                  ? ""
+                  : "   <-- WRONG");
+  std::printf("    (there, the C library's fegetround() says: %s)\n",
+              seen.c_library_rounds_to_nearest ? "to nearest" : "not to nearest");
+  if (reports[1] != inside) std::printf("    expected inside: %s\n", describe(inside));
+  CHECK(reports[1] == inside);
+  CHECK(reports[0] == outside);
+  CHECK(reports[2] == outside);
+  CHECK(shows(MODE_DEFAULT, afterwards));
+  CHECK(report_once(subject) == outside);
+  environments_checked++;
+  return PASSED;
+}
+
+// ---------------------------------------------------------------------------
 // threads
 // ---------------------------------------------------------------------------
 
@@ -707,7 +794,8 @@ int main(int argc, char** argv) {
   const char* const WHATS[] = {"default", "round_up", "round_down", "round_toward_zero",
                                "flush_to_zero", "denormals_are_zero",
                                "flush_to_zero_and_denormals_are_zero", "traps",
-                               "alternate_handling", "combined", "threads", "start_up", "all"};
+                               "alternate_handling", "combined", "register_rounding", "threads",
+                               "start_up", "all"};
   const char* what = nullptr;
   const Subject* subject = &SUBJECTS[0];
   bool expect_failure = false, require_lto = false, usage = argc < 2;
@@ -790,6 +878,7 @@ int main(int argc, char** argv) {
   if (all || std::strcmp(what, "traps") == 0) count(test_traps(*subject));
   if (all || std::strcmp(what, "alternate_handling") == 0) count(test_alternate_handling(*subject));
   if (all || std::strcmp(what, "combined") == 0) count(test_combined(*subject));
+  if (all || std::strcmp(what, "register_rounding") == 0) count(test_register_rounding(*subject));
   if (all || std::strcmp(what, "threads") == 0) count(test_threads(*subject));
 
   // The thread is left as it was found.

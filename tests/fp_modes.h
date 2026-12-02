@@ -142,9 +142,11 @@ inline const char* mechanism(Mode mode) {
 // These are the targets on which every mode that has a mechanism has been
 // seen to show (the hosted runners of the CI and the development machine):
 // x86 with SSE2 arithmetic and arm64 with a GCC-style compiler, and MSVC for
-// x86-64. Anywhere else (MSVC for arm64, clang-cl, other architectures)
-// nothing has run these tests, and a mode that does not show is reported as
-// skipped.
+// x86-64. Anywhere else a mode that does not show is reported as skipped:
+// clang-cl and other architectures, which nothing has run these tests on,
+// and MSVC for arm64, which is not in the CI (run once by hand on a hosted
+// runner, the three rounding modes and both halves of flush-to-zero together
+// showed there; each half alone did not, as on arm64 with GCC).
 inline bool must_show(Mode mode) {
   if (mechanism(mode) == nullptr) return false;
 #if defined(_MSC_VER)

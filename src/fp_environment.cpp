@@ -16,7 +16,7 @@
 // WHAT IS READ
 //
 //   x86-64; 32-bit x86 with SSE2 arithmetic (GCC, clang)   MXCSR
-//   arm64 (GCC, clang; MSVC, which nothing has run)        FPCR
+//   arm64 (GCC, clang; MSVC, which is not in the CI)       FPCR
 //   anything else                                          the rounding mode
 //                                                          through the C
 //                                                          library, and
@@ -36,9 +36,10 @@
 // the x87 rounding and precision controls say, so those controls change
 // nothing the library computes. An x87 exception that is unmasked could trap
 // on such a load only for a signalling NaN or a subnormal number, and the
-// predicates return neither (docs/exactness.md, "The floating-point
-// environment", says what this rests on). 32-bit x86 with MSVC, and Arm64EC,
-// take the last row of the table: nothing has been examined there.
+// predicates return neither (docs/exactness.md, "The check", says what was
+// looked at in the object code and what is an argument). 32-bit x86 with
+// MSVC, and Arm64EC, take the last row of the table: nothing has been
+// examined there.
 //
 // arm64. FPCR holds the rounding mode, FZ, the trap enables and, on
 // processors with FEAT_AFP (Armv8.7), the three alternate-handling bits FIZ,
@@ -53,11 +54,16 @@
 // arithmetic (is 1 + 2^-60 still 1?) is folded to "default" before the
 // program runs; and a read that the optimizer may take for a pure function
 // of nothing can be merged with an earlier one across the caller's change of
-// mode once link-time optimization has inlined this function. The fallback,
-// fegetround(), is a call into the C library, which is not folded either.
+// mode once link-time optimization has inlined this function. The second is
+// not a thought experiment: with a plain assembler statement in place of the
+// volatile one below, GCC 16, LLVM clang 22 and Apple clang 21 all leave one
+// read of FPCR in a caller that asks three times, around a change of the
+// rounding mode. The fallback, fegetround(), is a call into the C library,
+// which is not folded either.
 // library.fp_environment_function.* tests this function in every mode the
 // test suite can set, also inlined into a caller built with -ffast-math and
-// link-time optimization.
+// link-time optimization (.lto_fast_math_caller, the test that catches the
+// merged read).
 //
 // SHEWCHUK_FP_ENVIRONMENT_PORTABLE (test only) selects the last row of the
 // table on every target, so that the fallback is compiled and tested
@@ -86,6 +92,16 @@
 
 #if defined(SHEWCHUK_FP_ENVIRONMENT_READS_NOTHING)
 #include <cfenv>
+
+namespace {
+
+#if defined(FE_TONEAREST)
+bool rounds_to_nearest() { return std::fegetround() == FE_TONEAREST; }
+#else
+bool rounds_to_nearest() { return true; }
+#endif
+
+}  // namespace
 #endif
 
 int shewchuk_fp_environment(void) {
@@ -103,10 +119,19 @@ int shewchuk_fp_environment(void) {
   return shewchuk::detail::fp_environment_of_fpcr(fpcr);
 #else
   // Flush-to-zero and the traps cannot be seen from here: never 0.
+  //
+  // The C library is asked through a volatile pointer, so that the compiler
+  // does not know what is called. It would otherwise: GCC takes fegetround()
+  // for a function whose value depends on memory only, and uses the value of
+  // an earlier call again if nothing was stored in between. A change of the
+  // rounding mode by an instruction (an assembler statement, an intrinsic)
+  // is no store, so a caller that asks before and after such a change, and
+  // into which link-time optimization has put this function, got the answer
+  // from before the change (GCC 16 on arm64, where fegetround() reads the
+  // register that the instruction writes).
+  bool (*volatile ask)() = rounds_to_nearest;
   int result = SHEWCHUK_FP_UNKNOWN;
-#if defined(FE_TONEAREST)
-  if (std::fegetround() != FE_TONEAREST) result |= SHEWCHUK_FP_ROUNDING_NOT_NEAREST;
-#endif
+  if (!ask()) result |= SHEWCHUK_FP_ROUNDING_NOT_NEAREST;
   return result;
 #endif
 }

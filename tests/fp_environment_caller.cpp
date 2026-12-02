@@ -3,26 +3,54 @@
 // floating-point environment, once inside it and once after it is undone.
 //
 // The three calls are in one function on purpose. If the optimizer could
-// take the function for one whose value depends on nothing, which a read of
-// a control register looks like, it would compute the value once and use it
-// three times. That can only happen where the optimizer sees the function's
-// body next to its caller, so this file is compiled several ways
-// (tests/CMakeLists.txt): with the flags of the tests against the shipped
-// library; and with -O3 -ffast-math (MSVC: /fp:fast) and link-time
-// optimization against a copy of src/fp_environment.cpp in the same
-// link-time-optimized program, which is the hostile case: flags that tell
-// the compiler to assume the default environment, and the function inlined
-// here.
+// take the function for one whose value depends on nothing, or on nothing
+// that has changed, which a read of a control register looks like, it would
+// compute the value once and use it again. That can only happen where the
+// optimizer sees the function's body next to its caller, so this file is
+// compiled several ways (tests/CMakeLists.txt): with the flags of the tests
+// against the shipped library; and with -O3 -ffast-math (MSVC: /fp:fast) and
+// link-time optimization against a copy of src/fp_environment.cpp in the
+// same link-time-optimized program, which is the hostile case: flags that
+// tell the compiler to assume the default environment, and the function
+// inlined here.
 //
-// The build defines SHEWCHUK_FP_ENVIRONMENT_CALLER, the name of the function
-// defined here. It may rename shewchuk_fp_environment to a copy of the
-// function under another name.
+// Two functions, for the two ways a caller changes its environment:
+//
+//   <name>()                  the change and its undoing are callbacks: calls
+//                             the optimizer cannot see through, as a call of
+//                             fesetround() is;
+//   <name>_register_change()  the change is made here, by one instruction
+//                             that writes the control register (what
+//                             _mm_setcsr() and the like are). No call stands
+//                             between the read before and the read inside,
+//                             and nothing that the optimizer takes for a
+//                             store to memory. A read that it believes to
+//                             depend on memory only survives the first
+//                             function and not this one.
+//
+// The build defines SHEWCHUK_FP_ENVIRONMENT_CALLER, the name of the first
+// function. It may rename shewchuk_fp_environment to a copy of the function
+// under another name.
 //
 // With SHEWCHUK_FP_ENVIRONMENT_CALLER_ALWAYS_DEFAULT this is the NEGATIVE
 // CONTROL of the test: not the library's function but one that answers "the
 // default environment" in every environment, which is what a read that was
 // computed at compile time amounts to.
 #include "shewchuk/predicates.h"
+
+#if defined(_M_ARM64EC)
+// Not examined.
+#elif defined(__x86_64__) || defined(_M_X64) || (defined(__i386__) && defined(__SSE2__))
+#include <xmmintrin.h>
+#define SHEWCHUK_CALLER_WRITES_MXCSR 1
+#elif defined(__aarch64__) && (defined(__GNUC__) || defined(__clang__))
+#define SHEWCHUK_CALLER_WRITES_FPCR 1
+#elif defined(_M_ARM64) && defined(_MSC_VER)
+#include <intrin.h>
+#define SHEWCHUK_CALLER_WRITES_FPCR 1
+// ARM64_SYSREG(3, 3, 4, 4, 0), which <winnt.h> calls ARM64_FPCR.
+#define SHEWCHUK_CALLER_ARM64_FPCR 0x5A20
+#endif
 
 namespace {
 
@@ -34,11 +62,69 @@ inline int report() { return shewchuk::fp_environment(); }
 
 }  // namespace
 
+#define SHEWCHUK_CALLER_PASTE(a, b) a##b
+#define SHEWCHUK_CALLER_NAME(a, b) SHEWCHUK_CALLER_PASTE(a, b)
+
+// The three answers are kept in locals and stored at the end: a store to
+// memory between two reads is something else that keeps the optimizer from
+// merging them.
 extern "C" void SHEWCHUK_FP_ENVIRONMENT_CALLER(void (*change)(void*), void (*undo)(void*),
                                                void* context, int reports[3]) {
-  reports[0] = report();
+  const int before = report();
   change(context);
-  reports[1] = report();
+  const int inside = report();
   undo(context);
-  reports[2] = report();
+  const int after = report();
+  reports[0] = before;
+  reports[1] = inside;
+  reports[2] = after;
+}
+
+// Rounding toward zero, selected by a write to the control register in this
+// function. Between the read before and the read inside there is that write
+// and nothing else: no call, no store. observe() is called inside the
+// change, after the read that matters. Returns 0, and reports nothing, where
+// this file has no way to write the register.
+extern "C" int SHEWCHUK_CALLER_NAME(SHEWCHUK_FP_ENVIRONMENT_CALLER, _register_change)(
+    void (*observe)(void*), void* context, int reports[3]) {
+#if defined(SHEWCHUK_CALLER_WRITES_MXCSR)
+  // RC, bits 13 and 14 of MXCSR: 11 is round toward zero. The x87 control
+  // word is left alone.
+  const unsigned int saved = _mm_getcsr();
+  const int before = report();
+  _mm_setcsr(saved | 0x6000u);
+  const int inside = report();
+  observe(context);
+  _mm_setcsr(saved);
+  const int after = report();
+#elif defined(SHEWCHUK_CALLER_WRITES_FPCR) && defined(_MSC_VER) && !defined(__clang__)
+  // RMode, bits 22 and 23 of FPCR: 11 is round toward zero.
+  const __int64 saved = _ReadStatusReg(SHEWCHUK_CALLER_ARM64_FPCR);
+  const int before = report();
+  _WriteStatusReg(SHEWCHUK_CALLER_ARM64_FPCR, saved | (__int64{3} << 22));
+  const int inside = report();
+  observe(context);
+  _WriteStatusReg(SHEWCHUK_CALLER_ARM64_FPCR, saved);
+  const int after = report();
+#elif defined(SHEWCHUK_CALLER_WRITES_FPCR)
+  unsigned long long saved;
+  __asm__ __volatile__("mrs %0, fpcr" : "=r"(saved));
+  const int before = report();
+  __asm__ __volatile__("msr fpcr, %0" : : "r"(saved | (3ull << 22)));
+  const int inside = report();
+  observe(context);
+  __asm__ __volatile__("msr fpcr, %0" : : "r"(saved));
+  const int after = report();
+#else
+  (void)observe;
+  (void)context;
+  (void)reports;
+  return 0;
+#endif
+#if defined(SHEWCHUK_CALLER_WRITES_MXCSR) || defined(SHEWCHUK_CALLER_WRITES_FPCR)
+  reports[0] = before;
+  reports[1] = inside;
+  reports[2] = after;
+  return 1;
+#endif
 }

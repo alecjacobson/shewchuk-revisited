@@ -411,7 +411,8 @@ endforeach()
 #     /fp:fast) and link-time optimization, against a copy of
 #     src/fp_environment.cpp built the way a consumer with those flags and
 #     interprocedural optimization gets it (the consumer's flags first, the
-#     project's last), in a program linked with the fast-math flags. With
+#     project's last), and against such a copy of the portable code, in a
+#     program linked with the fast-math flags. With
 #     GCC and clang on Linux that link also brings start-up code that enables
 #     flush-to-zero for the whole process (crtfastmath.o), which the function
 #     has to report: library.fp_environment_function.fast_math_start_up.
@@ -472,14 +473,22 @@ string(REPLACE ";" " " fp_environment_fast_math_text "${fp_environment_fast_math
 # A target's own options precede those of the interface libraries it links,
 # so the strict flags come last on the copy of the function, as they do in
 # the shipped library.
+set(fp_environment_fast_math_targets
+  shewchuk_fp_environment_caller_fast_math shewchuk_fp_environment_fast_math
+  shewchuk_fp_environment_caller_portable_fast_math shewchuk_fp_environment_portable_fast_math)
 shewchuk_add_fp_environment_caller(shewchuk_fp_environment_caller_fast_math
   SHEWCHUK_FP_ENVIRONMENT_CALLER=shewchuk_test_fp_environment_caller)
 shewchuk_add_fp_environment_copy(shewchuk_fp_environment_fast_math)
-foreach(target shewchuk_fp_environment_caller_fast_math shewchuk_fp_environment_fast_math)
+shewchuk_add_fp_environment_caller(shewchuk_fp_environment_caller_portable_fast_math
+  SHEWCHUK_FP_ENVIRONMENT_CALLER=shewchuk_test_fp_environment_caller_portable
+  shewchuk_fp_environment=shewchuk_fp_environment_portable)
+shewchuk_add_fp_environment_copy(shewchuk_fp_environment_portable_fast_math
+  SHEWCHUK_FP_ENVIRONMENT_PORTABLE shewchuk_fp_environment=shewchuk_fp_environment_portable)
+foreach(target ${fp_environment_fast_math_targets})
   target_compile_options(${target} PRIVATE ${fp_environment_fast_math_flags})
 endforeach()
 shewchuk_add_fp_environment_test(test_fp_environment_function_fast_math
-  shewchuk_fp_environment_caller_fast_math shewchuk_fp_environment_fast_math)
+  ${fp_environment_fast_math_targets})
 target_compile_definitions(test_fp_environment_function_fast_math PRIVATE
   SHEWCHUK_FP_ENVIRONMENT_FAST_MATH_BUILD=1
   "SHEWCHUK_FP_ENVIRONMENT_FAST_MATH_FLAGS=\"${fp_environment_fast_math_text}\"")
@@ -488,14 +497,15 @@ if(NOT MSVC)
     ${fp_environment_fast_math_flags})
 endif()
 if(lto_supported)
-  set_target_properties(shewchuk_fp_environment_caller_fast_math shewchuk_fp_environment_fast_math
+  set_target_properties(${fp_environment_fast_math_targets}
     test_fp_environment_function_fast_math PROPERTIES INTERPROCEDURAL_OPTIMIZATION ON)
   target_compile_definitions(test_fp_environment_function_fast_math PRIVATE
     SHEWCHUK_FP_ENVIRONMENT_HAVE_LTO=1)
 endif()
 
 foreach(what default round_up round_down round_toward_zero flush_to_zero denormals_are_zero
-    flush_to_zero_and_denormals_are_zero traps alternate_handling combined threads)
+    flush_to_zero_and_denormals_are_zero traps alternate_handling combined register_rounding
+    threads)
   shewchuk_add_test(library.fp_environment_function.${what} test_fp_environment_function ${what})
 endforeach()
 shewchuk_add_test(library.fp_environment_function.portable
@@ -504,6 +514,8 @@ shewchuk_add_test(negative_control.fp_environment_function
   test_fp_environment_function all --subject always_default --expect-failure)
 shewchuk_add_test(library.fp_environment_function.lto_fast_math_caller
   test_fp_environment_function_fast_math all --require-lto)
+shewchuk_add_test(library.fp_environment_function.lto_fast_math_caller_portable
+  test_fp_environment_function_fast_math all --subject portable --require-lto)
 shewchuk_add_test(library.fp_environment_function.fast_math_start_up
   test_fp_environment_function_fast_math start_up)
 
