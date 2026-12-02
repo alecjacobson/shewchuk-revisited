@@ -55,6 +55,10 @@ Tests of the library (`src/predicates.cpp`):
 | `integer_stage.unit`, `.portable`, `.checked`, `.checked_portable` | the integer stage on its own (`tests/test_integer_stage.cpp`), in four builds: default and portable limb arithmetic, each with and without run-time verification of the proof's bounds. See below |
 | `integer_stage.widths` | the bit widths of `docs/proofs/integer-stage.md`, re-derived with exact integers by `tools/integer_stage_widths.py`, agree with the formulas in `src/integer_stage.h` and fit the limbs of every tier, and for every width a finite input can have the number of limbs the wide tier works with holds every intermediate |
 | `library.orient2d_first_test` | the library's first test of orient2d on 331776 combinations of special products the corpus does not contain (zeros of both signs, equal and opposite products, subnormal, huge, overflowed to infinity): the exact sign on every one; inside the window of the test's guard, and for two zero products, the reference's value in the reference's stage; outside the window the first test decides nothing by itself. The 1996 code is wrong on thousands of these |
+| `library.filter_soundness` | at every evaluation of a floating-point filter (stage A of each predicate, stages B and C of `orient2d`) the estimate is within what the filter's error bound allows of the exact determinant, compared without rounding: on the whole corpus, and on a slice of it rescaled over the whole exponent range, where the check applies only to the evaluations the library trusts. Prints how much of its bound each filter needs. See [The filters and their error bounds](#the-filters-and-their-error-bounds) |
+| `negative_control.filter_soundness` | that check IS failed by a test-only build in which the error bound of `incircle`'s first filter has the leading factor 3 instead of 10 (a build that still returns no wrong sign) |
+| `library.orient2d_forced_stages` | every stage of `orient2d` on every case: stage D as the sole decider returns the oracle's sign; stages B, Bx and C, which the force-stage switch of the test-only build makes see every case, decide only with the oracle's sign and stay within what their error bounds allow. Outside the floating-point domain, where no stage is entitled to decide, stage D alone is wrong on about half of the cases |
+| `library.orient2d_stage_b_estimate` | stage B of `orient2d` returns the double that the 1996 `orient2dadapt()` returns on inputs for which adding the four components of its expansion in the other order gives a different one. Only a forced stage B sees such inputs: behind a first test that did not certify, the expansion has at most two nonzero components, which the test also checks |
 | `library.input_domain` | **the exact sign for every finite input.** See below |
 | `library.expansions` | `fast_expansion_sum_zeroelim`, `scale_expansion_zeroelim` and `estimate` return the same components as the reference's routines on random and adversarial expansions, up to the largest lengths any predicate uses |
 | `library.constants` | the compile-time constants equal the globals `exactinit()` computes, their formulas and their documented bit patterns |
@@ -199,6 +203,120 @@ covered. The `span_tier_4` and `span_tier_5` families are the same
 near-degenerate configurations with the bands closer together (140 and 206
 binades), for the two widest fast tiers of the integer stage.
 
+## The filters and their error bounds
+
+A filter computes an estimate `det` of the determinant and an error bound
+`errbound = constant * permanent`, and decides the call if `|det|` exceeds
+the bound. No sign test can validate the constant: a filter whose bound is
+too small returns a wrong sign only on an input whose estimate has the wrong
+sign and still exceeds the bound, and mutants with smaller constants pass
+every sign test of the suite (issue #11). Three tests go at the filters
+themselves. They use hooks of the test-only build (`src/test_hooks.h`): a
+record of `det` and `errbound` at every evaluation of a filter, whether or
+not it certifies (stage A of each predicate, stages B and C of `orient2d`),
+and a switch that makes a stage of `orient2d` pass a call on instead of
+deciding it.
+
+**The claim that is checked** is
+
+    |det - determinant| <= errbound + r max(0, |det| - errbound)
+
+([exactness.md](exactness.md), "Stages"), with `r` = ε for stage A,
+3ε + 8ε² for stage B and 0 for stage C, and the determinant computed exactly
+with the oracle's big integers (`tests/exact_determinant.h`); the comparison
+involves no rounding. The simpler `|det - determinant| <= errbound` is what
+the test was first written to check, and it is false: an estimate that is far
+above its bound can be off by more than the bound, because the 1996 bounds
+leave the rounding of the last operation to the comparison. Where a filter
+does not certify, the claim is the simple one.
+
+**`library.filter_soundness`** checks it on every evaluation in the corpus,
+and prints per filter the largest fraction of its bound that an evaluation
+*needs*: the factor by which the bound, and so the constant, could shrink
+before the claim fails for that evaluation. What is left of 1 is the
+headroom.
+
+| filter | error bound | needs, quick corpus | needs, deep corpus | smallest leading factor that passes, deep | error beyond `errbound` itself, deep |
+|---|---|--:|--:|--:|---|
+| `orient2d` A (the first test) | (3ε + 16ε²) detsum | 0.640 | 0.791 | 2.4 of 3 | 7 of 4,700,000 evaluations, up to 1.125 times the bound |
+| `orient2d` B | (2ε + 12ε²) detsum | 0.763 | 0.972 | 1.95 of 2 | none |
+| `orient2d` C | (9ε² + 64ε³) detsum + (3ε + 8ε²) \|det\| | 0.264 | 0.323 | | none |
+| `orient3d` A | (7ε + 56ε²) permanent | 0.473 | 0.568 | 4.0 of 7 | none |
+| `incircle` A | (10ε + 96ε²) permanent | 0.442 | 0.479 | 4.8 of 10 | none |
+| `insphere` A | (16ε + 224ε²) permanent | 0.282 | 0.355 | 5.7 of 16 | none |
+
+The numbers are the same for every compiler tested: they depend only on the
+corpus and on IEEE arithmetic.
+
+Read the table as the limit of what the corpus can say about a constant. A
+constant that is smaller by less than the headroom passes this check as it
+passes every sign test: the deep corpus cannot tell the 10 in the bound of
+`incircle`'s first filter from a 5, or the 16 of `insphere`'s from a 6. Tried
+with `incircle` on the quick corpus: with a leading factor of 6 or of 5 no
+evaluation fails the check, with 4 one of 235,000 does, with 3 23 do; and
+none of those four builds returns a single wrong sign. Only stage B of
+`orient2d` is tested close to its bound. That each constant is large enough
+for every input therefore still rests on the paper's derivations
+([exactness.md](exactness.md), "What is and is not established").
+
+The same test runs a slice of the corpus rescaled over the whole exponent
+range of the format, where intermediate results overflow and underflow.
+There the hooks record numbers that are not the ones the 1996 analysis is
+about, and the check applies only where the proof says the compared values
+are clean, which is where the library lets the filter decide
+(`filter_is_trusted()` in `tests/hooked_filters.h` states the rule per
+filter: inside the floating-point domain always; outside it, stage A of
+`orient3d`, `incircle` and `insphere` only if it certified with its guard
+holding, the first test of `orient2d` under its window, stage B if its
+estimate is finite, stage C only if it certified). The evaluations the rule
+keeps out are counted, and most of them fail the check, tens of thousands
+per predicate: the rule is needed, and the check can fail.
+
+**`negative_control.filter_soundness`** is the same test against one more
+test-only build of the library, in which the error bound of `incircle`'s
+first filter has the leading factor 3 in place of 10. It passes only if the
+check fails for that filter and for no other.
+
+**`library.orient2d_forced_stages`** runs every stage of `orient2d` on every
+case of the corpus (issue #14). In the shipped flow a stage sees only what
+the stages in front of it could not decide, so it is never run on easy
+input. Stage D is called on its own, as the sole decider, and must return the
+oracle's sign. For stages B, Bx and C the first test and all three are made
+to pass the call on, so that each sees every case and reports whether it
+would have decided it; "would decide" must imply the oracle's sign, and the
+claim above must hold for B and C on the calls that never reach them in the
+shipped flow as well. The switch must not change anything else: the values
+each filter records are bit for bit those of the shipped flow, and the stage
+that decides in the shipped flow is the first that reports "would decide".
+On the quick corpus (235,000 cases of `orient2d`) stage B would decide
+123,057 cases, 112,763 of which never reach it in the shipped flow; Bx 81,638
+(52,412); C 176,279 (129,405); and 224,184 of the cases stage D decides
+never reach it.
+
+A stage is entitled to a call only where the proofs say so
+([proofs/input-domain.md](proofs/input-domain.md)): all of the above is
+required for input inside the floating-point domain, which the corpus is. On
+the rescaled slice outside it nothing is required of a forced stage; the
+test counts how often it would decide wrongly there, and requires that stage
+D alone is wrong often (it is on about half of those cases). That is what
+the domain test in front of stage D is for.
+
+**`library.orient2d_stage_b_estimate`** is about the order in which stage B
+adds the four components of its expansion, `((B0 + B1) + B2) + B3` as in
+1996. Mutation testing found that the reversed order passes every test,
+value hashes included. The reason turned out to be that no input of the
+shipped library can show the difference: stage B runs only behind a first
+test that did not certify, the two products then cancel to within a few
+units in the last place, and the expansion has at most two nonzero
+components (the test file gives the argument; it is checked there
+exhaustively in toy floating-point formats with 5 and 6 significand bits, and
+on 168,000 near-degenerate 53-bit cases, among them a constructed family
+with a nonzero `B0`). So the mutant is an equivalent one for the shipped
+flow. The order is visible when stage B is forced onto calls its first test
+would decide: on about one random call in 22 the two orders give different
+doubles. There the test compares the test-only build, bit for bit, with the
+1996 `orient2dadapt()` called directly.
+
 ## Layout
 
 - `reference/predicates.c`: the pristine file. Never edited.
@@ -219,8 +337,16 @@ binades), for the two widest fast tiers of the integer stage.
   flags as the shipped library, compiled a second time with
   `SHEWCHUK_PREDICATES_TEST_HOOKS`: different symbol names, a record of the
   stage that decided each call, of the path the call took past the
-  input-domain guard and of the integer tier, and exported expansion
-  routines. None of it exists in the shipped library.
+  input-domain guard and of the integer tier, a record of the estimate and
+  the error bound of every filter evaluation, a switch that makes stages of
+  `orient2d` pass a call on, and exported expansion routines. None of it
+  exists in the shipped library: every hook expands to nothing there.
+- One more test-only build with those hooks, `shewchuk_predicates_hooked_loosened`:
+  the negative control of `library.filter_soundness`, with one error-bound
+  constant too small.
+- `tests/exact_determinant.h`: the exact value of a determinant and the exact
+  comparison of a filter's error with its bound. `tests/hooked_filters.h`:
+  the filter's claim, the rule for where it applies, and the rescaled slice.
 - Two more test-only builds of the same source under other symbol names
   (`tests/CMakeLists.txt`): `library_expansion_only`
   (`SHEWCHUK_PREDICATES_NO_INTEGER_STAGE`) and `library_portable`
