@@ -588,6 +588,79 @@ if(SHEWCHUK_SH AND NOT WIN32 AND EXISTS "${ci_workflow}")
     -P "${PROJECT_SOURCE_DIR}/cmake/CheckCiAllLegs.cmake")
 endif()
 
+# --- The filters against their error bounds, and the stages of orient2d on
+# every case (docs/testing.md, "The filters and their error bounds"). A block
+# of its own: executables, one more test-only build of the library, tests and
+# their deep tier.
+#   test_filter_soundness            |estimate - determinant| <= error bound,
+#                                    compared exactly, at every evaluation of
+#                                    a filter; prints the headroom
+#   test_orient2d_forced_stages      every stage of orient2d on every case
+#   test_orient2d_stage_b_estimate   the summation order of stage B's estimate
+foreach(name test_filter_soundness test_orient2d_forced_stages test_orient2d_stage_b_estimate)
+  add_executable(${name} ${name}.cpp)
+  target_link_libraries(${name} PRIVATE shewchuk_test_support)
+  if(MSVC)
+    target_link_options(${name} PRIVATE /STACK:8388608)
+  endif()
+endforeach()
+shewchuk_add_test(library.filter_soundness test_filter_soundness quick)
+shewchuk_add_test(library.orient2d_forced_stages test_orient2d_forced_stages quick)
+shewchuk_add_test(library.orient2d_stage_b_estimate test_orient2d_stage_b_estimate)
+
+# NEGATIVE CONTROL of the soundness check: the library's test-only build once
+# more, with the leading factor 10 of the error bound of incircle's first
+# filter replaced by a smaller one, so that the bound is too small. The check
+# must fail for that filter, and for no other.
+#
+# Why 3 and not, say, 6. On the quick corpus no evaluation of that filter
+# needs more than 0.44 of its error bound, so the check fails only for a
+# factor below 4.42. With 6 or 5 it passes, as every sign test does; with 4
+# one evaluation in 235000 fails it; with 3, 23 do, from two generator
+# families (and still not one returned sign is wrong). The corpus cannot
+# validate the constant any further than that (docs/testing.md has the table
+# for every filter).
+#
+# The symbols of the test-only build are renamed on the command line, for the
+# library and for the test that is compiled against it, so that this build can
+# be linked next to the real one. A symbol missing from the list is a
+# duplicate-symbol error at link time.
+set(loosened_incircle_factor 3.0)
+add_library(shewchuk_predicates_hooked_loosened STATIC "${PROJECT_SOURCE_DIR}/src/predicates.cpp")
+target_compile_definitions(shewchuk_predicates_hooked_loosened PRIVATE
+  SHEWCHUK_PREDICATES_TEST_HOOKS
+  SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDA=${loosened_incircle_factor})
+foreach(symbol orient2d orient3d incircle insphere
+    orient2d_sign orient3d_sign incircle_sign insphere_sign
+    last_stage last_path last_integer_tier
+    filters_evaluated filter_estimate filter_bound stages_certified orient2d_pass_on
+    fast_expansion_sum_zeroelim scale_expansion_zeroelim estimate orient2d_stage_d)
+  target_compile_definitions(shewchuk_predicates_hooked_loosened PUBLIC
+    shewchuk_hooked_${symbol}=shewchuk_hooked_loosened_${symbol})
+endforeach()
+target_include_directories(shewchuk_predicates_hooked_loosened PUBLIC "${PROJECT_SOURCE_DIR}/src")
+target_link_libraries(shewchuk_predicates_hooked_loosened PRIVATE shewchuk_strict_fp shewchuk_sanitize)
+add_executable(test_filter_soundness_loosened test_filter_soundness.cpp)
+target_link_libraries(test_filter_soundness_loosened PRIVATE
+  shewchuk_predicates_hooked_loosened shewchuk_test_support)
+if(MSVC)
+  target_link_options(test_filter_soundness_loosened PRIVATE /STACK:8388608)
+endif()
+shewchuk_add_test(negative_control.filter_soundness
+  test_filter_soundness_loosened quick --predicate incircle --expect-violation)
+
+if(SHEWCHUK_DEEP_TESTS)
+  # One process per predicate: each stays within a few minutes.
+  foreach(predicate orient2d orient3d incircle insphere)
+    shewchuk_add_test(deep.library.filter_soundness.${predicate}
+      test_filter_soundness deep --predicate ${predicate})
+    set_tests_properties(deep.library.filter_soundness.${predicate}
+      PROPERTIES TIMEOUT 3600 LABELS deep)
+  endforeach()
+  shewchuk_add_test(deep.library.orient2d_forced_stages test_orient2d_forced_stages deep)
+  set_tests_properties(deep.library.orient2d_forced_stages PROPERTIES TIMEOUT 3600 LABELS deep)
+endif()
+
 if(SHEWCHUK_DEEP_TESTS)
   shewchuk_add_test(deep.library.stages test_stage_coverage deep library)
   shewchuk_add_test(deep.library.input_domain test_input_domain deep)

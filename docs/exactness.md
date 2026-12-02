@@ -237,9 +237,26 @@ names are those of the paper (section 4.3 and Figure 21) and of the test suite
 `src/constants.h`.
 
 A stage that is "certified" returns its approximation `det` only if
-`|det| >= errbound`, where `errbound` bounds the distance between `det` and
-the exact determinant; then `det` has the exact sign. Otherwise the next
-stage runs.
+`|det| >= errbound` (`>` in the first filters of `orient3d`, `incircle` and
+`insphere`); then `det` has the exact sign. Otherwise the next stage runs.
+What the comparison rests on is
+
+    |det - determinant| <= errbound + r max(0, |det| - errbound)
+
+with `r` = ε for stage A, at most 3ε + 8ε² for stage B and 0 for stage C.
+`errbound` is not a bound on the distance between `det` and the determinant:
+it leaves out the rounding of the last operation that forms `det`, which is
+at most `r |det|`, and the paper accounts for that in the comparison instead
+(section 4.3: "A has the correct sign if (1 - ε)|A| > ...", solved for `|A|`;
+for stage B the rounding of `estimate`, Theorem 23). So the distance is within
+`errbound` wherever a stage does not certify; where it does, the distance can
+exceed `errbound` and is still below `|det|`. Measured: in the first test of
+`orient2d` it exceeds `errbound` by up to 12% on calls whose two products do
+not cancel. `library.filter_soundness` checks the claim, with the determinant
+computed exactly, at every evaluation of stage A of each predicate and of
+stages B and C of `orient2d` ([testing.md](testing.md)); for the other
+stages of the other predicates the form of the claim is taken over from
+`orient2d` and is not tested.
 
 ### The integer stage (I), all four predicates
 
@@ -517,10 +534,20 @@ every non-finite call of the input-domain test, by `library.input_domain`.
   its parts are proofs, which rest on a premise about the 1996 code that was
   established by reading it, and what the tests can and cannot show (a sign
   test cannot validate a threshold: loosened guard floors pass every test).
+- Established by test, on the corpus: at every evaluation of a first filter
+  and of stages B and C of `orient2d`, the estimate is within what the error
+  bound allows of the exact determinant (the claim under [Stages](#stages),
+  `library.filter_soundness`), and each stage of `orient2d`, run on every
+  case, decides only with the exact sign (`library.orient2d_forced_stages`).
 - Not established by test, and not re-proved here: that each error-bound
-  constant is large enough. A loosened constant can pass every sign test
-  (issue #11). Until independent derivations exist under `docs/proofs/`, the
-  constants rest on the paper and on decades of use.
+  constant is large enough for every input. A loosened constant can pass
+  every sign test (issue #11), and it passes the check above too unless it
+  is loosened by more than the corpus leaves room for: no evaluation of the
+  deep corpus needs more than 0.48 of the bound of `incircle`'s first filter
+  or 0.36 of `insphere`'s, so a leading factor of 5 in place of 10, or of 6
+  in place of 16, goes unnoticed ([testing.md](testing.md) has the table).
+  Until independent derivations exist under `docs/proofs/`, the constants
+  rest on the paper and on decades of use.
 - Any future change to a constant, a filter expression, a guard, an expansion
   routine or a buffer capacity must update this ledger and add its derivation
   (issue #11).
@@ -552,7 +579,13 @@ Same operations, arranged differently (no value changes; `orient2d` only):
   `differential.library` and `differential.library_portable` must both
   reproduce the recorded value hash, on every platform of the CI. The
   estimate of stage B is `estimate(4, B)` written out,
-  `((B[0] + B[1]) + B[2]) + B[3]`.
+  `((B[0] + B[1]) + B[2]) + B[3]`. (The order of that sum does not change a
+  value the library returns: behind a first test that did not certify, `B`
+  has at most two nonzero components. That is an argument, given in
+  `tests/test_orient2d_stage_b_estimate.cpp` and checked there exhaustively
+  in small floating-point formats and on samples, not a proof under
+  `docs/proofs/`. The same test checks the order against the 1996 function
+  where it is visible, with stage B forced onto other calls.)
 - **Stage D recomputes its inputs.** `orient2dadapt()` ends after stage C;
   `orient2d_after_stage_c()` asks the integer stage and, if that declines,
   `orient2d_stage_d()` computes the differences, the expansion `B` and the
