@@ -48,13 +48,16 @@ endif()
 string(REPLACE ";" ":" disassembly "${disassembly}")
 
 # The disassembly must be understood before "no match" means anything: the
-# predicates contain hundreds of floating-point multiplications.
+# predicates contain dozens of floating-point multiplications (96 is the
+# fewest seen, x86-64 clang at -O3, which packs some of them in pairs; there
+# were hundreds while the adaptive stages of 1996 of orient3d, incircle and
+# insphere were part of the library).
 string(REGEX MATCHALL "${multiply_regex}" multiplies "${disassembly}")
 list(LENGTH multiplies multiply_count)
 string(REGEX MATCHALL "${fma_regex}" fused "${disassembly}")
 list(LENGTH fused fused_count)
 math(EXPR recognized "${multiply_count} + ${fused_count}")
-if(recognized LESS 100)
+if(recognized LESS 40)
   message(FATAL_ERROR
     "only ${recognized} floating-point multiplications found in ${OBJECT}: "
     "the disassembly was not understood (wrong file, bitcode object, or unknown syntax)")
