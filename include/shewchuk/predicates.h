@@ -92,10 +92,10 @@ int shewchuk_insphere_sign(const double *pa, const double *pb, const double *pc,
  * x86 with SSE2 arithmetic, FPCR on arm64) at every call, and it only reads:
  * it changes no control bit, raises and clears no exception flag, keeps no
  * state, and may be called from any thread, also while traps are enabled.
- * Where the library has no way to read the register (any other processor,
- * and 32-bit x86 with MSVC), it asks the C library for the rounding mode and
- * always sets SHEWCHUK_FP_UNKNOWN: it does not return 0 for an environment
- * it cannot see.
+ * Where the library has no way to read the register (any other processor;
+ * 32-bit x86 with MSVC; Arm64EC), it asks the C library for the rounding
+ * mode and always sets SHEWCHUK_FP_UNKNOWN: it does not return 0 for an
+ * environment it cannot see.
  *
  * What it cannot know:
  *   - anything but the present state of the calling thread. Code that runs

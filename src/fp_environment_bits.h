@@ -16,7 +16,13 @@
 
 #include "shewchuk/predicates.h"
 
+// Everything here is in an unnamed namespace, as in integer_stage.h: nothing
+// of it may become a symbol of the library. Without it, a build that does
+// not inline (Debug) puts the two functions into the library's object code
+// as external symbols without the shewchuk_ prefix, which library.symbols
+// rejects.
 namespace shewchuk::detail {
+namespace {
 
 // --- x86: MXCSR, the control and status register of the SSE unit ------------
 // Bits 0 to 5 are the six exception flags; they are status, not control.
@@ -95,6 +101,7 @@ constexpr int fp_environment_of_fpcr(std::uint64_t fpcr) {
 static_assert(fp_environment_of_mxcsr(mxcsr_default) == 0);
 static_assert(fp_environment_of_fpcr(0) == 0);
 
+}  // namespace
 }  // namespace shewchuk::detail
 
 #endif

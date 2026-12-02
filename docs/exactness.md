@@ -205,8 +205,9 @@ called from any thread, also with traps enabled.
 
 | Target | Read | Tested |
 |---|---|---|
-| x86-64 (GCC, clang, MSVC) | `MXCSR`, with the `STMXCSR` intrinsic | every CI leg on x86-64 |
-| 32-bit x86 with SSE2 arithmetic (GCC, clang) | `MXCSR` | the two i386 legs |
+| x86-64 (GCC, clang) | `MXCSR`, with `stmxcsr` in a volatile assembler statement | every Linux leg on x86-64 |
+| x86-64 (MSVC) | `MXCSR`, with the intrinsic `_mm_getcsr()` | the three Windows legs |
+| 32-bit x86 with SSE2 arithmetic (GCC, clang) | `MXCSR`, as for x86-64 | the two i386 legs |
 | arm64 (GCC, clang) | `FPCR`, with `mrs` in a volatile assembler statement | the arm64 legs, Linux and macOS |
 | arm64 (MSVC) | `FPCR`, with `_ReadStatusReg()` | **not in CI.** Run once by hand on a hosted Windows arm64 runner (MSVC 19.52), where the tests of the function passed |
 | every other target, among them 32-bit x86 with MSVC and Arm64EC | the rounding mode, with `fegetround()`; `SHEWCHUK_FP_UNKNOWN` is always set | on every CI leg, by compiling this code under another name (`library.fp_environment_function.portable`); on no such target |
@@ -271,36 +272,52 @@ build returned the recorded value hash on the 920,000 cases of the quick
 corpus (`differential.library`) and passed `library.input_domain`. That is
 one build on one processor.
 
-**The read is not folded.** A compiler that is not told otherwise assumes
-the default environment and computes what it can at compile time. A "read"
-by way of arithmetic (is 1 + 2^-60 still 1?) is therefore folded to
-"default" before the program runs, and a read that the optimizer may take
-for a function of nothing can be merged with an earlier one across the
-caller's change of mode, once link-time optimization has put the function
-into its caller. So the register is read by an instruction the compiler does
-not model (the `STMXCSR` intrinsic, an `mrs` in a *volatile* assembler
-statement, `_ReadStatusReg()`), and the fallback asks `fegetround()`
-through a volatile pointer, so that the compiler does not know what is
-called. `library.fp_environment_function.lto_fast_math_caller` and
-`.lto_fast_math_caller_portable`
-test it in a caller compiled with `-O3 -ffast-math` and link-time
-optimization, into which GCC 16, LLVM clang 22 and Apple clang 21 inline the
-function on arm64 (three reads of `FPCR` in the caller's disassembly, one
-before, one inside and one after the change of mode). Both precautions are
-held in place by those two tests and by nothing else:
+**The read is not folded, and not answered from an earlier one.** A compiler
+that is not told otherwise assumes the default environment and computes
+what it can at compile time. A "read" by way of arithmetic (is 1 + 2^-60
+still 1?) is therefore folded to "default" before the program runs. And a
+read that the optimizer takes for a function of nothing, or of nothing that
+changed, is answered with the value of an earlier one across the caller's
+change of mode, once link-time optimization lets it see the function next
+to its caller. So with GCC and clang the register is read by a *volatile*
+assembler statement (`stmxcsr`, `mrs`), with MSVC, which has no assembler
+statements for these targets, by an intrinsic (`_mm_getcsr()`,
+`_ReadStatusReg()`), and the fallback asks `fegetround()` through a
+volatile pointer, so that the compiler does not know what is called.
+`library.fp_environment_function.lto_fast_math_caller` and
+`.lto_fast_math_caller_portable` test it in a caller compiled with
+`-O3 -ffast-math` and link-time optimization, into which GCC 16, LLVM clang
+22 and Apple clang 21 inline the function on arm64 (three reads of `FPCR`
+in the caller's disassembly, one before, one inside and one after the
+change of mode). Each of these precautions was arrived at by seeing the
+function give a stale answer without it, and each is held in place by those
+two tests and by nothing else:
 
 - without the word `volatile` in the assembler statement, each of the three
   compilers leaves one read in the caller where there were three, and the
-  function returns inside the mode what it returned before it;
+  function returns inside the mode what it returned before it (arm64);
+- with the intrinsic `_mm_getcsr()` in place of the assembler statement,
+  clang 21 on x86-64 gave stale answers in programs built with a sanitizer.
+  With `-fsanitize=thread` the caller got the first answer three times
+  although its object code executes `stmxcsr` three times; with
+  `-fsanitize=address,undefined` two of its three calls of the function
+  were removed, and in the test's `main()` the function did not return 0
+  after flush-to-zero had been switched off. Without
+  a sanitizer the same compiler keeps all three reads and returns the right
+  values. What makes the difference inside the compiler was not
+  established. The first version of this function used the intrinsic, and
+  the two sanitizer legs of the CI are what found it;
 - with a direct call of `fegetround()`, GCC 16 uses the value of the call
   before the change again for the call inside it, when the change is made
   by an instruction and nothing is stored in between: GCC takes
   `fegetround()` for a function whose value depends on memory only. (The
   two clangs keep every call.)
 
-In both cases every other test still passes: where the function is called
-in the library as it is shipped, without link-time optimization, the
-optimizer never sees the function next to its caller.
+In all three cases every other test still passes: where the function is
+called in the library as it is shipped, without link-time optimization, the
+optimizer never sees the function next to its caller. For MSVC the
+intrinsics are all there is; the tests pass there, with whole-program
+optimization as well, and nothing more is known.
 
 **What the function cannot know.**
 

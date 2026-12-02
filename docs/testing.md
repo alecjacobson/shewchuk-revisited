@@ -282,7 +282,7 @@ environment that does not show is a failure.
 | flush-to-zero alone, denormals-are-zero alone | set (`MXCSR.FTZ`, `MXCSR.DAZ`) | skipped: one bit, `FPCR.FZ`, does both | skipped |
 | both together | set | set (`FPCR.FZ`) | set |
 | rounding toward zero written to the register by the caller | set (`MXCSR` alone) | set (`FPCR`) | set |
-| traps, six exceptions | set (the masks of `MXCSR`) | set (the enables of `FPCR`) | set on the Apple M1 of the macOS runner; skipped on the Linux runners, whose processor (Neoverse N2) has no trapped exceptions |
+| traps, six exceptions | set (the masks of `MXCSR`) | set (the enables of `FPCR`) | set on the macOS runner; skipped on the Linux runners, whose processor (Neoverse N2) has no trapped exceptions |
 | `FPCR.FIZ`, `FPCR.AH`, `FPCR.NEP` | skipped: not x86 | set | skipped: no FEAT_AFP |
 
 The other builds of the same calls:
@@ -302,13 +302,19 @@ The other builds of the same calls:
   the disassembly: three reads of `FPCR` in the caller with GCC 16, LLVM
   clang 22 and Apple clang 21 on the development machine and with GCC 13.3
   and clang 18.1 on a hosted arm64 runner; three reads of `MXCSR` with clang
-  21.1 on x86-64 and on 32-bit x86. GCC 15.2 on x86 keeps the function out
-  of line there and calls it three times. A read that the optimizer could
-  compute, or merge with the previous one, fails here. Two wrong versions of
-  the function pass every other test and fail only in this build:
+  21.1 on x86-64. GCC 15.2 on x86 keeps the function out of line there and
+  calls it three times, and so does clang in a sanitizer build. A read that
+  the optimizer could compute, or answer from the previous one, fails here.
+  Three wrong versions of the function pass every other test and fail only
+  in this build:
   - the register read by an assembler statement that is not `volatile`: all
     three compilers leave one read of `FPCR` in the caller, and the function
     returns 0 inside every mode;
+  - `MXCSR` read with the intrinsic `_mm_getcsr()`: clang 21 on x86-64
+    returns stale answers in a program built with `-fsanitize=thread` or
+    `-fsanitize=address,undefined`, and right ones without a sanitizer. The
+    first version of the function did that, and the two sanitizer legs of
+    the CI failed in these two tests;
   - **`.lto_fast_math_caller_portable`**, the portable code calling
     `fegetround()` directly: GCC takes `fegetround()` for a function of
     memory and merges the call inside the change with the call before it

@@ -419,10 +419,11 @@ endforeach()
 # This block uses lto_supported, the result of check_ipo_supported() above,
 # and depends on nothing below it.
 find_package(Threads REQUIRED)
+# (The caller includes no header of the library: it declares the function it
+# calls, whose name the build may give it.)
 function(shewchuk_add_fp_environment_caller target)
   add_library(${target} OBJECT fp_environment_caller.cpp)
   target_compile_definitions(${target} PRIVATE ${ARGN})
-  target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/include")
   target_link_libraries(${target} PRIVATE shewchuk_sanitize)
 endfunction()
 # A copy of the function, with the project's strict flags last as in the

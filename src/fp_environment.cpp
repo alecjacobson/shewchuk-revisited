@@ -15,7 +15,8 @@
 //
 // WHAT IS READ
 //
-//   x86-64; 32-bit x86 with SSE2 arithmetic (GCC, clang)   MXCSR
+//   x86-64 (GCC, clang, MSVC); 32-bit x86 with SSE2
+//   arithmetic (GCC, clang)                                MXCSR
 //   arm64 (GCC, clang; MSVC, which is not in the CI)       FPCR
 //   anything else                                          the rounding mode
 //                                                          through the C
@@ -47,23 +48,35 @@
 //
 // HOW IT IS READ
 //
-// By an instruction that the compiler does not model: the STMXCSR intrinsic,
-// an MRS in a volatile assembler statement, MSVC's _ReadStatusReg(). That
-// matters. A compiler that is not told otherwise assumes the default
-// environment and computes what it can at compile time, so a "read" by way of
-// arithmetic (is 1 + 2^-60 still 1?) is folded to "default" before the
-// program runs; and a read that the optimizer may take for a pure function
-// of nothing can be merged with an earlier one across the caller's change of
-// mode once link-time optimization has inlined this function. The second is
-// not a thought experiment: with a plain assembler statement in place of the
-// volatile one below, GCC 16, LLVM clang 22 and Apple clang 21 all leave one
-// read of FPCR in a caller that asks three times, around a change of the
-// rounding mode. The fallback, fegetround(), is a call into the C library,
-// which is not folded either.
+// With GCC and clang: by a volatile assembler statement (STMXCSR, MRS). With
+// MSVC, which has none for these targets: by an intrinsic (_mm_getcsr(),
+// _ReadStatusReg()). That matters. A compiler that is not told otherwise
+// assumes the default environment and computes what it can at compile time,
+// so a "read" by way of arithmetic (is 1 + 2^-60 still 1?) is folded to
+// "default" before the program runs; and a read that the optimizer takes for
+// a function of nothing, or of nothing that changed, is answered with the
+// value of an earlier one, across the caller's change of mode, once
+// link-time optimization lets it see this function next to its caller. None
+// of the three is a thought experiment. Each was seen, and each passes every
+// test that calls the library as it is shipped:
+//   * a plain assembler statement in place of the volatile one: GCC 16, LLVM
+//     clang 22 and Apple clang 21 leave one read of FPCR in a caller that
+//     asks three times around a change of the rounding mode (arm64);
+//   * the intrinsic _mm_getcsr() with clang 21 on x86-64, in a program built
+//     with a sanitizer: with -fsanitize=thread the caller got the first
+//     answer three times although it executes STMXCSR three times, and with
+//     -fsanitize=address,undefined two of its three calls of this function
+//     were removed. Without a sanitizer the same compiler keeps all three
+//     and returns the right values; what makes the difference inside the
+//     compiler was not established. This is why the intrinsic is not used
+//     where there is an assembler statement to use;
+//   * a direct call of the C library's fegetround() with GCC: see the
+//     fallback below, which makes the call through a volatile pointer.
 // library.fp_environment_function.* tests this function in every mode the
-// test suite can set, also inlined into a caller built with -ffast-math and
-// link-time optimization (.lto_fast_math_caller, the test that catches the
-// merged read).
+// test suite can set, also in a caller built with -ffast-math and link-time
+// optimization (.lto_fast_math_caller and .lto_fast_math_caller_portable,
+// the two tests that catch a stale answer; the second case was found by
+// them in the sanitizer legs of the CI).
 //
 // SHEWCHUK_FP_ENVIRONMENT_PORTABLE (test only) selects the last row of the
 // table on every target, so that the fallback is compiled and tested
@@ -106,7 +119,18 @@ bool rounds_to_nearest() { return true; }
 
 int shewchuk_fp_environment(void) {
 #if defined(SHEWCHUK_FP_ENVIRONMENT_READS_MXCSR)
-  return shewchuk::detail::fp_environment_of_mxcsr(static_cast<std::uint32_t>(_mm_getcsr()));
+#if defined(_MSC_VER) && !defined(__clang__)
+  // MSVC for x64 has no assembler statements: the intrinsic. Its tests pass
+  // there, with whole-program optimization too; nothing more is known.
+  const std::uint32_t mxcsr = static_cast<std::uint32_t>(_mm_getcsr());
+#else
+  // A volatile assembler statement and not _mm_getcsr(): with clang the
+  // intrinsic gave stale answers in sanitizer builds (the comment at the top
+  // of this file).
+  std::uint32_t mxcsr;
+  __asm__ __volatile__("stmxcsr %0" : "=m"(mxcsr));
+#endif
+  return shewchuk::detail::fp_environment_of_mxcsr(mxcsr);
 #elif defined(SHEWCHUK_FP_ENVIRONMENT_READS_FPCR)
 #if defined(_MSC_VER) && !defined(__clang__)
   const std::uint64_t fpcr = static_cast<std::uint64_t>(_ReadStatusReg(SHEWCHUK_ARM64_FPCR));
