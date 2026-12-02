@@ -425,7 +425,13 @@ with `r` = ε for stage A, 2ε for stage B and 0 for stage C.
 it leaves out the rounding of the last operation that forms `det`, which is
 at most `r |det|`, and the paper accounts for that in the comparison instead
 (section 4.3: "A has the correct sign if (1 - ε)|A| > ...", solved for `|A|`;
-for stage B the rounding of `estimate`, Theorem 23). So the distance is within
+for stage B the rounding of `estimate`, for which the same section cites
+Theorem 23. That theorem is about COMPRESS; what applies is the remark behind
+it in section 2.7, printed without a proof, that the sum of the components
+of an expansion from the smallest to the largest "errs by less than one
+ulp", which holds for the nonadjacent expansions that round-to-nearest-even
+produces. The 2ε is taken over from the paper and observed by the tests,
+not derived here). So the distance is within
 `errbound` wherever a stage does not certify; where it does, the distance can
 exceed `errbound` and is still below `|det|`. Measured: in the first test of
 `orient2d` it exceeds `errbound` by up to a third on calls whose two products
@@ -619,23 +625,28 @@ Inputs on which every rounding is about half a unit in the last place and
 all of them push the same way have been constructed, by a search that can be
 run again (`tests/filter_extremes.h`, `tests/search_filter_extremes.cpp`;
 [testing.md](testing.md#the-filters-and-their-error-bounds) has the table).
-On them the claim needs 0.9999997 of the bound of `orient2d`'s first test,
-more than 0.999999999 of stage B's, 0.99999 of `orient3d`'s, 0.996 of
-`incircle`'s, 0.890 of `insphere`'s and 0.806 of stage C's; the corpus needs
+On them the claim needs 0.99999997 of the bound of `orient2d`'s first test,
+all of stage B's but one part in 10^15, 0.99999 of `orient3d`'s, 0.997 of
+`incircle`'s, 0.932 of `insphere`'s and 0.806 of stage C's; the corpus needs
 0.32 to 0.97. So:
 
 - the constants of `orient2d`'s first test and stage B, of `orient3d` and of
-  `incircle` are not larger than the claim needs, to within 4 parts in 1000
+  `incircle` are not larger than the claim needs, to within 3 parts in 1000
   (`incircle`) or much less;
-- the 16 of `insphere` is one more than the count gives (15/16 = 0.9375),
-  and the 9 of stage C is not reached either (0.806 found, 8/9 by the count
-  for the inputs tried). Both are on the safe side;
+- the 16 of `insphere` is one more than the count gives (15/16 = 0.9375;
+  0.932 found), and the 9 of stage C is not reached either (0.806 found,
+  8/9 by the count for the inputs tried). Both are on the safe side;
 - where a filter does not certify, which is where its constant decides a
-  sign, less of the bound is needed, because the rounding errors of terms
-  that cancel cannot all be aligned: 0.9999995 for `orient2d`'s first test,
-  0.92857 = 13/14 for `orient3d` (found, and the most the count allows),
-  0.698 for `incircle` (found; about 0.85 by the count), 0.597 for
-  `insphere` (found; 15/16 by the count).
+  sign, less of the bound is needed for most filters, because the rounding
+  errors of terms that cancel cannot all be aligned: 0.92857 = 13/14 for
+  `orient3d` (found, and the most the count allows), 0.698 for `incircle`
+  (found; about 0.85 by the count), 0.597 for `insphere` (found; 15/16 by
+  the count). For `orient2d`'s first test it is the same 0.99999997.
+
+The shares are what these searches reached, and a later search has already
+passed an earlier one three times (`orient2d`'s first test from 0.9999997 to
+0.99999997, `incircle` from 0.9963 to 0.9972, `insphere` from 0.890 to
+0.932): they are lower limits of what an input can need.
 
 These are measurements on inputs that a search found, and counts to first
 order. They show that the constants are not much larger than they have to
@@ -766,7 +777,8 @@ every non-finite call of the input-domain test, by `library.input_domain`.
   allows of the exact determinant (the claim under [Stages](#stages),
   `library.filter_soundness`); each of these stages decides on the estimate
   and the bound that are checked, with the comparison the source has (`>=`
-  or `>`, told apart on inputs whose estimate equals its bound); and each
+  or `>`, told apart for each of them on an input whose estimate equals its
+  bound); and each
   stage of `orient2d`, run on every case, decides only with the exact sign
   (`library.orient2d_forced_stages`).
 - Not established by test, and not re-proved here: that each error-bound
@@ -775,10 +787,10 @@ every non-finite call of the input-domain test, by `library.input_domain`.
   lists, mutant by mutant, what the tests, the `static_assert`s or nothing
   stops). What the tests now establish is the other direction, that the
   constants are not much larger than the claim needs: with the constructed
-  inputs the check above tells a leading factor of 3 from 2.99999
-  (`orient2d`'s first test), 2 from 1.99999 (stage B), 9 from 7.2 (stage C),
-  7 from 6.9999 (`orient3d`), 10 from 9.95 (`incircle`) and 16 from 14.2
-  (`insphere`), where the deep corpus alone could not tell `incircle`'s 10
+  inputs the check above tells a leading factor of 3 from 2.9999999
+  (`orient2d`'s first test), 2 from 1.999999999999 (stage B), 9 from 7.24
+  (stage C), 7 from 6.99992 (`orient3d`), 10 from 9.97 (`incircle`) and 16
+  from 14.9 (`insphere`), where the deep corpus alone could not tell `incircle`'s 10
   from a 5 or `insphere`'s 16 from a 6 ([testing.md](testing.md) has the
   table, and [How much of each bound the filters
   need](#how-much-of-each-bound-the-filters-need) the counts). A constant

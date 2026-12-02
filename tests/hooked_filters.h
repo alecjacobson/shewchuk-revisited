@@ -36,15 +36,29 @@
 //                              incircle and insphere; if one of them has the
 //                              last rounding inside its bound, the claim
 //                              with r = eps follows all the more.)
-//   stage B of orient2d        2 eps. The paper's bound for stage B "takes
-//                              advantage of Theorem 23", by which the
-//                              estimate of an expansion has a relative error
-//                              below 2 eps. (The check was first written
-//                              with the 1996 code's constant for the
-//                              rounding of an estimate, resulterrbound =
-//                              3 eps + 8 eps^2, which is above that; it
-//                              holds with the theorem's 2 eps on everything
-//                              the suite has.)
+//   stage B of orient2d        2 eps: the rounding of the estimate, which
+//                              adds the components of an expansion from
+//                              the smallest to the largest. Inherited from
+//                              the paper and observed here, not derived in
+//                              this repository. The paper says (section
+//                              4.3) that the bound for stage B "takes
+//                              advantage of Theorem 23, which shows that"
+//                              the estimate has a relative error below
+//                              2 eps. Its Theorem 23 is about COMPRESS;
+//                              what applies to the estimate is the remark
+//                              behind it in section 2.7, printed without a
+//                              proof: such a sum "errs by less than one
+//                              ulp", which is 2 eps of a power of two. That
+//                              holds for a NONADJACENT expansion, which is
+//                              what round-to-nearest-even produces, and not
+//                              for every nonoverlapping one: the sum of
+//                              7 * 2^-56, 1 - 2^-53 and -1 from the smallest
+//                              to the largest is 0, and their value is
+//                              -2^-56. (The check was first written with
+//                              the 1996 code's constant for the rounding of
+//                              an estimate, resulterrbound = 3 eps +
+//                              8 eps^2, which is above 2 eps; it holds with
+//                              2 eps on everything the suite has.)
 //   stage C of orient2d        0: its bound has the term resulterrbound * |det|
 // The allowance matters only where |det| is far above the bound. On the
 // near-degenerate calls, where a filter's constant decides whether the sign
@@ -69,13 +83,17 @@
 namespace shewchuk_test {
 
 constexpr bool same_number(int hook_value, int suite_value) { return hook_value == suite_value; }
-static_assert(same_number(SHEWCHUK_NUM_FILTER_STAGES, STAGE_C + 2) &&
-                  same_number(SHEWCHUK_FILTER_A_RECHECK, STAGE_C + 1),
-              "the hooks record stages up to C, and behind them the second evaluation of the "
-              "first test of orient2d");
-// The index of that second evaluation (orient2d_outside_window() in
-// src/predicates.cpp): not a stage, a second record of stage A.
+// The index of the second evaluation of the first test of orient2d
+// (orient2d_outside_window() in src/predicates.cpp): not a stage, a second
+// record of stage A. Its number is that of no stage, so that code which
+// takes a slot for a stage (STAGE_NAME[slot], `call.stage == slot`) cannot
+// be right by accident for it.
 inline constexpr int FILTER_A_RECHECK = SHEWCHUK_FILTER_A_RECHECK;
+static_assert(FILTER_A_RECHECK >= NUM_LIBRARY_STAGES &&
+                  same_number(SHEWCHUK_NUM_FILTER_STAGES, FILTER_A_RECHECK + 1),
+              "the hooks record the filters of stages A, B and C at the numbers of those stages, "
+              "and the second evaluation of the first test of orient2d at a number that is not a "
+              "stage's");
 // The records ("slots") of a call: the filters of stages A, B and C (A for
 // every predicate, B and C for orient2d), and that second evaluation of
 // orient2d's first test, which the tables call "A2".

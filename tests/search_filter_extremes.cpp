@@ -3,12 +3,21 @@
 //   search_filter_extremes [--filter NAME] [--objective needs|undecided|wrong_sign]
 //                          [--seed N] [--restarts N] [--evaluations N]
 //                          [--temperature T] [--refine] [--quiet] [--starts]
+//                          [--expect-violation]
 //
-// A tool, not a test (tests/CMakeLists.txt registers a short run of it as a
-// smoke test). Its output is the table tests/filter_extremes.h, which
+// A tool, not a test (tests/CMakeLists.txt registers two short runs of it as
+// smoke tests, and the second of them against a library whose error bounds
+// are too small, which must report violated claims: --expect-violation).
+// Its output is the table tests/filter_extremes.h, which
 // test_filter_soundness.cpp checks as a fixed family of inputs.
 //
-// WHY. On the corpus no evaluation of a filter needs more than 0.36 to 0.97
+// The exit status is 1 if the filter's claim does not hold on an input: on
+// ANY input that the search evaluated with the exact determinant, not only
+// on the ones it ends with. (Under "undecided" and "wrong_sign" an input on
+// which the filter certifies is not evaluated exactly, so it is not checked
+// either.)
+//
+// WHY. On the corpus no evaluation of a filter needs more than 0.32 to 0.97
 // of its error bound (docs/testing.md), so the soundness test could not tell
 // an error-bound constant from one that is a good deal smaller. The inputs
 // that need (almost) all of a bound are not found by sampling: every
@@ -290,6 +299,37 @@ std::int64_t exact_evaluations = 0;  // of those: with the exact determinant
 // about thirty-two without.
 std::int64_t cost() { return exact_evaluations + evaluations / 32; }
 
+// Inputs on which the filter's claim does not hold: a finding about the
+// library, whatever the search was looking for. Counted at EVERY evaluation
+// with the exact determinant, not only for the input a search ends with:
+// under "wrong_sign" and "undecided" the best input is not the one that
+// needs the most of its bound. (An evaluation without the exact determinant
+// cannot be checked: under those two objectives, an input on which the
+// filter certifies.) The first few are printed as they are found.
+std::int64_t violations = 0;
+// The inputs of the violations of the search that is running (one filter,
+// one objective), up to a few hundred: at its end they are compared with
+// the input the search ends with.
+struct ViolatingInput {
+  double c[MAX_COORDS];
+};
+std::vector<ViolatingInput> violating_inputs;
+const std::size_t MAX_VIOLATING_INPUTS = 256;
+void report_violation(Pred pred, const char* filter_name, const double* c, double estimate,
+                      double bound, double needs) {
+  if (violating_inputs.size() < MAX_VIOLATING_INPUTS) {
+    ViolatingInput input{};
+    std::memcpy(input.c, c, sizeof(double) * static_cast<std::size_t>(NUM_COORDS[pred]));
+    violating_inputs.push_back(input);
+  }
+  if (violations++ >= 3) return;
+  std::printf("VIOLATION %s: estimate %a, error bound %a, needs %.9f of the bound; input:",
+              filter_name, estimate, bound, needs);
+  for (int i = 0; i < NUM_COORDS[pred]; i++) std::printf(" %a", c[i]);
+  std::printf("\n");
+  std::fflush(stdout);
+}
+
 Score evaluate(const Filter& filter, Objective objective, const double* c) {
   Score score;
   evaluations++;
@@ -323,6 +363,9 @@ Score evaluate(const Filter& filter, Objective objective, const double* c) {
   FilterError error;
   score.violation = violates_claim(filter.pred, filter.stage, score.estimate, score.bound,
                                    determinant, &error);
+  if (score.violation) {
+    report_violation(filter.pred, filter.name, c, score.estimate, score.bound, error.needed);
+  }
   score.needs = error.needed;
   score.ratio = error.ratio;
   const int exact_sign = determinant.mantissa.sign();
@@ -749,6 +792,7 @@ int main(int argc, char** argv) {
   std::int64_t restarts = 12, budget = 4000000;
   double temperature = 0.002;
   bool refine = false, quiet = false, usage = false, starts_only = false;
+  bool expect_violation = false;
   for (int i = 1; i < argc; i++) {
     const bool has_value = i + 1 < argc;
     if (std::strcmp(argv[i], "--filter") == 0 && has_value) {
@@ -776,6 +820,8 @@ int main(int argc, char** argv) {
       quiet = true;
     } else if (std::strcmp(argv[i], "--starts") == 0) {
       starts_only = true;
+    } else if (std::strcmp(argv[i], "--expect-violation") == 0) {
+      expect_violation = true;
     } else {
       usage = true;
     }
@@ -784,21 +830,32 @@ int main(int argc, char** argv) {
   for (const Filter& filter : FILTERS) {
     known_filter = known_filter || std::strcmp(filter.name, only_filter) == 0;
   }
-  if (usage || !known_filter || restarts < 1 || budget < 1 || !(temperature >= 0.0)) {
+#ifdef SHEWCHUK_PREDICATES_LOOSENED_BOUNDS
+  const bool loosened_build = true;
+#else
+  const bool loosened_build = false;
+#endif
+  if (usage || !known_filter || restarts < 1 || budget < 1 || !(temperature >= 0.0) ||
+      expect_violation != loosened_build || (expect_violation && starts_only)) {
     std::printf("usage: search_filter_extremes [--filter NAME] "
                 "[--objective needs|undecided|wrong_sign]\n       [--seed N] [--restarts N] "
-                "[--evaluations N] [--temperature T] [--refine] [--quiet] [--starts]\nfilters:");
+                "[--evaluations N] [--temperature T] [--refine] [--quiet] [--starts]\n       "
+                "[--expect-violation]\nfilters:");
     for (const Filter& filter : FILTERS) std::printf(" %s", filter.name);
     std::printf("\n--evaluations is the budget per filter and objective, in evaluations "
                 "with the exact determinant\n(default 4000000; one without counts as a "
                 "thirty-second), --restarts the number of starts it is\ndivided among (default 12), "
                 "--temperature where the annealing starts (default 0.002;\n0: hill climbing). "
                 "--refine starts from the rows of tests/filter_extremes.h. --starts prints the "
-                "inputs the search\nwould start from, and stops.\n");
+                "inputs the search\nwould start from, and stops. --expect-violation is for the "
+                "build of this tool against the library with\nloosened error bounds, and that "
+                "build is for nothing else.\n");
     return 2;
   }
 
-  bool violation = false;
+  // Of `violations` (of the first MAX_VIOLATING_INPUTS of each search): those
+  // of an input that is not the one the search ended with (its row).
+  std::int64_t violations_elsewhere = 0;
   for (int f = 0; f < NUM_FILTERS; f++) {
     const Filter& filter = FILTERS[f];
     if (only_filter && std::strcmp(filter.name, only_filter) != 0) continue;
@@ -865,6 +922,13 @@ int main(int argc, char** argv) {
       best = polish(filter, objective, best_input, budget / 4);
       // The row, with all its numbers, from an evaluation of its own.
       const Score row = evaluate(filter, NEEDS, best_input.c);
+      for (const ViolatingInput& input : violating_inputs) {
+        if (std::memcmp(input.c, best_input.c,
+                        sizeof(double) * static_cast<std::size_t>(NUM_COORDS[filter.pred])) != 0) {
+          violations_elsewhere++;
+        }
+      }
+      violating_inputs.clear();
       const bool qualifies = best.tier == SCORED && (objective != WRONG_SIGN || row.wrong_sign);
       if (!qualifies) {
         std::printf("%s %s: no input found (the best start ended in tier %d with %.9f)\n",
@@ -876,13 +940,27 @@ int main(int argc, char** argv) {
                   static_cast<double>(evaluations - before),
                   static_cast<double>(exact_evaluations - before_exact));
       std::fflush(stdout);
-      violation = violation || row.violation;
     }
   }
-  if (violation) {
-    std::printf("A ROW VIOLATES THE CLAIM OF ITS FILTER: that is a finding about the library, "
-                "not a result of the search.\n");
-    return 1;
+  if (violations > 0) {
+    std::printf("%.0f OF THE %.0f EVALUATIONS WITH THE EXACT DETERMINANT VIOLATE THE CLAIM OF "
+                "THEIR FILTER: that is a finding\nabout the library, not a result of the search. "
+                "(%.0f of them, counting at most %d per search, are of an input\nother than the "
+                "one that the search ended with.)\n",
+                static_cast<double>(violations), static_cast<double>(exact_evaluations),
+                static_cast<double>(violations_elsewhere),
+                static_cast<int>(MAX_VIOLATING_INPUTS));
   }
-  return 0;
+  if (expect_violation) {
+    // NEGATIVE CONTROL (tests/CMakeLists.txt): this build is linked against
+    // the library whose error bounds are a little too small. The search must
+    // report that, and not only for the inputs it ends with: a violated
+    // claim must have been counted on an input on the way.
+    const bool on_the_way = violations_elsewhere > 0;
+    std::printf("%s: against error bounds that are a little too small, the search %s a violated "
+                "claim on an input\nthat is not one it ends with\n",
+                on_the_way ? "PASS" : "FAIL", on_the_way ? "DOES report" : "does not report");
+    return on_the_way ? 0 : 1;
+  }
+  return violations > 0 ? 1 : 0;
 }

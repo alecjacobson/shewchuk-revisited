@@ -760,7 +760,9 @@ shewchuk_add_test(library.orient2d_stage_b_estimate test_orient2d_stage_b_estima
 
 # A short run of the search, so that the tool keeps working: from the
 # skeletons for one filter, and from the rows of the table for all of them.
-# It fails if the search finds an input that violates a filter's claim.
+# It fails if a filter's claim does not hold on any input that the search
+# evaluates with the exact determinant (not only on the inputs it ends
+# with); negative_control.filter_extremes_search below shows that it can.
 shewchuk_add_test(library.filter_extremes_search
   search_filter_extremes --filter orient2d.B --evaluations 20000 --restarts 2 --quiet)
 shewchuk_add_test(library.filter_extremes_refine
@@ -776,15 +778,19 @@ shewchuk_add_test(library.filter_extremes_refine
 # The factors. A constructed input that needs the share s of its bound fails
 # the check as soon as the constant is smaller than s times the true one, so
 # the smallest loosening the suite detects is 1 - (the largest share among
-# the filter's rows). Each factor below is the true one times a number a
-# little below that largest share (docs/testing.md has the shares):
-#   constant        true  here     the rows need up to
-#   ccwerrboundA    3     2.99999  0.9999997 of the bound
-#   ccwerrboundB    2     1.99999  0.9999999999
-#   ccwerrboundC    9     7.2      0.8056
-#   o3derrboundA    7     6.9999   0.99999
-#   iccerrboundA    10    9.95     0.9963
-#   isperrboundA    16    14.2     0.8904
+# the filter's rows). Each factor below is the true one times a number just
+# below that largest share (docs/testing.md has the shares): as close to
+# the true factor as the rows detect, at the number of digits written here.
+# Tried by hand: with the six factors of the last column the check fails
+# for no filter, and with one factor as here and the other five from the
+# last column it fails for that filter alone.
+#   constant        true  here            the rows need up to       too close
+#   ccwerrboundA    3     2.9999999       0.999999973 of the bound  2.99999995
+#   ccwerrboundB    2     1.999999999999  1 - 1e-15                 1.9999999999999996
+#   ccwerrboundC    9     7.24            0.805555504               7.25
+#   o3derrboundA    7     6.99992         0.999989475               6.99993
+#   iccerrboundA    10    9.97            0.997219976               9.98
+#   isperrboundA    16    14.9            0.931738132               14.91
 # One build for the six: a filter's rows do not depend on the constants of
 # the other filters, except that a row for stage B or C of orient2d has to
 # get past the first test, which these factors do not change.
@@ -799,12 +805,12 @@ target_compile_definitions(shewchuk_predicates_hooked_loosened PRIVATE
 # PUBLIC: the test prints the factors.
 target_compile_definitions(shewchuk_predicates_hooked_loosened PUBLIC
   SHEWCHUK_PREDICATES_LOOSENED_BOUNDS
-  SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDA=2.99999
-  SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDB=1.99999
-  SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDC=7.2
-  SHEWCHUK_PREDICATES_LOOSENED_O3DERRBOUNDA=6.9999
-  SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDA=9.95
-  SHEWCHUK_PREDICATES_LOOSENED_ISPERRBOUNDA=14.2)
+  SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDA=2.9999999
+  SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDB=1.999999999999
+  SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDC=7.24
+  SHEWCHUK_PREDICATES_LOOSENED_O3DERRBOUNDA=6.99992
+  SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDA=9.97
+  SHEWCHUK_PREDICATES_LOOSENED_ISPERRBOUNDA=14.9)
 foreach(symbol orient2d orient3d incircle insphere
     orient2d_sign orient3d_sign incircle_sign insphere_sign
     last_stage last_path last_integer_tier
@@ -823,6 +829,21 @@ if(MSVC)
 endif()
 shewchuk_add_test(negative_control.filter_soundness
   test_filter_soundness_loosened --expect-violation)
+
+# NEGATIVE CONTROL of the two short runs of the search above: the command
+# line of library.filter_extremes_refine with the search built against that
+# same library. The search must report that a filter's claim is violated,
+# and not only on the inputs it ends with: the control passes only if a
+# violation is counted on an input that is not the last one of its search.
+add_executable(search_filter_extremes_loosened search_filter_extremes.cpp)
+target_link_libraries(search_filter_extremes_loosened PRIVATE
+  shewchuk_predicates_hooked_loosened shewchuk_test_support)
+if(MSVC)
+  target_link_options(search_filter_extremes_loosened PRIVATE /STACK:8388608)
+endif()
+shewchuk_add_test(negative_control.filter_extremes_search
+  search_filter_extremes_loosened --expect-violation --refine --evaluations 2000 --restarts 1
+  --quiet)
 
 if(SHEWCHUK_DEEP_TESTS)
   # One process per predicate: each stays within a few minutes.

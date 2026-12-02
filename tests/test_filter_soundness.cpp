@@ -60,7 +60,7 @@
 //   * the constructed inputs of filter_extremes.h: per filter, inputs on
 //     which the rounding errors of the estimate are about as large as they
 //     can be and add up (search_filter_extremes.cpp found them). The corpus
-//     needs at most 0.36 to 0.97 of a bound; these need 0.81 to 0.9999999
+//     needs at most 0.32 to 0.97 of a bound; these need 0.81 to 0.9999999
 //     of each. Every row must still need at least the share recorded with it,
 //     and at most all of the bound. The rows for the first test of orient2d
 //     are run a second time scaled by 2^-300, where the call is outside the
@@ -68,13 +68,17 @@
 //   * the ties of filter_extremes.h: inputs on which the estimate of a
 //     filter EQUALS its error bound, bit for bit. The filters of orient2d
 //     compare with >= and must decide them; the first filters of the other
-//     predicates compare with > and must not.
+//     predicates compare with > and must not. Every comparison that has a
+//     record must have its own tie.
 //
 // With --expect-violation the test is a NEGATIVE CONTROL. It is then built
 // against a second test-only build of the library in which the error-bound
 // constant of every filter has a leading factor that is a little too small
 // (tests/CMakeLists.txt gives the six factors), runs the constructed inputs
-// only, and passes only if the check fails for every one of the filters.
+// only, and passes only if the check fails for every one of the filters:
+// if the counter of violations that the verdict of the test proper rests on
+// (FilterRow::violations, filled by check_filter()) is not zero for any of
+// them.
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -256,6 +260,12 @@ struct Extremes {
   long rows = 0;
   // Rows that do not do what the table says of them.
   long failures = 0;
+  // Rows whose verdict here ("the claim fails", or not) is not what
+  // check_filter() counted for the same evaluation in `totals`. That
+  // counter, FilterRow::violations, is what the verdict on the corpus and
+  // on the rescaled slice rests on, so the negative control has to be about
+  // it and not about a second computation next to it.
+  long count_differences = 0;
   // Per filter: the rows aimed at it, those of them on which its claim
   // fails, and the largest share of each kind.
   long aimed[NUM_PREDS][NUM_FILTERS] = {};
@@ -276,7 +286,9 @@ void examine_extreme(Extremes& extremes, const FilterExtreme& extreme, int shift
   const int index = index_of_slot(slot);
   double c[MAX_COORDS] = {};
   for (int i = 0; i < NUM_COORDS[pred]; i++) c[i] = std::ldexp(extreme.coords[i], shift);
+  const long counted_before = extremes.totals.rows[pred][index].violations;
   examine(extremes.totals, pred, c, "constructed");
+  const bool counted = extremes.totals.rows[pred][index].violations != counted_before;
   extremes.rows++;
   extremes.aimed[pred][index]++;
 
@@ -316,6 +328,13 @@ void examine_extreme(Extremes& extremes, const FilterExtreme& extreme, int shift
     qualifies = !certifies && wrong_sign;
   }
   if (violates) extremes.violating[pred][index]++;
+  if (violates != counted) {
+    extremes.count_differences++;
+    std::printf("ROW %s %s (%s%s): the claim %s, and check_filter() %s a violation\n",
+                PRED_NAME[pred], filter_slot_name(slot), KIND_NAME[extreme.kind],
+                shift != 0 ? ", scaled" : "", violates ? "fails" : "holds",
+                counted ? "counted" : "did not count");
+  }
   if (error.needed > extremes.largest_needed[pred][index]) {
     extremes.largest_needed[pred][index] = error.needed;
   }
@@ -410,8 +429,9 @@ int main(int argc, char** argv) {
     // a little too small. The check must fail for every filter.
 #ifdef SHEWCHUK_PREDICATES_LOOSENED_BOUNDS
     std::printf("NEGATIVE CONTROL. The test-only build under test has these leading factors in "
-                "its error-bound constants:\n  orient2d A %g (for 3), B %g (for 2), C %g (for "
-                "9); orient3d A %g (for 7); incircle A %g (for 10);\n  insphere A %g (for 16)\n",
+                "its error-bound constants:\n  orient2d A %.13g (for 3), B %.13g (for 2), C %.13g "
+                "(for 9); orient3d A %.13g (for 7); incircle A %.13g (for 10);\n  insphere A "
+                "%.13g (for 16)\n",
                 static_cast<double>(SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDA),
                 static_cast<double>(SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDB),
                 static_cast<double>(SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDC),
@@ -420,23 +440,43 @@ int main(int argc, char** argv) {
                 static_cast<double>(SHEWCHUK_PREDICATES_LOOSENED_ISPERRBOUNDA));
 #endif
     const Extremes extremes = examine_extremes(only, false);
-    std::printf("%-9s %-5s %6s %22s %14s\n", "predicate", "stage", "rows",
-                "rows that fail the check", "largest needs");
+    // "counted": FilterRow::violations, what check_filter() counted among
+    // all the evaluations of the filter on these inputs (the rows aimed at
+    // another filter of the predicate included). The verdict of the test
+    // proper is that this counter is zero on the corpus, on the rescaled
+    // slice and on these rows, so the control is that it is NOT zero here.
+    std::printf("%-9s %-5s %6s %25s %14s %12s %8s\n", "predicate", "stage", "rows",
+                "rows that fail the check", "largest needs", "evaluations", "counted");
     for (int p = 0; p < NUM_PREDS; p++) {
       if (!selected(static_cast<Pred>(p))) continue;
       for (int index = 0; index < NUM_FILTERS; index++) {
         if (!has_recorded_filter(static_cast<Pred>(p), FILTER_STAGES[index])) continue;
-        std::printf("%-9s %-5s %6ld %22ld %14.9f\n", PRED_NAME[p],
+        const FilterRow& row = extremes.totals.rows[p][index];
+        std::printf("%-9s %-5s %6ld %25ld %14.9f %12ld %8ld\n", PRED_NAME[p],
                     filter_slot_name(FILTER_STAGES[index]), extremes.aimed[p][index],
-                    extremes.violating[p][index], extremes.largest_needed[p][index]);
+                    extremes.violating[p][index], extremes.largest_needed[p][index],
+                    row.checked, row.violations);
         CHECK(extremes.violating[p][index] > 0);
+        CHECK(row.violations > 0);
+        // Nothing here is outside the floating-point domain: the check
+        // applied to every evaluation.
+        CHECK(row.not_trusted == 0);
       }
     }
+    // Row by row, the counter says what the table above says.
+    CHECK(extremes.count_differences == 0);
     std::printf("The build under test returns a wrong sign on %ld of the %ld rows.\n",
                 extremes.wrong_signs_returned, extremes.rows);
     // The stages still decide on what they record: that check is about the
-    // comparison, not about the constant.
+    // comparison, not about the constant. Nor do the constants change what
+    // the test rests on besides: the exact determinant, the decomposition of
+    // the doubles, the route of a call.
     CHECK(extremes.totals.decision_failures == 0);
+    CHECK(extremes.totals.recheck_differences == 0);
+    CHECK(extremes.totals.oracle_differences == 0);
+    CHECK(extremes.totals.decomposition_failures == 0);
+    CHECK(extremes.totals.route_failures == 0);
+    CHECK(extremes.totals.outside_domain == 0);
     return finish("the filter-soundness check IS failed by every error bound that is a little "
                   "too small");
   }
@@ -513,22 +553,33 @@ int main(int argc, char** argv) {
   // --- The ties
   std::printf("\nInputs on which the estimate equals the error bound (tests/filter_extremes.h):\n");
   Totals ties;
-  long ties_examined = 0, tie_failures = 0;
+  long tie_failures = 0;
+  long tied[NUM_PREDS][NUM_FILTERS] = {};  // ties that are ties, per comparison
+  auto run_tie = [&](const FilterTie& tie, int shift) {
+    const int index = index_of_slot(shift == 0 ? tie.stage : FILTER_A_RECHECK);
+    if (index >= 0 && examine_tie(ties, tie, shift)) {
+      tied[tie.pred][index]++;
+    } else {
+      tie_failures++;
+    }
+  };
   for (const FilterTie& tie : FILTER_TIES) {
     if (only >= 0 && tie.pred != only) continue;
-    ties_examined++;
-    if (!examine_tie(ties, tie, 0)) tie_failures++;
-    if (tie.pred == ORIENT2D && tie.stage == STAGE_A) {
-      ties_examined++;
-      if (!examine_tie(ties, tie, RECHECK_SHIFT)) tie_failures++;
-    }
+    run_tie(tie, 0);
+    if (tie.pred == ORIENT2D && tie.stage == STAGE_A) run_tie(tie, RECHECK_SHIFT);
   }
   CHECK(tie_failures == 0);
-  // orient2d: its three filters and the second evaluation of the first;
-  // orient3d: the comparison that the first filters of orient3d, incircle
-  // and insphere share (guard::filter_certifies).
-  if (selected(ORIENT2D)) CHECK(ties_examined >= 4);
-  if (selected(ORIENT3D)) CHECK(ties_examined >= 1);
+  // Every comparison that has a record has a tie of its own: the three
+  // filters of orient2d and the second evaluation of its first test, and
+  // the first filter of orient3d, of incircle and of insphere. (Those three
+  // call one function, guard::filter_certifies, each from its own line.)
+  for (int p = 0; p < NUM_PREDS; p++) {
+    if (!selected(static_cast<Pred>(p))) continue;
+    for (int index = 0; index < NUM_FILTERS; index++) {
+      if (!has_recorded_filter(static_cast<Pred>(p), FILTER_STAGES[index])) continue;
+      CHECK(tied[p][index] > 0);
+    }
+  }
 
   // --- Verdict
   const Totals* const all[] = {&corpus, &sweeps, &extremes.totals, &ties};
@@ -558,6 +609,7 @@ int main(int argc, char** argv) {
   // The constructed inputs: every row does what the table says of it, and
   // every filter has rows.
   CHECK(extremes.failures == 0);
+  CHECK(extremes.count_differences == 0);
   for (int p = 0; p < NUM_PREDS; p++) {
     if (!selected(static_cast<Pred>(p))) continue;
     for (int index = 0; index < NUM_FILTERS; index++) {

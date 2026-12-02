@@ -83,10 +83,13 @@ extern int shewchuk_hooked_last_integer_tier;
  * bound is outside the window of the first test and whose coordinates are
  * inside the floating-point domain. What that site compares is stored at the
  * index SHEWCHUK_FILTER_A_RECHECK, with its own bit, so that every
- * comparison of a filter has a record. */
+ * comparison of a filter has a record. That index is a slot of the record,
+ * not a stage: it is above every stage number, so that it cannot be taken
+ * for one. (The arrays have unused slots at the stages without a recorded
+ * filter.) */
 enum {
-  SHEWCHUK_FILTER_A_RECHECK = SHEWCHUK_STAGE_C + 1,
-  SHEWCHUK_NUM_FILTER_STAGES = SHEWCHUK_STAGE_C + 2
+  SHEWCHUK_FILTER_A_RECHECK = SHEWCHUK_STAGE_I + 1,
+  SHEWCHUK_NUM_FILTER_STAGES = SHEWCHUK_STAGE_I + 2
 };
 extern int shewchuk_hooked_filters_evaluated;
 extern double shewchuk_hooked_filter_estimate[SHEWCHUK_NUM_FILTER_STAGES];

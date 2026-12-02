@@ -2,7 +2,7 @@
 // on which an estimate equals its bound: two fixed families of
 // test_filter_soundness.cpp.
 //
-// On the corpus no evaluation of a filter needs more than 0.36 to 0.97 of
+// On the corpus no evaluation of a filter needs more than 0.32 to 0.97 of
 // its error bound (docs/testing.md), so the soundness test could not tell an
 // error-bound constant from one that is a good deal smaller. On the rows of
 // FILTER_EXTREMES the rounding errors of the estimate are about as large as
@@ -16,12 +16,16 @@
 // each group of rows is the command line that printed them (the tool is
 // built with the tests; every run is one process of less than five minutes
 // on the machine the table was made on). The search is deterministic, so
-// the same command line prints the same rows again. The one row that is not
-// from the search is the first: the input that the review of pull request
-// #87 constructed by hand, the first to show that the corpus was far from
-// the bounds.
+// the same command line prints the same rows again. Three rows are not the
+// output of that tool, and their comments say so: the first, which the
+// review of pull request #87 constructed by hand and which was the first to
+// show that the corpus was far from the bounds; and one row each for
+// incircle and insphere that the review of the pull request which added
+// this table found with a search of its own, started from the tool's rows
+// (it needs more of the bound than they do: the tool's rows are what one
+// search reached, not the most there is to reach).
 //
-// A row records the share the search measured, rounded down in the seventh
+// A row records the share that was measured, rounded down in the seventh
 // decimal place.
 #pragma once
 
@@ -60,6 +64,14 @@ inline constexpr FilterExtreme FILTER_EXTREMES[] = {
     {ORIENT2D, STAGE_A, EXTREME_UNDECIDED, 0.9999992,
      {0x1.0000004000004p+0, -0x1.0000004p+0, -0x1.0000002000001p+0, 0x1.0000001fffffep+0,
       -0x1.ffffep-54, -0x1.ffffep-54}},
+    // search_filter_extremes --refine --filter orient2d.A --objective undecided --evaluations 2000 --restarts 1
+    // (--refine with --restarts 1 starts from the first row of the kind in
+    // this table, which is the row above and has to stay the first for the
+    // command line to print this row again. It needs 0.99999997 of the bound,
+    // more than any other row for this filter.)
+    {ORIENT2D, STAGE_A, EXTREME_UNDECIDED, 0.9999998,
+     {0x1.0000004000004p+0, -0x1.0000003ffffffp+0, -0x1.0000002000001p+0, 0x1.0000001fffffep+0,
+      -0x1.ffffff7ffffe9p-54, -0x1.ffffff7ffffe8p-54}},
     // search_filter_extremes --filter orient2d.A --seed 1 --evaluations 6000000
     {ORIENT2D, STAGE_A, EXTREME_NEEDS, 0.9999995,
      {0x1.0000029f6de47p+0, -0x1.6cee175a2801bp-26, -0x1.672b922c8b9d5p-28, 0x1.000002a218a8cp+0,
@@ -113,6 +125,11 @@ inline constexpr FilterExtreme FILTER_EXTREMES[] = {
     {INCIRCLE, STAGE_A, EXTREME_NEEDS, 0.9962507,
      {0x1.00100500c701dp+0, 0x1.fed2fc6722dcdp-11, 0x1.0010001bee0b9p-20, 0x1.500db49037fffp-70,
       0x1.ff97f56eda3acp-21, 0x1.0010044ad31afp+0, 0x1.00065p-53, 0x1.00001b04e6272p-53}},
+    // Not from the tool: found by the review of the pull request that added
+    // this table, by hill climbing with moves of its own from the row above.
+    {INCIRCLE, STAGE_A, EXTREME_NEEDS, 0.9972199,
+     {0x1.00100500c581bp+0, 0x1.fed2fc6722dbap-11, 0x1.0010001bee0cp-20, 0x1.50460a07e02eep-70,
+      0x1.ff984588a35a8p-21, 0x1.0010044ad31aep+0, 0x1.0005300007ad9p-53, 0x1.00009ae514727p-53}},
     // search_filter_extremes --filter incircle.A --objective undecided --seed 1 --evaluations 24000000
     {INCIRCLE, STAGE_A, EXTREME_UNDECIDED, 0.6978715,
      {-0x1.001006392084ep-40, 0x1.001500a067f6ap+0, -0x1.001007e0781d2p-40, -0x1.0010077b16c8fp+0,
@@ -133,6 +150,13 @@ inline constexpr FilterExtreme FILTER_EXTREMES[] = {
       -0x1.f8399c66cc8b8p-11, -0x1.3dd3d2d0e3977p-16, 0x1.000031fc3c21dp+0, 0x1.15fab2aead0d8p-55,
       0x1.1f3591b7bbc1ep-27, -0x1.00000354b5676p+0, -0x1.ec23922313e46p-36, 0x1.000004411310cp+0,
       0x1.fc7ffffffffffp-44, -0x1.cf9f543e7affcp-49, 0x1.60fe3f06ap-45}},
+    // Not from the tool: found by the review of the pull request that added
+    // this table, by hill climbing with moves of its own from the row above.
+    {INSPHERE, STAGE_A, EXTREME_NEEDS, 0.9317381,
+     {-0x1.0004c9ea6f10ep+2, -0x1.0000072be4e0dp+0, 0x1.fffb81605a3dap-12, 0x1.010006b69f7b2p+10,
+      -0x1.f838e46d8c65ap-11, -0x1.3989a335b8de5p-16, 0x1.000031fc48707p+0, 0x1.049defab63e2p-55,
+      0x1.1f0387b57f7bdp-27, -0x1.00000358ee136p+0, -0x1.ec211056ad611p-36, 0x1.000004411256ep+0,
+      0x1.fe7fffd7f48fcp-44, -0x1.cfe4c74a2b6fbp-49, 0x1.60ffff30657dcp-45}},
     // search_filter_extremes --filter insphere.A --objective undecided --seed 1 --evaluations 12000000
     {INSPHERE, STAGE_A, EXTREME_UNDECIDED, 0.5965546,
      {0x1.fc100b2220a24p+29, 0x1.ef9721ac39b23p-47, -0x1.041002f7bd1ccp+15, -0x1.fded91b9c9981p-1,
@@ -157,7 +181,10 @@ inline constexpr FilterExtreme FILTER_EXTREMES[] = {
 // bit: the filters of orient2d compare with >= and decide such a call, the
 // first filters of orient3d, incircle and insphere compare with > and do
 // not. Nothing else in the suite is such a tie, so nothing else can tell >=
-// from >. Made by hand:
+// from >. One tie for every comparison that has a record (the test requires
+// that): the three predicates behind orient2d call the same function,
+// guard::filter_certifies, but each from its own line, and a tie for one
+// of them says nothing about a `>=` written at another. Made by hand:
 //   orient2d A   b - c = (1, 1) and c = 0, so that the two products are ax
 //                and ay, 4 units in the last place apart, with a sum S for
 //                which ccwerrboundA * S rounds to 2^-51
@@ -169,9 +196,18 @@ inline constexpr FilterExtreme FILTER_EXTREMES[] = {
 //                up to 2 (s + t) = ccwerrboundC * 2 exactly
 //   orient3d A   one term, adz (bdx cdy - cdx bdy) with adz = cdy = bdy = 1,
 //                products 8 units in the last place apart whose sum P has
-//                o3derrboundA * P = 2^-50 (rounded). The comparison is the
-//                one that incircle and insphere use too
-//                (guard::filter_certifies)
+//                o3derrboundA * P = 2^-50 (rounded)
+//   incircle A   a = (1, 0), b = (0, y), c = (x, 0), d = 0, with x = 1 + 10
+//                units in the last place. The lift of a is 1 and that of c
+//                is x^2, so the estimate is fl(x^2 y) - fl(x y) and the
+//                permanent is the sum of the two; y is chosen so that
+//                iccerrboundA * permanent rounds to that difference, 2^-48
+//   insphere A   the same in three dimensions: a = (1, 0, 0), b = (0, y, 0),
+//                c = (0, 0, 1), d = (x, 0, 0), e = 0, with x = 1 + 16 units
+//                in the last place; estimate and bound are 1.25 * 2^-48
+// (The two last were constructed by the review of the pull request that
+// added the ties, which found that a `>=` in incircle or in insphere passed
+// every test.)
 struct FilterTie {
   Pred pred;
   int stage;
@@ -185,6 +221,10 @@ inline constexpr FilterTie FILTER_TIES[] = {
     {ORIENT3D, STAGE_A,
      {0.0, 0.0, 1.0, 0x1.2492492492492p-1, 1.0, 0.0, 0x1.249249249248ap-1, 1.0, 0.0, 0.0, 0.0,
       0.0}},
+    {INCIRCLE, STAGE_A, {1.0, 0.0, 0.0, 0x1.999999999997ap+0, 0x1.000000000000ap+0, 0.0, 0.0, 0.0}},
+    {INSPHERE, STAGE_A,
+     {1.0, 0.0, 0.0, 0.0, 0x1.3ffffffffffd9p+0, 0.0, 0.0, 0.0, 1.0, 0x1.000000000001p+0, 0.0, 0.0,
+      0.0, 0.0, 0.0}},
 };
 
 }  // namespace shewchuk_test
