@@ -2256,7 +2256,8 @@
           "find": "for (int i = 0; i < n; i++) w[i] = other.w[i];",
           "replace": "for (int i = 0; i < K * wide_tier; i++) w[i] = other.w[i];"
         }
-      ]
+      ],
+      "note": "Not a wrong result: the copy has the same `n` and the same limbs below `n`, so every value computed from it is the same. What is wrong is the read of limbs that were never written, which is undefined behaviour in C++20 (issue #66, item 2; [proofs/integer-stage.md](proofs/integer-stage.md), section 8), and a Release build has nothing that sees such a read. `test_unused_limbs_are_not_read()` of `integer_stage.unit` poisons those limbs in a build with AddressSanitizer, and there this mutant aborts the test with `use-after-poison` (run by hand with Apple clang 21; CI has such a build, the leg `linux clang asan+ubsan`). The table is that of a Release build without a sanitizer. The shipped library copies no `Var`, so its object code is the unmutated one."
     },
     {
       "id": "var.copy.defaulted",
@@ -2269,7 +2270,8 @@
           "find": "SHEWCHUK_INTEGER_STAGE_INLINE Var(const Var& other) noexcept : n(other.n) {\n    for (int i = 0; i < n; i++) w[i] = other.w[i];\n  }",
           "replace": "Var(const Var& other) noexcept = default;"
         }
-      ]
+      ],
+      "note": "As `var.copy.all-storage`: the compiler's copy of the struct reads every limb, written or not. In the build with AddressSanitizer `integer_stage.unit` aborts in the `memcpy` of that copy (run by hand); the Release build of the table cannot see it, and the object code of the library is the unmutated one."
     },
     {
       "id": "var.copy.one-limb-short",
@@ -2307,7 +2309,8 @@
           "find": "const Var<K>& b;",
           "replace": "const Var<K> b;"
         }
-      ]
+      ],
+      "note": "Not a wrong library: the copy constructor copies `n` and the limbs below `n`, which is well defined, and the sum or difference is computed from the copy. The mutant costs one copy of `n` limbs for every sum and difference of the wide tier, and nothing else. That the wide tier copies no `Var` is a statement about time and stack. Pull request #92 showed it with the object code and with a counter put into the copy constructor by hand; no test counts copies, so none can fail."
     },
     {
       "id": "label.wide.limbs",
