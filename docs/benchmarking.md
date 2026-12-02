@@ -479,13 +479,15 @@ inside the test, gave 4.11 to 4.13 on `uniform` and 4.11 to 4.14 on
 Only that function, for two reasons. The first filters of the other three
 predicates do not need it (above). And an aligned function in the middle of
 an object is not free: the padding in front of it moves the code behind it
-relative to the code in front of it, and the slow stages then cost what
-they cost at no placement of the unpadded object. With all eight public
-functions aligned (measured, not merged), rows of the slow stages took up
-to 1.0% more with the two clangs (`orient2d` on degenerate input; with
-Apple clang also `incircle`) and up to 2.3% less (`orient3d`) than the
-library of `main` with its integer stage within 36 bytes of the same
-address modulo 4096. With the two clangs `shewchuk_orient2d()` is the first
+relative to the code in front of it, and rows of the slow stages then
+cost what they cost at none of the 32 placements of the unpadded object
+that were measured for them (Apple clang). With all eight public functions aligned
+(measured, not merged), rows of the slow stages took up to 1.0% more with
+the two clangs (`orient2d` on degenerate input and one mixture of
+`orient3d`; with Apple clang also `incircle` on degenerate input) and up to
+2.3% less (the other `orient3d` rows) than the library of `main` with its
+integer stage within 36 bytes of the same address modulo 4096. With the two
+clangs `shewchuk_orient2d()` is the first
 function of the library's object, so the object is byte for byte the one
 without the attribute and only asks for another alignment; with GCC 32
 bytes of padding stand in front of the function, and the three first
