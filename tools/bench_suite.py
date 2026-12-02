@@ -104,6 +104,26 @@ def aggregate(name, samples, runs, metric):
     return entry
 
 
+def combine_probes(probes):
+    """The latency probes of the runs (the context entry "latency_probe") as one.
+
+    Every process of a latency measurement first checks that the processor
+    does not let the calls of the latency loop overlap, and stops if it does.
+    Kept here: in how many runs the check could be made, and per loop the
+    median over those runs of the two numbers it compares.
+    """
+    verified = [probe for probe in probes if probe["verified"]]
+    # Without a cycle counter nothing is judged ("verified" is null).
+    usable = verified or [probe for probe in probes if probe["verified"] is None]
+    combined = {key: value for key, value in probes[0].items() if key not in ("verified", "loops")}
+    combined["runs_verified"] = len(verified)
+    combined["loops"] = {
+        loop: {key: benchlib.median([probe["loops"][loop][key] for probe in usable])
+               for key in ("shuffled", "random_order")}
+        for loop in (usable[0]["loops"] if usable else {})}
+    return combined
+
+
 # A benchmark that is combined chunk by chunk may have at most this share of
 # chunks that no run kept. Such a chunk takes the mean of its nearest kept
 # neighbours on either side: the cost of a stream changes slowly along it.
@@ -265,6 +285,9 @@ def report(options, runs, load_before, load_after, out):
             "those medians")
     context["load_avg_1min_before"] = load_before
     context["load_avg_1min_after"] = load_after
+    if "latency_probe" in context:
+        context["latency_probe"] = combine_probes(
+            [data["context"]["latency_probe"] for _, data in runs])
     result = {"context": context, "workloads": list(workloads.values()), "benchmarks": benchmarks}
 
     # --- Report

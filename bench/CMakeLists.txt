@@ -55,6 +55,12 @@ if(MSVC)
   target_compile_definitions(bench_predicates PRIVATE _CRT_SECURE_NO_WARNINGS)
 endif()
 
+# --- The contract of the timed loops (no timing)
+add_executable(test_bench_kernel test_kernel.cpp kernel.cpp)
+target_link_libraries(test_bench_kernel PRIVATE shewchuk_test_support)
+add_test(NAME bench.kernel COMMAND test_bench_kernel)
+set_tests_properties(bench.kernel PROPERTIES TIMEOUT 60)
+
 # --- The census of the Delaunay replay workloads (no timing)
 add_executable(delaunay_streams delaunay_streams.cpp delaunay_stream.cpp workloads.cpp)
 target_link_libraries(delaunay_streams PRIVATE shewchuk_test_support)
@@ -69,6 +75,11 @@ add_test(NAME bench.smoke COMMAND bench_predicates --smoke
   --out "${CMAKE_CURRENT_BINARY_DIR}/smoke.json")
 add_test(NAME bench.smoke_wall_clock COMMAND bench_predicates --smoke --wall-clock
   --pred orient2d,insphere --out "${CMAKE_CURRENT_BINARY_DIR}/smoke_wall_clock.json")
+# Latency mode. Where there is a cycle counter this is more than a smoke test:
+# the harness first checks that the processor does not let the calls of the
+# latency loop overlap, and fails if it does.
+add_test(NAME bench.latency_smoke COMMAND bench_predicates --smoke --latency
+  --out "${CMAKE_CURRENT_BINARY_DIR}/latency_smoke.json")
 # The suite of Delaunay streams: replayed calls, whole triangulations with a
 # real implementation and with none, and the census (which fails if the
 # library and the reference disagree on a call, or either with the oracle).
@@ -82,7 +93,7 @@ add_test(NAME bench.delaunay_recorded_smoke COMMAND bench_predicates --suite del
   --out "${CMAKE_CURRENT_BINARY_DIR}/delaunay_recorded_smoke.json")
 add_test(NAME bench.delaunay_streams_smoke COMMAND delaunay_streams --scale 0.002
   --oracle-every 1 --out "${CMAKE_CURRENT_BINARY_DIR}/delaunay_streams_smoke.json")
-set_tests_properties(bench.smoke bench.smoke_wall_clock bench.delaunay_smoke
+set_tests_properties(bench.smoke bench.smoke_wall_clock bench.latency_smoke bench.delaunay_smoke
   bench.delaunay_end_to_end_smoke bench.delaunay_recorded_smoke bench.delaunay_streams_smoke
   PROPERTIES TIMEOUT 600)
 

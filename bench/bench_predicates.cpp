@@ -6,9 +6,10 @@
 // and nanoseconds per call. Run it again (a fresh process) for a repetition;
 // tools/bench_suite.py and tools/compare_revs.py do that.
 //
-// Exit status: 0 measured; 1 checksum mismatch or workload error; 2 usage
-// error; 3 measured, but at least one result is flagged invalid (too many
-// chunks were disturbed by the scheduler); 77 implementation unavailable.
+// Exit status: 0 measured; 1 checksum mismatch, workload error, or (--latency)
+// the processor let the calls of the latency loop overlap; 2 usage error;
+// 3 measured, but at least one result is flagged invalid (too many chunks
+// were disturbed by the scheduler); 77 implementation unavailable.
 //
 // A comparator (third-party code, docs/comparators.md) is measured even where
 // its signs are not the reference's: the result then carries
@@ -90,6 +91,22 @@ const std::size_t BATCH_DOUBLES = std::size_t{1} << 23;
 // at least MIN_CHUNK_CALLS inserted points.
 const long MAX_END_TO_END_CHUNKS = 4096;
 const std::uint64_t WARM_UP_SEED_TAG = 0x5741524D5550ull;
+// --latency: the probe (probe_latency() below). Every process first times the
+// latency loop of each predicate it measures around the `overhead`
+// implementation, on PROBE_CALLS fresh `uniform` cases: once as every stream
+// is timed, the cases in shuffled places (kernel.h), and once revisiting the
+// first PROBE_SLOTS cases of a chunk in a random order, which no predictor of
+// addresses can follow and which stay in the first-level cache. If the first
+// takes less than PROBE_MIN_RATIO of the second, the processor did not wait
+// for the results and nothing is measured. (Apple M4, three compilers, 139
+// processes: the ratio is 1.00 to 1.04. With places that are not shuffled it
+// was 0.47 to 0.93 in 70 processes.) A probe that the scheduler disturbed is
+// repeated up to PROBE_ATTEMPTS times.
+const long PROBE_CALLS = 1L << 17;
+const long PROBE_SLOTS = 128;
+const double PROBE_MIN_RATIO = 0.95;
+const int PROBE_ATTEMPTS = 4;
+const std::uint64_t PLACES_SEED_TAG = 0x504C41434553ull, PROBE_SEED_TAG = 0x50524F4245ull;
 
 void usage() {
   std::printf(
@@ -105,7 +122,8 @@ void usage() {
       "  --scale F          multiply the number of calls of every workload by F (delaunay:\n"
       "                     the number of points)\n"
       "  --seed N           seed of the input streams (default 0; same seed, same inputs)\n"
-      "  --latency          make each call wait for the previous result\n"
+      "  --latency          make each call wait for the previous result (checked: the\n"
+      "                     process stops if this processor lets the calls overlap)\n"
       "  --wall-clock       do not use hardware counters (tests the fallback)\n"
       "  --min-pcore-share F  a chunk counts as a performance-core chunk if at least this\n"
       "                     share of its cycles ran there (default 0.999; 0 keeps all)\n"
@@ -255,6 +273,17 @@ struct Settings {
   double min_pcore_share = 0.999;
   bool manifest_only = false;
   bool end_to_end = false;
+  // The latency probe only: the loop revisits the first PROBE_SLOTS cases of
+  // a chunk in a random order instead of visiting every case once.
+  bool revisit = false;
+};
+
+// --latency: what the latency loop of one predicate costs per call around the
+// `overhead` implementation (see PROBE_CALLS).
+struct LatencyProbe {
+  Pred pred;
+  double shuffled = 0, random_order = 0;  // cycles per call (ns without counters)
+  bool valid = false;                     // both passes kept enough chunks
 };
 
 // The counters' own cost: what one counters_read() adds between two reads.
@@ -387,6 +416,26 @@ bool measure_stream(const Settings& settings, const CounterInfo& counters,
     std::vector<double>().swap(buffer);  // release first: never two buffers at once
     buffer.resize(static_cast<std::size_t>(batch) * spacing);
   }
+  // Latency mode: the cases of the buffer lie in shuffled places (kernel.h).
+  // The table has one entry per case and is laid out like the buffer.
+  const bool latency = settings.mode == Mode::Latency;
+  const std::size_t place_spacing = static_cast<std::size_t>(chunk_calls + batch_warm_calls);
+  std::vector<std::uint32_t> places(latency ? static_cast<std::size_t>(batch) * place_spacing : 0);
+  shewchuk_test::Rng place_rng(settings.seed ^ PLACES_SEED_TAG ^ static_cast<std::uint64_t>(pred));
+  auto table = [&](long g, long first) -> std::uint32_t* {
+    return latency ? places.data() + static_cast<std::size_t>(g) * place_spacing + first : nullptr;
+  };
+  // Moves the `count` cases just written to `cases` to their places.
+  auto place = [&](double* cases, std::uint32_t* where, long count) {
+    if (!latency) return;
+    if (settings.revisit) {
+      const std::uint64_t slots = static_cast<std::uint64_t>(std::min(count, PROBE_SLOTS));
+      for (long i = 0; i < count; i++) where[i] = static_cast<std::uint32_t>(place_rng.below(slots));
+      return;
+    }
+    draw_places(place_rng, where, static_cast<std::size_t>(count));
+    scatter_cases(cases, where, static_cast<std::size_t>(count), NUM_COORDS[pred]);
+  };
   long stride = 0;
   if (!prepare_warm_up(warm_up,
                        warm_calls + num_chunks * slice_calls +
@@ -405,10 +454,11 @@ bool measure_stream(const Settings& settings, const CounterInfo& counters,
   std::uint64_t total_cycles = 0, total_pcore_cycles = 0;
   // Runs `count` calls and measures them. Returns true if they were warm
   // enough when they started and ran undisturbed on one performance core.
-  auto run = [&](const double* cases, long count, Chunk* chunk, long long* checksum) {
+  auto run = [&](const double* cases, const std::uint32_t* where, long count, Chunk* chunk,
+                 long long* checksum) {
     const int cpu_before = current_cpu();
     const CounterSample before = counters_read();
-    *checksum += run_kernel(*settings.implementation, pred, settings.mode, cases,
+    *checksum += run_kernel(*settings.implementation, pred, settings.mode, cases, where,
                             static_cast<std::size_t>(count));
     const CounterSample after = counters_read();
     const int cpu_after = current_cpu();
@@ -446,26 +496,30 @@ bool measure_stream(const Settings& settings, const CounterInfo& counters,
       *error = warm_up.error();
       return false;
     }
-    run(buffer.data(), count, &untimed, &untimed_checksum);
+    place(buffer.data(), table(0, 0), count);
+    run(buffer.data(), table(0, 0), count, &untimed, &untimed_checksum);
     done += count;
   }
   for (long first = 0; first < num_chunks; first += batch) {
     const long group = std::min(batch, num_chunks - first);
     for (long g = 0; g < group; g++) {
       double* const cases = buffer.data() + static_cast<std::size_t>(g) * spacing;
+      const long slice = g == 0 ? batch_warm_calls : slice_calls;
       if (!stream.fill(cases, static_cast<std::size_t>(chunk_calls)) ||
-          !warm_up.fill(cases + needed,
-                        static_cast<std::size_t>(g == 0 ? batch_warm_calls : slice_calls)) ||
+          !warm_up.fill(cases + needed, static_cast<std::size_t>(slice)) ||
           !advance_warm_up(warm_up, stride)) {
         *error = stream.ok() ? warm_up.error() : stream.error();
         return false;
       }
+      place(cases, table(g, 0), chunk_calls);
+      place(cases + needed, table(g, chunk_calls), slice);
     }
     for (long g = 0; g < group; g++) {
       const double* const cases = buffer.data() + static_cast<std::size_t>(g) * spacing;
-      run(cases + needed, g == 0 ? batch_warm_calls : slice_calls, &untimed, &untimed_checksum);
+      run(cases + needed, table(g, chunk_calls), g == 0 ? batch_warm_calls : slice_calls, &untimed,
+          &untimed_checksum);
       Chunk chunk;
-      chunk.kept = run(cases, chunk_calls, &chunk, &result->checksum);
+      chunk.kept = run(cases, table(g, 0), chunk_calls, &chunk, &result->checksum);
       result->chunks.push_back(chunk);
     }
   }
@@ -618,6 +672,46 @@ bool measure(const Settings& settings, const CounterInfo& counters,
                         chunk_calls, stream, warm_up, buffer, result, error);
 }
 
+// --latency: times the latency loop of `pred` around the `overhead`
+// implementation both ways (see PROBE_CALLS). Returns false with a message on
+// a workload error.
+bool probe_latency(const Settings& settings, const CounterInfo& counters,
+                   const CounterSample& read_overhead, Pred pred, std::vector<double>& buffer,
+                   LatencyProbe* probe, std::string* error) {
+  const WorkloadSpec* uniform = nullptr;
+  for (const WorkloadSpec& workload : all_workloads()) {
+    if (std::strcmp(workload.name, "uniform") == 0) uniform = &workload;
+  }
+  if (!uniform) {
+    *error = "no workload `uniform` for the latency probe";
+    return false;
+  }
+  Settings probe_settings = settings;
+  probe_settings.implementation = &overhead_implementation();
+  probe_settings.check_checksum = false;
+  probe_settings.scale = static_cast<double>(PROBE_CALLS) / static_cast<double>(uniform->calls[pred]);
+  probe->pred = pred;
+  for (int attempt = 0; attempt < PROBE_ATTEMPTS && !probe->valid; attempt++) {
+    // Other inputs than any timed stream: no timed input is ever seen twice.
+    probe_settings.seed = (settings.seed ^ PROBE_SEED_TAG) + static_cast<std::uint64_t>(attempt);
+    Result shuffled, random_order;
+    probe_settings.revisit = false;
+    if (!measure(probe_settings, counters, read_overhead, pred, *uniform, buffer, &shuffled,
+                 error)) {
+      return false;
+    }
+    probe_settings.revisit = true;
+    if (!measure(probe_settings, counters, read_overhead, pred, *uniform, buffer, &random_order,
+                 error)) {
+      return false;
+    }
+    probe->shuffled = counters.has_cycles ? shuffled.cycles : shuffled.ns;
+    probe->random_order = counters.has_cycles ? random_order.cycles : random_order.ns;
+    probe->valid = shuffled.valid && random_order.valid;
+  }
+  return true;
+}
+
 // ---------------------------------------------------------------------------
 // Output
 // ---------------------------------------------------------------------------
@@ -642,7 +736,7 @@ void print_stage_shares(std::FILE* out, const Result& result, const char* separa
 }
 
 void print_table(const Settings& settings, const CounterInfo& counters,
-                 const std::vector<Result>& results) {
+                 const std::vector<LatencyProbe>& probes, const std::vector<Result>& results) {
   std::printf("%-40s %9s %10s %10s %10s %5s %7s %7s   stage shares %%: A0 A B Bx C D\n",
               "benchmark", "calls", "cycles", "instr", "ns", "IPC", "chunkCV", "kept");
   for (const Result& result : results) {
@@ -662,6 +756,15 @@ void print_table(const Settings& settings, const CounterInfo& counters,
   if (!counters.has_cycles) {
     std::printf("No cycle counter (%s): WALL-CLOCK nanoseconds only.\n",
                 counters.fallback_reason.c_str());
+  }
+  for (const LatencyProbe& probe : probes) {
+    std::printf("Latency loop of %s around the `overhead` implementation: %.2f %s per call "
+                "(%.2f over %ld cases in a random order)%s\n",
+                PRED_NAME[probe.pred], probe.shuffled, counters.has_cycles ? "cycles" : "ns",
+                probe.random_order, PROBE_SLOTS,
+                !counters.has_cycles ? ": not judged without a cycle counter"
+                : probe.valid        ? ""
+                                     : ": NOT VERIFIED, too many chunks were disturbed");
   }
   for (const Result& result : results) {
     if (result.workload->dimension != 0 &&
@@ -689,7 +792,7 @@ void print_manifest(const std::vector<Result>& results) {
 void write_json(std::FILE* out, const Settings& settings, const CounterInfo& counters,
                 const CounterSample& read_overhead, const Machine& machine,
                 const std::string& qos, const std::string& command_line,
-                const std::vector<Result>& results) {
+                const std::vector<LatencyProbe>& probes, const std::vector<Result>& results) {
   char date[32] = "unknown";
   const std::time_t now = std::time(nullptr);
   std::tm utc;
@@ -742,6 +845,29 @@ void write_json(std::FILE* out, const Settings& settings, const CounterInfo& cou
                      "unit)"
                    : "library call (function pointer into another translation unit)");
   std::fprintf(out, "    \"mode\": \"%s\",\n", settings.mode == Mode::Latency ? "latency" : "throughput");
+  if (settings.mode == Mode::Latency) {
+    // The check that the calls of the latency loop did not overlap (see
+    // PROBE_CALLS). "verified" is null where there is no cycle counter to
+    // judge by, and false where the machine was too busy to measure the probe
+    // (every result of the process is then flagged invalid).
+    bool all_valid = true;
+    for (const LatencyProbe& probe : probes) all_valid = all_valid && probe.valid;
+    std::fprintf(out, "    \"latency_probe\": {\n");
+    std::fprintf(out, "      \"description\": \"%s per call of the latency loop around the `overhead` "
+                      "implementation on `uniform` cases: `shuffled` as every stream is timed (the "
+                      "cases of %zu consecutive calls in shuffled places), `random_order` over %ld "
+                      "cases revisited in a random order\",\n",
+                 counters.has_cycles ? "cycles" : "ns", LATENCY_BLOCK, PROBE_SLOTS);
+    std::fprintf(out, "      \"minimum_ratio\": %.2f,\n", PROBE_MIN_RATIO);
+    std::fprintf(out, "      \"verified\": %s,\n",
+                 !counters.has_cycles ? "null" : all_valid ? "true" : "false");
+    std::fprintf(out, "      \"loops\": {");
+    for (std::size_t i = 0; i < probes.size(); i++) {
+      std::fprintf(out, "%s\"%s\": {\"shuffled\": %.4f, \"random_order\": %.4f}", i ? ", " : "",
+                   PRED_NAME[probes[i].pred], probes[i].shuffled, probes[i].random_order);
+    }
+    std::fprintf(out, "}\n    },\n");
+  }
   std::fprintf(out, "    \"protocol\": \"single pass over never-repeated inputs, one process\",\n");
   std::fprintf(out, "    \"suite\": \"%s\",\n", json_escape(settings.suite).c_str());
   std::fprintf(out, "    \"seed\": %" PRIu64 ",\n", settings.seed);
@@ -994,6 +1120,41 @@ int main(int argc, char** argv) {
 
   std::vector<Result> results;
   std::vector<double> buffer;  // one chunk of inputs, reused for every chunk
+
+  // --latency: first make sure that this processor waits (see PROBE_CALLS).
+  std::vector<LatencyProbe> probes;
+  bool latency_verified = true;
+  for (int p = 0; p < NUM_PREDS; p++) {
+    if (settings.mode != Mode::Latency || settings.manifest_only || !contains(preds, PRED_NAME[p])) {
+      continue;
+    }
+    bool selected = false;
+    for (const WorkloadSpec& workload : *settings.workloads) {
+      selected = selected || (workload.calls[p] != 0 && contains(workloads, workload.name));
+    }
+    if (!selected) continue;
+    LatencyProbe probe;
+    std::string error;
+    if (!probe_latency(settings, counters, read_overhead, static_cast<Pred>(p), buffer, &probe,
+                       &error)) {
+      std::fprintf(stderr, "ERROR: latency probe of %s: %s\n", PRED_NAME[p], error.c_str());
+      return EXIT_CHECKSUM;
+    }
+    probes.push_back(probe);
+    if (!counters.has_cycles) continue;
+    if (!probe.valid) {
+      latency_verified = false;
+    } else if (probe.shuffled < PROBE_MIN_RATIO * probe.random_order) {
+      std::fprintf(stderr,
+                   "ERROR: --latency: this processor lets the calls of the latency loop overlap. "
+                   "Around the `overhead` implementation the loop of %s takes %.2f cycles per call "
+                   "on shuffled cases and %.2f on %ld cases in a random order, which no predictor "
+                   "of addresses can follow. Nothing was measured.\n",
+                   PRED_NAME[p], probe.shuffled, probe.random_order, PROBE_SLOTS);
+      return EXIT_CHECKSUM;
+    }
+  }
+
   for (const WorkloadSpec& workload : *settings.workloads) {
     if (!settings.end_to_end) break;
     if (workload.dimension == 0 || !contains(workloads, workload.name)) continue;
@@ -1028,6 +1189,12 @@ int main(int argc, char** argv) {
     print_manifest(results);
     return 0;
   }
+  if (!latency_verified) {
+    // Not known whether the calls overlapped: no result of this process counts.
+    for (Result& result : results) result.valid = false;
+    std::fprintf(stderr, "INVALID: --latency: too many chunks of the latency probe were disturbed "
+                         "to tell whether this processor waits for the results\n");
+  }
 
   if (out_path) {
     std::FILE* out = std::fopen(out_path, "w");
@@ -1035,11 +1202,12 @@ int main(int argc, char** argv) {
       std::fprintf(stderr, "cannot write %s\n", out_path);
       return EXIT_USAGE;
     }
-    write_json(out, settings, counters, read_overhead, machine, qos, command_line, results);
+    write_json(out, settings, counters, read_overhead, machine, qos, command_line, probes, results);
     std::fclose(out);
-    print_table(settings, counters, results);
+    print_table(settings, counters, probes, results);
   } else {
-    write_json(stdout, settings, counters, read_overhead, machine, qos, command_line, results);
+    write_json(stdout, settings, counters, read_overhead, machine, qos, command_line, probes,
+               results);
   }
 
   bool all_valid = true, all_checksums = true;
