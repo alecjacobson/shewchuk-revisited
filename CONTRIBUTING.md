@@ -7,7 +7,11 @@ Speed comes second, and is claimed only when it has been measured.
 This page says what a change has to bring with it. The rules are those of
 [docs/exactness.md](docs/exactness.md), [docs/testing.md](docs/testing.md),
 [docs/benchmarking.md](docs/benchmarking.md) and the roadmap (issue #53),
-collected in one place.
+collected in one place. Two of them are written in none of those and are the
+practice of the merged pull requests that changed exactness-critical code
+(#60, #71, #76, #77): the code is tied to its derivation by `static_assert`s
+(point 2 of the proof gate), and a pull request that adds a check shows that
+the check can fail.
 
 ## What kind of change is it?
 
@@ -41,9 +45,14 @@ change of the first kind above needs all of this:
    cannot drift apart. The existing proofs do it this way: the bounds are
    computed by `constexpr` code that mirrors the lemmas
    (`src/filter_guard.h`, `src/integer_stage.h`), and the constants are
-   asserted against them. A guard floor below the derived one, a tier limit
-   one bit too wide or an error-bound constant that is not the value of its
-   formula does not compile.
+   asserted against them. A guard floor below the derived one, a formula
+   for the tier limits that admits one bit too many or an error-bound
+   constant that is not the value of its formula does not compile. Not
+   everything is tied yet: the comparisons that select a tier compile with
+   a limit one bit too wide (the missing assertion is on issue #66), and so
+   does a wrong step in the run-time arithmetic of the guard.
+   [docs/mutation.md](docs/mutation.md) lists, mutant by mutant, what an
+   assertion stops and what it does not.
 3. **The tests.** Zero sign mismatches against the exact oracle on a corpus
    that reaches every stage and every route ([docs/testing.md](docs/testing.md)).
    The gates `library.stages` and `library.input_domain` require each stage
@@ -97,8 +106,9 @@ If the change is also meant to be faster, the benchmark rule applies as well.
 ## The recorded hashes
 
 `tests/corpus.h` records, per tier, a hash of the generated inputs, of the
-values the reference returns and of the values the library returns. They are
-the same for every compiler, optimization level and platform tested.
+values the reference returns and of the values the library returns. With
+contraction off they are the same for every compiler, optimization level and
+platform tested.
 
 - They change only on purpose: when the generators change, and the library's
   also when a change to the library is meant to change returned values, which

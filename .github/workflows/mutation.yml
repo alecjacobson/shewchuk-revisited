@@ -24,11 +24,18 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# The jobs read the repository and upload artifacts; nothing is written back.
+permissions:
+  contents: read
+
 jobs:
   # The list is cut into as many parts as this matrix has entries. With 156
   # mutants a part takes 12 to 26 minutes with clang and 21 to 38 with GCC. A
   # part that runs out of its time budget of 45 minutes fails (exit status 3)
-  # instead of being cut off; the remedy is one more entry here.
+  # instead of being cut off; the remedy is one more entry here. --time-limit
+  # is for one pass over one mutant (its build and its tests); a pass that
+  # hits it is an error of that mutant and fails the part, it is never a
+  # verdict.
   mutants:
     name: mutants, part ${{ matrix.shard }}
     runs-on: ubuntu-latest

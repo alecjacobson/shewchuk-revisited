@@ -6,6 +6,7 @@
     tools/mutation.py run [--only PATTERN] [--shard I/N] [--jobs N] ...
     tools/mutation.py merge SHARD.json ... [--url URL]
     tools/mutation.py report [--check]
+    tools/mutation.py clean [--work DIRECTORY]
 
 A mutant is a small wrong edit of the library's source, described in
 tools/mutants.json: a file, a text that must occur in it exactly once, and
@@ -22,31 +23,51 @@ tree, never to the working tree, and records for each one
      return a wrong result (a sign that is not the exact one, or a value
      that is not finite) and which crashed. A test can also fail because a
      value, a route, a count or a restated constant is not what it expects,
-     which pins the code without showing that the mutant is wrong;
+     which pins the code without showing that the mutant is wrong. Only a
+     test that ran to its end and that ctest reported as failed counts. A
+     test that ctest stopped at the test's own time limit is recorded apart,
+     and a mutant on which that happens and no test fails has no verdict;
   3. whether the object code of the shipped library changed at all.
 
 `merge` joins the result files of the shards of one run into
 docs/mutation-results.json, and `report` writes the table and the score of
 docs/mutation.md from that file and the notes of tools/mutants.json.
 `report --check` (the test `mutation.table`) fails if the page is not what
-the two files give, or if they do not list the same mutants.
+the two files give, if they do not list the same mutants, or if a mutant's
+edits are not the ones that were run.
 
-A mutant that does not apply exactly once, or that fails to compile for a
-reason other than a static_assert, is an error: it is reported and the
-command fails. It is never skipped.
+These are errors: a mutant that does not apply exactly once; one that fails
+to compile for a reason other than a static_assert; a build or a test run
+that a cap of the harness stopped (the tests that had not finished have no
+verdict, so the mutant has none). An error is reported, the command fails,
+and the result is neither kept for a later run nor accepted by `merge` and
+`report`. A mutant is never skipped.
 
 The run is deterministic (one mutant at a time, verdicts by ctest's test
 order, the assertions sorted) and resumable: results are kept in the work
 directory under the digest of the tree, of the mutant and of the build, and
-a later run judges only what is missing.
+a later run judges only what is missing (--again judges the selected mutants
+once more).
 
-Caps: --jobs (parallel compilations and tests, default 4), --time-limit
-(seconds per mutant, default 900), --memory-limit-mb (resident memory of
-any one process, default 1024), --max-seconds (start no further mutant
-after this long; exit status 3 if some are left).
+The work directory (--work, default build-mutation in the repository) is
+the only place `run` writes to. It has to be a directory the harness made
+(it holds the file "made-by-mutation.py"), a new one or an empty one; the
+repository, a directory that contains it and a place inside it that git
+does not ignore are refused. One run at a time uses a work directory.
+`clean` removes what the harness put there.
 
-Needs git, CMake 3.20, make, and GCC or clang. Exit status: 0 done, 1 a
-mutant or the unmutated tree is in error, 2 usage, 3 stopped by
+Caps: --jobs (parallel compilations and tests, default 4); --time-limit
+(seconds for one pass over one mutant, its build and its tests, default
+900; a mutant that a static_assert stops takes two passes, and the build
+and the tests of the unmutated tree, once per work directory and kind of
+build, may take four times as long); --memory-limit-mb (resident memory of
+any one process, default 1024); --max-seconds (start no further mutant
+after this long; exit status 3 if some are left). SIGINT, SIGTERM and
+SIGHUP stop the run and the build or the tests it is waiting for.
+
+Needs git, CMake 3.20, make, GCC or clang, and (`run`, `clean`) a POSIX
+system. Exit status: 0 done, 1 a mutant or the unmutated tree is in error,
+2 usage (also: a work directory that is refused or in use), 3 stopped by
 --max-seconds with mutants left.
 """
 import argparse
@@ -70,11 +91,20 @@ RESULTS_FILE = "docs/mutation-results.json"
 TABLE_FILE = "docs/mutation.md"
 BEGIN, END = "<!-- mutation-table:begin -->", "<!-- mutation-table:end -->"
 # Bumped when a change to this file changes what a recorded result means.
-HARNESS_VERSION = 1
+# 2: "failed" holds only the tests that ctest reported as failed; a test that
+# ctest stopped at its time limit is in "timed_out"; a test run that a cap of
+# the harness stopped is an error, not a record.
+HARNESS_VERSION = 2
 # Files that take no part in the build or in a test the harness runs: a
 # change to them leaves recorded results valid.
 NOT_BUILT_PREFIXES = ("docs/", ".github/")
-NOT_BUILT_FILES = (MUTANTS_FILE, "tools/mutation.py")
+NOT_BUILT_FILES = (MUTANTS_FILE, "tools/mutation.py", "tools/test_mutation.py")
+# The work directory: the file that says the harness made it, the file that
+# is locked while a run uses it, and everything else the harness puts there.
+WORK_MARKER = "made-by-mutation.py"
+WORK_LOCK = "lock"
+WORK_ENTRIES = ("src", "build", "build-no-static-assert", "logs", "no_static_assert.h",
+                "state.json", "state.json.part", "results.json", "results.json.part")
 # The harness's own consistency check is about the published table, which no
 # mutant of the source can change.
 EXCLUDED_TESTS = "^mutation[.]"
@@ -98,7 +128,11 @@ WRONG_RESULT = re.compile("|".join(mark[2] for mark in WRONG_RESULT_MARKS), re.M
 
 
 class HarnessError(Exception):
-    pass
+    """A mutant, the unmutated tree or a result is in error (exit status 1)."""
+
+
+class UsageError(HarnessError):
+    """The command line asks for something the harness does not do (exit status 2)."""
 
 
 # ---------------------------------------------------------------------------
@@ -212,12 +246,12 @@ def selected(mutants, options):
     if patterns:
         for pattern in patterns:
             if not any(fnmatch.fnmatchcase(m["id"], pattern) for m in mutants):
-                raise HarnessError(f"--only {pattern}: no mutant has such an id")
+                raise UsageError(f"--only {pattern}: no mutant has such an id")
         chosen = [m for m in chosen if any(fnmatch.fnmatchcase(m["id"], p) for p in patterns)]
     if options.shard:
         match = re.fullmatch(r"(\d+)/(\d+)", options.shard)
         if not match or not int(match.group(1)) < int(match.group(2)):
-            raise HarnessError("--shard I/N needs 0 <= I < N")
+            raise UsageError("--shard I/N needs 0 <= I < N")
         index, count = int(match.group(1)), int(match.group(2))
         chosen = [m for position, m in enumerate(chosen) if position % count == index]
     return chosen
@@ -311,6 +345,83 @@ def run_capped(command, cwd, log, deadline, memory_mb):
     return process.returncode, output, cap
 
 
+def stop_on_signals():
+    """SIGTERM and SIGHUP end the harness the way SIGINT does: as an exception
+    in the main thread, so that run_capped() kills the command it is waiting
+    for with all its processes (a build that outlived the harness would run
+    on with no cap on it) and the mutated files of the copy are restored. The
+    exit status is 128 plus the signal's number."""
+    signals = [getattr(signal, name) for name in ("SIGTERM", "SIGHUP") if hasattr(signal, name)]
+
+    def stop(number, frame):
+        for other in signals:  # a second signal must not interrupt the cleaning up
+            signal.signal(other, signal.SIG_IGN)
+        print(f"mutation.py: stopped by signal {number}", file=sys.stderr)
+        raise SystemExit(128 + number)
+
+    for number in signals:
+        signal.signal(number, stop)
+
+
+# ---------------------------------------------------------------------------
+# The work directory
+# ---------------------------------------------------------------------------
+
+def contains(directory, path):
+    """Whether `path` is `directory` or lies inside it (both resolved)."""
+    return path == directory or path.startswith(directory.rstrip(os.sep) + os.sep)
+
+
+def claim_work_directory(work, root):
+    """Makes `work` the harness's own directory, or refuses. The harness
+    deletes and overwrites files there, so it must be a directory that the
+    harness made (it holds the marker file), a new one or an empty one, and it
+    must not be the repository, contain it, or be a part of it that git does
+    not ignore (its files would be taken for files of the tree)."""
+    if re.search(r"\s", work):
+        raise UsageError(f"the work directory may not contain white space: {work}")
+    if contains(work, root):
+        raise UsageError(f"the work directory may not be the repository or a directory that "
+                         f"contains it: {work}")
+    if contains(root, work):
+        inside = os.path.join(os.path.relpath(work, root), WORK_MARKER)
+        ignored = subprocess.run(["git", "-C", root, "check-ignore", "-q", "--", inside],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+        if ignored != 0:
+            raise UsageError(f"the work directory is inside the repository and git does not "
+                             f"ignore it: {work}")
+    marker = os.path.join(work, WORK_MARKER)
+    if os.path.lexists(work):
+        if os.path.islink(work) or not os.path.isdir(work):
+            raise UsageError(f"the work directory is not a directory: {work}")
+        if not os.path.isfile(marker) and os.listdir(work):
+            raise UsageError(f"{work} is not empty and was not made by this harness (it has no "
+                             f"file \"{WORK_MARKER}\"): the harness deletes files in its work "
+                             f"directory, so name a new or an empty one")
+    os.makedirs(work, exist_ok=True)
+    if not os.path.isfile(marker):
+        write_text(marker, "The work directory of tools/mutation.py: a copy of the tree, its "
+                           "builds, logs and results.\n`tools/mutation.py clean --work "
+                           "DIRECTORY` removes them.\n")
+
+
+def lock_work_directory(work):
+    """One run at a time: returns the open, locked lock file of the work
+    directory. The lock ends with the process."""
+    import fcntl  # POSIX only, as `run` is; `report` has to work everywhere
+    handle = open(os.path.join(work, WORK_LOCK), "a+")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        handle.close()
+        raise UsageError(f"another tools/mutation.py is using the work directory {work}")
+    return handle
+
+
+def work_directory(options, root):
+    return os.path.realpath(options.work or os.path.join(root, "build-mutation"))
+
+
 # ---------------------------------------------------------------------------
 # Reading the compiler and ctest
 # ---------------------------------------------------------------------------
@@ -379,14 +490,30 @@ def first_error(output, source):
 
 
 def test_verdicts(output):
-    """{test name: (number, "passed" | "skipped" | "failed" | "crashed")} from
-    ctest's output. "crashed": the test process was ended by a signal."""
+    """{test name: (number, verdict)} from ctest's output, for the tests that
+    ctest reported on. The verdict is "passed", "skipped", "failed" (the test
+    ran to its end and did not pass), "crashed" (the test process was ended by
+    a signal), "timed_out" (ctest stopped the test at the test's own time
+    limit) or "not_run" (ctest could not start it). A status that is none of
+    these is an error: it is not taken for a failure."""
     verdicts = {}
     for number, name, status in TEST_LINE.findall(output):
-        status = status.replace("*", " ").strip()
-        verdicts[name] = (int(number), "passed" if status == "Passed" else
-                          "skipped" if status.startswith("Skipped") else
-                          "crashed" if "Exception" in status or "aborted" in status else "failed")
+        status = " ".join(status.replace("*", " ").split())
+        if status == "Passed":
+            verdict = "passed"
+        elif status.startswith("Skipped"):
+            verdict = "skipped"
+        elif status.startswith("Not Run"):
+            verdict = "not_run"
+        elif status.startswith("Timeout"):
+            verdict = "timed_out"
+        elif "Exception" in status or "aborted" in status:
+            verdict = "crashed"
+        elif status.startswith("Failed"):
+            verdict = "failed"
+        else:
+            raise HarnessError(f"ctest's verdict on the test {name} was not understood: {status!r}")
+        verdicts[name] = (int(number), verdict)
     return verdicts
 
 
@@ -436,16 +563,26 @@ class Scratch:
     BUILDS = ("normal", "static_asserts_off")
 
     def __init__(self, options, root):
-        self.options, self.root = options, root
-        self.work = os.path.realpath(options.work or os.path.join(root, "build-mutation"))
-        if re.search(r"\s", self.work):
-            raise HarnessError(f"the work directory may not contain white space: {self.work}")
+        """Claims and locks the work directory (see claim_work_directory):
+        nothing below writes or deletes outside it."""
+        self.options, self.root = options, os.path.realpath(root)
+        self.work = work_directory(options, self.root)
         self.source = os.path.join(self.work, "src")
         self.logs = os.path.join(self.work, "logs")
         self.state_file = os.path.join(self.work, "state.json")
         self.results_file = os.path.join(self.work, "results.json")
-        self.files = tree_files(root)
-        self.tree = tree_digest(root, self.files)
+        claim_work_directory(self.work, self.root)
+        self.lock = lock_work_directory(self.work)
+        if os.path.islink(self.source):
+            raise UsageError(f"the copy of the tree is a symbolic link: {self.source}")
+        self.files = tree_files(self.root)
+        inside = [file for file in self.files
+                  if contains(self.work, os.path.realpath(os.path.join(self.root, file)))]
+        if inside:
+            raise UsageError(f"files of the tree lie in the work directory {self.work}: "
+                             + ", ".join(inside[:3]))
+        self.tree = tree_digest(self.root, self.files)
+        os.makedirs(self.logs, exist_ok=True)
         self.ready = {}
 
     # -- files ---------------------------------------------------------------
@@ -470,7 +607,9 @@ class Scratch:
 
     def sync(self):
         """Makes the copy equal to the working tree, touching only files whose
-        content differs (a file left mutated by an interrupted run is one)."""
+        content differs (a file left mutated by an interrupted run is one).
+        Files of the copy that the tree does not have are deleted: the copy
+        is the harness's own, in a work directory that __init__ has claimed."""
         wanted = set(self.files)
         for directory, _, names in os.walk(self.source):
             for name in names:
@@ -522,8 +661,11 @@ class Scratch:
         return status == 0, output
 
     def test(self, kind, log, deadline):
-        """({name: (number, verdict)}, {name: what a failed test printed}, cap)
-        of the quick tier."""
+        """({name: (number, verdict)}, {name: what a test that did not pass
+        printed}) of the quick tier: a verdict for every test, or an error.
+        Tests that a cap of the harness cut off have no verdict, and those
+        that had not started are not even in ctest's output, so a test run
+        that a cap stopped says nothing about what was tested."""
         directory = self.build_directory(kind)
         last = os.path.join(directory, "Testing", "Temporary", "LastTest.log")
         if os.path.isfile(last):
@@ -531,11 +673,14 @@ class Scratch:
         command = ["ctest", "--test-dir", directory, "-j", str(self.options.jobs),
                    "-E", EXCLUDED_TESTS]
         status, output, cap = self.command(command, directory, log, deadline)
+        if cap:
+            done = len(TEST_LINE.findall(output))
+            raise HarnessError(f"the tests were stopped by {cap} after {done} of them had "
+                               "finished: no verdict (see --time-limit and --memory-limit-mb)")
         verdicts = test_verdicts(output)
         total = TEST_TOTAL.search(output)
-        if not cap and (not total or int(total.group(1)) != len(verdicts) or
-                        (status == 0) != all(v in ("passed", "skipped")
-                                             for _, v in verdicts.values())):
+        if (not total or int(total.group(1)) != len(verdicts) or
+                (status == 0) != all(v in ("passed", "skipped") for _, v in verdicts.values())):
             raise HarnessError("ctest's output was not understood; see "
                                + os.path.join(self.logs, log + ".log"))
         printed = {}
@@ -547,7 +692,7 @@ class Scratch:
         with open(os.path.join(self.logs, log + ".log"), "a", encoding="utf-8") as out:
             for name, text in printed.items():
                 out.write(f"--- {name} ---\n{text[:20000]}\n")
-        return verdicts, printed, cap
+        return verdicts, printed
 
     def library_object(self, kind):
         """(path, sha256) of the object file of the shipped library."""
@@ -613,12 +758,15 @@ class Scratch:
             raise HarnessError(f"the unmutated tree does not build ({kind}):\n{output[-3000:]}")
         record = state.get(kind)
         if not record:
-            verdicts, _, cap = self.test(kind, log, deadline)
-            failed = sorted(name for name, (_, verdict) in verdicts.items()
+            try:
+                verdicts, _ = self.test(kind, log, deadline)
+            except HarnessError as error:
+                raise HarnessError(f"the unmutated tree ({kind}): {error}")
+            failed = sorted(f"{name} ({verdict})" for name, (_, verdict) in verdicts.items()
                             if verdict not in ("passed", "skipped"))
-            if cap or failed:
+            if failed:
                 raise HarnessError(f"the unmutated tree fails its tests ({kind}): "
-                                   + (f"stopped by {cap}" if cap else ", ".join(failed)))
+                                   + ", ".join(failed))
             ordered = sorted(verdicts, key=lambda name: verdicts[name][0])
             record = {"passed": [n for n in ordered if verdicts[n][1] == "passed"],
                       "skipped": [n for n in ordered if verdicts[n][1] == "skipped"]}
@@ -654,21 +802,38 @@ class Scratch:
 
     # -- one mutant ----------------------------------------------------------
     def tests_of(self, kind, log, deadline, base):
-        """What the tests say about the mutant built in that build directory."""
-        verdicts, printed, cap = self.test(kind, log, deadline)
-        failed = [name for name in base["passed"] if verdicts.get(name, (0, ""))[1] != "passed"]
-        result = {"build": kind, "outcome": "killed" if failed else "survives", "failed": failed,
-                  # The failed tests that saw a predicate return a wrong result,
-                  # and those that crashed.
-                  "wrong_results": [name for name in failed
-                                    if WRONG_RESULT.search(printed.get(name, ""))],
-                  "crashed": [name for name in failed
-                              if verdicts.get(name, (0, ""))[1] == "crashed"]}
-        if cap:
-            result["stopped_by"] = cap
-            if not failed:
-                raise HarnessError(f"the tests were stopped by {cap} before one of them failed")
-        return result
+        """What the tests say about the mutant built in that build directory.
+        `base` is the record of the unmutated tree in the same build directory.
+
+        "failed" are the tests that pass on the unmutated tree and that ctest
+        reported as failed on the mutant, crashes included: tests that ran to
+        their end. A test that ctest stopped at the test's own time limit is
+        in "timed_out": the mutant may hang it, or the machine may have been
+        too slow, and the harness cannot tell which. The outcome is "killed"
+        if a test failed, "timed_out" (no verdict) if none failed and one was
+        stopped, "survives" if every test passed. Anything else is an error."""
+        verdicts, printed = self.test(kind, log, deadline)
+        expected = base["passed"] + base["skipped"]
+        if sorted(verdicts) != sorted(expected):
+            raise HarnessError("ctest did not report on the tests of the unmutated tree: "
+                               + ", ".join(sorted(set(verdicts) ^ set(expected))))
+        of = {name: verdicts[name][1] for name in base["passed"]}
+        unexpected = [f"{name} ({verdict})" for name, verdict in of.items()
+                      if verdict not in ("passed", "failed", "crashed", "timed_out")]
+        if unexpected:
+            raise HarnessError("tests that pass on the unmutated tree neither passed nor "
+                               "failed: " + ", ".join(unexpected))
+        failed = [name for name in base["passed"] if of[name] in ("failed", "crashed")]
+        timed_out = [name for name in base["passed"] if of[name] == "timed_out"]
+        return {"build": kind,
+                "outcome": "killed" if failed else "timed_out" if timed_out else "survives",
+                "failed": failed,
+                # The failed tests that saw a predicate return a wrong result,
+                # and those that crashed.
+                "wrong_results": [name for name in failed
+                                  if WRONG_RESULT.search(printed.get(name, ""))],
+                "crashed": [name for name in failed if of[name] == "crashed"],
+                "timed_out": timed_out}
 
     def require_fresh_objects(self, kind, files, written):
         """Every object file that depends on one of `files` (by the
@@ -767,11 +932,17 @@ def describe(result):
         first = result["compile"]["asserts"][0]
         parts.append(f"stopped by static_assert({first['expression']}) in {first['file']}")
     tests = result["tests"]
+    stopped = (f"ctest stopped {', '.join(tests['timed_out'])} at the time limit of the test"
+               if tests.get("timed_out") else "")
     if tests["outcome"] == "killed":
         more = f" and {len(tests['failed']) - 1} more" if len(tests["failed"]) > 1 else ""
         seen = ("wrong results seen" if tests["wrong_results"] else
                 "a test crashed" if tests["crashed"] else "no wrong result seen")
         parts.append(f"killed by {tests['failed'][0]}{more} ({seen})")
+        if stopped:
+            parts.append(stopped)
+    elif tests["outcome"] == "timed_out":
+        parts.append(f"NO VERDICT: no test failed, and {stopped}")
     elif tests["outcome"] == "survives":
         parts.append("SURVIVES the tests")
     else:
@@ -815,6 +986,55 @@ def load_results(path):
         return json.load(file)
 
 
+def in_order_of(names, tests):
+    """Whether `names` are some of `tests`, each once, in the order of `tests`."""
+    return names == [name for name in tests if name in set(names)]
+
+
+def record_problems(result, tests):
+    """Why a recorded result is not one that this version of the harness
+    writes for a mutant it has judged; [] if it is one. `tests` are the tests
+    of the run, in ctest's order. `run` keeps only such records for a later
+    run, and `merge` and `report` accept no others."""
+    if "error" in result:
+        return [f"the recorded result is an error: {result['error']}"]
+    problems = []
+    try:
+        record, stopped = result["tests"], result["compile"]
+        for key in ("id", "group", "description", "edits"):
+            if not isinstance(result[key], str):
+                problems.append(f"\"{key}\" is not a text")
+        if stopped is not None and not (stopped["asserts"] and stopped["asserts"][0]["file"]
+                                        and stopped["count"] >= 1):
+            problems.append("stopped at compile time, and no static_assert is named")
+        if record["build"] != ("static_asserts_off" if stopped else "normal"):
+            problems.append(f"the tests ran on the build \"{record['build']}\"")
+        if "stopped_by" in record:
+            problems.append(f"the tests were stopped by {record['stopped_by']}: that is no "
+                            "verdict on the mutant")
+        if record["outcome"] == "not_built":
+            if not stopped or not isinstance(record["error"], str):
+                problems.append("\"not_built\" is the outcome of a mutant that a static_assert "
+                                "stops and that does not build without it either")
+            return problems
+        failed, timed_out = record["failed"], record["timed_out"]
+        if (not in_order_of(failed, tests) or not in_order_of(timed_out, tests)
+                or set(failed) & set(timed_out)):
+            problems.append("\"failed\" and \"timed_out\" are not tests of the run, each once, "
+                            "in ctest's order")
+        for key in ("wrong_results", "crashed"):
+            if not in_order_of(record[key], failed):
+                problems.append(f"\"{key}\" names tests that did not fail")
+        outcome = "killed" if failed else "timed_out" if timed_out else "survives"
+        if record["outcome"] != outcome:
+            problems.append(f"the outcome \"{record['outcome']}\" is not the one its tests give "
+                            f"(\"{outcome}\")")
+    except (KeyError, IndexError, TypeError, AttributeError) as error:
+        problems.append(f"not a record of this version of the harness "
+                        f"({type(error).__name__}: {error})")
+    return problems
+
+
 def save_results(path, run, results):
     document = {"format": HARNESS_VERSION, "run": run, "mutants": results}
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
@@ -828,10 +1048,9 @@ def command_run(options):
     started = time.monotonic()
     data = load_mutants()
     chosen = selected(data["mutants"], options)
-    scratch = Scratch(options, ROOT)
     # Every mutant of the whole list must apply before anything is built.
     command_verify(options)
-    os.makedirs(scratch.logs, exist_ok=True)
+    scratch = Scratch(options, ROOT)
     scratch.sync()
     base = scratch.prepare("normal")
     commit, dirty = git_commit(ROOT)
@@ -841,15 +1060,18 @@ def command_run(options):
            "object_code_reproducible": base["object_reproducible"],
            "configuration": scratch.configuration()}
     # Results of earlier runs on the same tree with the same build, by id.
-    # They stay in the work directory's file whatever this run selects.
+    # They stay in the work directory's file whatever this run selects. An
+    # error is not a result: such a mutant is judged again.
     store = {}
     try:
         previous = load_results(scratch.results_file)
-        if all(previous["run"].get(key) == run[key] for key in ("tree", "configuration", "compiler")):
+        if previous["format"] == HARNESS_VERSION and all(
+                previous["run"].get(key) == run[key]
+                for key in ("tree", "configuration", "compiler", "tests")):
             digests = {mutant["id"]: edits_digest(mutant) for mutant in data["mutants"]}
             store = {r["id"]: r for r in previous["mutants"]
-                     if "error" not in r and digests.get(r["id"]) == r["edits"]}
-    except (OSError, ValueError, KeyError):
+                     if not record_problems(r, run["tests"]) and digests.get(r["id"]) == r["edits"]}
+    except (OSError, ValueError, KeyError, TypeError):
         pass
 
     def save(path, ids):
@@ -860,7 +1082,7 @@ def command_run(options):
     print(f"{len(chosen)} mutants; {base['compiler']}; {len(base['passed'])} tests "
           f"({len(base['skipped'])} skipped); work directory {scratch.work}", flush=True)
     for number, mutant in enumerate(chosen, 1):
-        old = store.get(mutant["id"])
+        old = None if options.again else store.get(mutant["id"])
         if old:
             old.update(description=mutant["description"], group=mutant["group"])
             print(f"[{number}/{len(chosen)}] {mutant['id']}: (kept) {describe(old)}", flush=True)
@@ -884,6 +1106,11 @@ def command_run(options):
     if options.out:
         save(options.out, {mutant["id"] for mutant in chosen})
     print(f"results: {options.out or scratch.results_file}")
+    undecided = [mutant["id"] for mutant in chosen
+                 if store.get(mutant["id"], {}).get("tests", {}).get("outcome") == "timed_out"]
+    if undecided:
+        print("no verdict (no test failed, and ctest stopped a test at the test's time limit): "
+              + ", ".join(undecided) + "; --again judges them once more")
     if errors:
         raise HarnessError(f"{errors} mutants are in error (see above)")
     if left:
@@ -897,6 +1124,8 @@ def command_merge(options):
     run, merged = None, {}
     for path in options.results:
         document = load_results(path)
+        if document.get("format") != HARNESS_VERSION:
+            raise HarnessError(f"{path}: {other_version(document)}")
         if run is None:
             run = document["run"]
         for key in ("tree", "commit", "compiler", "system", "tests", "skipped", "configuration"):
@@ -913,6 +1142,12 @@ def command_merge(options):
     if missing or extra:
         raise HarnessError("the result files do not cover the list: "
                            f"missing {missing or 'none'}, not in the list {extra or 'none'}")
+    # Nothing is written unless every mutant has a result that `report` takes.
+    problems = [f"{name}: {problem}" for name in wanted
+                for problem in record_problems(merged[name], run["tests"])]
+    if problems:
+        raise HarnessError("results that are not a verdict on their mutant (nothing was "
+                           "written):\n  " + "\n  ".join(problems))
     run = {key: value for key, value in run.items() if key != "configuration"}
     run["date"] = options.date or datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d")
     if options.url:
@@ -920,9 +1155,41 @@ def command_merge(options):
     out = options.out or os.path.join(ROOT, RESULTS_FILE)
     save_results(out, run, [merged[name] for name in wanted])
     print(f"{len(wanted)} results: {out}")
-    errors = [name for name in wanted if "error" in merged[name]]
-    if errors:
-        raise HarnessError("mutants in error: " + ", ".join(errors))
+
+
+def other_version(document):
+    return (f"made by version {document.get('format')} of the harness's records, and this is "
+            f"version {HARNESS_VERSION}: run the mutants again")
+
+
+def command_clean(options):
+    """Removes what the harness put into its work directory, and the
+    directory if nothing else is in it. Refuses a directory without the
+    harness's marker file, and one that a run is using."""
+    work = work_directory(options, ROOT)
+    if not os.path.lexists(work):
+        print(f"nothing to remove: {work} does not exist")
+        return
+    if os.path.islink(work) or not os.path.isfile(os.path.join(work, WORK_MARKER)):
+        raise UsageError(f"{work} was not made by this harness (it has no file "
+                         f"\"{WORK_MARKER}\"): nothing was removed")
+    lock = lock_work_directory(work)
+    for entry in WORK_ENTRIES:
+        path = os.path.join(work, entry)
+        if os.path.isdir(path) and not os.path.islink(path):
+            shutil.rmtree(path)
+        elif os.path.lexists(path):
+            os.remove(path)
+    others = sorted(set(os.listdir(work)) - {WORK_MARKER, WORK_LOCK})
+    if others:
+        print(f"removed the harness's files in {work}; left alone, not the harness's: "
+              + ", ".join(others))
+    else:
+        os.remove(os.path.join(work, WORK_LOCK))
+        os.remove(os.path.join(work, WORK_MARKER))
+        os.rmdir(work)
+        print(f"removed {work}")
+    lock.close()
 
 
 # ---------------------------------------------------------------------------
@@ -938,12 +1205,17 @@ def code(text):
 
 
 def tests_cell(tests, limit=6):
-    """The failing tests in ctest's order; in bold those that saw a wrong result."""
+    """The failing tests in ctest's order, in bold those that saw a wrong
+    result; then, apart, the tests that ctest stopped at their time limit."""
     names = [f"**{code(name)}**" if name in tests["wrong_results"] else
              f"{code(name)} (crashed)" if name in tests["crashed"] else code(name)
              for name in tests["failed"][:limit]]
     more = len(tests["failed"]) - len(names)
-    return ", ".join(names) + (f" and {more} more" if more > 0 else "")
+    parts = [", ".join(names) + (f" and {more} more" if more > 0 else "")] if names else []
+    if tests["timed_out"]:
+        parts.append("stopped at the test's time limit: "
+                     + ", ".join(code(name) for name in tests["timed_out"]))
+    return "; ".join(parts)
 
 
 def render(data, document):
@@ -955,13 +1227,18 @@ def render(data, document):
     origin = {mutant["id"]: mutant.get("from", "") for mutant in mutants}
     rows = [results[mutant["id"]] for mutant in mutants]
     stopped = [r for r in rows if r["compile"]]
+    # The assertions are recorded with those of src/ first: if the first one
+    # is in a test's source, no assertion of the library fired.
+    stopped_library = [r for r in stopped if r["compile"]["asserts"][0]["file"].startswith("src/")]
     killed = [r for r in rows if r["tests"]["outcome"] == "killed"]
     killed_wrong = [r for r in killed if r["tests"]["wrong_results"]]
     killed_crash = [r for r in killed if r["tests"]["crashed"] and not r["tests"]["wrong_results"]]
     unjudged = [r for r in rows if r["tests"]["outcome"] == "not_built"]
+    undecided = [r for r in rows if r["tests"]["outcome"] == "timed_out"]
     alive = [r for r in rows if r["tests"]["outcome"] == "survives"]
     alive_stopped = [r for r in alive if r["compile"]]
     alive_free = [r for r in alive if not r["compile"]]
+    stopped_somehow = [r for r in rows if r["compile"] or r["tests"]["outcome"] == "killed"]
     total = len(rows)
 
     def share(count):
@@ -986,6 +1263,9 @@ def render(data, document):
         "| | mutants |",
         "|---|--:|",
         f"| stopped at compile time by a `static_assert` | {len(stopped)} |",
+        f"| &nbsp;&nbsp;of those, by an assertion of the library (`src/`) | {len(stopped_library)} |",
+        "| &nbsp;&nbsp;of those, only by an assertion in the source of a test: the library alone "
+        f"compiles | {len(stopped) - len(stopped_library)} |",
         f"| killed by the tests | {len(killed)} |",
         f"| &nbsp;&nbsp;of those, a test saw a wrong result | {len(killed_wrong)} |",
         f"| &nbsp;&nbsp;of those, no wrong result seen, but a test crashed | {len(killed_crash)} |",
@@ -996,13 +1276,16 @@ def render(data, document):
         f"| &nbsp;&nbsp;of those, stopped by a `static_assert` | {len(alive_stopped)} |",
         f"| &nbsp;&nbsp;of those, stopped by nothing | {len(alive_free)} |",
     ]
+    if undecided:
+        lines.append("| no verdict of the tests: none failed, and ctest stopped one at the "
+                     f"test's time limit | {len(undecided)} |")
     if unjudged:
         lines.append("| not judged by the tests: does not build even with every `static_assert` "
                      f"disabled | {len(unjudged)} |")
     lines += [
         "",
         f"The tests alone kill {share(len(killed))}, {share(len(killed_wrong))} by a wrong result. "
-        f"The tests and the `static_assert`s together stop {share(total - len(alive_free))}.",
+        f"The tests and the `static_assert`s together stop {share(len(stopped_somehow))}.",
         "",
     ]
     for group in data["groups"]:
@@ -1028,6 +1311,8 @@ def render(data, document):
                 seen = ("wrong results" if tests["wrong_results"] else
                         "crash" if tests["crashed"] else "no wrong result")
                 verdict, failing = f"killed, {seen}{same}", tests_cell(tests)
+            elif tests["outcome"] == "timed_out":
+                verdict, failing = "**no verdict**" + same, tests_cell(tests)
             elif tests["outcome"] == "survives":
                 verdict, failing = "**survives**" + same, ""
             else:
@@ -1038,10 +1323,12 @@ def render(data, document):
         lines.append("")
 
     lines += ["### Mutants the tests do not kill", ""]
-    if not alive:
+    if not alive and not undecided:
         lines += ["None.", ""]
     for title, members in (("Stopped by a `static_assert` only", alive_stopped),
-                           ("Stopped by nothing", alive_free)):
+                           ("Stopped by nothing", alive_free),
+                           ("No verdict: no test failed, and ctest stopped a test at the test's "
+                            "time limit", undecided)):
         if not members:
             continue
         lines += [f"**{title}** ({len(members)}):", ""]
@@ -1066,18 +1353,27 @@ def render(data, document):
 
 
 def stale_reasons(data, document):
-    """Why the result file is not about the list of mutants, if it is not."""
+    """Why the result file is not about the list of mutants, if it is not: the
+    two do not name the same mutants, a result is not a verdict that this
+    version of the harness records, or a mutant is not the one that was run
+    (its description, its group or its edits differ)."""
+    if document.get("format") != HARNESS_VERSION:
+        return [other_version(document)]
     listed = {mutant["id"]: mutant for mutant in data["mutants"]}
     recorded = {result["id"]: result for result in document["mutants"]}
     reasons = [f"{name}: in {MUTANTS_FILE}, no result" for name in listed if name not in recorded]
     reasons += [f"{name}: a result, not in {MUTANTS_FILE}" for name in recorded if name not in listed]
     for name, mutant in listed.items():
         result = recorded.get(name)
-        if result and "error" in result:
-            reasons.append(f"{name}: the recorded result is an error: {result['error']}")
-        elif result and (result["description"] != mutant["description"] or
-                         result["group"] != mutant["group"]):
+        if not result:
+            continue
+        problems = record_problems(result, document["run"]["tests"])
+        if problems:
+            reasons += [f"{name}: {problem}" for problem in problems]
+        elif result["description"] != mutant["description"] or result["group"] != mutant["group"]:
             reasons.append(f"{name}: the description or the group differs from the recorded one")
+        elif result["edits"] != edits_digest(mutant):
+            reasons.append(f"{name}: the edits in {MUTANTS_FILE} are not the ones that were run")
     return reasons
 
 
@@ -1108,15 +1404,15 @@ def command_report(options):
         with open(table_path, "w", encoding="utf-8", newline="\n") as file:
             file.write(wanted)
         print(f"wrote {TABLE_FILE}")
+    notes = {mutant["id"]: mutant.get("note") for mutant in data["mutants"]}
     unexplained = [r["id"] for r in document["mutants"]
-                   if r["tests"]["outcome"] == "survives" and
-                   not {m["id"]: m for m in data["mutants"]}[r["id"]].get("note")]
+                   if r["tests"]["outcome"] in ("survives", "timed_out") and not notes[r["id"]]]
     if unexplained:
-        raise HarnessError("mutants that the tests do not kill and that have no \"note\" in "
-                           f"{MUTANTS_FILE}: " + ", ".join(unexplained))
+        raise HarnessError("mutants that the tests do not kill, or give no verdict on, and that "
+                           f"have no \"note\" in {MUTANTS_FILE}: " + ", ".join(unexplained))
 
 
-def parse_arguments():
+def parse_arguments(arguments=None):
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -1129,12 +1425,19 @@ def parse_arguments():
         sub.add_argument("--shard", metavar="I/N",
                          help="only every N-th of them, starting with the I-th (from 0)")
     run = commands.choices["run"]
-    run.add_argument("--work", help="scratch directory for the copy of the tree, the builds, the "
-                     "logs and the results (default: build-mutation in the repository)")
+    work_help = ("the harness's own directory for the copy of the tree, the builds, the logs and "
+                 "the results (default: build-mutation in the repository). A directory the "
+                 "harness made, a new one or an empty one")
+    run.add_argument("--work", help=work_help)
     run.add_argument("--out", help="also write the results to this file")
+    run.add_argument("--again", action="store_true",
+                     help="judge the selected mutants once more, also those the work directory "
+                     "has a result for")
     run.add_argument("--jobs", type=int, default=4, help="parallel compilations and tests (default 4)")
     run.add_argument("--time-limit", type=float, default=900.0,
-                     help="seconds for one build and test of one mutant (default 900)")
+                     help="seconds for one pass over one mutant, its build and its tests "
+                     "(default 900). A mutant that a static_assert stops takes two passes; the "
+                     "build and the tests of the unmutated tree may take four times as long")
     run.add_argument("--memory-limit-mb", type=int, default=1024,
                      help="resident memory of any one process (default 1024; 0: no limit)")
     run.add_argument("--max-seconds", type=float, default=0.0,
@@ -1150,15 +1453,23 @@ def parse_arguments():
     report = commands.add_parser("report", help=f"write the table of {TABLE_FILE}")
     report.add_argument("--results", help=f"default: {RESULTS_FILE}")
     report.add_argument("--check", action="store_true", help="write nothing; fail if out of date")
-    return parser.parse_args()
+    clean = commands.add_parser("clean", help="remove what the harness put into its work directory")
+    clean.add_argument("--work", help="default: build-mutation in the repository")
+    return parser.parse_args(arguments)
 
 
-def main():
-    options = parse_arguments()
+def main(arguments=None):
+    options = parse_arguments(arguments)
     handler = {"verify": command_verify, "list": command_list, "run": command_run,
-               "merge": command_merge, "report": command_report}[options.command]
+               "merge": command_merge, "report": command_report,
+               "clean": command_clean}[options.command]
+    if options.command == "run":
+        stop_on_signals()
     try:
         return handler(options) or 0
+    except UsageError as error:
+        print(f"mutation.py: {error}", file=sys.stderr)
+        return 2
     except HarnessError as error:
         print(f"mutation.py: {error}", file=sys.stderr)
         return 1

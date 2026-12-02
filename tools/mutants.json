@@ -583,7 +583,7 @@
           "replace": "insphere_guard = {-783, 3}"
         }
       ],
-      "note": "The proof stops at 2^-683: one less and the bound of an unclean `permanent` is not below the guard's (Theorem 1; `needed_floor()` in `src/filter_guard.h`). No test sees a floor 100 binary orders of magnitude lower: the signs stay exact, as section 10 of the proof reports for all three guards, and for `insphere` the count of calls per route, which kills the same mutant of `orient3d` and `incircle`, stays above its threshold."
+      "note": "The proof stops at 2^-683: one less and the bound of an unclean `permanent` is not below the guard's (Theorem 1; `needed_floor()` in `src/filter_guard.h`). No test sees a floor 100 binary orders of magnitude lower: on every input of the suite the signs stay exact, as section 10 of the proof reports for all three guards, and for `insphere` the count of calls per route, which kills the same mutant of `orient3d` and `incircle`, stays above its threshold."
     },
     {
       "id": "guard.insphere.floor-1022",
@@ -674,7 +674,7 @@
           "replace": "limit = power_of_two_bits(-1) + ((e - floor_bits) >> (g.power - 1));"
         }
       ],
-      "note": "The coordinates may then be below 2^j where the proof needs 2^(j-1), so that the differences are bounded by 2D and not by D (Theorem 1, step 2). The derivation is pessimistic by far more than this factor (Lemma S charges 2^56 for every addition after an unclean value), so no input shows a wrong sign, and no `static_assert` evaluates the run-time expression. Only the proof and review hold it."
+      "note": "The coordinates may then be below 2^j where the proof needs 2^(j-1), so that the differences are bounded by 2D and not by D (Theorem 1, step 2). No test of the quick tier and none of the deep tier returns a wrong sign with it. That is an observation on the suite, not a statement about every input: the derivation is pessimistic by far more than this factor (Lemma S charges 2^56 for every addition after an unclean value), and neither random nor structured testing found an input that realizes its worst case (section 10 of the proof). No `static_assert` evaluates the run-time expression. Only the proof and review hold it."
     },
     {
       "id": "guard.limit.squares.one-binade",

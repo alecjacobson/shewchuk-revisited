@@ -22,9 +22,18 @@ from that for a change to such code is in [CONTRIBUTING.md](../CONTRIBUTING.md).
   `src/` before those of the tests.
 - **Tests.** The quick tier ([testing.md](testing.md)) of a Release build,
   without the benchmark smoke tests. `killed`: at least one test that passes
-  on the unmutated tree does not pass on the mutant. The failing tests are
-  listed in ctest's order, so the first one named is the first to fail.
-  `survives`: every test passes.
+  on the unmutated tree ran to its end on the mutant and failed, or crashed.
+  The failing tests are listed in ctest's order, so the first one named is
+  the first to fail. `survives`: every test passes.
+
+  Only a test that ctest reports as failed counts. If a cap of the harness
+  cuts the tests off, the ones that had not finished have no verdict, so the
+  mutant has none: that is an error of the run, never a result. A test that
+  ctest stops at the test's own time limit (600 seconds in the quick tier)
+  is recorded apart from the failed ones, because the harness cannot tell a
+  mutant that hangs a test from a machine that was too slow. A mutant on
+  which that happens and no test fails is listed as `no verdict`, counted
+  apart in the score, and needs a note like a mutant that survives.
 
   **A mutant that a `static_assert` stops is built a second time with every
   `static_assert` disabled** (a macro forced into every C++ translation
@@ -49,8 +58,10 @@ from that for a change to such code is in [CONTRIBUTING.md](../CONTRIBUTING.md).
   `orient2d`'s stage B, derivations evaluated at compile time). Only a
   test-only build, or nothing, can tell such a mutant from the original.
 
-A mutant that does not apply exactly once, or that fails to compile for a
-reason other than a `static_assert`, is an error and fails the run.
+A mutant that does not apply exactly once, one that fails to compile for a
+reason other than a `static_assert`, and one whose build or tests a cap of
+the harness stopped are errors: the run fails, and the result is neither
+kept for a later run nor accepted into this page.
 
 ## The table
 
@@ -359,7 +370,13 @@ is regenerated.
   compare the route of every call with the restatement. A limit that is one
   bit or one exponent off returns no wrong sign, because the bounds of the
   proofs are upper bounds, and is killed by that comparison; eight bits or
-  nine exponents off return wrong signs.
+  nine exponents off return wrong signs. Six of the 36 mutants that a
+  `static_assert` stops are stopped by an assertion of that restatement
+  only: `domain.always-inside`, the three `domain.max-exponent-*` and the
+  two `domain.min-grid-*` fail in `tests/test_integer_stage.cpp`, and the
+  library alone compiles them. The
+  comparisons that select an integer tier compile with a limit one bit too
+  wide; the assertion that would tie them to the limits is on issue #66.
 - **What survives the assertions and the quick tier** is five mutants of
   the guard's thresholds (above), three comparisons that differ only on
   exact ties, two mutants that are equivalent (one by construction, one by
@@ -392,10 +409,11 @@ tools/mutation.py verify                         # every mutant applies exactly 
 tools/mutation.py list
 tools/mutation.py run --only 'guard.*' --jobs 4  # judge some mutants here
 tools/mutation.py report --check                 # this page is what the committed results give
+tools/mutation.py clean                          # remove the work directory
 ```
 
 `run` never touches the working tree. It copies the files git tracks (and
-the untracked ones git would not ignore) into `build-mutation/`, builds the
+the untracked ones git would not ignore) into its work directory, builds the
 unmutated copy, requires every test to pass, and then, per mutant: writes the
 mutated files into the copy, rebuilds what depends on them, runs the tests,
 and restores the files. A stale object must not pass for a survivor: every
@@ -404,6 +422,15 @@ of make compare time stamps to the second), and after a mutant is built
 every object that depends on a mutated file, by the compiler's dependency
 files, has to be younger than those files, or the mutant is an error.
 
+**The work directory** is `build-mutation/` in the repository (which git
+ignores) or the one named with `--work`. The harness deletes and overwrites
+files there, so it takes only a directory that it made itself (it puts the
+file `made-by-mutation.py` into it), a new one or an empty one. It refuses
+the repository, a directory that contains the repository, a place inside
+the repository that git does not ignore, and any other directory that has
+files in it. One run at a time uses a work directory; a second one is
+refused. `clean` removes what the harness put there, and only that.
+
 - **Deterministic.** One mutant at a time; the verdict is read from ctest's
   test order and from the sorted list of assertions, not from what finished
   first.
@@ -411,12 +438,21 @@ files, has to be younger than those files, or the mutant is an error.
   digest of the files that take part in the build, of the mutant's edits and
   of the compiler. A later run judges only what is missing, so an
   interrupted run continues and a mutant added to the list is the only one
-  built. `--max-seconds` stops a run after its current mutant (exit status
-  3).
-- **Capped.** `--jobs` (parallel compilations and tests, default 4),
-  `--time-limit` (seconds per mutant, default 900), `--memory-limit-mb`
-  (resident memory of any single process, default 1024). A build that hits a
-  cap is an error; tests that hit one count as failed.
+  built. An error is not kept: such a mutant is judged again. `--again`
+  judges the selected mutants once more whatever is kept. `--max-seconds`
+  stops a run after its current mutant (exit status 3).
+- **Capped.** `--jobs` (parallel compilations and tests, default 4);
+  `--time-limit` (default 900 seconds) for one pass over one mutant, its
+  build and its tests; `--memory-limit-mb` (resident memory of any single
+  process, default 1024). A mutant that a `static_assert` stops takes two
+  passes, each with its own limit, and the build and the tests of the
+  unmutated tree, which happen once per work directory and kind of build,
+  may take four times the limit. A build or a test run that hits a cap is
+  an error of that mutant (exit status 1): raise the limit and run again.
+  The harness does not turn a cut-off test run into a verdict.
+- **Stopped as a whole.** On SIGINT, SIGTERM or SIGHUP the harness kills the
+  build or the tests it is waiting for, with all their processes, before it
+  exits.
 
 A mutant takes one to several minutes, so only a sample is run on the
 development machine. **The whole list runs on hosted runners**: the workflow
@@ -430,7 +466,15 @@ and the deep tier; a selection writes no table.
 
 Re-running the mutants is not part of the test tiers. The test
 `mutation.table` only checks that this page is what the committed results
-and the list give, and that both name the same mutants.
+and the list give, that both name the same mutants, that each mutant has the
+description, the group and the edits it was run with, and that every result
+is a verdict this version of the harness records. It does not check that
+the mutants still apply to the source: `tools/mutation.py verify` does, and
+the workflow runs it first. The test `mutation.harness`
+(`tools/test_mutation.py`) is about the harness itself: the work
+directories it refuses, what it makes of a test run that was cut off or of
+a test that ctest stopped, which results `merge` and `report` accept. It
+builds nothing of the project and runs no mutant.
 
 ## The list
 

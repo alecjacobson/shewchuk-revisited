@@ -10,4 +10,17 @@ if(Python3_FOUND)
   add_test(NAME mutation.table COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/mutation.py" report --check)
   set_tests_properties(mutation.table PROPERTIES TIMEOUT 60)
+
+  # The harness itself: what it refuses as a work directory, what it makes of
+  # a test run that was cut off, which results it accepts. It builds nothing
+  # of the project and runs no mutant: its test runs are runs of this ctest
+  # over a few tests of its own. Running mutants needs git and a POSIX
+  # system, and so does this test.
+  find_package(Git QUIET)
+  if(Git_FOUND AND NOT WIN32)
+    add_test(NAME mutation.harness COMMAND "${Python3_EXECUTABLE}"
+      "${PROJECT_SOURCE_DIR}/tools/test_mutation.py")
+    set_tests_properties(mutation.harness PROPERTIES TIMEOUT 300
+      ENVIRONMENT "MUTATION_TEST_CTEST=${CMAKE_CTEST_COMMAND}")
+  endif()
 endif()
