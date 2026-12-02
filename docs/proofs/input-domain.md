@@ -697,6 +697,12 @@ or an infinity for a finite input.
 | floating-point domain: largest exponent 210 or 260 instead of 201 | **yes** (not finite) | route check |
 | floating-point domain: `d L >= -1200` instead of -914 | **yes** | route check |
 | wide tier replaced by tier 3; wide tier with 32 limbs | **yes** | |
+| `orient3d`, `incircle`, `insphere`: the integer stage's refusal returned as if it were a sign; the second call made with the first request again; the refusal answered with +1 | **yes** | the stage gate of `library.stages` |
+| the request `always_exact` does not reach the wide tier | **yes** | |
+| the wide tier wrong with seven limbs only; the second call wrong only for exponents 400 binades apart | **yes**, in `library.input_domain` alone: the corpus reaches the wide tier with six limbs only | |
+| a first filter whose guard failed is always trusted (the integer stage's answer ignored) | **yes** | |
+| the test for coordinates that are not finite removed behind the first filter | **yes** (a value that is no sign for a NaN input) | |
+| the wide tier reported as stage D | **no** | the stage gates: `library.stages` and `library.input_domain` allow no call of these predicates in a stage B to D |
 | floors of the three guards lowered by 100 (2^-953, 2^-952, 2^-783) | **no** | only a count: fewer than 100 "rechecked" calls per predicate |
 | floors lowered to 2^-1021, and to 2^-1022 | **no** | the same count |
 | `orient2d` window floor 2^-800, 2^-1000 or 2^-1022 instead of 2^-600 | **no** | the route check of `library.orient2d_first_test`, which restates the window; for the last two also a count |
