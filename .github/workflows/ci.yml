@@ -34,15 +34,22 @@ jobs:
           -DCMAKE_C_COMPILER=${{ matrix.compiler.cc }}
           -DCMAKE_CXX_COMPILER=${{ matrix.compiler.cxx }}
           -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+          -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
           -DSHEWCHUK_REQUIRE_GMP=ON
           -DSHEWCHUK_DEEP_TESTS=${{ matrix.build_type == 'Release' && 'ON' || 'OFF' }}
+      # What tells this leg from the others is in this line and nowhere else in
+      # the log: the optimization level, and the project's floating-point
+      # options behind it. The step fails if it finds no command.
+      - name: Compile command of the library
+        run: |
+          grep -o '"command": "[^"]* -o [^" ]*CMakeFiles/shewchuk_predicates.dir/predicates.cpp.o [^"]*"' build/compile_commands.json
       - name: Build
         run: cmake --build build -j 4
       - name: Test
         run: ctest --test-dir build --output-on-failure -j 4
       - name: Stage tables, hashes, constants and negative controls
         if: always()
-        run: ctest --test-dir build -R "^(stages.coverage|differential.reference|negative_control.fp_contract|negative_control.default_flags|negative_control.fast_math|negative_control.fast_math_isolates_reassociation|differential.library|differential.library_expansion_only|differential.library_portable|integer_stage.checked|integer_stage.checked_portable|integer_stage.widths|library.lto_fast_math_caller|negative_control.lto_fast_math_caller|library.stages|library.no_fma|negative_control.no_fma|negative_control.no_fma_call|library.constants|library.refuses_x87|library.refuses_fast_math|library.refuses_unknown_compiler|library.fp_environment[.a-z_]*)$" --verbose
+        run: ctest --test-dir build -R "^(stages.coverage|differential.reference|negative_control.fp_contract|negative_control.default_flags|negative_control.fast_math|negative_control.fast_math_without_fma|differential.library|differential.library_expansion_only|differential.library_portable|integer_stage.checked|integer_stage.checked_portable|integer_stage.widths|library.lto_fast_math_caller|negative_control.lto_fast_math_caller|library.stages|library.no_fma|negative_control.no_fma|negative_control.no_fma_call|negative_control.no_fma_vector|library.constants|library.refuses_x87|library.refuses_fast_math|ci.all_legs|negative_control.ci_all_legs|library.refuses_unknown_compiler|library.fp_environment[.a-z_]*)$" --verbose
       # No performance gating: this only shows that the harness runs here and
       # which counter backend it found (hosted runners usually have none).
       - name: Benchmark smoke run
@@ -93,15 +100,23 @@ jobs:
           "-DCMAKE_C_FLAGS=${{ matrix.target.flags }}"
           "-DCMAKE_CXX_FLAGS=${{ matrix.target.flags }}"
           -DCMAKE_BUILD_TYPE=${{ matrix.target.build_type || 'Release' }}
+          -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
           -DSHEWCHUK_REQUIRE_GMP=ON
           ${{ matrix.target.i386 && '-DGMP_LIBRARY=/usr/lib/i386-linux-gnu/libgmp.so -DGMP_INCLUDE_DIR=/usr/include/i386-linux-gnu' || '' }}
+      # What tells this leg from the others is in this line and nowhere else in
+      # the log: the target flags, the optimization level, and the project's
+      # floating-point options behind them. The step fails if it finds no
+      # command.
+      - name: Compile command of the library
+        run: |
+          grep -o '"command": "[^"]* -o [^" ]*CMakeFiles/shewchuk_predicates.dir/predicates.cpp.o [^"]*"' build/compile_commands.json
       - name: Build
         run: cmake --build build -j 4
       - name: Test
         run: ctest --test-dir build --output-on-failure -j 4
       - name: Stage tables, hashes, constants and negative controls
         if: always()
-        run: ctest --test-dir build -R "^(stages.coverage|oracle.gmp_crosscheck|differential.reference|negative_control.fp_contract|negative_control.default_flags|negative_control.fast_math|negative_control.fast_math_isolates_reassociation|differential.library|library.stages|library.no_fma|negative_control.no_fma|negative_control.no_fma_call|library.constants|library.refuses_x87|library.refuses_fast_math|library.fp_environment[.a-z_]*)$" --verbose
+        run: ctest --test-dir build -R "^(stages.coverage|oracle.gmp_crosscheck|differential.reference|negative_control.fp_contract|negative_control.default_flags|negative_control.fast_math|negative_control.fast_math_without_fma|differential.library|library.stages|library.no_fma|negative_control.no_fma|negative_control.no_fma_call|negative_control.no_fma_vector|library.constants|library.refuses_x87|library.refuses_fast_math|ci.all_legs|negative_control.ci_all_legs|library.fp_environment[.a-z_]*)$" --verbose
 
   # The library and the tests under sanitizers. The pristine reference is not
   # instrumented (cmake/Sanitizers.cmake): it has a known one-past-the-end
@@ -194,7 +209,7 @@ jobs:
         run: ctest --test-dir build --output-on-failure -j 3
       - name: Stage tables, hashes, constants and negative controls
         if: always()
-        run: ctest --test-dir build -R "^(stages.coverage|differential.reference|negative_control.fp_contract|negative_control.default_flags|negative_control.fast_math|negative_control.fast_math_isolates_reassociation|differential.library|differential.library_expansion_only|differential.library_portable|integer_stage.checked|integer_stage.checked_portable|integer_stage.widths|library.lto_fast_math_caller|negative_control.lto_fast_math_caller|library.stages|library.no_fma|negative_control.no_fma|negative_control.no_fma_call|library.constants|library.refuses_fast_math|library.refuses_unknown_compiler|library.fp_environment[.a-z_]*)$" --verbose
+        run: ctest --test-dir build -R "^(stages.coverage|differential.reference|negative_control.fp_contract|negative_control.default_flags|negative_control.fast_math|negative_control.fast_math_without_fma|differential.library|differential.library_expansion_only|differential.library_portable|integer_stage.checked|integer_stage.checked_portable|integer_stage.widths|library.lto_fast_math_caller|negative_control.lto_fast_math_caller|library.stages|library.no_fma|negative_control.no_fma|negative_control.no_fma_call|negative_control.no_fma_vector|library.constants|library.refuses_fast_math|ci.all_legs|negative_control.ci_all_legs|library.refuses_unknown_compiler|library.fp_environment[.a-z_]*)$" --verbose
       # No performance gating: this only shows that the harness runs here and
       # which counter backend it found (hosted runners usually have none).
       - name: Benchmark smoke run
@@ -231,7 +246,7 @@ jobs:
         run: ctest --test-dir build -C Release --output-on-failure -j 4
       - name: Stage tables, hashes, constants and negative controls
         if: always()
-        run: ctest --test-dir build -C Release -R "^(stages.coverage|differential.reference|negative_control.fp_contract|negative_control.default_flags|negative_control.fast_math|negative_control.fast_math_isolates_reassociation|differential.library|differential.library_expansion_only|differential.library_portable|integer_stage.checked|integer_stage.checked_portable|integer_stage.widths|library.lto_fast_math_caller|negative_control.lto_fast_math_caller|library.stages|library.no_fma|negative_control.no_fma|negative_control.no_fma_call|library.constants|library.refuses_fast_math|library.refuses_unknown_compiler|library.fp_environment[.a-z_]*)$" --verbose
+        run: ctest --test-dir build -C Release -R "^(stages.coverage|differential.reference|negative_control.fp_contract|negative_control.default_flags|negative_control.fast_math|negative_control.fast_math_without_fma|differential.library|differential.library_expansion_only|differential.library_portable|integer_stage.checked|integer_stage.checked_portable|integer_stage.widths|library.lto_fast_math_caller|negative_control.lto_fast_math_caller|library.stages|library.no_fma|negative_control.no_fma|negative_control.no_fma_call|negative_control.no_fma_vector|library.constants|library.refuses_fast_math|ci.all_legs|negative_control.ci_all_legs|library.refuses_unknown_compiler|library.fp_environment[.a-z_]*)$" --verbose
       # No performance gating: this only shows that the harness runs here and
       # which counter backend it found (hosted runners usually have none).
       - name: Benchmark smoke run
@@ -242,6 +257,9 @@ jobs:
   # required status check can gate merging. (Requiring it is a repository
   # setting and is not done here.) It runs whatever happened to the legs, and
   # a leg that failed, was cancelled or was skipped makes it fail.
+  # It covers the jobs of this file only: a job can need jobs of its own
+  # workflow and of no other, so the jobs of another workflow file are not
+  # part of this check.
   all-legs:
     name: all legs
     if: always()
@@ -250,13 +268,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: This job needs every other job of the workflow
-        run: |
-          workflow=.github/workflows/ci.yml
-          jobs=$(awk '/^jobs:/ {in_jobs = 1; next} in_jobs && /^  [A-Za-z0-9_-]+:[ \t]*$/ {sub(":", "", $1); print $1}' "$workflow" | grep -v '^all-legs$' | sort | tr '\n' ' ')
-          needs=$(sed -n '/^  all-legs:/,$p' "$workflow" | grep -m 1 '^    needs:' | sed 's/.*\[//; s/\].*//' | tr ',' '\n' | tr -d ' ' | sort | tr '\n' ' ')
-          echo "jobs of the workflow: $jobs"
-          echo "needs of all-legs:    $needs"
-          test -n "$jobs" && test "$jobs" = "$needs"
+        run: sh tools/check_ci_all_legs.sh .github/workflows/ci.yml
       - name: Every leg succeeded
         env:
           RESULTS: ${{ toJSON(needs) }}

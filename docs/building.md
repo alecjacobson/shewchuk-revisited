@@ -78,7 +78,10 @@ images when this was written; they move with the images.
 | windows msvc `/fp:precise`, `/fp:strict`, `/fp:precise /arch:AVX2` | MSVC 19.52 (Visual Studio 2026) | x86-64, baseline and with AVX2 and FMA | Release |
 
 One more job, `all legs`, succeeds exactly if every leg did, so that one
-status check can be made a requirement for merging.
+status check can be made a requirement for merging. It stands for the jobs
+of `ci.yml` and for nothing else: a job in another workflow file is not
+part of it. That it needs every other job of `ci.yml` is checked by its
+first step and by the test `ci.all_legs`.
 
 Also run by hand on the development machine, an arm64 Mac, but not in CI:
 GCC 16 and LLVM clang 22.
@@ -96,7 +99,9 @@ the tested ones compute.
   apply.
 - MSVC for other targets than x86-64. (On x86-64 the `/arch:AVX2` leg is the
   one that counts: baseline x86-64 has no fused multiply-add instruction, so
-  only there could `library.no_fma` and the hashes see MSVC contract.)
+  only there could `library.no_fma` and the hashes see MSVC contract. That
+  the check reads fused multiply-adds in `dumpbin`'s disassembly is shown by
+  `negative_control.no_fma_vector`, in every MSVC leg.)
 - clang-cl. With the options of the table the whole suite passed once on a
   hosted Windows runner (the ClangCL toolset of Visual Studio 2026, clang
   22.1, baseline x86-64), every value hash equal to the recorded one. It is

@@ -548,6 +548,27 @@ shewchuk_add_test(negative_control.no_fma_vector
   ${disassembler_args} -DEXPECT_FMA_COUNT=6 -P "${PROJECT_SOURCE_DIR}/cmake/CheckNoFma.cmake")
 set_tests_properties(negative_control.no_fma_vector PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
 
+# --- The aggregate job of the CI workflow (tools/check_ci_all_legs.sh) --------
+# all-legs, the job meant to be the one required status check, must need
+# every other job of .github/workflows/ci.yml. Its first step checks that; so
+# does ci.all_legs here, in every leg and on a developer's machine, before the
+# aggregate job gets to run. The negative control gives the check workflows
+# with a job that is not needed, in several ways of writing it, and one with
+# a needed new job (cmake/CheckCiAllLegs.cmake). Where there is a POSIX shell
+# and the workflow file; not on Windows, where a checkout may have other line
+# endings. This block depends on nothing else in this file.
+find_program(SHEWCHUK_SH sh)
+set(ci_workflow "${PROJECT_SOURCE_DIR}/.github/workflows/ci.yml")
+if(SHEWCHUK_SH AND NOT WIN32 AND EXISTS "${ci_workflow}")
+  set(ci_all_legs_args "-DSH=${SHEWCHUK_SH}"
+    "-DSCRIPT=${PROJECT_SOURCE_DIR}/tools/check_ci_all_legs.sh" "-DWORKFLOW=${ci_workflow}")
+  shewchuk_add_test(ci.all_legs
+    "${CMAKE_COMMAND}" ${ci_all_legs_args} -P "${PROJECT_SOURCE_DIR}/cmake/CheckCiAllLegs.cmake")
+  shewchuk_add_test(negative_control.ci_all_legs
+    "${CMAKE_COMMAND}" ${ci_all_legs_args} "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/ci_all_legs"
+    -P "${PROJECT_SOURCE_DIR}/cmake/CheckCiAllLegs.cmake")
+endif()
+
 if(SHEWCHUK_DEEP_TESTS)
   shewchuk_add_test(deep.library.stages test_stage_coverage deep library)
   shewchuk_add_test(deep.library.input_domain test_input_domain deep)
