@@ -21,8 +21,12 @@ independent proof review that a filter of the shipped library gets
 before any of this is shipped.
 
 Every measured number on this page, and the table of constants, is written
-by `tools/float_filter_table.py` from committed files; the test
-`bench.float_filter_table` fails if the page and the files disagree. Words used throughout: a filter *certifies* a call if it
+by `tools/float_filter_table.py` from committed files, and so is every
+sentence that says how a named stream compares with the scalar call; the
+test `bench.float_filter_table` fails if that text and the files disagree,
+and the tests of [section 8](#8-the-tests) fail if the file of that section
+is not what they compute. No check reads the hand-written sentences in
+between. Words used throughout: a filter *certifies* a call if it
 returns the sign of the determinant with a guarantee, and says *cannot tell*
 otherwise; `p` is the share of calls a filter cannot certify; a *lane* is
 one element of a vector register (a 128-bit register holds two binary64 or
@@ -443,20 +447,20 @@ that the worst evaluation uses. Above 1 would be a violation of (5).
 | `orient2d` | C centre | 0.431 | 0.280 | 0.221 | 0.208 | 0.299 | 0.284 | 0.334 | 562,716 | 228,224 |
 | `orient2d` | C zero | 0.282 | 0.227 | 0.202 | 0.144 | 0.243 | - | 0.749 | 350,583 | 39,516 |
 | `orient2d` | C far | 0.375 | 0.371 | 0.193 | 0.216 | 0.301 | 0.474 | 0.583 | 562,716 | 178,620 |
-| `orient3d` | D | 0.522 | 0.527 | 0.236 | 0.440 | 0.489 | 0.619 | 0.678 | 414,945 | 126,092 |
-| `orient3d` | C centre | 0.312 | 0.139 | 0.068 | 0.006 | 0.107 | 0.104 | 0.153 | 414,945 | 100,766 |
-| `orient3d` | C zero | 0.202 | 0.107 | 0.075 | 0.004 | 0.057 | - | 0.625 | 336,637 | 33,231 |
-| `orient3d` | C far | 0.139 | 0.183 | 0.092 | 0.015 | 0.129 | 0.243 | 0.282 | 414,945 | 84,035 |
-| `incircle` | D | 0.438 | 0.384 | 0.239 | 0.346 | 0.381 | 0.408 | 0.627 | 524,687 | 192,595 |
-| `incircle` | C centre | 0.128 | 0.107 | 0.042 | 0.044 | 0.034 | 0.071 | 0.126 | 524,687 | 156,435 |
-| `incircle` | C zero | 0.070 | 0.053 | 0.027 | 0.030 | 0.031 | - | 0.326 | 352,077 | 26,521 |
-| `incircle` | C far | 0.090 | 0.089 | 0.017 | 0.020 | 0.066 | 0.103 | 0.193 | 524,687 | 81,165 |
-| `insphere` | D | 0.292 | 0.207 | 0.211 | 0.160 | 0.244 | 0.321 | 0.405 | 452,086 | 120,322 |
-| `insphere` | C centre | 0.034 | 0.027 | 0.010 | 0.001 | 0.003 | 0.020 | 0.042 | 452,086 | 98,154 |
-| `insphere` | C zero | 0.034 | 0.026 | 0.009 | 0.001 | 0.007 | - | 0.320 | 337,628 | 27,088 |
-| `insphere` | C far | 0.021 | 0.019 | 0.003 | 0.001 | 0.003 | 0.055 | 0.074 | 452,086 | 33,896 |
+| `orient3d` | D | 0.522 | 0.527 | 0.236 | 0.440 | 0.489 | 0.619 | 0.678 | 414,946 | 126,097 |
+| `orient3d` | C centre | 0.312 | 0.139 | 0.068 | 0.006 | 0.107 | 0.104 | 0.153 | 414,946 | 100,767 |
+| `orient3d` | C zero | 0.202 | 0.107 | 0.075 | 0.004 | 0.057 | - | 0.625 | 336,638 | 33,232 |
+| `orient3d` | C far | 0.201 | 0.201 | 0.085 | 0.015 | 0.129 | 0.243 | 0.282 | 414,946 | 84,029 |
+| `incircle` | D | 0.438 | 0.384 | 0.239 | 0.346 | 0.381 | 0.408 | 0.627 | 524,689 | 192,599 |
+| `incircle` | C centre | 0.128 | 0.107 | 0.042 | 0.044 | 0.034 | 0.071 | 0.126 | 524,689 | 156,433 |
+| `incircle` | C zero | 0.070 | 0.053 | 0.027 | 0.030 | 0.031 | - | 0.326 | 352,079 | 26,519 |
+| `incircle` | C far | 0.119 | 0.066 | 0.018 | 0.020 | 0.066 | 0.103 | 0.193 | 524,689 | 81,233 |
+| `insphere` | D | 0.292 | 0.207 | 0.211 | 0.160 | 0.244 | 0.321 | 0.405 | 452,087 | 120,322 |
+| `insphere` | C centre | 0.034 | 0.027 | 0.010 | 0.001 | 0.003 | 0.020 | 0.042 | 452,087 | 98,154 |
+| `insphere` | C zero | 0.034 | 0.026 | 0.009 | 0.001 | 0.007 | - | 0.320 | 337,629 | 27,087 |
+| `insphere` | C far | 0.030 | 0.014 | 0.006 | 0.001 | 0.003 | 0.055 | 0.074 | 452,087 | 33,998 |
 
-In all: 7,240,227 evaluations of a binary32 filter in the quick tier, 1,810,831 of them certified, no certified sign wrong and no finite estimate further from the determinant than its error bound. The binary64 batch rule returned the library's estimate and error bound, bit for bit, on all 920,000 corpus cases, certified 315,518 of them (the library's first test decides 328,394: it also certifies zeros of `orient2d`), and on the 251,806 cases of the slice rescaled over the exponent range of binary64 it certified 16,710, none with a wrong sign.
+In all: 7,240,243 evaluations of a binary32 filter in the quick tier, 1,811,001 of them certified, no certified sign wrong and no finite estimate further from the determinant than its error bound. The binary64 batch rule returned the library's estimate and error bound, bit for bit, on all 920,000 corpus cases, certified 315,518 of them (the library's first test decides 328,394: it also certifies zeros of `orient2d`), and on the 251,804 cases of the slice rescaled over the exponent range of binary64 it certified 16,716, none with a wrong sign.
 <!-- float-filter-soundness:end -->
 
 Read the table as the limit of what these inputs can say about a constant.
@@ -478,22 +482,40 @@ each constant is large enough for every input rests on the derivation.
 
 **Negative controls** (`negative_control.float_filter.<name>`): the same
 check with one constant made too small, on a quarter of the quick corpus,
-the directed inputs and the exponent inputs. Each passes only if evaluations
-of every one of the four predicates violate (5) or certify a wrong sign, and
-prints how many:
+the directed inputs and the exponent inputs. Each counts the evaluations
+that violate (5) or certify a wrong sign, for the variant and on the inputs
+that its constant belongs to. The table gives what each control counts, and
+how many it finds there in the quick tier:
 
 <!-- float-filter-controls:begin -->
-| control | what is loosened | where it is caught |
-|---|---|---|
-| `relative` | `c` divided by 2 / 2 / 2 / 4 (`orient2d` / `orient3d` / `incircle` / `insphere`) | variant D on the directed inputs; variants D and C on the corpus |
-| `narrowing` | `K` divided by 2 / 2 / 4 / 4 | variant C with the origin at zero on the directed inputs; variant C with the origin far away on the corpus |
-| `underflow` | `alpha` without its 2^-148 (D) or 2^-146 (C), and `tau = 0` | variant D on the exponent sweep and the two exponent families |
+| control | what is loosened (`orient2d` / `orient3d` / `incircle` / `insphere`) | evaluations it counts | of them violate the bound or certify a wrong sign (`orient2d` / `orient3d` / `incircle` / `insphere`) |
+|---|---|---|--:|
+| `relative` | `c` divided by 2 / 2 / 2 / 4 | variant D on the directed inputs | 286 / 5 / 4 / 4 |
+|  |  | variant D on the corpus | 39 / 1 / 0 / 0 |
+|  |  | variant C with the origin at the centre on the corpus | 0 / 0 / 0 / 0 |
+| `narrowing` | `K` divided by 2 / 2 / 4 / 4 | variant C with the origin at zero on the directed inputs | 5 / 4 / 3 / 2 |
+|  |  | variant C with the origin far away on the corpus | 0 / 0 / 0 / 0 |
+| `underflow` | `alpha` without its 2^-148 (D) or 2^-146 (C), and `tau = 0` | variant D on the exponent sweep | 8,046 / 8,308 / 8,346 / 8,174 |
+|  |  | variant D with one exponent per axis | 11,952 / 16,538 / 14,363 / 17,199 |
+|  |  | variant D with one exponent per coordinate | 2,660 / 1,200 / 1,654 / 435 |
+
+A control passes only if, for every predicate, its counts add up to more than zero. Caught by the directed inputs alone, with nothing found on the corpus: `relative` for `incircle` and `insphere`; `narrowing` for every predicate.
 <!-- float-filter-controls:end -->
 
 The divisors are the smallest powers of two that these inputs catch; the
 test requires the directed inputs to need at least a stated share of each
 bound, so that a change of the generators cannot quietly take the controls'
 teeth away.
+
+**The numbers of this section are what the tests compute.** The tables
+above are written from `bench/results/float-filter-soundness.json`, and the
+registered tests are run with `--expect` and that file: each compares every
+row it computes with the file's (every section of its predicate, the counts
+of the binary64 rule, the counts of its control) and fails on a difference.
+So the file cannot go stale unnoticed, and a platform on which the test
+computes anything else fails the test. What the test does with one
+predicate does not depend on the other predicates of the process, which is
+what lets one process per predicate be compared with one file.
 
 `float_filter.kernels` compares the batch kernels with the scalar filters,
 verdict by verdict, on tens of thousands of calls per predicate including
@@ -899,8 +921,8 @@ all calls, as the loop of the scalar call does. The tables give, per
 stream: the share of the timed calls that each filter does not certify; of
 the calls that variant D hands on, the share that the binary64 batch filter
 certifies (the calls of the band between the two precisions, which the
-library then decides in its first filter; the others fail both filters and
-go on to its exact stages); the cost of the scalar call alone; and what
+library then decides in its first filter; what becomes of the others is
+said under the first table); the cost of the scalar call alone; and what
 each filter in front of it saves per call. Negative: the pipeline is slower
 than the scalar call alone.
 
@@ -953,6 +975,8 @@ Measured with the first compiler, columns back to back:
 | `insphere` | `delaunay3d_rotated_grid` | 35.2 | 39.5 | 39.5 | 11.0 | 124 | +0.57 | +1.93 | +4.03 |
 | `insphere` | `delaunay3d_sphere` | 91.3 | 100 | 100 | 8.73 | 209 | −52.2 | −56.0 | −54.9 |
 | `insphere` | `delaunay3d_clusters` | 0.119 | 49.7 | 81.1 | 99.8 | 32.6 | +7.84 | −18.5 | −40.5 |
+
+The share in the sixth column is of calls that the library then decides in its first filter. For `orient3d`, `incircle` and `insphere` every other call that D hands on goes on to the stages behind that filter, on every timed stream. For `orient2d` the library's first test also decides calls that no error bound certifies, by its branch for two products with a zero factor ([section 7](#7-the-binary64-filter-of-the-comparison)), and those do not go on either: of the calls that D hands on, 4,356 of 36,878 on `mix_grid` (11.8%), 49,479 of 57,637 on `delaunay2d_grid` (85.8%) and 5 of 57,872 on `delaunay2d_rotated_grid`.
 <!-- float-filter-pipelines:end -->
 
 The same with the columns 8,328 values apart:
@@ -1073,7 +1097,7 @@ front would then pay exactly while
 whatever the calls are that it hands on.
 
 <!-- float-filter-model:begin -->
-With the costs of section 10 (first compiler, columns back to back) this accounting gives, as the share below which a filter in front would pay, `orient2d` / `orient3d` / `incircle` / `insphere`: binary64 batch filter never / 12% / 14% / 24%; D never / 21% / 39% / 51%; C 15% / 39% / 50% / 60%. **These shares are not break-even points.** On the streams where variant D hands on at least 1% of the calls, the measured pipeline differs from the accounting by −17.7 to +44.3 cycles (columns back to back) and −32.6 to +36.3 cycles (columns 8,328 apart) per call that is handed on. "Model" in the table is the accounting, `kernel + pass 2 + (library alone) - (1 - p) L_A`, with the costs of the same layout:
+**The share that this accounting gives is not a break-even point.** On the streams where variant D hands on at least 1% of the calls, the measured pipeline with D in front differs from the accounting by −17.7 to +44.3 cycles (columns back to back) and −32.6 to +36.3 cycles (columns 8,328 apart) per call that is handed on. "Model" in the table is the accounting, `kernel + pass 2 + (library alone) - (1 - p) L_A`, with the costs of section 10 for the same layout (first compiler):
 
 | predicate | calls | filter in front | handed on, % | of them certified by the binary64 batch filter, % | columns back to back: measured | model | difference per handed-on call | columns 8,328 apart: measured | model | difference per handed-on call |
 |---|---|---|--:|--:|--:|--:|--:|--:|--:|--:|
@@ -1133,7 +1157,7 @@ With the costs of section 10 (first compiler, columns back to back) this account
 | `insphere` | `delaunay3d_sphere` | D | 100 | 8.73 | 265 | 225 | +40.4 | 242 | 224 | +18.6 |
 | `insphere` | `delaunay3d_clusters` | D | 49.7 | 99.8 | 51.0 | 32.2 | +37.9 | 38.0 | 30.8 | +14.5 |
 
-On the 11 rows for variant D on which the binary64 batch filter certifies more than half of the calls that D hands on, the pipeline is above the accounting in both layouts, by 8.31 to 44.3 cycles per handed-on call. On the other 18 rows for variant D the difference is −32.6 to +40.4 cycles.
+On the 11 rows for variant D on which the binary64 batch filter certifies more than half of the calls that D hands on (the streams of the band between the two precisions: `orient2d` on `wide_exponents` and `delaunay2d_rotated_grid`, `orient3d` on `wide_exponents`, `delaunay3d_rotated_grid` and `delaunay3d_clusters`, `incircle` on `wide_exponents`, `delaunay2d_rotated_grid`, `delaunay2d_circle` and `delaunay2d_clusters`, `insphere` on `wide_exponents` and `delaunay3d_clusters`), the pipeline is above the accounting in both layouts, by 8.31 to 44.3 cycles per handed-on call. On the other 18 rows for variant D the difference has either sign: −32.6 to +40.4 cycles.
 
 It is not more work that costs the cycles. On `delaunay2d_rotated_grid`, `incircle` with variant D in front retires 86 instructions per call in 21.6 cycles (4.0 per cycle); the scalar loop retires 120 in 17.1 (7.0 per cycle).
 <!-- float-filter-model:end -->
@@ -1143,15 +1167,14 @@ does not cost in the second pass what it costs in the scalar loop. The pass
 reads the coordinates of the call from as many places as the predicate has
 columns, and whether it hands a call on is a branch that goes one way for
 some calls and the other way for others; the scalar loop has neither. Where
-the calls handed on are mostly ones the binary64 filter certifies (the band
-between the two precisions: the rotated grid, the clusters, the circle,
-`wide_exponents`) that comes on top of a call that was cheap, and the
-pipeline is always above the accounting. Where they are calls that fail
-both filters (the integer grids, the mixtures, the sphere) the difference
-has either sign. None of this can be read off `p`. The lost cycles were not
-attributed to their causes (the counters used here count cycles and
-instructions, nothing else); that the column layout changes them shows that
-reading the columns is one.
+the calls handed on are mostly ones the binary64 filter certifies, that
+comes on top of a call that was cheap; where they are mostly calls that
+fail both filters, on top of one that was expensive anyway. The sentences
+under the table above say which rows are of which kind and how far the
+pipeline is from the accounting on them. None of this can be read off `p`.
+The lost cycles were not attributed to their causes (the counters used here
+count cycles and instructions, nothing else); that the column layout
+changes them shows that reading the columns is one.
 
 So where a filter in front pays is a statement about streams. A pipeline
 counts as faster or slower than the scalar call if it differs from it by
@@ -1191,9 +1214,17 @@ counts as faster or slower than the scalar call if it differs from it by
 **Where binary64 is very slow or missing.** There the cost ratio is large
 or infinite and only `p` matters: the tables of
 [section 9](#9-the-census) are the answer, column "C" (and the columns of
-the last table for what a tighter bound could reach). Behind such a filter
-there has to be something that decides the remaining share exactly without
-binary64 arithmetic. The library has it in principle: its exact stage
+the last table for what a tighter bound could reach). That holds for a
+device whose binary32 arithmetic is the one [section 2](#2-arithmetic)
+assumes: every operation rounded correctly to nearest, no product and sum
+contracted into one fused operation, gradual underflow, infinities on
+overflow. Here the build sees to that (the project's strict floating-point
+flags, and a header that refuses fast-math and extended precision). Whether
+a given device or shading language promises all of it was not checked, and
+where one does not, the bounds of [section 5](#5-the-bound) are not derived
+for it and column C says nothing. Behind such a filter there has to be
+something that decides the remaining share exactly without binary64
+arithmetic. The library has it in principle: its exact stage
 (`src/integer_stage.h`) uses 64-bit integer arithmetic only. But that stage
 reads binary64 coordinates. For the narrowed coordinates to be enough, the
 narrowing has to be exact, which it is exactly when the point set was
@@ -1210,40 +1241,45 @@ measured.
    filter can only pay where a register holds twice as many lanes, in a
    batch.
 2. *A batch entry point comes first (issue 39), and its second pass is the
-   part that needs designing.* Where a filter certifies nearly every call,
-   the binary64 filter two lanes at a time, followed by the library for the
-   rest, already beats the scalar call for `orient3d`, `incircle` and
-   `insphere`; for `orient2d` it does not, because the scalar first test is
-   as cheap as a batch pass. Where many calls are handed on, the second pass
-   of this experiment can cost more than the scalar loop would have: the
-   binary64 batch filter in front is slower than the scalar call on some
-   streams with many hard calls (`orient3d` on the integer grid and on the
-   mixture with 60% near-degenerate calls, `insphere` on the sphere), and a
-   binary32 filter in front is slower on the streams of the band. That pass
-   reads each handed-on call out of its columns and gives it to the
-   library's scalar entry, which evaluates the first filter once more. The
-   library has no entry behind its first filter; a batch interface would
-   need one, and a second pass built for batches (the failures compacted
-   first, the binary64 filter run on them as a batch, the exact stage
-   entered directly).
+   part that needs designing.*
+
+   <!-- float-filter-recommendation-2:begin -->
+   Measured, first compiler. A speed is the cost of the scalar call alone over that of the pipeline, so below 1x the filter in front is slower; in a pair of speeds the first is for the columns back to back, the second, after the semicolon, for the columns 8,328 apart. On the streams on which the binary64 batch filter hands on less than 1% of the calls (5, 5, 4, 4 of the 11 timed streams of `orient2d` / `orient3d` / `incircle` / `insphere`), that filter in front is faster than the scalar call on every one for `orient3d` (1.13x to 1.14x; 1.28x to 1.29x), `incircle` (1.15x to 1.16x; 1.16x to 1.17x) and `insphere` (1.32x to 1.33x; 1.43x to 1.44x), and slower on every one for `orient2d` (0.87x to 0.88x; 0.89x), whose scalar call costs 4.23 cycles where its first filter decides: less than the batch filter and a second pass that hands nothing on (3.66 + 1.17). Where more calls are handed on, the second pass of this experiment can cost more than the scalar loop would have. The binary64 batch filter in front is slower than the scalar call in both layouts on 11 of the 44 timed streams: 8 of the 11 of `orient2d`; `orient3d` on `mix_surface` (0.76x; 0.80x) and `delaunay3d_grid` (0.87x; 0.93x); none of `incircle`; `insphere` on `delaunay3d_sphere` (0.80x; 0.87x). Variant D in front is slower in both layouts on 10 of the 11 streams of the band (named above, under the table of the accounting): 0.38x to 0.88x; 0.38x to 0.90x. Not on `orient3d` on `delaunay3d_clusters`, where D hands on 7.53% of the calls (0.98x with the columns back to back, 1.10x with the columns 8,328 apart).
+   <!-- float-filter-recommendation-2:end -->
+
+   The second pass of this experiment reads each handed-on call out of its
+   columns and gives it to the library's scalar entry, which evaluates the
+   first filter once more. The library has no entry behind its first
+   filter; a batch interface would need one, and a second pass built for
+   batches (the failures compacted first, the binary64 filter run on them
+   as a batch, the exact stage entered directly).
+
 3. *Binary32 as a caller-chosen width of that batch: for `incircle` and
    `insphere`, for point sets in general position, and not for `orient2d`
-   and `orient3d`.* On the streams where variant D certifies all but a
-   fraction of a percent of the calls (uniform and jittered points) it is
-   the fastest pipeline measured here that needs no narrowed copy of the
-   point set (variant C in front is faster where it certifies as much, and
-   needs one), and it saves well over one and a half times what the binary64
-   batch filter saves. For `orient2d` it is not faster than the scalar call
-   in general position, and for `orient3d` its gain over the binary64 batch
-   filter is small. It has to be the caller's choice, with binary64 as the
-   default: with the second pass of this experiment it is slower than the
-   scalar call on every timed stream on which it hands on many calls that
-   the binary64 filter certifies (for `incircle` the rotated grid, the
-   clusters, the circle and `wide_exponents`; for `insphere` the clusters
-   and `wide_exponents`), and the tables of section 10 say by how much. A
-   caller seldom knows `p` beforehand. An entry point could count the
-   verdicts of its first batches and go back to binary64 by itself; that
-   was not built.
+   and `orient3d`.*
+
+   <!-- float-filter-recommendation-3:begin -->
+   Measured, first compiler; a speed is one cost over another, so below 1x the filter in front is slower.
+
+   | predicate | timed streams on which D hands on less than 1% of the calls, of 11 | columns of a chunk | D in front, speed against the scalar call | binary64 batch filter in front, against the scalar call | D in front against the binary64 batch filter in front |
+   |---|--:|---|--:|--:|--:|
+   | `orient2d` | 5 | back to back | 0.94x to 0.97x | 0.87x to 0.88x | 1.08x to 1.11x |
+   | `orient2d` | 5 | 8,328 apart | 0.97x to 0.99x | 0.89x | 1.08x to 1.11x |
+   | `orient3d` | 4 | back to back | 1.27x | 1.13x to 1.14x | 1.12x |
+   | `orient3d` | 4 | 8,328 apart | 1.46x | 1.28x to 1.29x | 1.13x to 1.14x |
+   | `incircle` | 3 | back to back | 1.64x to 1.65x | 1.16x | 1.41x to 1.42x |
+   | `incircle` | 3 | 8,328 apart | 1.67x to 1.69x | 1.16x to 1.17x | 1.44x to 1.45x |
+   | `insphere` | 3 | back to back | 1.98x to 2.03x | 1.32x to 1.33x | 1.49x to 1.54x |
+   | `insphere` | 3 | 8,328 apart | 2.21x to 2.24x | 1.43x to 1.44x | 1.54x to 1.57x |
+
+   On these streams D in front is the fastest pipeline measured here that needs no narrowed copy of the point set for `orient3d`, `incircle` and `insphere`, and for `orient2d` it is not faster than the scalar call on any of them. For `incircle` and `insphere` D saves 2.0 to 2.9 times the cycles per call that the binary64 batch filter in front saves (1.8 to 2.9 with the columns 8,328 apart); for `orient3d` the step from the binary64 batch filter to D is smaller than for either. Variant C in front is faster still on those of these streams on which it too hands on less than 1% of the calls (`incircle` on `uniform` and `delaunay2d_uniform`, `insphere` on `uniform`), and needs such a copy. On the streams of the band, D in front with the second pass of this experiment is slower than the scalar call in both layouts on every one of `incircle` and `insphere` (speeds with the columns back to back; with the columns 8,328 apart): `incircle` on `wide_exponents`, `delaunay2d_rotated_grid`, `delaunay2d_circle` and `delaunay2d_clusters` (0.53x to 0.88x; 0.57x to 0.90x), `insphere` on `wide_exponents` and `delaunay3d_clusters` (0.64x to 0.69x; 0.82x to 0.86x).
+   <!-- float-filter-recommendation-3:end -->
+
+   The width has to be the caller's choice, with binary64 as the default,
+   because of the last sentence above, and a caller seldom knows `p`
+   beforehand. An entry point could count the verdicts of its first batches
+   and go back to binary64 by itself; that was not built.
+
 4. *Variant C on a CPU: no.* It is the cheapest kernel, but it adds a
    precondition (a narrowed copy of the point set, its origin and radius
    kept in step with it), and its `p` depends on the extent of the whole
@@ -1275,7 +1311,8 @@ streams say which calls occur, not how a batch would be formed.
 
 - **One CPU.** An Apple M4 (arm64, NEON, 128-bit vectors). No x86-64, no
   GPU, no device without binary64. Hosted CI runners build and test the
-  code with its scalar fallback; nothing was timed there.
+  code: the NEON kernels on the Linux arm64 and the macOS legs, the scalar
+  fallback on x86 and with MSVC. Nothing was timed there.
 - **Throughput only.** The kernels are timed as a batch API would run them.
   No latency measurement: a caller that needs each answer before the next
   question cannot use a batch.
@@ -1332,7 +1369,9 @@ tools/float_filter_table.py --merge-census part-standard.json part-as_generated.
   part-as_floats.json part-translated_5.json part-translated_10.json part-translated_20.json \
   --out bench/results/float-filter-census.json
 
-# The filters against the exact determinant, as a file.
+# The filters against the exact determinant, and what the negative controls
+# catch, as a file: the one the registered tests compare themselves with
+# (--expect), so it is the same from every compiler and platform.
 $B/tests/test_float_filter quick --json bench/results/float-filter-soundness.json
 
 # Timing, on a quiet machine: 16 fresh processes per file, about a minute and

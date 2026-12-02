@@ -12,9 +12,10 @@ cmake --build build -j 10
 ctest --test-dir build --output-on-failure -j 4
 ```
 
-The whole quick tier takes under a minute in Release. No test process uses
-more than a few MB of memory: the corpus is generated as a stream and never
-stored.
+The whole quick tier takes from half a minute to a minute and a half in
+Release (`ctest -j 4` on the hosted CI runners, which differ that much from
+each other). No test process uses more than a few MB of memory: the corpus
+is generated as a stream and never stored.
 
 Options:
 
@@ -103,6 +104,20 @@ benchmarks ([benchmarking.md](benchmarking.md#realistic-call-streams)):
 | Test | What it proves |
 |---|---|
 | `delaunay.triangulators` | the incremental Delaunay triangulators of `tests/delaunay.h` (two and three dimensions, not part of the library) are correct when driven by exact signs. For every point-set family of `tests/point_sets.h` (uniform, integer grid, jittered grid, rotated grid, circle or sphere, clusters), at a small and at a larger size and with several insertion orders, the triangulation built with the library's predicates is checked with the exact oracle only: every neighbor link is mutual, every finite simplex is positively oriented, no point is strictly inside a circumdisk or circumball or strictly outside a hull facet (small sets: every simplex against every point; larger sets: every simplex against the opposite vertex of each neighbor), every distinct point is a vertex, and the Euler relation holds. The 1996 reference and the library's other builds must build the same simplices, and where the points are in general position two insertion orders must too. Also: repeated points are skipped and counted; input without enough affinely independent points and an implementation that breaks ties symbolically are refused with an error; the grid families do contain exact ties and the rounded families tests the first filter cannot decide; and, as a negative control, the non-robust predicates of the 1996 file (`orient2dfast` and so on) ARE caught on points of a circle or sphere and on the clusters (by the triangulator, or by the validation), while on uniform points and on the integer grid, where they are right, they build the library's triangulation. `deep.delaunay.triangulators` repeats it with larger sets |
+
+Tests of an experiment that is not part of the library: first filters in
+binary32 ([float-filter.md](float-filter.md), section 8, which has the
+numbers and what these tests cannot see). The code under test is in
+`bench/`:
+
+| Test | What it proves |
+|---|---|
+| `float_filter.soundness.<predicate>` | at every evaluation of a binary32 filter of `bench/float_filter.h` whose estimate and error bound are finite, the estimate is within the bound of the exact determinant, compared without rounding, and no certified sign is wrong: on the corpus, on a quarter of it rounded to binary32, over the exponent range of binary32 and beyond both ends, on Delaunay call streams, and on directed inputs that must need a stated share of each bound. The library's first filter as a batch kernel would run it returns the library's estimate and error bound bit for bit. Every row the test computes is the row of the committed result file `bench/results/float-filter-soundness.json` (`--expect`), from which the page is written: a stale file, or a platform that computes something else, fails the test. One test per predicate; `deep.float_filter.soundness.<predicate>` repeats it with the deep corpus, without the comparison |
+| `negative_control.float_filter.relative`, `.narrowing`, `.underflow` | that check IS failed, for every predicate, by filters with one constant too small (the relative constant, the constant of the conversion term, the allowances for underflow). What each control counts, and how many violations it finds where, is compared with the same file |
+| `float_filter.kernels` | the batch kernels (`bench/float_filter_kernels.cpp`: NEON on arm64, the scalar filters elsewhere) return the verdicts of the scalar filters, call by call, also on zeros, infinities, NaNs and batches that do not fill the last vector |
+| `bench.float_filter_census_smoke`, `bench.float_filter_bench_smoke`, `bench.float_filter_suite_smoke` | the census, the timing tool and its driver run at a small scale, and no filter certifies a sign that is not the exact one |
+| `bench.float_filter_suite_selftest` | the driver combines its processes chunk by chunk, every kernel of a stream over the same chunks, on made-up runs whose chunks are known |
+| `bench.float_filter_table` | the generated text of [float-filter.md](float-filter.md) is what `tools/float_filter_table.py` makes of the committed result files, the constants of the header are at least what the page's derivation needs (exact rational arithmetic), every stream of a timing file has its kernels compared on the same number of chunks, and sections 11 and 12 of the page name no timed stream outside their generated text. It cannot read prose: the docstring of the script says what that leaves unchecked |
 
 A skipped test is reported as skipped, never as passed.
 

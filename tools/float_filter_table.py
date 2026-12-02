@@ -14,7 +14,10 @@ Every number on that page comes from here, from committed files:
   bench/results/float-filter-soundness.json
                                            test_float_filter quick --json: the
                                            filters against the exact
-                                           determinant
+                                           determinant, and what the negative
+                                           controls catch (the registered
+                                           tests compare what they compute
+                                           with this file: --expect)
   tests/test_float_filter.cpp              what its negative controls divide
                                            the constants by
   bench/results/float-filter-census.json   float_filter_census: which calls
@@ -30,12 +33,27 @@ Every number on that page comes from here, from committed files:
 The check also fails if a census stream records a certified sign that is not
 the library's, or a call on which the library and the oracle disagree; if the
 soundness file records a violation; if a constant of the header is smaller
-than its formula; if the kernels of a timing file were not timed on the same
-chunks; if no pipeline was timed on a stream on which variant D fails on 5%
-to 50% of the calls (the page says where a filter in front pays, and that
-cannot be said from streams on which it certifies nearly everything); or if
-the files contradict what the prose of the page says about single streams
-(PROSE below).
+than its formula; if a stream of a timing file is not marked as compared on
+the same chunks, or one of its kernels was combined over another number of
+chunks than the stream; if no pipeline was timed on a stream on which variant
+D fails on 5% to 50% of the calls (the page says where a filter in front
+pays, and that cannot be said from streams on which it certifies nearly
+everything).
+
+What the check ties to the files, and what it cannot. Every sentence of the
+page that says how a named stream, or a class of streams, compares with the
+scalar call is written here, between markers: the summary, the sentences
+under the tables, and the measured sentences of the recommendation
+(recommendation_two(), recommendation_three()). Such a sentence has fixed
+words and computed lists and numbers; where the files stop supporting the
+fixed words, the script stops instead of writing them (`unsupported()`), and
+an edit of the page between the markers makes it out of date. Outside the
+markers the check reads the page for one thing only: the hand-written text of
+sections 11 and 12 must not name a timed stream (check_hand_written()), so
+that a statement about one cannot be added beside the generated ones. A
+general sentence without a stream name that contradicts the files, or a
+claim about a machine that was not measured, is not caught by anything: the
+check cannot read prose.
 
 --merge-census joins the outputs of several float_filter_census processes
 (one per input of the Delaunay streams keeps every process short) into one
@@ -60,6 +78,10 @@ COMPILERS = [("appleclang-21", "Apple clang 21"), ("gcc-16", "GCC 16"), ("llvm-2
 LAYOUTS = [("", "back to back", 8192), ("-stride-8328", "8,328 apart", 8328)]
 # The filters that were timed in front of the library: (kernel, what the page calls it).
 FILTERS = [("double", "binary64 batch filter"), ("d", "D"), ("c", "C")]
+# The kernels of a stream: the scalar call, each filter alone and in front of the library,
+# and the narrowing.
+KERNELS = (["library"] + [kernel for kernel, _ in FILTERS]
+           + [kernel + "_then_library" for kernel, _ in FILTERS] + ["narrow"])
 PREDICATES = ["orient2d", "orient3d", "incircle", "insphere"]
 INPUTS = ["as_generated", "as_floats", "translated_5", "translated_10", "translated_20"]
 
@@ -266,6 +288,18 @@ def family(workload):
     return workload.split("_", 1)[1]
 
 
+def and_list(items):
+    """a; a and b; a, b and c."""
+    items = list(items)
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def unsupported(what):
+    """The files no longer show what a generated sentence says in fixed words: the sentence,
+    and what the page concludes from it, has to be written again."""
+    sys.exit(f"the timing files do not show what the page says: {what}")
+
+
 def rows_of(census, suite, selected_input="as_generated"):
     """(predicate, stream, counts) in table order: by predicate, then by stream."""
     return [(predicate, stream, stream["predicates"][predicate])
@@ -339,6 +373,13 @@ def soundness_table(soundness):
             or rule["values_differing_from_the_library"]
             or rule["certified_that_the_library_decides_elsewhere"]):
         sys.exit("float-filter-soundness.json: the binary64 rule is not the library's first filter")
+    # The totals are those of the rows per predicate, which the tests compare with what they
+    # compute.
+    by_predicate = soundness["double_rule_by_predicate"]
+    if [row["predicate"] for row in by_predicate] != PREDICATES or any(
+            rule[key] != sum(row[key] for row in by_predicate) for key in rule):
+        sys.exit("float-filter-soundness.json: the counts of the binary64 rule are not the sums "
+                 "of its counts per predicate")
     sentence = (
         f"\nIn all: {total:,} evaluations of a binary32 filter in the {soundness['context']['tier']} "
         f"tier, {certified:,} of them certified, no certified sign wrong and no finite estimate "
@@ -370,8 +411,23 @@ def headroom_sentence(soundness):
             f"{per_predicate(('D',), False)}; variant C {per_predicate(c_variants, False)}.\n")
 
 
-def controls_table():
-    """The negative controls, with the divisors the test uses (read from its source)."""
+# What the result file calls the evaluations a negative control counts
+# ("<inputs>, <variant>"), and what the page calls them.
+CONTROL_PARTS = {
+    "directed, D": "variant D on the directed inputs",
+    "corpus, D": "variant D on the corpus",
+    "corpus, C centre": "variant C with the origin at the centre on the corpus",
+    "directed, C zero": "variant C with the origin at zero on the directed inputs",
+    "corpus, C far": "variant C with the origin far away on the corpus",
+    "exponent sweep, D": "variant D on the exponent sweep",
+    "one exponent per axis, D": "variant D with one exponent per axis",
+    "one exponent per coordinate, D": "variant D with one exponent per coordinate",
+}
+
+
+def controls_table(soundness):
+    """The negative controls: the divisors the test uses (read from its source), and what each
+    control counts and how much of it it finds (from the result file)."""
     path = os.path.join("tests", "test_float_filter.cpp")
     with open(os.path.join(ROOT, path), encoding="utf-8") as file:
         text = file.read()
@@ -386,16 +442,49 @@ def controls_table():
         return " / ".join(str(int(value)) for value in values)
 
     names = " / ".join(f"`{predicate}`" for predicate in PREDICATES)
-    lines = ["| control | what is loosened | where it is caught |",
-             "|---|---|---|",
-             f"| `relative` | `c` divided by {divisors('RELATIVE_DIVISOR')} ({names}) | variant D "
-             "on the directed inputs; variants D and C on the corpus |",
-             f"| `narrowing` | `K` divided by {divisors('NARROWING_DIVISOR')} | variant C with the "
-             "origin at zero on the directed inputs; variant C with the origin far away on the "
-             "corpus |",
-             "| `underflow` | `alpha` without its 2^-148 (D) or 2^-146 (C), and `tau = 0` | "
-             "variant D on the exponent sweep and the two exponent families |"]
-    return "\n".join(lines) + "\n"
+    loosened = {
+        "relative": f"`c` divided by {divisors('RELATIVE_DIVISOR')}",
+        "narrowing": f"`K` divided by {divisors('NARROWING_DIVISOR')}",
+        "underflow": "`alpha` without its 2^-148 (D) or 2^-146 (C), and `tau = 0`",
+    }
+    rows = {(row["control"], row["predicate"]): row for row in soundness["controls"]}
+    if set(rows) != {(control, predicate) for control in loosened for predicate in PREDICATES}:
+        sys.exit("float-filter-soundness.json: not every control has a row for every predicate")
+    lines = [f"| control | what is loosened ({names}) | evaluations it counts | of them violate "
+             f"the bound or certify a wrong sign ({names}) |",
+             "|---|---|---|--:|"]
+    alone = {}
+    for control, what in loosened.items():
+        mine = [rows[(control, predicate)] for predicate in PREDICATES]
+        parts = [key for key in mine[0] if key not in ("control", "predicate", "caught")]
+        for row in mine:
+            if [key for key in row if key not in ("control", "predicate", "caught")] != parts \
+                    or row["caught"] != sum(row[part] for part in parts):
+                sys.exit(f"float-filter-soundness.json: the counts of the control {control} "
+                         "do not add up")
+            if row["caught"] <= 0:
+                sys.exit(f"float-filter-soundness.json: the control {control} catches nothing "
+                         f"for {row['predicate']}")
+        for index, part in enumerate(parts):
+            if part not in CONTROL_PARTS:
+                sys.exit(f"float-filter-soundness.json: unknown part {part!r} of a control")
+            lines.append(f"| {'`' + control + '`' if index == 0 else ''} | "
+                         f"{what if index == 0 else ''} | {CONTROL_PARTS[part]} | "
+                         + " / ".join(f"{row[part]:,}" for row in mine) + " |")
+        directed = [part for part in parts if part.startswith("directed")]
+        if directed:
+            alone[control] = [f"`{row['predicate']}`" for row in mine
+                              if row["caught"] == sum(row[part] for part in directed)]
+
+    def only_directed(control):
+        found = alone[control]
+        return (f"`{control}` for " + ("no predicate" if not found else "every predicate"
+                                       if len(found) == len(PREDICATES) else and_list(found)))
+
+    sentence = ("\nA control passes only if, for every predicate, its counts add up to more than "
+                "zero. Caught by the directed inputs alone, with nothing found on the corpus: "
+                + "; ".join(only_directed(control) for control in alone) + ".\n")
+    return "\n".join(lines) + "\n" + sentence
 
 
 def census_table(census, suite, selected_input, origin_zero):
@@ -482,12 +571,43 @@ class Timing:
         for benchmark in data["benchmarks"]:
             if "cycles" not in benchmark:
                 sys.exit(f"{name}: {benchmark['name']} was not measured")
+        self.check_chunks()
         # Rows of the file, and those of them with two kept samples of every chunk.
         self.rows = len(data["benchmarks"])
         self.rows_with_two = sum(1 for b in data["benchmarks"] if b["samples_per_chunk_min"] >= 2)
         for predicate in PREDICATES:
             if (predicate, "uniform") not in self.streams:
                 sys.exit(f"{name}: {predicate} was not timed on `uniform`")
+
+    def check_chunks(self):
+        """Every stream, not only the flag of the file: it is marked as compared on common
+        chunks, each of its kernels was combined over that many chunks, and its counts of calls
+        are those of that many chunks. (Which chunks they are is not in the file: the driver
+        takes the same ones for every kernel of a stream, tools/float_filter_bench.py and its
+        self-test.)"""
+        kernels = {}
+        for (predicate, workload, kernel), benchmark in self.benchmarks.items():
+            kernels.setdefault((predicate, workload), {})[kernel] = benchmark
+        if set(kernels) != set(self.streams):
+            sys.exit(f"{self.name}: its streams and its benchmarks are not of the same streams")
+        chunk_calls = self.context["chunk_calls"]
+        for (predicate, workload), stream in self.streams.items():
+            where = f"{self.name}: {predicate}/{workload}"
+            compared = stream.get("chunks_compared", 0)
+            if not stream.get("same_chunks") or not 0 < compared <= stream["chunks"]:
+                sys.exit(f"{where}: its kernels were not timed on the same chunks")
+            if stream["calls"] != compared * chunk_calls:
+                sys.exit(f"{where}: its calls are not those of the {compared} chunks its kernels "
+                         "are compared on")
+            if set(kernels[(predicate, workload)]) != set(KERNELS):
+                sys.exit(f"{where}: not every kernel was timed")
+            for kernel, benchmark in kernels[(predicate, workload)].items():
+                units = compared * chunk_calls
+                if benchmark.get("chunks") != compared or (
+                        benchmark["unit"] == "call" and benchmark.get("units") != units):
+                    sys.exit(f"{where}: `{kernel}` was combined over {benchmark.get('chunks')} "
+                             f"chunks, the stream is compared on {compared}: its kernels were "
+                             "not timed on the same chunks")
 
     def has(self, predicate, workload):
         return (predicate, workload) in self.streams
@@ -588,7 +708,10 @@ def ratio_words(alone, pipeline):
 
 
 # A pipeline is called faster or slower than the scalar call if it differs
-# from it by at least this share (the run-to-run variation is well below it).
+# from it by at least this share. The run-to-run variation of most rows of
+# the files is well below it and that of some is above it: the page counts
+# those rows (spread_sentence()), so a verdict near the threshold can change
+# from one measurement to the next.
 THRESHOLD = 0.02
 
 
@@ -596,6 +719,33 @@ def verdict(timing, predicate, workload, kernel):
     """+1 faster, -1 slower, 0 within THRESHOLD of the scalar call alone."""
     ratio = timing.pipeline(predicate, workload, kernel) / timing.alone(predicate, workload)
     return 1 if ratio <= 1.0 - THRESHOLD else -1 if ratio >= 1.0 + THRESHOLD else 0
+
+
+def speed(timing, predicate, workload, kernel):
+    """The scalar call alone over the pipeline: below 1 the filter in front is slower."""
+    return timing.alone(predicate, workload) / timing.pipeline(predicate, workload, kernel)
+
+
+def speeds(timing, streams, kernel):
+    """`1.13x` or `1.13x to 1.14x`: the speeds of a filter in front on several streams."""
+    numbers = [speed(timing, predicate, workload, kernel) for predicate, workload in streams]
+    low, high = f"{min(numbers):.2f}x", f"{max(numbers):.2f}x"
+    return low if low == high else f"{low} to {high}"
+
+
+def both_layouts(first, streams, kernel):
+    """The speeds of a filter in front in the first layout; in the second."""
+    return "; ".join(speeds(first[suffix], streams, kernel) for suffix, _, _ in LAYOUTS)
+
+
+def stream_names(streams):
+    """`incircle` on `a`, `b` and `c`, `insphere` on `d`: grouped by predicate, in table order."""
+    groups = []
+    for predicate in PREDICATES:
+        workloads = [f"`{workload}`" for p, workload in streams if p == predicate]
+        if workloads:
+            groups.append(f"`{predicate}` on {and_list(workloads)}")
+    return ", ".join(groups)
 
 
 def timing_table(compilers):
@@ -691,7 +841,7 @@ def percent_cell(value):
     return "-" if value is None else share(round(value * 10 ** 9), 10 ** 9)
 
 
-def pipeline_table(timing, census):
+def pipeline_table(timing, census, with_first_test=False):
     """Measured: the scalar call alone against a filter in front of it."""
     lines = ["| predicate | calls | not certified, %: binary64 batch filter | D | C | "
              "of the calls D hands on: certified by the binary64 batch filter, % | library alone | "
@@ -706,7 +856,43 @@ def pipeline_table(timing, census):
             cells.append(cycles(timing.alone(predicate, workload)))
             cells += [signed(timing.saved(predicate, workload, kernel)) for kernel, _ in FILTERS]
             lines.append(f"| `{predicate}` | `{workload}` | " + " | ".join(cells) + " |")
-    return "\n".join(lines) + "\n"
+    text = "\n".join(lines) + "\n"
+    return text + "\n" + first_test_sentence(timing, census) if with_first_test else text
+
+
+def first_test_sentence(timing, census):
+    """Which handed-on calls the library decides in its first test: those of the sixth column of
+    the pipeline table, and for `orient2d` also calls that no error bound certifies."""
+    without_bound = []
+    for predicate in PREDICATES:
+        for workload in timed_streams(timing, census, predicate):
+            stream = timing.streams[(predicate, workload)]
+            failed, easy = stream["not_certified"], stream["handed_on_easy"]
+            # Decided by the library's first test although the binary64 batch filter does not
+            # certify them.
+            extra = easy["double"]
+            if easy["d"] != failed["d"] - failed["double"] + extra:
+                sys.exit(f"{timing.name}: {predicate}/{workload}: the calls that variant D hands "
+                         "on and the library's first test decides are not those the binary64 "
+                         "batch filter certifies and those of the first test's own branch")
+            if extra:
+                if predicate != "orient2d":
+                    unsupported(f"the library's first test of {predicate} decides calls of "
+                                f"{workload} that the binary64 batch filter does not certify")
+                without_bound.append(
+                    f"{extra:,} of {failed['d']:,} on `{workload}`"
+                    + (f" ({percent(extra, failed['d'])})" if 1000 * extra >= failed["d"] else ""))
+    if not without_bound:
+        unsupported("no timed stream of orient2d has a call that only the first test's branch "
+                    "for zero products decides")
+    others = and_list(f"`{predicate}`" for predicate in PREDICATES if predicate != "orient2d")
+    return ("The share in the sixth column is of calls that the library then decides in its "
+            f"first filter. For {others} every other call that D hands on goes on to the "
+            "stages behind that filter, on every timed stream. For `orient2d` the library's first "
+            "test also decides calls that no error bound certifies, by its branch for two "
+            "products with a zero factor "
+            "([section 7](#7-the-binary64-filter-of-the-comparison)), and those do not go on "
+            f"either: of the calls that D hands on, {and_list(without_bound)}.\n")
 
 
 def where_table(first, census):
@@ -773,15 +959,9 @@ def model_table(first, census):
 
 
 def model_sentence(first, census):
-    """What the simple accounting would give as break-even shares, and the range of its error."""
+    """The range of the error of the simple accounting. (The shares it would give as break-even
+    points are not on the page: they are not break-even points.)"""
     main = first[LAYOUTS[0][0]]
-
-    def p_star(predicate, kernel):
-        value = 1.0 - (main.kernel(predicate, kernel) + main.second_pass(predicate)) \
-            / main.first_filter(predicate)
-        return f"{100 * value:.0f}%" if value > 0 else "never"
-
-    names = " / ".join(f"`{predicate}`" for predicate in PREDICATES)
     errors = {suffix: [] for suffix, _, _ in LAYOUTS}
     for predicate in PREDICATES:
         for workload in timed_streams(main, census, predicate):
@@ -795,77 +975,269 @@ def model_sentence(first, census):
     ranges = " and ".join(
         f"{signed(min(errors[suffix]))} to {signed(max(errors[suffix]))} cycles (columns {layout})"
         for suffix, layout, _ in LAYOUTS)
-    return ("With the costs of section 10 (first compiler, columns back to back) this accounting "
-            f"gives, as the share below which a filter in front would pay, {names}: binary64 "
-            f"batch filter {' / '.join(p_star(predicate, 'double') for predicate in PREDICATES)}; "
-            f"D {' / '.join(p_star(predicate, 'd') for predicate in PREDICATES)}; C "
-            f"{' / '.join(p_star(predicate, 'c') for predicate in PREDICATES)}. **These shares are "
-            "not break-even points.** On the streams where variant D hands on at least "
-            f"{100 * MODEL_ROWS:.0f}% of the calls, the measured pipeline differs from the "
-            f"accounting by {ranges} per call that is handed on. \"Model\" in the table is the "
-            "accounting, `kernel + pass 2 + (library alone) - (1 - p) L_A`, with the costs of "
-            "the same layout:\n")
+    return ("**The share that this accounting gives is not a break-even point.** On the streams "
+            f"where variant D hands on at least {100 * MODEL_ROWS:.0f}% of the calls, the "
+            f"measured pipeline with D in front differs from the accounting by {ranges} per call "
+            "that is handed on. \"Model\" in the table is the accounting, `kernel + pass 2 + "
+            "(library alone) - (1 - p) L_A`, with the costs of section 10 for the same layout "
+            "(first compiler):\n")
 
 
-def band_sentence(first, census):
-    """The sign of the accounting's error, by the kind of call that variant D hands on."""
-    main = first[LAYOUTS[0][0]]
+def model_rows(main, census):
+    """The timed streams on which variant D hands on at least MODEL_ROWS of the calls, as
+    (band, other). The band between the two precisions: the binary64 batch filter certifies
+    more than half of the calls that D hands on."""
     band, other = [], []
     for predicate in PREDICATES:
         for workload in timed_streams(main, census, predicate):
             if main.fails(predicate, workload, "d") < MODEL_ROWS:
                 continue
-            errors = [(timing.pipeline(predicate, workload, "d")
-                       - timing.model(predicate, workload, "d"))
-                      / timing.fails(predicate, workload, "d") for timing in first.values()]
-            (band if band_share(main, predicate, workload) > 0.5 else other).append(errors)
-    if not band or not other or min(min(errors) for errors in band) <= 0:
-        sys.exit("the timing files do not show what section 11 of the page says about the calls "
-                 "of the band between the two precisions")
-    flat_band = [error for errors in band for error in errors]
-    flat_other = [error for errors in other for error in errors]
+            (band if band_share(main, predicate, workload) > 0.5 else other).append(
+                (predicate, workload))
+    return band, other
+
+
+def band_sentence(first, census):
+    """The sign of the accounting's error, by the kind of call that variant D hands on."""
+    main = first[LAYOUTS[0][0]]
+    band, other = model_rows(main, census)
+
+    def errors(streams):
+        return [(timing.pipeline(predicate, workload, "d") - timing.model(predicate, workload, "d"))
+                / timing.fails(predicate, workload, "d")
+                for predicate, workload in streams for timing in first.values()]
+
+    if not band or not other:
+        unsupported("variant D hands on at least 1% of the calls on streams of the band and on "
+                    "other streams")
+    flat_band, flat_other = errors(band), errors(other)
+    if min(flat_band) <= 0:
+        unsupported("with variant D in front the pipeline is above the accounting on every "
+                    "stream of the band, in both layouts")
+    if not min(flat_other) < 0 < max(flat_other):
+        unsupported("on the streams outside the band the difference from the accounting has "
+                    "either sign")
     return (f"On the {len(band)} rows for variant D on which the binary64 batch filter certifies "
-            "more than half of the calls that D hands on, the pipeline is above the accounting "
-            f"in both layouts, by {cycles(min(flat_band))} to {cycles(max(flat_band))} cycles per "
-            f"handed-on call. On the other {len(other)} rows for variant D the difference is "
-            f"{signed(min(flat_other))} to {signed(max(flat_other))} cycles.\n")
+            "more than half of the calls that D hands on (the streams of the band between the "
+            f"two precisions: {stream_names(band)}), the pipeline is above the accounting in "
+            f"both layouts, by {cycles(min(flat_band))} to {cycles(max(flat_band))} cycles per "
+            f"handed-on call. On the other {len(other)} rows for variant D the difference has "
+            f"either sign: {signed(min(flat_other))} to {signed(max(flat_other))} cycles.\n")
 
 
-# What the prose of section 11 says about single streams (it names them without
-# numbers). Checked against the files of the first compiler, both layouts:
-# (predicate, workload, kernel, +1 faster / -1 slower / 0 not faster).
-PROSE = [
-    ("incircle", "delaunay2d_rotated_grid", "d", -1), ("incircle", "delaunay2d_clusters", "d", -1),
-    ("incircle", "delaunay2d_circle", "d", -1), ("incircle", "wide_exponents", "d", -1),
-    ("insphere", "delaunay3d_clusters", "d", -1), ("insphere", "wide_exponents", "d", -1),
-    ("incircle", "uniform", "d", 1), ("incircle", "delaunay2d_uniform", "d", 1),
-    ("incircle", "delaunay2d_jittered_grid", "d", 1),
-    ("insphere", "uniform", "d", 1), ("insphere", "delaunay3d_uniform", "d", 1),
-    ("insphere", "delaunay3d_jittered_grid", "d", 1),
-    ("orient2d", "uniform", "d", 0), ("orient2d", "delaunay2d_uniform", "d", 0),
-    ("orient2d", "uniform", "double", 0), ("orient2d", "delaunay2d_uniform", "double", 0),
-    ("orient3d", "uniform", "double", 1), ("orient3d", "delaunay3d_uniform", "double", 1),
-    ("incircle", "uniform", "double", 1), ("incircle", "delaunay2d_uniform", "double", 1),
-    ("insphere", "uniform", "double", 1), ("insphere", "delaunay3d_uniform", "double", 1),
-    ("orient3d", "delaunay3d_grid", "double", -1), ("orient3d", "mix_surface", "double", -1),
-    ("insphere", "delaunay3d_sphere", "double", -1),
-]
+# ---------------------------------------------------------------------------
+# The measured sentences of the recommendation (section 11). Their fixed
+# words are claims: where the files stop supporting one, unsupported() stops
+# the script instead of writing it.
+# ---------------------------------------------------------------------------
+def nearly_all(timing, census, predicate, kernel):
+    """The timed streams of a predicate on which a filter certifies nearly every call: it hands
+    on less than MODEL_ROWS of them."""
+    return [(predicate, workload) for workload in timed_streams(timing, census, predicate)
+            if timing.fails(predicate, workload, kernel) < MODEL_ROWS]
 
 
-def check_prose(first):
-    for predicate, workload, kernel, wanted in PROSE:
-        for timing in first.values():
-            found = verdict(timing, predicate, workload, kernel)
-            if found != wanted and not (wanted == 0 and found == -1):
-                sys.exit(f"{timing.name}: section 11 of the page says something else about "
-                         f"{kernel} in front of {predicate} on {workload}")
-    # D in front saves more than the binary64 batch filter where it certifies nearly all calls.
-    for predicate, workload in (("incircle", "delaunay2d_uniform"), ("insphere", "delaunay3d_uniform")):
-        for timing in first.values():
-            if not (timing.saved(predicate, workload, "c") > timing.saved(predicate, workload, "d")
-                    > 1.5 * timing.saved(predicate, workload, "double") > 0):
-                sys.exit(f"{timing.name}: section 11 of the page says something else about "
-                         f"the three filters in front of {predicate} on {workload}")
+def verdicts(first, streams, kernel):
+    """The verdicts (+1 faster, -1 slower, 0 within 2%) of a filter in front over these streams
+    and both layouts, as a set."""
+    return {verdict(timing, predicate, workload, kernel)
+            for predicate, workload in streams for timing in first.values()}
+
+
+def counts_of(streams_by_predicate, main, census):
+    """`5, 5, 4, 4 of the 11 timed streams of `orient2d` / ...`."""
+    timed = sorted({len(timed_streams(main, census, predicate)) for predicate in PREDICATES})
+    names = " / ".join(f"`{predicate}`" for predicate in PREDICATES)
+    return (", ".join(str(len(streams_by_predicate[predicate])) for predicate in PREDICATES)
+            + f" of the {' or '.join(str(count) for count in timed)} timed streams of {names}")
+
+
+def recommendation_two(first, census):
+    """Where the binary64 batch filter in front pays, and where a second pass costs more than
+    the scalar loop."""
+    main = first[LAYOUTS[0][0]]
+    easy = {predicate: nearly_all(main, census, predicate, "double") for predicate in PREDICATES}
+    for predicate in PREDICATES:
+        wanted, word = ({-1}, "slower") if predicate == "orient2d" else ({1}, "faster")
+        if not easy[predicate] or verdicts(first, easy[predicate], "double") != wanted:
+            unsupported(f"the binary64 batch filter in front of {predicate} is {word} than the "
+                        "scalar call on every stream on which it certifies nearly every call")
+    scalar, kernel, second = (main.first_filter("orient2d"), main.kernel("orient2d", "double"),
+                              main.second_pass("orient2d"))
+    if not scalar < kernel + second:
+        unsupported("the scalar call of orient2d costs less than its binary64 batch filter and "
+                    "a second pass together")
+
+    timed = [(predicate, workload) for predicate in PREDICATES
+             for workload in timed_streams(main, census, predicate)]
+    slower = [stream for stream in timed if verdicts(first, [stream], "double") == {-1}]
+    parts = []
+    for predicate in PREDICATES:
+        mine = [stream for stream in slower if stream[0] == predicate]
+        if len(mine) > 3:
+            parts.append(f"{len(mine)} of the {len(timed_streams(main, census, predicate))} of "
+                         f"`{predicate}`")
+        elif mine:
+            parts.append(f"`{predicate}` on " + and_list(
+                f"`{workload}` ({both_layouts(first, [(predicate, workload)], 'double')})"
+                for _, workload in mine))
+        else:
+            parts.append(f"none of `{predicate}`")
+
+    band, _ = model_rows(main, census)
+    slow_band = [stream for stream in band if verdicts(first, [stream], "d") == {-1}]
+    rest = [stream for stream in band if stream not in slow_band]
+    if 2 * len(slow_band) <= len(band):
+        unsupported("variant D in front is slower than the scalar call on most streams of the "
+                    "band")
+    exceptions = ""
+    if rest:
+        exceptions = (" Not on " + and_list(
+            f"`{predicate}` on `{workload}`, where D hands on "
+            f"{percent_cell(main.fails(predicate, workload, 'd'))}% of the calls ("
+            + ", ".join(f"{speed(first[suffix], predicate, workload, 'd'):.2f}x with the "
+                        f"columns {layout}" for suffix, layout, _ in LAYOUTS) + ")"
+            for predicate, workload in rest) + ".")
+
+    def of(predicate):
+        return f"`{predicate}` ({both_layouts(first, easy[predicate], 'double')})"
+
+    return (
+        "Measured, first compiler. A speed is the cost of the scalar call alone over that of "
+        "the pipeline, so below 1x the filter in front is slower; in a pair of speeds the "
+        f"first is for the columns {LAYOUTS[0][1]}, the second, after the semicolon, for the "
+        f"columns {LAYOUTS[1][1]}. On the streams on which the binary64 batch filter "
+        f"hands on less than {100 * MODEL_ROWS:.0f}% of the calls "
+        f"({counts_of(easy, main, census)}), that filter in front is faster than the scalar call "
+        f"on every one for {of('orient3d')}, {of('incircle')} and {of('insphere')}, and slower "
+        f"on every one for {of('orient2d')}, whose scalar call costs {cycles(scalar)} cycles "
+        "where its first filter decides: less than the batch filter and a second pass that "
+        f"hands nothing on ({cycles(kernel)} + {cycles(second)}). Where more calls are handed "
+        "on, the second pass of this experiment can cost more than the scalar loop would have. "
+        "The binary64 batch filter in front is slower than the scalar call in both layouts on "
+        f"{len(slower)} of the {len(timed)} timed streams: {'; '.join(parts)}. Variant D in "
+        f"front is slower in both layouts on {len(slow_band)} of the {len(band)} streams of the "
+        "band (named above, under the table of the accounting): "
+        f"{both_layouts(first, slow_band, 'd')}.{exceptions}\n")
+
+
+def recommendation_three(first, census):
+    """Where variant D in front pays, against the scalar call and against the binary64 batch
+    filter in front."""
+    main = first[LAYOUTS[0][0]]
+    easy = {predicate: nearly_all(main, census, predicate, "d") for predicate in PREDICATES}
+    lifted = ["incircle", "insphere"]
+    for predicate in lifted + ["orient3d"]:
+        if not easy[predicate] or verdicts(first, easy[predicate], "d") != {1}:
+            unsupported(f"variant D in front of {predicate} is faster than the scalar call on "
+                        "every stream on which it certifies nearly every call")
+        if any(not timing.pipeline(predicate, workload, "d")
+               < timing.pipeline(predicate, workload, "double")
+               for _, workload in easy[predicate] for timing in first.values()):
+            unsupported(f"variant D in front of {predicate} is faster than the binary64 batch "
+                        "filter in front on every stream on which D certifies nearly every call")
+    if not easy["orient2d"] or 1 in verdicts(first, easy["orient2d"], "d"):
+        unsupported("variant D in front of orient2d is not faster than the scalar call on any "
+                    "stream on which it certifies nearly every call")
+
+    def times(timing):
+        values = [timing.saved(predicate, workload, "d") / timing.saved(predicate, workload, "double")
+                  for predicate in lifted for _, workload in easy[predicate]]
+        return f"{min(values):.1f} to {max(values):.1f}"
+
+    as_much = [(predicate, workload) for predicate in lifted for _, workload in easy[predicate]
+               if main.fails(predicate, workload, "c") < MODEL_ROWS]
+    if not as_much or any(not timing.pipeline(predicate, workload, "c")
+                          < timing.pipeline(predicate, workload, "d")
+                          for predicate, workload in as_much for timing in first.values()):
+        unsupported("variant C in front is faster than variant D in front where it certifies "
+                    "nearly every call too")
+
+    band, _ = model_rows(main, census)
+    lifted_band = [stream for stream in band if stream[0] in lifted]
+    if not all(any(stream[0] == predicate for stream in lifted_band) for predicate in lifted) \
+            or verdicts(first, lifted_band, "d") != {-1}:
+        unsupported("variant D in front of incircle and insphere is slower than the scalar call "
+                    "on every one of their streams of the band, in both layouts")
+    of_band = ", ".join(
+        f"{stream_names([s for s in lifted_band if s[0] == predicate])} "
+        f"({both_layouts(first, [s for s in lifted_band if s[0] == predicate], 'd')})"
+        for predicate in lifted)
+
+    def steps(timing, predicate):
+        """The binary64 batch pipeline over the D pipeline, on the streams of `easy`."""
+        return [timing.pipeline(predicate, workload, "double") / timing.pipeline(predicate, workload, "d")
+                for _, workload in easy[predicate]]
+
+    def step(timing, predicate):
+        low, high = (f"{value:.2f}x" for value in (min(steps(timing, predicate)),
+                                                  max(steps(timing, predicate))))
+        return low if low == high else f"{low} to {high}"
+
+    if any(max(steps(timing, "orient3d")) >= min(steps(timing, predicate))
+           for timing in first.values() for predicate in lifted):
+        unsupported("the step from the binary64 batch filter in front to variant D in front is "
+                    "smaller for orient3d than for incircle and insphere")
+
+    timed = sorted({len(timed_streams(main, census, predicate)) for predicate in PREDICATES})
+    lines = ["| predicate | timed streams on which D hands on less than "
+             f"{100 * MODEL_ROWS:.0f}% of the calls, of {' or '.join(str(n) for n in timed)} | "
+             "columns of a chunk | D in front, speed against the scalar call | binary64 batch "
+             "filter in front, against the scalar call | D in front against the binary64 batch "
+             "filter in front |",
+             "|---|--:|---|--:|--:|--:|"]
+    for predicate in PREDICATES:
+        for suffix, layout, _ in LAYOUTS:
+            timing = first[suffix]
+            lines.append(f"| `{predicate}` | {len(easy[predicate])} | {layout} | "
+                         f"{speeds(timing, easy[predicate], 'd')} | "
+                         f"{speeds(timing, easy[predicate], 'double')} | "
+                         f"{step(timing, predicate)} |")
+
+    return (
+        "Measured, first compiler; a speed is one cost over another, so below 1x the filter in "
+        "front is slower.\n\n" + "\n".join(lines) + "\n\n"
+        "On these streams D in front is the fastest pipeline measured here that needs no "
+        "narrowed copy of the point set for `orient3d`, `incircle` and `insphere`, and for "
+        "`orient2d` it is not faster than the scalar call on any of them. For `incircle` and "
+        f"`insphere` D saves {times(main)} times the cycles per call that the binary64 batch "
+        f"filter in front saves ({times(first[LAYOUTS[1][0]])} with the columns "
+        f"{LAYOUTS[1][1]}); for `orient3d` the step from the binary64 batch filter to D is "
+        "smaller than for either. Variant C in front is faster still on those of these streams on "
+        f"which it too hands on less than {100 * MODEL_ROWS:.0f}% of the calls "
+        f"({stream_names(as_much)}), and needs such a copy. On the streams of the band, D in "
+        "front with the second pass of this experiment is slower than the scalar call in both "
+        "layouts on every one of `incircle` and `insphere` (speeds with the columns back to "
+        f"back; with the columns {LAYOUTS[1][1]}): {of_band}.\n")
+
+
+# How the timed streams are called in words, and "band", the name of a class
+# of them. The hand-written text of sections 11 and 12 must use none of these,
+# nor the name of a workload: what it says about a stream would be tied to
+# nothing. (A hand-written sentence of the recommendation once said that a
+# binary32 filter in front is slower on the streams of the band; one of them
+# was a counter-example, in the tables of the same page.)
+STREAM_WORDS = ["uniform", "grids?", "jittered", "rotated", "circles?", "spheres?", "clusters?",
+                "mixtures?", "wide exponents", "band"]
+
+
+def check_hand_written(document, timing):
+    """Sections 11 and 12 name no timed stream outside their generated text."""
+    start, stop = document.find("\n## 11. "), document.find("\n## 13. ")
+    if not 0 <= start < stop:
+        sys.exit(f"{PAGE}: sections 11 to 13 are not where this script expects them")
+    text = re.sub(r"<!-- ([a-z0-9-]+):begin -->.*?<!-- \1:end -->", "", document[start:stop],
+                  flags=re.S)
+    if ":begin -->" in text or ":end -->" in text:
+        sys.exit(f"{PAGE}: a marker of sections 11 and 12 has no partner")
+    words = [re.escape(workload) for _, workload in timing.streams] + STREAM_WORDS
+    found = [match.group(0) for word in words
+             for match in [re.search(r"\b" + word + r"\b", text, re.IGNORECASE)] if match]
+    if found:
+        sys.exit(f"{PAGE}: sections 11 and 12 name a timed stream, or a class of them, outside "
+                 f"their generated text ({', '.join(sorted(set(found)))}): what the page says "
+                 "about streams is written by tools/float_filter_table.py from the files, and "
+                 "a sentence beside it is tied to nothing")
 
 
 def instructions_sentence(first):
@@ -1131,7 +1503,7 @@ def summary(compilers, census):
 
 
 def tables():
-    """{marker name: text}."""
+    """({marker name: text}, the timing file of the first compiler and the first layout)."""
     constants = header_constants()
     check_alpha()
     derivation = {predicate: derived(predicate, shape, constants[predicate])
@@ -1141,14 +1513,13 @@ def tables():
     compilers = load_timings()
     first = compilers[0][2]
     check_nesting(census)
-    check_prose(first)
     return {
         "float-filter-summary": summary(compilers, census),
         "float-filter-constants": constants_table(derivation),
         "float-filter-underflow": underflow_table(derivation),
         "float-filter-soundness": soundness_table(soundness),
         "float-filter-headroom": headroom_sentence(soundness),
-        "float-filter-controls": controls_table(),
+        "float-filter-controls": controls_table(soundness),
         "float-filter-census-total": census_sentence(census),
         "float-filter-census-standard": census_table(census, "standard", "as_generated", False),
         "float-filter-census-delaunay": census_table(census, "delaunay", "as_generated", True),
@@ -1158,22 +1529,32 @@ def tables():
         "float-filter-streams": streams_sentence(first, census),
         "float-filter-layout": layout_text(first),
         "float-filter-timing": timing_table(compilers) + "\n" + spread_sentence(compilers),
-        "float-filter-pipelines": pipeline_table(first[LAYOUTS[0][0]], census),
+        "float-filter-pipelines": pipeline_table(first[LAYOUTS[0][0]], census, True),
         "float-filter-pipelines-padded": pipeline_table(first[LAYOUTS[1][0]], census),
         "float-filter-where": where_table(first, census),
         "float-filter-model": (model_sentence(first, census) + "\n" + model_table(first, census)
                                + "\n" + band_sentence(first, census) + "\n"
                                + instructions_sentence(first)),
+        "float-filter-recommendation-2": recommendation_two(first, census),
+        "float-filter-recommendation-3": recommendation_three(first, census),
         "float-filter-compilers": compilers_table(compilers, census),
-    }
+    }, first[LAYOUTS[0][0]]
 
 
 def with_tables(document, texts):
+    """The page with the text between each pair of markers replaced. Markers inside a list item
+    are indented, and so is the text between them."""
     for name, text in texts.items():
         begin, end = f"<!-- {name}:begin -->", f"<!-- {name}:end -->"
         start, stop = document.find(begin), document.find(end)
-        if start < 0 or stop < 0:
-            sys.exit(f"{PAGE} has no {name} markers")
+        if start < 0 or stop < start or document.count(begin) != 1 or document.count(end) != 1:
+            sys.exit(f"{PAGE} has no {name} markers, or more than one pair")
+        indent = document[document.rfind("\n", 0, start) + 1:start]
+        if indent.strip():
+            sys.exit(f"{PAGE}: the marker {name}:begin is not at the start of its line")
+        if indent:
+            text = "".join(indent + line if line.strip() else line
+                           for line in text.splitlines(True)) + indent
         document = document[:start + len(begin)] + "\n" + text + document[stop:]
     return document
 
@@ -1188,7 +1569,9 @@ def main():
     path = os.path.join(ROOT, PAGE)
     with open(path, encoding="utf-8", newline="") as file:
         current = file.read().replace("\r\n", "\n")
-    wanted = with_tables(current, tables())
+    texts, timing = tables()
+    check_hand_written(current, timing)
+    wanted = with_tables(current, texts)
     if "--check" in arguments:
         if wanted != current:
             sys.exit(f"out of date: {PAGE}: run tools/float_filter_table.py")

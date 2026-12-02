@@ -2,14 +2,25 @@
 // (bench/float_filter.h, docs/float-filter.md). They are not part of the
 // library.
 //
-//   test_float_filter [quick|deep] [--predicate NAME] [--control NAME]
-//                     [--json FILE]
+//   test_float_filter [quick|deep] [--predicate NAME] [--json FILE] [--expect FILE]
+//   test_float_filter [quick|deep] [--predicate NAME] --control NAME [--expect FILE]
 //   test_float_filter kernels
 //
 // --json writes the table it prints (the counts and the "needs" of every
-// section, predicate and variant) as JSON; bench/results/float-filter-
+// section, predicate and variant) as JSON, and with it what the three
+// negative controls catch, which it runs for that; bench/results/float-filter-
 // soundness.json is that file for the quick tier, and tools/float_filter_table.py
 // puts it into docs/float-filter.md.
+//
+// --expect FILE compares what this process computes with such a file: every
+// row of every section, the counts of the binary64 rule, or the counts of the
+// control, for the predicates it runs. A difference fails the test. That is
+// how the registered tests are run, so the numbers of the page are what the
+// tests compute on every platform, and a stale file is noticed.
+//
+// What the test does with one predicate does not depend on which other
+// predicates the process runs: a run of all four is the four runs one after
+// the other.
 //
 // A filter computes an estimate `det` of the determinant and an error bound
 // `errbound` in binary32 and certifies the sign of `det` if |det| exceeds the
@@ -80,6 +91,7 @@
 // the scalar filters, verdict by verdict.
 #include <algorithm>
 #include <cmath>
+#include <cstdarg>
 #include <cstdio>
 #include <cstring>
 #include <limits>
@@ -234,6 +246,9 @@ void examine(Section& section, const Settings& settings, Pred pred, const double
 }
 
 void print_section(const Section& section, int only) {
+  bool any = false;
+  for (int p = 0; p < NUM_PREDS; p++) any = any || section.cases[p] > 0;
+  if (!any) return;  // a negative control leaves out the sections that cannot catch it
   std::printf("\n--- %s\n%-9s %-9s %11s %11s %11s %10s %11s %9s  %s\n", section.name, "predicate",
               "variant", "evaluations", "not finite", "certified", "violations", "wrong signs",
               "needs", "where (needs)");
@@ -249,26 +264,109 @@ void print_section(const Section& section, int only) {
   }
 }
 
-void write_section(std::FILE* out, const Section& section, int only, bool last) {
-  std::fprintf(out, "    {\"section\": \"%s\", \"rows\": [\n", section.name);
-  bool first = true;
-  for (int p = 0; p < NUM_PREDS; p++) {
-    if (only >= 0 && p != only) continue;
-    for (int variant = 0; variant < NUM_VARIANTS; variant++) {
-      const Row& row = section.rows[p][variant];
-      if (row.evaluations == 0) continue;
-      std::fprintf(out,
-                   "%s      {\"predicate\": \"%s\", \"variant\": \"%s\", \"evaluations\": %ld, "
-                   "\"not_finite\": %ld, \"certified\": %ld, \"violations\": %ld, "
-                   "\"wrong_signs\": %ld, \"needs\": %.6f, \"where\": \"%s\"}",
-                   first ? "" : ",\n", PRED_NAME[p], VARIANT_NAME[variant], row.evaluations,
-                   row.not_finite, row.certified, row.violations, row.wrong_signs,
-                   row.largest_needed, row.largest_where.c_str());
-      first = false;
+// ---------------------------------------------------------------------------
+// The result file (--json), and the comparison with one (--expect). A row is
+// one JSON object on a line of its own, written and compared as text: the
+// file is what this program wrote.
+// ---------------------------------------------------------------------------
+#if defined(__GNUC__) || defined(__clang__)
+__attribute__((format(printf, 1, 2)))  // the compiler checks the arguments against the format
+#endif
+std::string formatted(const char* format, ...) {
+  char buffer[1024];
+  va_list arguments;
+  va_start(arguments, format);
+  std::vsnprintf(buffer, sizeof buffer, format, arguments);
+  va_end(arguments);
+  return buffer;
+}
+
+// How the rows of one predicate begin, in every array of the file.
+std::string rows_of_predicate(int pred) {
+  return formatted("{\"predicate\": \"%s\", ", PRED_NAME[pred]);
+}
+
+// The rows of one section for one predicate: one per variant it evaluated.
+std::vector<std::string> section_rows(const Section& section, int pred) {
+  std::vector<std::string> rows;
+  for (int variant = 0; variant < NUM_VARIANTS; variant++) {
+    const Row& row = section.rows[pred][variant];
+    if (row.evaluations == 0) continue;
+    rows.push_back(rows_of_predicate(pred) +
+                   formatted("\"variant\": \"%s\", \"evaluations\": %ld, \"not_finite\": %ld, "
+                             "\"certified\": %ld, \"violations\": %ld, \"wrong_signs\": %ld, "
+                             "\"needs\": %.6f, \"where\": \"%s\"}",
+                             VARIANT_NAME[variant], row.evaluations, row.not_finite, row.certified,
+                             row.violations, row.wrong_signs, row.largest_needed,
+                             row.largest_where.c_str()));
+  }
+  return rows;
+}
+
+std::string section_opening(const Section& section) {
+  return formatted("{\"section\": \"%s\", \"rows\": [", section.name);
+}
+const char* const DOUBLE_RULE_OPENING = "\"double_rule_by_predicate\": [";
+const char* const CONTROLS_OPENING = "\"controls\": [";
+
+// One array of the file: `opening`, its rows one per line, the closing bracket.
+void write_rows(std::FILE* out, const char* indent, const std::string& opening,
+                const std::vector<std::string>& rows, const char* closing) {
+  std::fprintf(out, "%s%s\n", indent, opening.c_str());
+  for (std::size_t i = 0; i < rows.size(); i++) {
+    std::fprintf(out, "%s  %s%s\n", indent, rows[i].c_str(), i + 1 < rows.size() ? "," : "");
+  }
+  std::fprintf(out, "%s%s\n", indent, closing);
+}
+
+// The file a run is compared with (--expect).
+struct ExpectedFile {
+  std::string path, text;
+  long differences = 0;
+
+  bool read(const char* file_path) {
+    path = file_path;
+    std::FILE* in = std::fopen(file_path, "rb");
+    if (!in) return false;
+    char buffer[65536];
+    std::size_t count;
+    while ((count = std::fread(buffer, 1, sizeof buffer, in)) > 0) text.append(buffer, count);
+    std::fclose(in);
+    return true;
+  }
+
+  // The rows this process computed for the array that starts with `opening`
+  // must be the rows the file has there that begin with `mine`: each of them
+  // is in the file, and the file has no other. (No row and no section name
+  // contains a bracket, so the array ends at the next one.)
+  void compare(const std::string& opening, const std::string& mine,
+               const std::vector<std::string>& rows) {
+    const std::size_t start = text.find(opening);
+    const std::size_t end = start == std::string::npos ? start : text.find(']', start + opening.size());
+    if (end == std::string::npos) {
+      differences++;
+      std::printf("NOT IN %s: %s\n", path.c_str(), opening.c_str());
+      return;
+    }
+    const std::string block = text.substr(start, end - start);
+    for (const std::string& row : rows) {
+      if (block.find(row) == std::string::npos) {
+        differences++;
+        std::printf("NOT IN %s, under %s\n  computed: %s\n", path.c_str(), opening.c_str(),
+                    row.c_str());
+      }
+    }
+    std::size_t in_file = 0;
+    for (std::size_t at = block.find(mine); at != std::string::npos; at = block.find(mine, at + 1)) {
+      in_file++;
+    }
+    if (in_file != rows.size()) {
+      differences++;
+      std::printf("%s has %zu rows that begin with %s under %s, this run computed %zu\n",
+                  path.c_str(), in_file, mine.c_str(), opening.c_str(), rows.size());
     }
   }
-  std::fprintf(out, "\n    ]}%s\n", last ? "" : ",");
-}
+};
 
 long violations_of(const Section& section, int pred, int variant) {
   const Row& row = section.rows[pred][variant];
@@ -633,6 +731,32 @@ void examine_double_rule(DoubleRule& rule, Pred pred, const double* c, bool comp
   }
 }
 
+// The counts of the rule on the corpus and on the rescaled slice, as the
+// fields of a JSON object.
+std::string double_rule_fields(const DoubleRule& corpus, const DoubleRule& rescaled) {
+  return formatted("\"corpus_cases\": %ld, \"corpus_certified\": %ld, \"library_first_test\": %ld, "
+                   "\"values_differing_from_the_library\": %ld, "
+                   "\"certified_that_the_library_decides_elsewhere\": %ld, "
+                   "\"corpus_wrong_signs\": %ld, \"rescaled_cases\": %ld, "
+                   "\"rescaled_certified\": %ld, \"rescaled_wrong_signs\": %ld}",
+                   corpus.cases, corpus.certified, corpus.library_first_filter,
+                   corpus.differs_from_library, corpus.certified_not_library, corpus.wrong_signs,
+                   rescaled.cases, rescaled.certified, rescaled.wrong_signs);
+}
+
+DoubleRule sum_of(const DoubleRule* rules) {
+  DoubleRule total;
+  for (int p = 0; p < NUM_PREDS; p++) {
+    total.cases += rules[p].cases;
+    total.certified += rules[p].certified;
+    total.wrong_signs += rules[p].wrong_signs;
+    total.differs_from_library += rules[p].differs_from_library;
+    total.library_first_filter += rules[p].library_first_filter;
+    total.certified_not_library += rules[p].certified_not_library;
+  }
+  return total;
+}
+
 // ---------------------------------------------------------------------------
 // The batch kernels against the scalar filters
 // ---------------------------------------------------------------------------
@@ -778,8 +902,10 @@ int run_kernels() {
         spikes_case(rng, pred, c);
       }
       if (i % 5 == 0) {
-        c[rng.below(static_cast<std::uint64_t>(NUM_COORDS[p]))] =
-            SPECIAL[rng.below(sizeof SPECIAL / sizeof SPECIAL[0])];
+        // One draw per statement, as in aligned_case(): the value first, then
+        // the place (the order C++17 gives the two sides of an assignment).
+        const double special = SPECIAL[rng.below(sizeof SPECIAL / sizeof SPECIAL[0])];
+        c[rng.below(static_cast<std::uint64_t>(NUM_COORDS[p]))] = special;
       }
       batches[static_cast<std::size_t>(p)].add(c);
     }
@@ -805,6 +931,191 @@ int run_kernels() {
   return finish("every batch kernel returns the verdicts of its scalar filter");
 }
 
+// ---------------------------------------------------------------------------
+// One run: every section, for the predicates the process runs
+// ---------------------------------------------------------------------------
+struct Run {
+  Section corpus{"the corpus"};
+  Section as_floats{"the corpus, every coordinate rounded to binary32"};
+  Section sweep{"the corpus slice rescaled over the exponent range of binary32, and beyond"};
+  Section axes{"exponents: one per axis"};
+  Section spikes{"exponents: one per coordinate"};
+  Section streams{"Delaunay call streams (C: one origin per point set; C far: 2^10 extents away)"};
+  Section directed{"directed inputs: conversions with the largest error, and a hill climb"};
+  DoubleRule rule[NUM_PREDS], rescaled_rule[NUM_PREDS];
+  long oracle_checks = 0, oracle_differences = 0, skipped_as_floats = 0, library_wrong = 0;
+  bool streams_built = true;
+
+  // In the order of the result file.
+  std::vector<const Section*> sections() const {
+    return {&corpus, &as_floats, &sweep, &axes, &spikes, &streams, &directed};
+  }
+};
+
+// The constants of float_filter.h, or those of a negative control.
+Settings settings_of(const std::string& control) {
+  Settings settings;
+  if (control == "relative") {
+    for (int p = 0; p < NUM_PREDS; p++) settings.constants[p].c /= RELATIVE_DIVISOR[p];
+  } else if (control == "narrowing") {
+    for (int p = 0; p < NUM_PREDS; p++) settings.constants[p].K /= NARROWING_DIVISOR[p];
+  } else if (control == "underflow") {
+    settings.alpha_differences = 0.0f;
+    settings.alpha_floor = 0.0f;
+    for (ff::Constants& k : settings.constants) k.tau = 0.0f;
+  }
+  return settings;
+}
+
+// Everything the test does with one predicate. What it adds to `run` depends
+// on the predicate, the tier and the settings only, not on the other
+// predicates of the process: every position that selects a case (which
+// corpus case is also examined as binary32 values, how far away the far
+// origin is, which case of the slice is rescaled to which exponent) is
+// counted among the cases of this predicate.
+void run_predicate(Run& run, const Settings& settings, const Tier& tier, Pred pred,
+                   const std::string& control) {
+  const bool deep = std::strcmp(tier.name, "deep") == 0;
+  // A control needs only the sections that can catch it, on a quarter of the
+  // corpus.
+  const bool run_corpus = control != "underflow";
+  const bool run_directed_inputs = control != "underflow";
+  const bool run_exponents = control.empty() || control == "underflow";
+  const bool run_rest = control.empty();
+  const long cases_per_generator = control.empty() ? tier.cases_per_generator
+                                                   : tier.cases_per_generator / 4;
+
+  // --- The corpus, and a quarter of it as binary32 values
+  if (run_corpus) {
+    long index = 0;
+    for_each_case(cases_per_generator, [&](const Generator& generator, const double* c) {
+      if (generator.pred != pred) return;
+      index++;
+      examine(run.corpus, settings, pred, c, generator.name.c_str(), index);
+      if (index % 8 == 0) {
+        run.oracle_checks++;
+        if (exact_determinant(pred, c).mantissa.sign() != oracle_sign(pred, c)) {
+          run.oracle_differences++;
+        }
+      }
+      if (run_rest) examine_double_rule(run.rule[pred], pred, c, true);
+      if (run_rest && index % 4 == 0) {
+        double rounded[MAX_COORDS];
+        bool finite = true;
+        for (int k = 0; k < NUM_COORDS[pred]; k++) {
+          rounded[k] = static_cast<double>(static_cast<float>(c[k]));
+          finite = finite && std::isfinite(rounded[k]);
+        }
+        if (finite) {
+          examine(run.as_floats, settings, pred, rounded, generator.name.c_str(), index);
+        } else {
+          run.skipped_as_floats++;
+        }
+      }
+    });
+  }
+
+  if (run_exponents) {
+    // --- The sweep over the exponent range of binary32
+    const std::vector<SliceCase> slice = corpus_slice(25, pred);
+    const std::size_t rotation = deep ? 2 : 8;
+    for (int target = LOWEST_EXPONENT; target <= HIGHEST_EXPONENT; target++) {
+      const std::size_t offset = static_cast<std::size_t>(target - LOWEST_EXPONENT) % rotation;
+      for (std::size_t i = offset; i < slice.size(); i += rotation) {
+        const SliceCase& one = slice[i];
+        double scaled[MAX_COORDS];
+        for (int k = 0; k < NUM_COORDS[one.pred]; k++) {
+          scaled[k] = std::ldexp(one.coords[k], target - (one.highest - 1));
+        }
+        examine(run.sweep, settings, one.pred, scaled, one.generator, static_cast<long>(i));
+      }
+    }
+    // --- The exponent families
+    const long count = deep ? 400000 : 20000;
+    Rng rng(0x666c6f6174ull + static_cast<std::uint64_t>(pred));
+    for (long i = 0; i < count; i++) {
+      double c[MAX_COORDS];
+      axes_case(rng, pred, c);
+      examine(run.axes, settings, pred, c, "axes", i);
+      spikes_case(rng, pred, c);
+      examine(run.spikes, settings, pred, c, "spikes", i);
+    }
+  }
+
+  // --- Directed inputs
+  if (run_directed_inputs) run_directed(run.directed, settings, pred, deep);
+
+  if (run_rest) {
+    // --- Delaunay call streams
+    if (!run_streams(run.streams, settings, pred, deep, &run.library_wrong)) {
+      run.streams_built = false;
+    }
+    // --- The binary64 rule on the corpus slice rescaled over the range of binary64
+    const std::vector<SliceCase> slice = corpus_slice(25, pred);
+    for_each_rescaled_case(slice, deep ? 4 : 16, [&](const SliceCase& one, const double* c, bool) {
+      examine_double_rule(run.rescaled_rule[pred], one.pred, c, false);
+    });
+  }
+}
+
+// ---------------------------------------------------------------------------
+// What a negative control counts
+// ---------------------------------------------------------------------------
+
+// The evaluations that violate the claim or certify a wrong sign, of the
+// variant and in the sections that the loosened constant belongs to.
+struct ControlPart {
+  const char* inputs;  // what the result file and the page call the section
+  Section Run::*section;
+  Variant variant;
+};
+
+std::vector<ControlPart> parts_of(const std::string& control) {
+  if (control == "relative") {
+    return {{"directed", &Run::directed, VARIANT_D},
+            {"corpus", &Run::corpus, VARIANT_D},
+            {"corpus", &Run::corpus, VARIANT_C_CENTRE}};
+  }
+  if (control == "narrowing") {
+    return {{"directed", &Run::directed, VARIANT_C_ZERO}, {"corpus", &Run::corpus, VARIANT_C_FAR}};
+  }
+  return {{"exponent sweep", &Run::sweep, VARIANT_D},
+          {"one exponent per axis", &Run::axes, VARIANT_D},
+          {"one exponent per coordinate", &Run::spikes, VARIANT_D}};
+}
+
+// How the row of a control and a predicate begins in the result file.
+std::string rows_of_control(const std::string& control, int pred) {
+  return formatted("{\"control\": \"%s\", \"predicate\": \"%s\", ", control.c_str(), PRED_NAME[pred]);
+}
+
+struct ControlCount {
+  long caught = 0, by_directed = 0;
+  std::string row;  // of the result file
+};
+
+ControlCount control_count(const std::string& control, const Run& run, int pred) {
+  ControlCount count;
+  std::string parts;
+  for (const ControlPart& part : parts_of(control)) {
+    const long caught = violations_of(run.*part.section, pred, part.variant);
+    count.caught += caught;
+    if (part.section == &Run::directed) count.by_directed += caught;
+    parts += formatted(", \"%s, %s\": %ld", part.inputs, VARIANT_NAME[part.variant], caught);
+  }
+  count.row = rows_of_control(control, pred) + formatted("\"caught\": %ld", count.caught) + parts + "}";
+  return count;
+}
+
+int usage() {
+  std::printf("usage: test_float_filter [quick|deep] [--predicate NAME] [--json FILE] "
+              "[--expect FILE]\n"
+              "       test_float_filter [quick|deep] [--predicate NAME] "
+              "--control relative|narrowing|underflow [--expect FILE]\n"
+              "       test_float_filter kernels\n");
+  return 2;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -812,6 +1123,7 @@ int main(int argc, char** argv) {
   int only = -1;
   std::string control;
   const char* json_path = nullptr;
+  const char* expect_path = nullptr;
   for (int i = 1; i < argc; i++) {
     if (std::strcmp(argv[i], "kernels") == 0) {
       initialize_implementations();
@@ -829,6 +1141,8 @@ int main(int argc, char** argv) {
       control = argv[++i];
     } else if (std::strcmp(argv[i], "--json") == 0 && i + 1 < argc) {
       json_path = argv[++i];
+    } else if (std::strcmp(argv[i], "--expect") == 0 && i + 1 < argc) {
+      expect_path = argv[++i];
     } else {
       tier_name = argv[i];
     }
@@ -836,140 +1150,42 @@ int main(int argc, char** argv) {
   const Tier* tier = find_tier(tier_name);
   const bool known_control = control.empty() || control == "relative" || control == "narrowing" ||
                              control == "underflow";
-  if (!tier || !known_control) {
-    std::printf("usage: test_float_filter [quick|deep] [--predicate NAME] "
-                "[--control relative|narrowing|underflow] [--json FILE]\n"
-                "       test_float_filter kernels\n");
-    return 2;
+  if (!tier || !known_control) return usage();
+  if (json_path && !control.empty()) {
+    // The file of a run holds what the controls catch; a control writes none.
+    std::printf("--json cannot be combined with --control\n");
+    return usage();
   }
-  const bool deep = std::strcmp(tier->name, "deep") == 0;
+  ExpectedFile expected;
+  if (expect_path) {
+    if (!expected.read(expect_path)) {
+      std::printf("cannot read %s\n", expect_path);
+      return 2;
+    }
+    if (expected.text.find(formatted("\"tier\": \"%s\"", tier->name)) == std::string::npos) {
+      std::printf("%s is not a result of the tier %s\n", expect_path, tier->name);
+      return 2;
+    }
+  }
   auto selected = [only](int pred) { return only < 0 || pred == only; };
   initialize_implementations();
 
-  Settings settings;
-  if (control == "relative") {
-    for (int p = 0; p < NUM_PREDS; p++) settings.constants[p].c /= RELATIVE_DIVISOR[p];
-  } else if (control == "narrowing") {
-    for (int p = 0; p < NUM_PREDS; p++) settings.constants[p].K /= NARROWING_DIVISOR[p];
-  } else if (control == "underflow") {
-    settings.alpha_differences = 0.0f;
-    settings.alpha_floor = 0.0f;
-    for (ff::Constants& k : settings.constants) k.tau = 0.0f;
-  }
   std::printf("The binary32 filters of bench/float_filter.h against the exact determinant (tier "
               "%s%s%s).\n\"needs\": the largest |det - determinant| / errbound among the "
               "evaluations whose det and errbound are\nfinite; above 1 is a violation.\n",
               tier->name, control.empty() ? "" : ", NEGATIVE CONTROL ", control.c_str());
 
-  // A control needs only the sections that can catch it, on a quarter of the
-  // corpus.
-  const bool run_corpus = control != "underflow";
-  const bool run_directed_inputs = control != "underflow";
-  const bool run_exponents = control.empty() || control == "underflow";
-  const bool run_rest = control.empty();
-  const long cases_per_generator = control.empty() ? tier->cases_per_generator
-                                                   : tier->cases_per_generator / 4;
-
-  // --- The corpus, and a quarter of it as binary32 values
-  Section corpus("the corpus"), as_floats("the corpus, every coordinate rounded to binary32");
-  DoubleRule rule, rescaled_rule;
-  long oracle_checks = 0, oracle_differences = 0, skipped_as_floats = 0, index = 0;
-  if (run_corpus) {
-    for_each_case(cases_per_generator, [&](const Generator& generator, const double* c) {
-      const Pred pred = generator.pred;
-      if (!selected(pred)) return;
-      index++;
-      examine(corpus, settings, pred, c, generator.name.c_str(), index);
-      if (index % 8 == 0) {
-        oracle_checks++;
-        if (exact_determinant(pred, c).mantissa.sign() != oracle_sign(pred, c)) oracle_differences++;
-      }
-      if (run_rest) examine_double_rule(rule, pred, c, true);
-      if (run_rest && index % 4 == 0) {
-        double rounded[MAX_COORDS];
-        bool finite = true;
-        for (int k = 0; k < NUM_COORDS[pred]; k++) {
-          rounded[k] = static_cast<double>(static_cast<float>(c[k]));
-          finite = finite && std::isfinite(rounded[k]);
-        }
-        if (finite) {
-          examine(as_floats, settings, pred, rounded, generator.name.c_str(), index);
-        } else {
-          skipped_as_floats++;
-        }
-      }
-    });
-    print_section(corpus, only);
+  Run run;
+  const Settings settings = settings_of(control);
+  for (int p = 0; p < NUM_PREDS; p++) {
+    if (selected(p)) run_predicate(run, settings, *tier, static_cast<Pred>(p), control);
   }
-  if (run_rest) {
-    print_section(as_floats, only);
-    std::printf("(%ld cases with a coordinate beyond the range of binary32 left out)\n",
-                skipped_as_floats);
-  }
-
-  // --- The sweep over the exponent range of binary32
-  Section sweep("the corpus slice rescaled over the exponent range of binary32, and beyond");
-  if (run_exponents) {
-    const std::vector<SliceCase> slice = corpus_slice(25, only);
-    const std::size_t rotation = deep ? 2 : 8;
-    for (int target = LOWEST_EXPONENT; target <= HIGHEST_EXPONENT; target++) {
-      const std::size_t offset = static_cast<std::size_t>(target - LOWEST_EXPONENT) % rotation;
-      for (std::size_t i = offset; i < slice.size(); i += rotation) {
-        const SliceCase& one = slice[i];
-        double scaled[MAX_COORDS];
-        for (int k = 0; k < NUM_COORDS[one.pred]; k++) {
-          scaled[k] = std::ldexp(one.coords[k], target - (one.highest - 1));
-        }
-        examine(sweep, settings, one.pred, scaled, one.generator, static_cast<long>(i));
-      }
-    }
-    print_section(sweep, only);
-  }
-
-  // --- The exponent families
-  Section axes("exponents: one per axis"), spikes("exponents: one per coordinate");
-  if (run_exponents) {
-    const long count = deep ? 400000 : 20000;
-    for (int p = 0; p < NUM_PREDS; p++) {
-      if (!selected(p)) continue;
-      const Pred pred = static_cast<Pred>(p);
-      Rng rng(0x666c6f6174ull + static_cast<std::uint64_t>(p));
-      for (long i = 0; i < count; i++) {
-        double c[MAX_COORDS];
-        axes_case(rng, pred, c);
-        examine(axes, settings, pred, c, "axes", i);
-        spikes_case(rng, pred, c);
-        examine(spikes, settings, pred, c, "spikes", i);
-      }
-    }
-    print_section(axes, only);
-    print_section(spikes, only);
-  }
-
-  // --- Directed inputs
-  Section directed("directed inputs: conversions with the largest error, and a hill climb");
-  if (run_directed_inputs) {
-    for (int p = 0; p < NUM_PREDS; p++) {
-      if (selected(p)) run_directed(directed, settings, static_cast<Pred>(p), deep);
-    }
-    print_section(directed, only);
-  }
-
-  // --- Delaunay call streams
-  Section streams("Delaunay call streams (C: one origin per point set; C far: 2^10 extents away)");
-  long library_wrong = 0;
-  bool streams_built = true;
-  if (run_rest) {
-    streams_built = run_streams(streams, settings, only, deep, &library_wrong);
-    print_section(streams, only);
-  }
-
-  // --- The binary64 rule on the corpus slice rescaled over the range of binary64
-  if (run_rest) {
-    const std::vector<SliceCase> slice = corpus_slice(25, only);
-    for_each_rescaled_case(slice, deep ? 4 : 16, [&](const SliceCase& one, const double* c, bool) {
-      examine_double_rule(rescaled_rule, one.pred, c, false);
-    });
+  for (const Section* section : run.sections()) print_section(*section, only);
+  const DoubleRule rule = sum_of(run.rule), rescaled_rule = sum_of(run.rescaled_rule);
+  if (control.empty()) {
+    std::printf("\n(%ld corpus cases with a coordinate beyond the range of binary32 left out of "
+                "\"%s\")\n",
+                run.skipped_as_floats, run.as_floats.name);
     std::printf("\n--- the binary64 batch rule (the library's first filter as a kernel runs it)\n"
                 "corpus: %ld cases, %ld certified, %ld decided by the library's first test, "
                 "%ld estimates or bounds that are not the library's, %ld certified that the "
@@ -981,36 +1197,67 @@ int main(int argc, char** argv) {
   }
 
   // --- Verdict
-  CHECK(oracle_differences == 0);
+  CHECK(run.oracle_differences == 0);
   if (!control.empty()) {
     // NEGATIVE CONTROL: every predicate must be caught, in the variant and
-    // the section the loosened constant belongs to.
+    // the sections the loosened constant belongs to.
     std::printf("\nNEGATIVE CONTROL %s: evaluations that violate the claim or certify a wrong "
                 "sign\n",
                 control.c_str());
     for (int p = 0; p < NUM_PREDS; p++) {
       if (!selected(p)) continue;
-      long caught = 0, by_directed = 0;
-      if (control == "relative") {
-        by_directed = violations_of(directed, p, VARIANT_D);
-        caught = violations_of(corpus, p, VARIANT_D) + violations_of(corpus, p, VARIANT_C_CENTRE) +
-                 by_directed;
-      } else if (control == "narrowing") {
-        by_directed = violations_of(directed, p, VARIANT_C_ZERO);
-        caught = violations_of(corpus, p, VARIANT_C_FAR) + by_directed;
-      } else {
-        for (const Section* section : {&sweep, &axes, &spikes}) {
-          caught += violations_of(*section, p, VARIANT_D);
-        }
-      }
-      std::printf("  %-9s %ld (of them on the directed inputs: %ld)\n", PRED_NAME[p], caught,
-                  by_directed);
-      CHECK(caught > 0);
+      const ControlCount count = control_count(control, run, p);
+      std::printf("  %-9s %ld (of them on the directed inputs: %ld)\n", PRED_NAME[p], count.caught,
+                  count.by_directed);
+      CHECK(count.caught > 0);
+      if (expect_path) expected.compare(CONTROLS_OPENING, rows_of_control(control, p), {count.row});
+    }
+    if (expect_path) {
+      // What the page says the control catches, and where, is what it catches.
+      CHECK(expected.differences == 0);
     }
     return finish("the check IS failed by filters with a constant that is too small");
   }
 
+  if (expect_path) {
+    for (int p = 0; p < NUM_PREDS; p++) {
+      if (!selected(p)) continue;
+      for (const Section* section : run.sections()) {
+        expected.compare(section_opening(*section), rows_of_predicate(p), section_rows(*section, p));
+      }
+      expected.compare(DOUBLE_RULE_OPENING, rows_of_predicate(p),
+                       {rows_of_predicate(p) + double_rule_fields(run.rule[p], run.rescaled_rule[p])});
+    }
+    if (expected.differences != 0) {
+      std::printf("%s is not what this test computes. If the test or its inputs changed on "
+                  "purpose: test_float_filter %s --json FILE, then tools/float_filter_table.py\n",
+                  expect_path, tier->name);
+    }
+    // The committed result file, and with it the page, is what this test computes.
+    CHECK(expected.differences == 0);
+  }
+
   if (json_path) {
+    // What the three negative controls catch, for the table of the page: the
+    // runs that negative_control.float_filter.<name> make (and compare with
+    // the file, with --expect).
+    std::vector<std::string> control_rows;
+    for (const char* name : {"relative", "narrowing", "underflow"}) {
+      std::printf("\n--- for the result file: NEGATIVE CONTROL %s (the violations and wrong signs "
+                  "printed next are those of filters with a constant that is too small)\n",
+                  name);
+      Run loosened;
+      const Settings loose = settings_of(name);
+      for (int p = 0; p < NUM_PREDS; p++) {
+        if (selected(p)) run_predicate(loosened, loose, *tier, static_cast<Pred>(p), name);
+      }
+      for (int p = 0; p < NUM_PREDS; p++) {
+        if (!selected(p)) continue;
+        control_rows.push_back(control_count(name, loosened, p).row);
+        std::printf("%s\n", control_rows.back().c_str());
+      }
+    }
+
     std::FILE* out = std::fopen(json_path, "w");
     if (!out) {
       std::printf("cannot write %s\n", json_path);
@@ -1023,29 +1270,43 @@ int main(int argc, char** argv) {
                  "whose det and errbound are finite\",\n"
                  "    \"variants\": \"D: differences narrowed; C: coordinates narrowed around the "
                  "centre of the bounding box (of the call's points; of the point set of a Delaunay "
-                 "stream), around zero, around a point far away\"},\n  \"sections\": [\n",
+                 "stream), around zero, around a point far away\",\n"
+                 "    \"controls\": \"per negative control and predicate: the evaluations that "
+                 "violate the claim or certify a wrong sign, in all and by inputs and variant\"},\n"
+                 "  \"sections\": [\n",
                  tier->name);
-    const Section* sections[] = {&corpus, &as_floats, &sweep, &axes, &spikes, &streams, &directed};
-    for (int i = 0; i < 7; i++) write_section(out, *sections[i], only, i == 6);
-    std::fprintf(out,
-                 "  ],\n  \"double_rule\": {\"corpus_cases\": %ld, \"corpus_certified\": %ld, "
-                 "\"library_first_test\": %ld, \"values_differing_from_the_library\": %ld,\n"
-                 "    \"certified_that_the_library_decides_elsewhere\": %ld, \"corpus_wrong_signs\": "
-                 "%ld, \"rescaled_cases\": %ld, \"rescaled_certified\": %ld, "
-                 "\"rescaled_wrong_signs\": %ld}\n}\n",
-                 rule.cases, rule.certified, rule.library_first_filter, rule.differs_from_library,
-                 rule.certified_not_library, rule.wrong_signs, rescaled_rule.cases,
-                 rescaled_rule.certified, rescaled_rule.wrong_signs);
+    const std::vector<const Section*> sections = run.sections();
+    for (std::size_t i = 0; i < sections.size(); i++) {
+      std::vector<std::string> rows;
+      for (int p = 0; p < NUM_PREDS; p++) {
+        if (!selected(p)) continue;
+        for (const std::string& row : section_rows(*sections[i], p)) rows.push_back(row);
+      }
+      write_rows(out, "    ", section_opening(*sections[i]), rows,
+                 i + 1 < sections.size() ? "]}," : "]}");
+    }
+    std::fprintf(out, "  ],\n  \"double_rule\": {%s,\n",
+                 double_rule_fields(rule, rescaled_rule).c_str());
+    std::vector<std::string> rule_rows;
+    for (int p = 0; p < NUM_PREDS; p++) {
+      if (!selected(p)) continue;
+      rule_rows.push_back(rows_of_predicate(p) +
+                          double_rule_fields(run.rule[p], run.rescaled_rule[p]));
+    }
+    write_rows(out, "  ", DOUBLE_RULE_OPENING, rule_rows, "],");
+    write_rows(out, "  ", CONTROLS_OPENING, control_rows, "]");
+    std::fprintf(out, "}\n");
     std::fclose(out);
   }
 
-  CHECK(oracle_checks > 1000);
+  CHECK(run.oracle_checks > 1000);
   CHECK(g_radius_exceeded == 0);
-  CHECK(streams_built);
-  CHECK(library_wrong == 0);
+  CHECK(run.streams_built);
+  CHECK(run.library_wrong == 0);
   for (int p = 0; p < NUM_PREDS; p++) {
     if (!selected(p)) continue;
-    for (const Section* section : {&corpus, &as_floats, &sweep, &axes, &spikes, &streams}) {
+    for (const Section* section : {&run.corpus, &run.as_floats, &run.sweep, &run.axes, &run.spikes,
+                                   &run.streams}) {
       for (int variant = 0; variant < NUM_VARIANTS; variant++) {
         const Row& row = section->rows[p][variant];
         CHECK(row.violations == 0);
@@ -1053,13 +1314,13 @@ int main(int argc, char** argv) {
         CHECK(row.refused_by_finite_test_only == 0);
         // Every section evaluates every variant it has, and (but for the
         // origin far away) certifies and refuses.
-        if (section == &streams && variant == VARIANT_C_ZERO) continue;
+        if (section == &run.streams && variant == VARIANT_C_ZERO) continue;
         CHECK(row.evaluations == section->cases[p] && row.evaluations > 1000);
         CHECK(row.evaluations - row.certified > 100);
         // Variant D certifies in every section; variant C with the origin at
         // the centre wherever the coordinates of a call have comparable
         // exponents (in the exponent families they do not).
-        const bool comparable = section != &axes && section != &spikes;
+        const bool comparable = section != &run.axes && section != &run.spikes;
         if (variant == VARIANT_D || (variant == VARIANT_C_CENTRE && comparable)) {
           CHECK(row.certified > 100);
         }
@@ -1068,26 +1329,26 @@ int main(int argc, char** argv) {
     // The sweep leaves the range of binary32 at both ends: evaluations that
     // overflow are refused, and filters certify with an error bound that is
     // far inside the range where products underflow.
-    CHECK(sweep.rows[p][VARIANT_D].not_finite > 100);
-    CHECK(spikes.rows[p][VARIANT_D].not_finite > 100);
+    CHECK(run.sweep.rows[p][VARIANT_D].not_finite > 100);
+    CHECK(run.spikes.rows[p][VARIANT_D].not_finite > 100);
     // The directed inputs: no violation either, and they need at least these
     // shares of the bound (what makes them worth having: see DIRECTED_NEEDS).
     for (int variant = 0; variant < NUM_VARIANTS; variant++) {
-      const Row& row = directed.rows[p][variant];
+      const Row& row = run.directed.rows[p][variant];
       CHECK(row.violations == 0);
       CHECK(row.wrong_signs == 0);
       CHECK(row.refused_by_finite_test_only == 0);
-      CHECK(row.evaluations == directed.cases[p] && row.evaluations > 1000);
+      CHECK(row.evaluations == run.directed.cases[p] && row.evaluations > 1000);
     }
-    CHECK(directed.rows[p][VARIANT_D].largest_needed >= DIRECTED_NEEDS[p][0]);
-    CHECK(directed.rows[p][VARIANT_C_ZERO].largest_needed >= DIRECTED_NEEDS[p][1]);
+    CHECK(run.directed.rows[p][VARIANT_D].largest_needed >= DIRECTED_NEEDS[p][0]);
+    CHECK(run.directed.rows[p][VARIANT_C_ZERO].largest_needed >= DIRECTED_NEEDS[p][1]);
+    // The binary64 rule: the library's values, and exact signs.
+    CHECK(run.rule[p].differs_from_library == 0);
+    CHECK(run.rule[p].wrong_signs == 0 && run.rescaled_rule[p].wrong_signs == 0);
+    CHECK(run.rule[p].certified_not_library == 0);
+    CHECK(run.rule[p].certified * 10 > run.rule[p].cases && run.rescaled_rule[p].certified > 1000);
+    CHECK(run.rescaled_rule[p].cases - run.rescaled_rule[p].certified > 1000);
   }
-  // The binary64 rule: the library's values, and exact signs.
-  CHECK(rule.differs_from_library == 0);
-  CHECK(rule.wrong_signs == 0 && rescaled_rule.wrong_signs == 0);
-  CHECK(rule.certified_not_library == 0);
-  CHECK(rule.certified * 10 > rule.cases && rescaled_rule.certified > 1000);
-  CHECK(rescaled_rule.cases - rescaled_rule.certified > 1000);
   return finish("no binary32 filter certifies a wrong sign, and every finite estimate is within "
                 "its error bound of the determinant");
 }

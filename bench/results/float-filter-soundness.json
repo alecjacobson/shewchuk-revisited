@@ -1,7 +1,8 @@
 {
   "context": {"experiment": "float32 first filters (issue 91): the filters against the exact determinant", "tier": "quick",
     "needs": "the largest |det - determinant| / errbound among the evaluations whose det and errbound are finite",
-    "variants": "D: differences narrowed; C: coordinates narrowed around the centre of the bounding box (of the call's points; of the point set of a Delaunay stream), around zero, around a point far away"},
+    "variants": "D: differences narrowed; C: coordinates narrowed around the centre of the bounding box (of the call's points; of the point set of a Delaunay stream), around zero, around a point far away",
+    "controls": "per negative control and predicate: the evaluations that violate the claim or certify a wrong sign, in all and by inputs and variant"},
   "sections": [
     {"section": "the corpus", "rows": [
       {"predicate": "orient2d", "variant": "D", "evaluations": 235000, "not_finite": 64353, "certified": 44385, "violations": 0, "wrong_signs": 0, "needs": 0.665760, "where": "orient2d/shared_coordinates"},
@@ -11,15 +12,15 @@
       {"predicate": "orient3d", "variant": "D", "evaluations": 225000, "not_finite": 100343, "certified": 36827, "violations": 0, "wrong_signs": 0, "needs": 0.521578, "where": "orient3d/shared_coordinates"},
       {"predicate": "orient3d", "variant": "C centre", "evaluations": 225000, "not_finite": 100547, "certified": 26603, "violations": 0, "wrong_signs": 0, "needs": 0.311633, "where": "orient3d/shared_coordinates"},
       {"predicate": "orient3d", "variant": "C zero", "evaluations": 225000, "not_finite": 100585, "certified": 22887, "violations": 0, "wrong_signs": 0, "needs": 0.201982, "where": "orient3d/shared_coordinates"},
-      {"predicate": "orient3d", "variant": "C far", "evaluations": 225000, "not_finite": 100583, "certified": 22383, "violations": 0, "wrong_signs": 0, "needs": 0.139276, "where": "orient3d/shared_coordinates"},
+      {"predicate": "orient3d", "variant": "C far", "evaluations": 225000, "not_finite": 100572, "certified": 22397, "violations": 0, "wrong_signs": 0, "needs": 0.201152, "where": "orient3d/shared_coordinates"},
       {"predicate": "incircle", "variant": "D", "evaluations": 235000, "not_finite": 87982, "certified": 30577, "violations": 0, "wrong_signs": 0, "needs": 0.438311, "where": "incircle/shared_coordinates"},
       {"predicate": "incircle", "variant": "C centre", "evaluations": 235000, "not_finite": 88526, "certified": 21467, "violations": 0, "wrong_signs": 0, "needs": 0.128430, "where": "incircle/shared_coordinates"},
       {"predicate": "incircle", "variant": "C zero", "evaluations": 235000, "not_finite": 88722, "certified": 17364, "violations": 0, "wrong_signs": 0, "needs": 0.070252, "where": "incircle/uniform"},
-      {"predicate": "incircle", "variant": "C far", "evaluations": 235000, "not_finite": 88771, "certified": 16475, "violations": 0, "wrong_signs": 0, "needs": 0.090361, "where": "incircle/shared_coordinates"},
+      {"predicate": "incircle", "variant": "C far", "evaluations": 235000, "not_finite": 88760, "certified": 16529, "violations": 0, "wrong_signs": 0, "needs": 0.119203, "where": "incircle/shared_coordinates"},
       {"predicate": "insphere", "variant": "D", "evaluations": 225000, "not_finite": 96650, "certified": 25552, "violations": 0, "wrong_signs": 0, "needs": 0.291584, "where": "insphere/degenerate_wide_ulps"},
       {"predicate": "insphere", "variant": "C centre", "evaluations": 225000, "not_finite": 96936, "certified": 19602, "violations": 0, "wrong_signs": 0, "needs": 0.034110, "where": "insphere/degenerate_wide"},
       {"predicate": "insphere", "variant": "C zero", "evaluations": 225000, "not_finite": 97055, "certified": 18991, "violations": 0, "wrong_signs": 0, "needs": 0.034110, "where": "insphere/degenerate_wide"},
-      {"predicate": "insphere", "variant": "C far", "evaluations": 225000, "not_finite": 97141, "certified": 12325, "violations": 0, "wrong_signs": 0, "needs": 0.020560, "where": "insphere/shared_coordinates"}
+      {"predicate": "insphere", "variant": "C far", "evaluations": 225000, "not_finite": 97138, "certified": 12374, "violations": 0, "wrong_signs": 0, "needs": 0.029593, "where": "insphere/shared_coordinates"}
     ]},
     {"section": "the corpus, every coordinate rounded to binary32", "rows": [
       {"predicate": "orient2d", "variant": "D", "evaluations": 46387, "not_finite": 3573, "certified": 8754, "violations": 0, "wrong_signs": 0, "needs": 0.666973, "where": "orient2d/uniform"},
@@ -29,33 +30,33 @@
       {"predicate": "orient3d", "variant": "D", "evaluations": 43430, "not_finite": 12296, "certified": 6466, "violations": 0, "wrong_signs": 0, "needs": 0.526762, "where": "orient3d/shared_coordinates"},
       {"predicate": "orient3d", "variant": "C centre", "evaluations": 43430, "not_finite": 12332, "certified": 5753, "violations": 0, "wrong_signs": 0, "needs": 0.138522, "where": "orient3d/shared_coordinates"},
       {"predicate": "orient3d", "variant": "C zero", "evaluations": 43430, "not_finite": 12340, "certified": 5718, "violations": 0, "wrong_signs": 0, "needs": 0.106787, "where": "orient3d/shared_coordinates"},
-      {"predicate": "orient3d", "variant": "C far", "evaluations": 43430, "not_finite": 12338, "certified": 5363, "violations": 0, "wrong_signs": 0, "needs": 0.183310, "where": "orient3d/shared_coordinates"},
+      {"predicate": "orient3d", "variant": "C far", "evaluations": 43430, "not_finite": 12337, "certified": 5342, "violations": 0, "wrong_signs": 0, "needs": 0.201153, "where": "orient3d/shared_coordinates"},
       {"predicate": "incircle", "variant": "D", "evaluations": 47923, "not_finite": 11163, "certified": 4964, "violations": 0, "wrong_signs": 0, "needs": 0.384489, "where": "incircle/shared_coordinates"},
       {"predicate": "incircle", "variant": "C centre", "evaluations": 47923, "not_finite": 11285, "certified": 4388, "violations": 0, "wrong_signs": 0, "needs": 0.106914, "where": "incircle/shared_coordinates"},
       {"predicate": "incircle", "variant": "C zero", "evaluations": 47923, "not_finite": 11329, "certified": 4382, "violations": 0, "wrong_signs": 0, "needs": 0.053333, "where": "incircle/uniform"},
-      {"predicate": "incircle", "variant": "C far", "evaluations": 47923, "not_finite": 11344, "certified": 3893, "violations": 0, "wrong_signs": 0, "needs": 0.089147, "where": "incircle/shared_coordinates"},
+      {"predicate": "incircle", "variant": "C far", "evaluations": 47923, "not_finite": 11336, "certified": 3895, "violations": 0, "wrong_signs": 0, "needs": 0.065657, "where": "incircle/uniform"},
       {"predicate": "insphere", "variant": "D", "evaluations": 44421, "not_finite": 12314, "certified": 5119, "violations": 0, "wrong_signs": 0, "needs": 0.207212, "where": "insphere/shared_coordinates"},
       {"predicate": "insphere", "variant": "C centre", "evaluations": 44421, "not_finite": 12384, "certified": 4730, "violations": 0, "wrong_signs": 0, "needs": 0.026811, "where": "insphere/shared_coordinates"},
       {"predicate": "insphere", "variant": "C zero", "evaluations": 44421, "not_finite": 12411, "certified": 4711, "violations": 0, "wrong_signs": 0, "needs": 0.026287, "where": "insphere/degenerate_wide_ulps"},
-      {"predicate": "insphere", "variant": "C far", "evaluations": 44421, "not_finite": 12425, "certified": 3181, "violations": 0, "wrong_signs": 0, "needs": 0.018552, "where": "insphere/shared_coordinates"}
+      {"predicate": "insphere", "variant": "C far", "evaluations": 44421, "not_finite": 12424, "certified": 3222, "violations": 0, "wrong_signs": 0, "needs": 0.014367, "where": "insphere/shared_coordinates"}
     ]},
     {"section": "the corpus slice rescaled over the exponent range of binary32, and beyond", "rows": [
       {"predicate": "orient2d", "variant": "D", "evaluations": 23188, "not_finite": 3941, "certified": 2210, "violations": 0, "wrong_signs": 0, "needs": 0.496832, "where": "orient2d/shared_coordinates"},
       {"predicate": "orient2d", "variant": "C centre", "evaluations": 23188, "not_finite": 5074, "certified": 1562, "violations": 0, "wrong_signs": 0, "needs": 0.220814, "where": "orient2d/shared_coordinates"},
       {"predicate": "orient2d", "variant": "C zero", "evaluations": 23188, "not_finite": 5193, "certified": 1150, "violations": 0, "wrong_signs": 0, "needs": 0.202119, "where": "orient2d/shared_coordinates"},
       {"predicate": "orient2d", "variant": "C far", "evaluations": 23188, "not_finite": 5203, "certified": 1253, "violations": 0, "wrong_signs": 0, "needs": 0.193135, "where": "orient2d/wide_span_degenerate_one_coordinate"},
-      {"predicate": "orient3d", "variant": "D", "evaluations": 22199, "not_finite": 5964, "certified": 1217, "violations": 0, "wrong_signs": 0, "needs": 0.236115, "where": "orient3d/shared_coordinates"},
-      {"predicate": "orient3d", "variant": "C centre", "evaluations": 22199, "not_finite": 6398, "certified": 719, "violations": 0, "wrong_signs": 0, "needs": 0.067936, "where": "orient3d/uniform"},
-      {"predicate": "orient3d", "variant": "C zero", "evaluations": 22199, "not_finite": 6516, "certified": 619, "violations": 0, "wrong_signs": 0, "needs": 0.075449, "where": "orient3d/shared_coordinates"},
-      {"predicate": "orient3d", "variant": "C far", "evaluations": 22199, "not_finite": 6533, "certified": 608, "violations": 0, "wrong_signs": 0, "needs": 0.091707, "where": "orient3d/uniform"},
-      {"predicate": "incircle", "variant": "D", "evaluations": 23146, "not_finite": 7460, "certified": 946, "violations": 0, "wrong_signs": 0, "needs": 0.238973, "where": "incircle/span_tier_5_degenerate_ulps"},
-      {"predicate": "incircle", "variant": "C centre", "evaluations": 23146, "not_finite": 7639, "certified": 557, "violations": 0, "wrong_signs": 0, "needs": 0.041818, "where": "incircle/wide_span_degenerate_one_coordinate"},
-      {"predicate": "incircle", "variant": "C zero", "evaluations": 23146, "not_finite": 7735, "certified": 399, "violations": 0, "wrong_signs": 0, "needs": 0.027273, "where": "incircle/wide_span_degenerate_one_coordinate"},
-      {"predicate": "incircle", "variant": "C far", "evaluations": 23146, "not_finite": 7712, "certified": 409, "violations": 0, "wrong_signs": 0, "needs": 0.016771, "where": "incircle/near_degenerate"},
-      {"predicate": "insphere", "variant": "D", "evaluations": 22199, "not_finite": 7721, "certified": 688, "violations": 0, "wrong_signs": 0, "needs": 0.211366, "where": "insphere/span_tier_5_degenerate_ulps"},
-      {"predicate": "insphere", "variant": "C centre", "evaluations": 22199, "not_finite": 7816, "certified": 329, "violations": 0, "wrong_signs": 0, "needs": 0.010074, "where": "insphere/shared_coordinates"},
-      {"predicate": "insphere", "variant": "C zero", "evaluations": 22199, "not_finite": 7916, "certified": 283, "violations": 0, "wrong_signs": 0, "needs": 0.008991, "where": "insphere/degenerate_53bit"},
-      {"predicate": "insphere", "variant": "C far", "evaluations": 22199, "not_finite": 7876, "certified": 162, "violations": 0, "wrong_signs": 0, "needs": 0.002577, "where": "insphere/uniform"}
+      {"predicate": "orient3d", "variant": "D", "evaluations": 22200, "not_finite": 5968, "certified": 1222, "violations": 0, "wrong_signs": 0, "needs": 0.236115, "where": "orient3d/shared_coordinates"},
+      {"predicate": "orient3d", "variant": "C centre", "evaluations": 22200, "not_finite": 6414, "certified": 720, "violations": 0, "wrong_signs": 0, "needs": 0.067936, "where": "orient3d/uniform"},
+      {"predicate": "orient3d", "variant": "C zero", "evaluations": 22200, "not_finite": 6526, "certified": 620, "violations": 0, "wrong_signs": 0, "needs": 0.075449, "where": "orient3d/shared_coordinates"},
+      {"predicate": "orient3d", "variant": "C far", "evaluations": 22200, "not_finite": 6533, "certified": 609, "violations": 0, "wrong_signs": 0, "needs": 0.084854, "where": "orient3d/shared_coordinates"},
+      {"predicate": "incircle", "variant": "D", "evaluations": 23148, "not_finite": 7458, "certified": 950, "violations": 0, "wrong_signs": 0, "needs": 0.238973, "where": "incircle/span_tier_5_degenerate_ulps"},
+      {"predicate": "incircle", "variant": "C centre", "evaluations": 23148, "not_finite": 7632, "certified": 555, "violations": 0, "wrong_signs": 0, "needs": 0.041818, "where": "incircle/wide_span_degenerate_one_coordinate"},
+      {"predicate": "incircle", "variant": "C zero", "evaluations": 23148, "not_finite": 7732, "certified": 397, "violations": 0, "wrong_signs": 0, "needs": 0.027273, "where": "incircle/wide_span_degenerate_one_coordinate"},
+      {"predicate": "incircle", "variant": "C far", "evaluations": 23148, "not_finite": 7711, "certified": 421, "violations": 0, "wrong_signs": 0, "needs": 0.018495, "where": "incircle/shared_coordinates"},
+      {"predicate": "insphere", "variant": "D", "evaluations": 22200, "not_finite": 7712, "certified": 688, "violations": 0, "wrong_signs": 0, "needs": 0.211366, "where": "insphere/span_tier_5_degenerate_ulps"},
+      {"predicate": "insphere", "variant": "C centre", "evaluations": 22200, "not_finite": 7806, "certified": 329, "violations": 0, "wrong_signs": 0, "needs": 0.010074, "where": "insphere/shared_coordinates"},
+      {"predicate": "insphere", "variant": "C zero", "evaluations": 22200, "not_finite": 7905, "certified": 282, "violations": 0, "wrong_signs": 0, "needs": 0.008991, "where": "insphere/degenerate_53bit"},
+      {"predicate": "insphere", "variant": "C far", "evaluations": 22200, "not_finite": 7864, "certified": 174, "violations": 0, "wrong_signs": 0, "needs": 0.005855, "where": "insphere/near_degenerate"}
     ]},
     {"section": "exponents: one per axis", "rows": [
       {"predicate": "orient2d", "variant": "D", "evaluations": 20000, "not_finite": 0, "certified": 9212, "violations": 0, "wrong_signs": 0, "needs": 0.622893, "where": "axes"},
@@ -126,6 +127,25 @@
       {"predicate": "insphere", "variant": "C far", "evaluations": 6008, "not_finite": 612, "certified": 3277, "violations": 0, "wrong_signs": 0, "needs": 0.074434, "where": "aligned"}
     ]}
   ],
-  "double_rule": {"corpus_cases": 920000, "corpus_certified": 315518, "library_first_test": 328394, "values_differing_from_the_library": 0,
-    "certified_that_the_library_decides_elsewhere": 0, "corpus_wrong_signs": 0, "rescaled_cases": 251806, "rescaled_certified": 16710, "rescaled_wrong_signs": 0}
+  "double_rule": {"corpus_cases": 920000, "corpus_certified": 315518, "library_first_test": 328394, "values_differing_from_the_library": 0, "certified_that_the_library_decides_elsewhere": 0, "corpus_wrong_signs": 0, "rescaled_cases": 251804, "rescaled_certified": 16716, "rescaled_wrong_signs": 0},
+  "double_rule_by_predicate": [
+    {"predicate": "orient2d", "corpus_cases": 235000, "corpus_certified": 100120, "library_first_test": 112837, "values_differing_from_the_library": 0, "certified_that_the_library_decides_elsewhere": 0, "corpus_wrong_signs": 0, "rescaled_cases": 64347, "rescaled_certified": 8900, "rescaled_wrong_signs": 0},
+    {"predicate": "orient3d", "corpus_cases": 225000, "corpus_certified": 69727, "library_first_test": 69727, "values_differing_from_the_library": 0, "certified_that_the_library_decides_elsewhere": 0, "corpus_wrong_signs": 0, "rescaled_cases": 61610, "rescaled_certified": 4210, "rescaled_wrong_signs": 0},
+    {"predicate": "incircle", "corpus_cases": 235000, "corpus_certified": 76808, "library_first_test": 76808, "values_differing_from_the_library": 0, "certified_that_the_library_decides_elsewhere": 0, "corpus_wrong_signs": 0, "rescaled_cases": 64237, "rescaled_certified": 2562, "rescaled_wrong_signs": 0},
+    {"predicate": "insphere", "corpus_cases": 225000, "corpus_certified": 68863, "library_first_test": 69022, "values_differing_from_the_library": 0, "certified_that_the_library_decides_elsewhere": 0, "corpus_wrong_signs": 0, "rescaled_cases": 61610, "rescaled_certified": 1044, "rescaled_wrong_signs": 0}
+  ],
+  "controls": [
+    {"control": "relative", "predicate": "orient2d", "caught": 325, "directed, D": 286, "corpus, D": 39, "corpus, C centre": 0},
+    {"control": "relative", "predicate": "orient3d", "caught": 6, "directed, D": 5, "corpus, D": 1, "corpus, C centre": 0},
+    {"control": "relative", "predicate": "incircle", "caught": 4, "directed, D": 4, "corpus, D": 0, "corpus, C centre": 0},
+    {"control": "relative", "predicate": "insphere", "caught": 4, "directed, D": 4, "corpus, D": 0, "corpus, C centre": 0},
+    {"control": "narrowing", "predicate": "orient2d", "caught": 5, "directed, C zero": 5, "corpus, C far": 0},
+    {"control": "narrowing", "predicate": "orient3d", "caught": 4, "directed, C zero": 4, "corpus, C far": 0},
+    {"control": "narrowing", "predicate": "incircle", "caught": 3, "directed, C zero": 3, "corpus, C far": 0},
+    {"control": "narrowing", "predicate": "insphere", "caught": 2, "directed, C zero": 2, "corpus, C far": 0},
+    {"control": "underflow", "predicate": "orient2d", "caught": 22658, "exponent sweep, D": 8046, "one exponent per axis, D": 11952, "one exponent per coordinate, D": 2660},
+    {"control": "underflow", "predicate": "orient3d", "caught": 26046, "exponent sweep, D": 8308, "one exponent per axis, D": 16538, "one exponent per coordinate, D": 1200},
+    {"control": "underflow", "predicate": "incircle", "caught": 24363, "exponent sweep, D": 8346, "one exponent per axis, D": 14363, "one exponent per coordinate, D": 1654},
+    {"control": "underflow", "predicate": "insphere", "caught": 25808, "exponent sweep, D": 8174, "one exponent per axis, D": 17199, "one exponent per coordinate, D": 435}
+  ]
 }

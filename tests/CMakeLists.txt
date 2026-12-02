@@ -851,6 +851,12 @@ endif()
 #   negative_control.float_filter.<c>    the same check IS failed, for every
 #                                        predicate, by filters with one
 #                                        constant too small
+# The quick tests also compare what they compute with the committed result
+# file that docs/float-filter.md is written from (--expect): every row of
+# every section, and what each control catches and where. A stale file, or a
+# platform that computes something else, fails them.
+set(float_filter_soundness_file
+  "${PROJECT_SOURCE_DIR}/bench/results/float-filter-soundness.json")
 add_executable(test_float_filter test_float_filter.cpp
   "${PROJECT_SOURCE_DIR}/bench/float_filter_kernels.cpp")
 target_include_directories(test_float_filter PRIVATE "${PROJECT_SOURCE_DIR}/bench")
@@ -862,12 +868,14 @@ if(MSVC)
 endif()
 foreach(predicate orient2d orient3d incircle insphere)
   shewchuk_add_test(float_filter.soundness.${predicate}
-    test_float_filter quick --predicate ${predicate})
+    test_float_filter quick --predicate ${predicate}
+    --expect "${float_filter_soundness_file}")
 endforeach()
 shewchuk_add_test(float_filter.kernels test_float_filter kernels)
 foreach(control relative narrowing underflow)
   shewchuk_add_test(negative_control.float_filter.${control}
-    test_float_filter quick --control ${control})
+    test_float_filter quick --control ${control}
+    --expect "${float_filter_soundness_file}")
 endforeach()
 if(SHEWCHUK_DEEP_TESTS)
   # One process per predicate: each stays within a few minutes.
