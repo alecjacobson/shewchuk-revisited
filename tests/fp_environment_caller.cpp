@@ -29,14 +29,26 @@
 //                             function and not this one.
 //
 // The build defines SHEWCHUK_FP_ENVIRONMENT_CALLER, the name of the first
-// function. It may rename shewchuk_fp_environment to a copy of the function
-// under another name.
+// function, and may define SHEWCHUK_FP_ENVIRONMENT_FUNCTION, the name of the
+// function that is called: a copy of shewchuk_fp_environment() under another
+// name.
+//
+// The function is declared here and called under its C name. The public
+// header is not included, on purpose: its inline wrapper
+// shewchuk::fp_environment() would be one inline function with two bodies in
+// a program that links two of these files, and a linker keeps one. (MSVC's
+// link-time code generation did: the caller of the portable copy then called
+// the other function.) The wrapper is tested by test_api.cpp and by
+// test_fp_environment_function.cpp itself.
 //
 // With SHEWCHUK_FP_ENVIRONMENT_CALLER_ALWAYS_DEFAULT this is the NEGATIVE
 // CONTROL of the test: not the library's function but one that answers "the
 // default environment" in every environment, which is what a read that was
 // computed at compile time amounts to.
-#include "shewchuk/predicates.h"
+#if !defined(SHEWCHUK_FP_ENVIRONMENT_FUNCTION)
+#define SHEWCHUK_FP_ENVIRONMENT_FUNCTION shewchuk_fp_environment
+#endif
+extern "C" int SHEWCHUK_FP_ENVIRONMENT_FUNCTION(void);
 
 #if defined(_M_ARM64EC)
 // Not examined.
@@ -57,7 +69,7 @@ namespace {
 #if defined(SHEWCHUK_FP_ENVIRONMENT_CALLER_ALWAYS_DEFAULT)
 inline int report() { return 0; }
 #else
-inline int report() { return shewchuk::fp_environment(); }
+inline int report() { return SHEWCHUK_FP_ENVIRONMENT_FUNCTION(); }
 #endif
 
 }  // namespace
