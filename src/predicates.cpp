@@ -25,7 +25,10 @@
 //   * orient2d decides the sign test on its two products and the first
 //     filter with one comparison (see shewchuk_orient2d);
 //   * SHEWCHUK_STAGE_HIT() marks which stage decides a call. It expands to
-//     nothing except in the test-only build (test_hooks.h);
+//     nothing except in the test-only build (test_hooks.h); so do
+//     SHEWCHUK_FILTER_HIT(), which marks where a filter compares its estimate
+//     with its error bound, and SHEWCHUK_UNLESS_PASSED_ON(), which marks
+//     where a stage of orient2d returns;
 //   * orient2dadapt(), orient3dadapt() and incircleadapt() are never inlined
 //     into the predicates that call them (SHEWCHUK_NOINLINE, see its comment);
 //   * orient2dadapt() is stages B, Bx and C only, written on pairs of doubles
@@ -131,11 +134,33 @@ int shewchuk_hooked_last_integer_tier = -1;
 #define SHEWCHUK_INTEGER_STAGE_HIT()                 \
   (shewchuk_hooked_last_stage = SHEWCHUK_STAGE_I,    \
    shewchuk_hooked_last_integer_tier = shewchuk::detail::integer_stage::last_tier)
+// A floating-point filter was evaluated: record the estimate of the
+// determinant and the error bound it is about to be compared with, whether
+// or not the filter then certifies.
+int shewchuk_hooked_filters_evaluated = 0;
+double shewchuk_hooked_filter_estimate[SHEWCHUK_NUM_FILTER_STAGES];
+double shewchuk_hooked_filter_bound[SHEWCHUK_NUM_FILTER_STAGES];
+#define SHEWCHUK_FILTER_HIT(stage, estimate, bound)         \
+  (shewchuk_hooked_filter_estimate[stage] = (estimate),     \
+   shewchuk_hooked_filter_bound[stage] = (bound),           \
+   shewchuk_hooked_filters_evaluated |= 1 << (stage))
+// The force-stage switch of orient2d. Stands in front of a `return` by which
+// a stage decides a call: the stage is recorded as certifying, and the
+// `return` is skipped, so that the call goes on to what follows the stage,
+// if the test has set the stage's bit in shewchuk_hooked_orient2d_pass_on.
+int shewchuk_hooked_stages_certified = 0;
+int shewchuk_hooked_orient2d_pass_on = 0;
+#define SHEWCHUK_UNLESS_PASSED_ON(stage)                    \
+  if ((shewchuk_hooked_stages_certified |= 1 << (stage)),   \
+      !(shewchuk_hooked_orient2d_pass_on & (1 << (stage))))
 #else
 #include "shewchuk/predicates.h"
 #define SHEWCHUK_STAGE_HIT(stage) ((void)0)
 #define SHEWCHUK_PATH_HIT(path) ((void)0)
 #define SHEWCHUK_INTEGER_STAGE_HIT() ((void)0)
+#define SHEWCHUK_FILTER_HIT(stage, estimate, bound) ((void)0)
+// Nothing: the `return` that follows is unconditional.
+#define SHEWCHUK_UNLESS_PASSED_ON(stage)
 #endif
 
 // The first filter of a predicate decides almost every call, so it should be
@@ -227,6 +252,20 @@ static_assert(!on_error_constant_grid(isperrboundC * 0x1p-12));
 static_assert(ccwerrboundA < 0x1p-51 && o3derrboundA < 0x1p-48 && iccerrboundA < 0x1p-48 &&
               isperrboundA < 0x1p-48);
 static_assert(ccwerrboundC > 0x1p-104);
+#endif
+
+#ifdef SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDA
+// NEGATIVE CONTROL of the filter-soundness test (tests/CMakeLists.txt,
+// negative_control.filter_soundness). A second test-only build in which the
+// error bound of the first filter of incircle has this leading factor in
+// place of 10, i.e. is too small: the test must notice.
+#ifndef SHEWCHUK_PREDICATES_TEST_HOOKS
+#error "a loosened error bound is for a test-only build"
+#endif
+constexpr double loosened_iccerrboundA =
+    (SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDA + 96.0 * shewchuk::detail::epsilon) *
+    shewchuk::detail::epsilon;
+#define iccerrboundA loosened_iccerrboundA
 #endif
 
 // ---------------------------------------------------------------------------
@@ -719,9 +758,11 @@ SHEWCHUK_NOINLINE double orient2dadapt(const double *pa, const double *pb, const
 
   det = ((B0 + B1) + B2) + B3;
   errbound = ccwerrboundB * detsum;
+  SHEWCHUK_FILTER_HIT(SHEWCHUK_STAGE_B, det, errbound);
 #ifdef SHEWCHUK_PREDICATES_NO_INTEGER_STAGE
   if (std::fabs(det) >= errbound) {
     SHEWCHUK_STAGE_HIT(SHEWCHUK_STAGE_B);
+    SHEWCHUK_UNLESS_PASSED_ON(SHEWCHUK_STAGE_B)
     return det;
   }
 #else
@@ -735,6 +776,7 @@ SHEWCHUK_NOINLINE double orient2dadapt(const double *pa, const double *pb, const
     }
     if (magnitude >= guard::bits_of(errbound)) {
       SHEWCHUK_STAGE_HIT(SHEWCHUK_STAGE_B);
+      SHEWCHUK_UNLESS_PASSED_ON(SHEWCHUK_STAGE_B)
       return det;
     }
   }
@@ -767,6 +809,7 @@ SHEWCHUK_NOINLINE double orient2dadapt(const double *pa, const double *pb, const
   if ((acxtail == 0.0) && (acytail == 0.0)
       && (bcxtail == 0.0) && (bcytail == 0.0)) {
     SHEWCHUK_STAGE_HIT(SHEWCHUK_STAGE_BX);
+    SHEWCHUK_UNLESS_PASSED_ON(SHEWCHUK_STAGE_BX)
     return det;
   }
 
@@ -782,8 +825,10 @@ SHEWCHUK_NOINLINE double orient2dadapt(const double *pa, const double *pb, const
   correction_right = acy * bcxtail + bcx * acytail;
 #endif
   det += correction_left - correction_right;
+  SHEWCHUK_FILTER_HIT(SHEWCHUK_STAGE_C, det, errbound);
   if (std::fabs(det) >= errbound) {
     SHEWCHUK_STAGE_HIT(SHEWCHUK_STAGE_C);
+    SHEWCHUK_UNLESS_PASSED_ON(SHEWCHUK_STAGE_C)
     return det;
   }
 
@@ -825,6 +870,7 @@ SHEWCHUK_NOINLINE double orient2d_outside_window(const double *pa, const double 
                            ? SHEWCHUK_STAGE_A
                            : SHEWCHUK_STAGE_A0);
     SHEWCHUK_PATH_HIT(SHEWCHUK_PATH_RECHECKED);
+    SHEWCHUK_UNLESS_PASSED_ON(SHEWCHUK_STAGE_A)
     return det;
   }
   return orient2dadapt(pa, pb, pc, detsum);
@@ -881,6 +927,7 @@ double shewchuk_orient2d(const double *pa, const double *pb, const double *pc)
 
   detsum = std::fabs(detleft) + std::fabs(detright);
   errbound = ccwerrboundA * detsum;
+  SHEWCHUK_FILTER_HIT(SHEWCHUK_STAGE_A, det, errbound);
 #ifdef SHEWCHUK_PREDICATES_NO_INTEGER_STAGE
   if (std::fabs(det) >= errbound) {
     // Test-only build: report the stage the 1996 code decides this call in.
@@ -888,6 +935,7 @@ double shewchuk_orient2d(const double *pa, const double *pb, const double *pc)
                        ((detleft < 0.0) && (detright < 0.0))
                            ? SHEWCHUK_STAGE_A
                            : SHEWCHUK_STAGE_A0);
+    SHEWCHUK_UNLESS_PASSED_ON(SHEWCHUK_STAGE_A)
     return det;
   }
 
@@ -906,6 +954,7 @@ double shewchuk_orient2d(const double *pa, const double *pb, const double *pc)
                        ((detleft < 0.0) && (detright < 0.0))
                            ? SHEWCHUK_STAGE_A
                            : SHEWCHUK_STAGE_A0);
+    SHEWCHUK_UNLESS_PASSED_ON(SHEWCHUK_STAGE_A)
     return det;
   }
   if (in_window) {
@@ -923,6 +972,7 @@ double shewchuk_orient2d(const double *pa, const double *pb, const double *pc)
   if ((bound == 0) & ((acx == 0.0) | (bcy == 0.0)) & ((acy == 0.0) | (bcx == 0.0))) {
     SHEWCHUK_STAGE_HIT(SHEWCHUK_STAGE_A0);
     SHEWCHUK_PATH_HIT(SHEWCHUK_PATH_ZERO_PRODUCTS);
+    SHEWCHUK_UNLESS_PASSED_ON(SHEWCHUK_STAGE_A)
     return det;
   }
   return orient2d_outside_window(pa, pb, pc);
@@ -1431,6 +1481,7 @@ double shewchuk_orient3d(const double *pa, const double *pb, const double *pc,
             + (std::fabs(cdxady) + std::fabs(adxcdy)) * std::fabs(bdz)
             + (std::fabs(adxbdy) + std::fabs(bdxady)) * std::fabs(cdz);
   errbound = o3derrboundA * permanent;
+  SHEWCHUK_FILTER_HIT(SHEWCHUK_STAGE_A, det, errbound);
 #ifdef SHEWCHUK_PREDICATES_NO_INTEGER_STAGE
   if (std::fabs(det) > errbound) {
     SHEWCHUK_STAGE_HIT(SHEWCHUK_STAGE_A);
@@ -2138,6 +2189,7 @@ double shewchuk_incircle(const double *pa, const double *pb, const double *pc,
             + (std::fabs(cdxady) + std::fabs(adxcdy)) * blift
             + (std::fabs(adxbdy) + std::fabs(bdxady)) * clift;
   errbound = iccerrboundA * permanent;
+  SHEWCHUK_FILTER_HIT(SHEWCHUK_STAGE_A, det, errbound);
 #ifdef SHEWCHUK_PREDICATES_NO_INTEGER_STAGE
   if (std::fabs(det) > errbound) {
     SHEWCHUK_STAGE_HIT(SHEWCHUK_STAGE_A);
@@ -2801,6 +2853,7 @@ double shewchuk_insphere(const double *pa, const double *pb, const double *pc,
                + (aexbeyplus + bexaeyplus) * cezplus)
             * dlift;
   errbound = isperrboundA * permanent;
+  SHEWCHUK_FILTER_HIT(SHEWCHUK_STAGE_A, det, errbound);
 #ifdef SHEWCHUK_PREDICATES_NO_INTEGER_STAGE
   if (std::fabs(det) > errbound) {
     SHEWCHUK_STAGE_HIT(SHEWCHUK_STAGE_A);
@@ -2900,5 +2953,11 @@ int shewchuk_hooked_scale_expansion_zeroelim(int elen, const double *e, double b
 double shewchuk_hooked_estimate(int elen, const double *e)
 {
   return estimate(elen, e);
+}
+
+// Test-only: stage D of orient2d on its own, with no stage in front of it.
+double shewchuk_hooked_orient2d_stage_d(const double *pa, const double *pb, const double *pc)
+{
+  return orient2d_stage_d(pa[0], pa[1], pb[0], pb[1], pc[0], pc[1]);
 }
 #endif
