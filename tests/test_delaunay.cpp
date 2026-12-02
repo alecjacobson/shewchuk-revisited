@@ -43,7 +43,9 @@
 //     is the number of repeated points;
 //   * the Euler relation of the triangulated sphere that the simplices and
 //     ghosts form: V - E + F = 2 in the plane, V - E + F - T = 0 in space
-//     (V counts the vertex at infinity).
+//     (V counts the vertex at infinity; the edges and, in space, the
+//     triangles are counted as sets), and every edge of the plane or
+//     triangle of space belongs to exactly two simplices.
 #include <algorithm>
 #include <array>
 #include <cinttypes>
@@ -144,6 +146,7 @@ Verdict validate(const Delaunay<D>& t, const std::vector<double>& points, bool e
   Verdict verdict;
   std::vector<char> is_vertex(static_cast<std::size_t>(num_points), 0);
   std::set<std::pair<int, int>> edges;
+  std::set<std::array<int, 3>> triangles;  // in space: the facets of the simplices
 
   // Structure.
   for (int s = 0; s < count; s++) {
@@ -165,6 +168,14 @@ Verdict validate(const Delaunay<D>& t, const std::vector<double>& points, bool e
         }
         edges.insert(std::minmax(simplex.v[m], vertex));
       }
+    }
+    for (int i = 0; D == 3 && i < K; i++) {
+      std::array<int, 3> triangle;
+      for (int k = 0, m = 0; k < K; k++) {
+        if (k != i) triangle[static_cast<std::size_t>(m++)] = simplex.v[k];
+      }
+      std::sort(triangle.begin(), triangle.end());
+      triangles.insert(triangle);
     }
     for (int i = 0; i < K; i++) {
       const int u = simplex.n[i];
@@ -235,9 +246,12 @@ Verdict validate(const Delaunay<D>& t, const std::vector<double>& points, bool e
     return verdict;
   }
 
-  // Euler relation of the sphere made of the simplices and the ghosts.
-  const long v = vertices + 1, e = static_cast<long>(edges.size()), top = verdict.finite + verdict.ghosts;
-  const bool euler = D == 2 ? (2 * e == 3 * top && v - e + top == 2) : (v - e + 2 * top - top == 0);
+  // Euler relation of the sphere made of the simplices and the ghosts, every
+  // kind of cell counted as a set, and every facet in exactly two simplices.
+  const long v = vertices + 1, e = static_cast<long>(edges.size()),
+             f = static_cast<long>(triangles.size()), top = verdict.finite + verdict.ghosts;
+  const bool euler = D == 2 ? (2 * e == 3 * top && v - e + top == 2)
+                            : (2 * f == 4 * top && v - e + f - top == 0);
   if (!euler) {
     verdict.problem = "the Euler relation does not hold";
     return verdict;
