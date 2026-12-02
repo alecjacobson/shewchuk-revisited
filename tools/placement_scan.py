@@ -57,8 +57,9 @@ SYMBOL = "shewchuk_{}"
 SPREAD_MARK = 0.03
 # No code that the padding moves is assumed to be aligned to more than this.
 MAX_ALIGNMENT = 4096
-# The global label at the start of the padding.
+# The global labels at the start and at the end of the padding.
 PADDING_MARKER = "shewchuk_placement_padding"
+PADDING_END_MARKER = "shewchuk_placement_padding_end"
 
 
 def parse_pads(text):
@@ -186,15 +187,33 @@ def target_flags(tokens):
     return flags
 
 
-def placement_command(tokens, directory, where, pad_object, output):
-    """The link command with the padding object in place, writing `output`."""
-    def absolute(token):
-        # The command runs in the work directory of the scan.
-        if is_object(token) or token.endswith((".a", ".lib", ".so", ".dylib")):
-            if not token.startswith("-") and not os.path.isabs(token):
-                return os.path.normpath(os.path.join(directory, token))
-        return token
+def without_dependency_file(tokens):
+    """The tokens without the option that makes the linker write a dependency file.
 
+    CMake asks GNU-style linkers for one (-Xlinker --dependency-file=FILE, or
+    inside -Wl,...): a placement must not overwrite the file of the build.
+    """
+    kept = []
+    for token in tokens:
+        if token.startswith("--dependency-file=") and kept and kept[-1] == "-Xlinker":
+            kept.pop()
+        elif token.startswith("-Wl,"):
+            parts = [part for part in token.split(",")[1:]
+                     if not part.startswith("--dependency-file=")]
+            if parts:
+                kept.append(",".join(["-Wl"] + parts))
+        else:
+            kept.append(token)
+    return kept
+
+
+def placement_command(tokens, where, pad_object, output):
+    """The link command with the padding object in place, writing `output`.
+
+    Nothing else changes, so it must run in the directory of the link it was
+    taken from; `pad_object` and `output` are absolute paths.
+    """
+    tokens = without_dependency_file(tokens)
     first_object = next((i for i, token in enumerate(tokens) if is_object(token)), None)
     archive = next((i for i, token in enumerate(tokens)
                     if os.path.basename(token) == LIBRARY_ARCHIVE), None)
@@ -209,16 +228,17 @@ def placement_command(tokens, directory, where, pad_object, output):
     for index, token in enumerate(tokens):
         if index == insert_at:
             command.append(pad_object)
-        command.append(output if is_output(tokens, index) else absolute(token))
+        command.append(output if is_output(tokens, index) else token)
     return command
 
 
 def make_padding(compiler, flags, work, name, size):
-    """An object file with `size` bytes of text behind a global label, and nothing else."""
+    """An object file with `size` bytes of text between two global labels, and nothing else."""
     source, target = os.path.join(work, name + ".s"), os.path.join(work, name + ".o")
     with open(source, "w") as file:
         file.write(f"\t.text\n\t.globl\t{PADDING_MARKER}\n{PADDING_MARKER}:\n"
-                   + (f"\t.space\t{size}\n" if size else ""))
+                   + (f"\t.space\t{size}\n" if size else "")
+                   + f"\t.globl\t{PADDING_END_MARKER}\n{PADDING_END_MARKER}:\n")
         if sys.platform != "darwin":
             # ELF: say that this object needs no executable stack.
             file.write('\t.section\t.note.GNU-stack,"",%progbits\n')
@@ -248,21 +268,27 @@ def check_moved(placements, symbols):
     A linker that orders its input in another way, or drops the padding,
     would make every row the same placement, and the scan would show a flat
     line that means nothing. So: the padding starts at the same address in
-    every placement, every entry lies behind its end, and at the same
-    distance from its end in every placement, give or take the alignment of
-    the code that follows the padding (which the linker rounds up to).
+    every placement and has its size, every entry lies behind its end, and
+    at the same distance from its end in every placement, give or take the
+    alignment of the code that follows the padding (which the linker rounds
+    up to).
     """
     first = placements[0]
     for placement in placements:
         start = placement["addresses"][PADDING_MARKER]
+        end = placement["addresses"][PADDING_END_MARKER]
         if start != first["addresses"][PADDING_MARKER]:
             raise benchlib.BenchError(
                 f"padding {placement['pad']}: the padding starts at {start:#x}, and at "
                 f"{first['addresses'][PADDING_MARKER]:#x} with padding {first['pad']}: the linker "
                 "does not lay the input out in the order of the command line")
+        if end - start != placement["pad"]:
+            raise benchlib.BenchError(
+                f"padding {placement['pad']}: the padding is {end - start} bytes long in the "
+                "linked program")
         for symbol in symbols:
-            behind = placement["addresses"][symbol] - (start + placement["pad"])
-            behind_first = first["addresses"][symbol] - (start + first["pad"])
+            behind = placement["addresses"][symbol] - end
+            behind_first = first["addresses"][symbol] - first["addresses"][PADDING_END_MARKER]
             if behind < 0 or abs(behind - behind_first) >= MAX_ALIGNMENT:
                 raise benchlib.BenchError(
                     f"padding {placement['pad']}: {symbol} lies {behind} bytes behind the end of "
@@ -317,9 +343,9 @@ def main():
         for pad in pads:
             pad_object = make_padding(tokens[0], flags, work, f"padding_{pad}", pad)
             binary = os.path.join(work, f"bench_predicates.pad{pad}")
-            run(placement_command(tokens, directory, options.where, pad_object, binary), cwd=work)
+            run(placement_command(tokens, options.where, pad_object, binary), cwd=directory)
             placements.append({"pad": pad, "binary": binary, "addresses": symbol_addresses(
-                nm, binary, symbols + [PADDING_MARKER])})
+                nm, binary, symbols + [PADDING_MARKER, PADDING_END_MARKER])})
         check_moved(placements, symbols)
 
         # --- Measure

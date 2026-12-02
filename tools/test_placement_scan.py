@@ -20,9 +20,12 @@ LINK = ("/usr/bin/c++ -O3 -DNDEBUG -arch arm64 -Wl,-search_paths_first "
         "/opt/lib/libgmp.dylib")
 
 
-def placement(pad, start, entry):
-    return {"pad": pad, "addresses": {placement_scan.PADDING_MARKER: start,
-                                      "shewchuk_orient2d": entry}}
+def placement(pad, start, entry, length=None):
+    """A linked placement: where the padding starts, how long it is, where the entry lies."""
+    return {"pad": pad, "addresses": {
+        placement_scan.PADDING_MARKER: start,
+        placement_scan.PADDING_END_MARKER: start + (pad if length is None else length),
+        "shewchuk_orient2d": entry}}
 
 
 class Pads(unittest.TestCase):
@@ -42,33 +45,44 @@ class LinkCommand(unittest.TestCase):
         self.tokens = LINK.split()
 
     def command(self, where):
-        return placement_scan.placement_command(
-            self.tokens, "/build/bench", where, "/work/padding.o", "/work/out")
+        return placement_scan.placement_command(self.tokens, where, "/work/padding.o", "/work/out")
 
     def test_the_padding_stands_in_front_of_the_library(self):
         command = self.command("library")
         at = command.index("/work/padding.o")
-        self.assertEqual(command[at + 1], "/build/src/libshewchuk_predicates.a")
-        self.assertEqual(command[at - 1], "/build/baseline/libshewchuk_ref.a")
+        self.assertEqual(command[at + 1], "../src/libshewchuk_predicates.a")
+        self.assertEqual(command[at - 1], "../baseline/libshewchuk_ref.a")
         self.assertEqual(command.count("/work/padding.o"), 1)
 
     def test_the_padding_stands_in_front_of_everything(self):
         command = self.command("all")
         at = command.index("/work/padding.o")
-        self.assertEqual(command[at + 1],
-                         "/build/bench/CMakeFiles/bench_predicates.dir/bench_predicates.cpp.o")
+        self.assertEqual(command[at + 1], "CMakeFiles/bench_predicates.dir/bench_predicates.cpp.o")
         self.assertFalse(any(placement_scan.is_object(token) for token in command[:at]))
 
     def test_nothing_else_changes(self):
-        command = self.command("library")
-        self.assertEqual(command[command.index("-o") + 1], "/work/out")
-        self.assertNotIn("bench_predicates", command)
-        # Every other token is there, in its order; files have their full path.
-        rest = [token for token in command if token not in ("/work/padding.o", "/work/out")]
-        self.assertEqual(len(rest), len(self.tokens) - 1)
-        self.assertEqual(rest[:5], self.tokens[:5])
-        self.assertIn("/opt/lib/libgmp.dylib", rest)
-        self.assertIn("/build/tests/libshewchuk_predicates_hooked.a", rest)
+        for where in ("library", "all"):
+            command = self.command(where)
+            self.assertEqual(command[command.index("-o") + 1], "/work/out")
+            # Every other token is there, as it was and in its order.
+            command.remove("/work/padding.o")
+            command[command.index("/work/out")] = "bench_predicates"
+            self.assertEqual(command, self.tokens)
+
+    def test_no_dependency_file_is_written(self):
+        # CMake 3.27 and newer, GNU-style linkers: the option, in both forms.
+        for option in (["-Xlinker", "--dependency-file=CMakeFiles/bench_predicates.dir/link.d"],
+                       ["-Wl,--dependency-file=CMakeFiles/bench_predicates.dir/link.d"],
+                       ["-Wl,--dependency-file=link.d,--gc-sections"]):
+            self.tokens = LINK.split()
+            self.tokens[2:2] = option
+            command = self.command("library")
+            self.assertFalse(any("dependency-file" in token for token in command), command)
+            self.assertNotIn("-Xlinker", command)
+            self.assertEqual("-Wl,--gc-sections" in command, "--gc-sections" in option[-1])
+            self.assertIn("-Wl,-search_paths_first", command)
+            self.assertEqual(command[command.index("/work/padding.o") + 1],
+                             "../src/libshewchuk_predicates.a")
 
     def test_a_link_without_the_library_is_refused(self):
         self.tokens = [token for token in self.tokens
@@ -123,6 +137,11 @@ class Moved(unittest.TestCase):
     def test_padding_that_moved_is_refused(self):
         with self.assertRaises(benchlib.BenchError):
             self.check(placement(0, 1000, 1500), placement(64, 1064, 1564))
+
+    def test_padding_of_another_size_is_refused(self):
+        # The padding was dropped: nothing moved, and nothing would be seen.
+        with self.assertRaises(benchlib.BenchError):
+            self.check(placement(0, 1000, 1500), placement(64, 1000, 1500, length=0))
 
     def test_code_in_front_of_the_padding_is_refused(self):
         with self.assertRaises(benchlib.BenchError):
