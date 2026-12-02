@@ -90,6 +90,9 @@ double seconds_since_first_call() {
 }
 
 void print_table() {
+  // (A process that only directs others, as the engine's minimization does,
+  // has made no call.)
+  if (tally.calls == 0) return;
   print_routes(tally, stderr, true);
   if (const char* path = std::getenv("SHEWCHUK_FUZZ_ROUTES")) {
     if (std::FILE* file = std::fopen(path, "w")) {

@@ -307,10 +307,14 @@ int pick(Rng& r, const int* values, int count) {
 // An exponent for the largest coordinate: half of the time next to a place
 // where something changes (the top of the floating-point domain, the top of
 // the format, where a product of 2, 3, 4 or 5 coordinates overflows, the
-// ceiling of orient2d's window), otherwise anywhere.
+// ceiling of orient2d's window, and where the error bound of a first filter
+// falls below the floor of its guard while the coordinates can still be
+// inside the floating-point domain: about 2^-300, 2^-270, 2^-205 and 2^-130
+// for the four predicates), otherwise anywhere.
 int top_exponent(Rng& r) {
   static const int PLACES[] = {201, 202, 1023, 1022, 511, 512, 475, 474, 341, 342,
-                               255, 256, 204, 205, 100, 0};
+                               255, 256, 204, 205, 100, 0,
+                               -300, -305, -270, -276, -205, -211, -130, -136};
   if (r.coin()) return pick(r, PLACES, sizeof PLACES / sizeof *PLACES) + r.range(-2, 2);
   return r.range(-1022, 1023);
 }
