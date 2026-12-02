@@ -67,23 +67,29 @@
 //                 constant smaller by more than that share the library
 //                 returns a wrong sign on the input.
 //
-// THE SEARCH. From a skeleton the tool builds an input: the last point (the
-// one that is subtracted) gets, per axis, half a unit in the last place of
-// the differences of that axis, so that every difference is a tie; every
-// other coordinate is its skeleton value times (1 + a small multiple of
-// 2^-27), so that products of two of them can be ties as well; a negligible
-// difference gets a random size (about 2^-53 or 2^-27 of the largest value:
-// half a unit in the last place of a sum it is added to, directly or
-// squared). Then a local search with a falling temperature (simulated
-// annealing): change one, two or three coordinates by a few units in the
-// last place times a power of two; or move all of them together; or rescale,
-// negate or re-draw one. The objective is computed exactly: the determinant
-// with the oracle's big integers (exact_determinant.h), the share with
+// THE SEARCH. From a skeleton the tool builds an input (from_skeleton()):
+// the last point (the one that is subtracted) gets, per axis, half a unit in
+// the last place of the differences of that axis, so that every difference
+// is a tie, and each tie is rounded in the direction in which its error adds
+// to the others; every other coordinate is its skeleton value times (1 + a
+// small multiple of 2^-27), so that products of two of them can be ties as
+// well; a negligible difference gets a random size (about 2^-53 or 2^-27 of
+// the largest value: half a unit in the last place of a sum it is added to,
+// directly or squared). For "undecided" and "wrong_sign" the coordinates are
+// then moved, by even numbers of units so that the ties stay, until the
+// estimate is within its bound (balance()). Then a local search with a
+// falling temperature (anneal()): change one, two or three coordinates by a
+// few units in the last place times a power of two; or move all of them
+// together; or rescale, negate or re-draw one; and where such a change makes
+// a filter certify that must not, move one other coordinate to make up for
+// it (repair()). The objective is computed exactly: the determinant with the
+// oracle's big integers (exact_determinant.h), the share with
 // filter_error(). An input on which the filter is not evaluated, or (for
 // "undecided" and "wrong_sign") certifies, is scored by how far the
-// estimate in the way is above its bound, so that the search first walks to
-// the inputs that qualify. Several restarts, then an exhaustive pass over
-// all single and paired changes of the best input until none improves it.
+// estimate in the way is above its bound, so that the search walks to the
+// inputs that qualify. Several restarts, then an exhaustive pass over all
+// single and paired changes of the best input until none improves it
+// (polish()).
 //
 // Deterministic: the random numbers come from --seed (splitmix64), the
 // budget is counted in evaluations, never in seconds, and the predicates
