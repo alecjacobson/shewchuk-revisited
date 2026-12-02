@@ -818,14 +818,15 @@ returns above). What the seeds leave out are branches inside the stages D of
 `fuzz.seed_corpus` (`fuzz_replay --seeds`) runs every seed through the
 property in every build of the CI (GCC, clang, Apple clang and MSVC; x86-64,
 32-bit x86 and arm64; the sanitizer builds) and requires what the table at
-the top says; it takes 0.01 to 0.06 seconds. This is also the regression corpus of
-the suite: a finding of the fuzzer becomes a seed, and a route that is
-added to the library needs one. `negative_control.fuzz_property` gives the
+the top says; it takes a few hundredths of a second (0.2 seconds under
+ThreadSanitizer). This is also the regression corpus of the suite: a finding
+of the fuzzer becomes a seed, and a route that is added to the library
+needs one. `negative_control.fuzz_property` gives the
 value half of the property the 1996 code on the same seeds, and requires
 that it is caught.
 
 What the seeds add to a fuzzing run is small: a process that starts from
-them has every route after 1 to 4 seconds, one that starts from nothing
+them has every route after 2 to 4 seconds, one that starts from nothing
 after 2 to 17. What they add to the suite is the replay: the routes outside
 the floating-point domain, the calls that the guard stops and the calls
 closest to the error bounds, in every build, without an engine. How close
@@ -845,10 +846,10 @@ seed needs, next to the largest of the generated corpus (the table of
 These six seeds are what the fuzzer had found after 30 minutes by keeping
 every input that needs a larger share than any before (a second run of 30
 minutes got to 0.904, 0.841 and 0.613 for the last three; those calls are
-not among the seeds). The replay requires
-that they stay this close (shares of at least 0.99, 0.999, 0.54, 0.84, 0.75
-and 0.56), so a filter whose bound is smaller than that share of the true
-one fails `fuzz.seed_corpus`, and one that is smaller by less passes it.
+not among the seeds). The replay requires that they stay this close (shares
+of at least 0.99, 0.999, 0.54, 0.84, 0.75 and 0.56), so a filter whose bound
+is smaller than that share of the true one fails `fuzz.seed_corpus`, and one
+that is smaller by less passes it.
 
 ### Planted defects
 
