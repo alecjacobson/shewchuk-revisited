@@ -206,6 +206,7 @@ def judge(builds, kind, name, log):
             if start == "seeds":
                 command.append(seeds)
             command += [f"-max_total_time={options.seconds}", f"-seed={number}",
+                        "-print_final_stats=1",
                         f"-rss_limit_mb={options.memory_limit_mb}",
                         "-artifact_prefix=" + os.path.join(builds.work, "artifact-")]
             began = time.monotonic()
@@ -226,7 +227,8 @@ def judge(builds, kind, name, log):
 def median_of_found(runs, key):
     """The median over all runs of `key`, a run that found nothing counting as
     larger than any other; None if that median is such a run."""
-    values = sorted(run[key] if run["found"] else float("inf") for run in runs)
+    values = sorted(float("inf") if not run["found"] else
+                    -1 if run[key] is None else run[key] for run in runs)
     middle = statistics.median_low(values)
     return None if middle == float("inf") else middle
 
@@ -284,7 +286,10 @@ def table(records, seconds):
             cell = f"{len(found)} of {len(runs)}"
             middle = median_of_found(runs, "seconds")
             if middle is not None:
-                cell += f", {middle:.1f} s, {median_of_found(runs, 'executions')}"
+                # (A run that a sanitizer stopped inside the library may not
+                # have printed how many executions it had made.)
+                executions = median_of_found(runs, "executions")
+                cell += f", {middle:.1f} s, {'?' if executions == -1 else executions}"
             cells.append(cell)
         cells.append(", ".join(sorted(set(labels), key=labels.index)))
         lines.append("| " + " | ".join(cells) + " |")

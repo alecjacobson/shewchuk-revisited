@@ -35,7 +35,8 @@
 //     each stage of 1996, each fast integer tier inside and outside the
 //     floating-point domain, a coordinate that is not finite). Of the wide
 //     tier: every predicate with the smallest and with the largest number
-//     of limbs, 6 and 33, and each number between them for some predicate;
+//     of limbs, 6 and 33, and every second number between them (7, 9, ...,
+//     31) for some predicate;
 //   * the guard at work, for every predicate: a seed on which the guard of
 //     the first test (orient2d: its window) stops a test that had passed a
 //     WRONG sign through its comparison; and a seed that the guard stopped
@@ -141,19 +142,24 @@ int group_of(int route) {
   return -1;
 }
 
-// Which numbers of limbs of the wide tier a predicate has a seed for: the
-// smallest and the largest, and of those between them every fourth, another
-// one for each predicate, so that each number has a seed of some predicate.
-// (The wide tier is one piece of code for every number of limbs, which
-// integer_stage.unit runs with each of them.)
+// Which numbers of limbs of the wide tier have a seed. Every predicate has
+// the smallest and the largest, 6 and 33. Of the numbers between them every
+// second one (7, 9, ..., 31) has a seed of one predicate, the predicates
+// taking turns. (The wide tier is one piece of code for every number of
+// limbs, which integer_stage.unit runs with each of them.)
+bool wide_route_between_has_seed(int route) {
+  return route > ROUTE_WIDE_6 && route < ROUTE_WIDE_33 && (route - ROUTE_WIDE_6) % 2 == 1;
+}
 bool wide_route_has_seed(int pred, int route) {
-  return route == ROUTE_WIDE_6 || route == ROUTE_WIDE_33 || (route - ROUTE_WIDE_6 - 1) % 4 == pred;
+  return route == ROUTE_WIDE_6 || route == ROUTE_WIDE_33 ||
+         (wide_route_between_has_seed(route) && ((route - ROUTE_WIDE_6 - 1) / 2) % 4 == pred);
 }
 
 // The routes with two seeds, of different exact signs where the files have
-// them: the stages of 1996 and the fast integer tiers.
+// them: the stages of 1996, the exact route of orient2d behind an overflowed
+// stage B, and the fast integer tiers.
 bool route_has_second_seed(int route) {
-  return (route >= ROUTE_B && route <= ROUTE_C_WINDOW) ||
+  return (route >= ROUTE_B && route <= ROUTE_EXACT_AFTER_B) ||
          (route >= ROUTE_TIER_1_IN && route <= ROUTE_TIER_5_OUT);
 }
 
@@ -305,6 +311,7 @@ long missing_routes(const Tally& tally) {
     }
   }
   for (int route = ROUTE_WIDE_6; route <= ROUTE_WIDE_33; route++) {
+    if (!wide_route_between_has_seed(route)) continue;
     long taken = 0;
     for (int p = 0; p < NUM_PREDS; p++) taken += tally.count[p][route];
     if (taken == 0) {

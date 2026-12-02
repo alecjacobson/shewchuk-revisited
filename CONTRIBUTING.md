@@ -56,7 +56,10 @@ change of the first kind above needs all of this:
 3. **The tests.** Zero sign mismatches against the exact oracle on a corpus
    that reaches every stage and every route ([docs/testing.md](docs/testing.md)).
    The gates `library.stages` and `library.input_domain` require each stage
-   and each route to be taken, so a new one needs inputs that reach it.
+   and each route to be taken, so a new one needs inputs that reach it; and
+   `fuzz.seed_corpus` requires a checked-in seed for each route
+   (`tests/fuzz/fuzz_property.h` lists them), so a new or a removed route
+   changes that list and the seeds.
 4. **An independent adversarial review before it merges.** For #76 and #77
    the review ran about 4.1 million cases against an independent exact
    reference.
