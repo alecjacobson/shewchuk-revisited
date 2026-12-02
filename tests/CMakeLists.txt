@@ -712,6 +712,52 @@ shewchuk_add_test(negative_control.no_fma_vector
   ${disassembler_args} -DEXPECT_FMA_COUNT=6 -P "${PROJECT_SOURCE_DIR}/cmake/CheckNoFma.cmake")
 set_tests_properties(negative_control.no_fma_vector PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
 
+# --- Metamorphic and property tests (test_metamorphic.cpp) --------------------
+# Relations between results of the predicates that hold exactly and need no
+# oracle (docs/testing.md, "Relations that need no oracle"): permutations of
+# the points, exact transformations of the coordinates, inputs that are zero
+# by construction, one predicate against another, one interface against
+# another. On the corpus and on constructed cases from the whole format
+# (metamorphic_cases.cpp). The C interface is called from a C translation
+# unit (metamorphic_c_interface.c). This block depends on nothing below it.
+add_executable(test_metamorphic test_metamorphic.cpp metamorphic_cases.cpp
+  metamorphic_c_interface.c)
+target_link_libraries(test_metamorphic PRIVATE shewchuk_test_support)
+if(MSVC)
+  # The library's insphereexact() alone needs about 180 KB of stack.
+  target_link_options(test_metamorphic PRIVATE /STACK:8388608)
+endif()
+# One process per predicate, so that the four run side by side.
+foreach(predicate orient2d orient3d incircle insphere)
+  shewchuk_add_test(library.metamorphic.${predicate}
+    test_metamorphic quick --predicate ${predicate})
+endforeach()
+# NEGATIVE CONTROLS: the same test with another subject in place of the
+# library, on a part of the corpus.
+#   naive     the determinants by the Leibniz formula in double arithmetic:
+#             every relation must be violated, for every predicate;
+#   1996      the pristine 1996 code on the scale relation, which takes every
+#             case to the largest exponent and into the subnormal range: it
+#             must be violated for every predicate;
+#   negated   the library with every sign negated: the four anchors must be
+#             violated and nothing else, which is the limit of what relations
+#             between calls can see.
+shewchuk_add_test(negative_control.metamorphic
+  test_metamorphic --cases-per-generator 1000 --subject naive --expect-violations)
+shewchuk_add_test(negative_control.metamorphic_scale_1996
+  test_metamorphic --cases-per-generator 300 --subject reference --relation scale
+  --expect-violations)
+shewchuk_add_test(negative_control.metamorphic_negated
+  test_metamorphic --cases-per-generator 300 --subject negated --expect-violations)
+if(SHEWCHUK_DEEP_TESTS)
+  foreach(predicate orient2d orient3d incircle insphere)
+    shewchuk_add_test(deep.library.metamorphic.${predicate}
+      test_metamorphic deep --predicate ${predicate})
+    set_tests_properties(deep.library.metamorphic.${predicate}
+      PROPERTIES TIMEOUT 3600 LABELS deep)
+  endforeach()
+endif()
+
 # --- The aggregate job of the CI workflow (tools/check_ci_all_legs.sh) --------
 # all-legs, the job meant to be the one required status check, must need
 # every other job of .github/workflows/ci.yml. Its first step checks that; so
