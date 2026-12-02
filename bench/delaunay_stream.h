@@ -118,6 +118,10 @@ class DelaunayStream : private shewchuk_test::PredicateTap {
   long long reference_checksum() const { return reference_checksum_; }
   // Hash of every coordinate written by fill() so far, in order.
   std::uint64_t input_hash() const { return input_hash_; }
+  // No Delaunay workload has a minimum width (WorkloadSpec::min_width): 0,
+  // as WorkloadStream answers for a workload without one.
+  int narrowest() const { return 0; }
+  int widest() const { return 0; }
 
  private:
   double call(shewchuk_test::Pred pred, const double* coords) override;
