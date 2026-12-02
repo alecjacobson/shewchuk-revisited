@@ -1,0 +1,159 @@
+name: Benchmark on hosted runners
+
+# The 1996 reference against the library on GitHub-hosted Linux runners, the
+# only x86-64 hardware this project has. Started by hand; nothing here gates a
+# pull request. The method, and how far its numbers can be trusted, is in
+# docs/benchmarking.md under "x86-64".
+#
+# A job is one runner (one virtual machine) and one compiler. It builds the
+# harness once per target, then runs every side (reference and library of
+# every target) once per round in fresh processes, the order rotating
+# (tools/bench_rounds.py), pinned to one CPU. What it uploads:
+#   paired-github-hosted-<machine>-<compiler>-<run>.json
+#                 per-call values of every side in every round, with and
+#                 without the chunks that were disturbed
+#                 (selfcheck-... with the self_check input)
+#   raw/          the complete output of every process
+#   machine.txt   processor, kernel, image, compilers, counters
+
+on:
+  workflow_dispatch:
+    inputs:
+      rounds:
+        description: Rounds per job (every side runs once per round)
+        default: "20"
+      max_minutes:
+        description: Start no round that would end later than this many minutes into the measurement
+        default: "22"
+      self_check:
+        description: Measure every binary against itself instead (what the method reports where there is nothing to find)
+        type: boolean
+        default: false
+
+# No concurrency group: several runs at once are several runners, which is
+# how the variation between machines is sampled.
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  bench:
+    name: ${{ matrix.machine.name }} ${{ matrix.compiler.name }}
+    runs-on: ${{ matrix.machine.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        machine:
+          # x86-64: the baseline target and, separately, x86-64-v3 (AVX2,
+          # BMI2, FMA; the library's own flags keep contraction off), as in
+          # the linux and linux-targets jobs of ci.yml. Both are named with
+          # -march: what a compiler targets without it belongs to the runner
+          # image (its GCC is configured for x86-64-v3, its clang for
+          # baseline x86-64).
+          - {name: x86-64, runner: ubuntu-latest, targets: "x86-64 x86-64-v3"}
+          - {name: arm64, runner: ubuntu-26.04-arm, targets: "arm64"}
+        compiler:
+          - {name: gcc, cc: gcc, cxx: g++}
+          - {name: clang, cc: clang, cxx: clang++}
+    # Everything a script needs comes through the environment: no expression
+    # is pasted into a script, least of all an input of the dispatch.
+    env:
+      CC: ${{ matrix.compiler.cc }}
+      CXX: ${{ matrix.compiler.cxx }}
+      TARGETS: ${{ matrix.machine.targets }}
+      JOB_MACHINE: ${{ matrix.machine.name }}
+      JOB_COMPILER: ${{ matrix.compiler.name }}
+      SELF_CHECK: ${{ inputs.self_check }}
+      ROUNDS: ${{ inputs.rounds || '20' }}
+      MAX_MINUTES: ${{ inputs.max_minutes || '22' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      # Everything the job produces goes to out/, which the repository's
+      # .gitignore names: an untracked directory in the checkout would make
+      # the harness record the sources as modified.
+      - name: Machine
+        run: |
+          mkdir -p out
+          {
+            echo "== runner image: $ImageOS $ImageVersion ($RUNNER_ENVIRONMENT, $RUNNER_ARCH)"
+            echo "== uname: $(uname -srvm)"
+            echo "== lscpu"; lscpu
+            echo "== /proc/cpuinfo, first processor"; sed '/^$/q' /proc/cpuinfo
+            echo "== clocksource: $(cat /sys/devices/system/clocksource/clocksource0/current_clocksource)"
+            echo "== kernel.perf_event_paranoid: $(cat /proc/sys/kernel/perf_event_paranoid)"
+            echo "== perf event sources: $(ls /sys/bus/event_source/devices | tr '\n' ' ')"
+            echo "== compilers"; $CC --version; $CXX --version; cmake --version | head -1; python3 --version
+          } 2>&1 | tee out/machine.txt
+
+      - name: Build
+        run: |
+          for target in $TARGETS; do
+            case $target in
+              x86-64*) flags="-march=$target" ;;
+              *) flags="" ;;
+            esac
+            cmake -S . -B "build-$target" -DCMAKE_BUILD_TYPE=Release \
+              "-DCMAKE_C_FLAGS=$flags" "-DCMAKE_CXX_FLAGS=$flags"
+            cmake --build "build-$target" -j 4 --target bench_predicates
+          done
+
+      # The harness counts cycles with perf_event_open. The image forbids that
+      # to unprivileged processes (kernel.perf_event_paranoid); lift that, and
+      # let the harness say whether this virtual machine has a counter at all.
+      # Without one it measures wall-clock time and says so in every output.
+      - name: Counters
+        run: |
+          sudo sysctl -w kernel.perf_event_paranoid=1 || true
+          first=${TARGETS%% *}
+          "build-$first/bench/bench_predicates" --impl library --pred orient3d --workload uniform \
+            --smoke --out out/counter-probe.json
+          {
+            echo "== kernel.perf_event_paranoid now: $(cat /proc/sys/kernel/perf_event_paranoid)"
+            echo "== harness counter backend:"
+            grep -E '"(counters|counters_fallback_reason|primary_metric|read_overhead|git_revision|git_dirty)"' out/counter-probe.json
+          } | tee -a out/machine.txt
+          if ! grep -q '"git_dirty": false' out/counter-probe.json; then
+            echo "::warning::the harness recorded the checkout as modified; git status says:"
+            git status --porcelain
+          fi
+
+      - name: Measure
+        run: |
+          sides=() ratios=()
+          if [ "$SELF_CHECK" = true ]; then
+            # Two sides per binary of the first target: every ratio should be 1.
+            kind=selfcheck target=${TARGETS%% *}
+            for implementation in reference library; do
+              sides+=(--side "$implementation@$target" "build-$target" "$implementation"
+                      --side "$implementation-again@$target" "build-$target" "$implementation")
+              ratios+=(--ratio "$implementation@$target" "$implementation-again@$target")
+            done
+          else
+            kind=paired
+            for target in $TARGETS; do
+              sides+=(--side "reference@$target" "build-$target" reference
+                      --side "library@$target" "build-$target" library)
+              ratios+=(--ratio "reference@$target" "library@$target")
+            done
+          fi
+          version=$($CC -dumpversion | cut -d. -f1)
+          name="$kind-github-hosted-$JOB_MACHINE-$JOB_COMPILER-$version-$GITHUB_RUN_ID"
+          # One CPU for the whole measurement: no migration between cores.
+          cpu=$(( $(nproc) - 1 ))
+          taskset -c "$cpu" python3 tools/bench_rounds.py "${sides[@]}" "${ratios[@]}" \
+            --rounds "$ROUNDS" --max-minutes "$MAX_MINUTES" \
+            --raw-dir out/raw --out "out/$name.json" --allow-invalid \
+            --note "runner_image=$ImageOS $ImageVersion" --note "run_id=$GITHUB_RUN_ID" \
+            --note "run_attempt=$GITHUB_RUN_ATTEMPT" --note "job=$JOB_MACHINE $JOB_COMPILER" \
+            --note "pinned_cpu=$cpu" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-${{ matrix.machine.name }}-${{ matrix.compiler.name }}
+          path: out/
+          if-no-files-found: error

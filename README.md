@@ -83,4 +83,10 @@ arithmetic); outside it only this library does. The numbers are medians over
 10 fresh processes; the chart is regenerated from
 [`bench/results`](bench/results) by `tools/readme_chart.py`, and the same
 numbers as a table, the method, every workload and a third compiler are in
-[docs/benchmarking.md](docs/benchmarking.md). No x86-64 measurements yet.
+[docs/benchmarking.md](docs/benchmarking.md). On x86-64, measured on
+GitHub-hosted runners (GCC 15 on 8 runners with 5 processor models; clang 21
+on 7 runners with 4 processor models), the library was faster than the 1996
+code on all four workloads of the chart for every predicate on every runner,
+by about 1.2x (`orient2d`, 60% near-degenerate) to about 69x (`incircle`,
+hardest cases) depending on predicate, workload, compiler and processor
+([docs/benchmarking.md](docs/benchmarking.md#x86-64)).
