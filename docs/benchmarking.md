@@ -455,14 +455,14 @@ of it could move its rows by 20%.
 
 ### What the library does
 
-Each of the eight public predicates starts on a 64-byte boundary
-(`SHEWCHUK_ENTRY_POINT` in `src/predicates.cpp`, an attribute on the
-definitions, GCC and clang). A 4 KiB boundary can then only stand a multiple
+`shewchuk_orient2d()` starts on a 64-byte boundary
+(`SHEWCHUK_ALIGNED_ENTRY` in `src/predicates.cpp`, an attribute on the
+definition, GCC and clang). A 4 KiB boundary can then only stand a multiple
 of 64 bytes behind the entry, where a run ends anyway. An alignment of 32
-would not do: that is GCC's slow placement above. Aligned, at 64 placements
-over a 4 KiB period per compiler (the fastest of three processes; the
-medians read up to 0.2 higher at single placements, at a load average of 7
-to 10):
+would not do: that is GCC's slow placement above. With the entry aligned,
+at 64 placements over a 4 KiB period per compiler (the fastest of three
+processes; the medians read up to 0.2 higher at single placements, at a
+load average of 7 to 10):
 
 | | `uniform` | `stage_A0` | `stage_A` | `mix_easy` |
 |---|--:|--:|--:|--:|
@@ -470,28 +470,54 @@ to 10):
 | LLVM 22 | 4.11 to 4.12 | 4.11 to 4.13 | 4.11 to 4.13 | 5.42 to 5.52 |
 | GCC 16 | 4.31 to 4.32 | 4.31 to 4.36 | 4.31 to 4.34 | 5.60 to 5.63 |
 
-No instruction of the library changed (every function of its object was
-compared, with the three compilers); its text grew by 124, 152 and 288
-bytes. The attribute is in the source, so it holds for a consumer's flags
-(`-O0`, `-Os`, `-falign-functions=1`, `-ffunction-sections`, link-time
+(These 64 placements were measured on a build in which the other seven
+public functions were aligned as well. With only this one aligned, 33 and
+32 placements of the two clangs, among them the one with a 4 KiB boundary
+inside the test, gave 4.11 to 4.13 on `uniform` and 4.11 to 4.14 on
+`stage_A0` and `stage_A`, the fastest of four processes.)
+
+Only that function, for two reasons. The first filters of the other three
+predicates do not need it (above). And an aligned function in the middle of
+an object is not free: the padding in front of it moves the code behind it
+relative to the code in front of it, and the slow stages then cost what
+they cost at no placement of the unpadded object. With all eight public
+functions aligned (measured, not merged), rows of the slow stages took up
+to 1.0% more with the two clangs (`orient2d` on degenerate input; with
+Apple clang also `incircle`) and up to 2.3% less (`orient3d`) than the
+library of `main` with its integer stage within 36 bytes of the same
+address modulo 4096. With the two clangs `shewchuk_orient2d()` is the first
+function of the library's object, so the object is byte for byte the one
+without the attribute and only asks for another alignment; with GCC 32
+bytes of padding stand in front of the function, and the three first
+filters and the `_sign` functions behind it move by that much. No
+instruction of the library changed (every function of its object was
+compared, with the three compilers).
+
+`shewchuk_orient2d_sign()` contains a copy of the test (the compilers
+inline it) and is not aligned. The harness does not measure the `_sign`
+functions, so its placements were not scanned.
+
+The attribute is in the source, so it holds for a consumer's flags (`-O0`,
+`-Os`, `-falign-functions=1`, `-ffunction-sections`, link-time
 optimization: `library.entry_alignment_lto`), and `library.entry_alignment`
 reads the addresses in a linked program. MSVC has no such attribute and
 nothing changes there. A build instrumented with clang's
 `-fsanitize=function` (part of `-fsanitize=undefined` in LLVM 22) has the
-entries 8 bytes behind the boundary, where the sanitizer puts a signature.
+entry 8 bytes behind the boundary, where the sanitizer puts a signature.
 Only the M4 was measured: whether another processor has such a rule is not
 known, and the hosted x86-64 measurements of this page were taken without
 the alignment.
 
 ### When a before/after measurement needs a scan
 
-- **A change of the library** no longer moves the entries relative to a
-  line, and it does not move the timed loop: the harness's objects are
-  linked in front of the libraries, and the text of a program that contains
-  an aligned function starts on a 64-byte boundary. (Aligning the entries
-  did move the loop, once: the text of the harness used to start on a
-  4-byte boundary with the two clangs and now starts 56 bytes later.)
-  Nothing to do.
+- **A change of the library** no longer moves the entry of `orient2d`
+  relative to a line, and it does not move the timed loop: the harness's
+  objects are linked in front of the libraries, and the text of a program
+  that contains an aligned function starts on a 64-byte boundary. (Aligning
+  the entry did move the loop, once: the text of the harness used to start
+  on a 4-byte boundary with the two clangs and now starts 56 bytes later.)
+  It does move everything behind the place where the library's code grew or
+  shrank: see the last three points.
 - **A change of the harness, or of anything linked in front of
   `bench/kernel.cpp`**, moves the timed loop. If the first-test rows of
   `orient2d` (`uniform`, `stage_A0`, `stage_A`, and with them `mix_easy`,
@@ -509,19 +535,18 @@ the alignment.
   57.2) depending on the address of the library modulo 1024: slow in one
   block of 256 bytes, 64 of the 256 placements in steps of one instruction
   (Apple clang, the library of `main`), the same block whether or not the
-  harness moves along. The aligned library has 4 slow placements of its 16
-  per KiB. What decides it lies in the integer stage (it moved with the
-  integer stage when the padding in front of the entries moved the two
-  apart); which instructions, and what the processor does there, was not
-  found. GCC's code does not show it.
+  harness moves along; 4 of the 16 placements that are 64 bytes apart. What
+  decides it lies in the integer stage (padding between the first filters
+  and the integer stage moved the block by its size); which instructions,
+  and what the processor does there, was not found. GCC's code does not
+  show it.
 - **So a change that makes the library's code longer or shorter moves that
   row by 9%** in either direction unless the difference is a multiple of
-  1024 bytes, and the alignment of the entries did: in the binaries that
-  CMake links it moved the integer stage by 224 bytes (220 with LLVM 22),
-  into the slow block. A user's link draws from the same lot.
+  1024 bytes. A user's link draws from the same lot.
 - **The other rows** depend on the placement much less. The whole standard
-  suite at the 16 placements of the aligned library within 1 KiB, the
-  fastest of three processes per placement (load average 12 to 19):
+  suite at 16 placements of the library within 1 KiB, 64 bytes apart (all
+  eight public functions aligned in this measurement), the fastest of three
+  processes per placement (load average 12 to 19):
 
   | | rows within 1.0% | within 1.5% | the largest ranges |
   |---|--:|--:|---|
