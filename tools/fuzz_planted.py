@@ -231,29 +231,62 @@ def median_of_found(runs, key):
     return None if middle == float("inf") else middle
 
 
+# What a run was stopped by, in a few words, for the table.
+LABELS = (
+    ("WRONG SIGN: the library", "wrong sign"),
+    ("WRONG SIGN from the build with the portable", "wrong sign (portable build)"),
+    ("FILTER UNSOUND", "filter beyond its error bound"),
+    ("ROUTE NOT ALLOWED", "route not allowed"),
+    ("the coordinates are finite and the library returns", "value not finite"),
+    ("the sign-returning function does not return the exact sign", "sign-returning form"),
+    ("the test-only build does not return", "value of the test-only build"),
+    ("the build with the portable limb arithmetic returns", "value of the portable build"),
+    ("the integer stage decided and the value", "value of the integer stage"),
+    ("a coordinate is not finite", "NaN contract"),
+    ("the first filter was not evaluated", "filter not evaluated"),
+    ("stage B or C of orient2d was evaluated", "stage B or C not admitted"),
+    ("TEST SUITE", "oracle disagrees with itself"),
+    ("ERROR: AddressSanitizer", "AddressSanitizer"),
+    ("ERROR: libFuzzer", "engine (time or memory limit)"),
+)
+
+
+def label(found):
+    for start, short in LABELS:
+        if found.startswith(start):
+            return short
+    return "UndefinedBehaviorSanitizer" if "runtime error:" in found else found[:60]
+
+
 def table(records, seconds):
-    lines = ["| planted defect | seed replay | fuzzer from an empty corpus | "
-             "fuzzer from the seed corpus |", "|---|---|---|---|"]
+    """Markdown: per defect, the replay of the seeds and the fuzzing runs."""
+    lines = [f"Fuzzing runs of at most {seconds} s. \"found\": runs that stopped on the defect; "
+             "the seconds and the executions are medians over all runs of the cell, a run that "
+             "found nothing counting as longer than any other.", "",
+             "| planted defect | seed replay | from an empty corpus: found, seconds, executions "
+             "| from the seeds: found, seconds, executions | stopped by |",
+             "|---|---|---|---|---|"]
     for record in records:
         replay = record.get("replay")
         if replay is None:
-            lines.append(f"| `{record['id']}` | {record['error']} | | |")
+            lines.append(f"| `{record['id']}` | {record['error']} | | | |")
             continue
-        cells = [f"`{record['id']}`" + (" (static_assert disabled)"
+        cells = [f"`{record['id']}`" + (" (every `static_assert` disabled)"
                                        if record.get("static_asserts_off") else "")]
-        cells.append(f"FAILS: {replay['violating']} of {replay['seeds']} seeds; {replay['found']}"
-                     if replay["fails"] else "passes")
+        cells.append(f"FAILS on {replay['violating']} of {replay['seeds']} seeds"
+                     if replay["fails"] and replay["violating"] else
+                     "FAILS: " + replay["found"] if replay["fails"] else "passes")
+        labels = [label(replay["found"])] if replay["fails"] else []
         for start in ("empty", "seeds"):
             runs = record[start]
             found = [run for run in runs if run["found"]]
-            if not found:
-                cells.append(f"not found in {len(runs)} runs of {seconds} s")
-                continue
-            seconds, executions = median_of_found(runs, "seconds"), median_of_found(runs, "executions")
-            cell = f"{len(found)} of {len(runs)} runs"
-            if seconds is not None:
-                cell += f"; median {seconds:.1f} s, {executions} executions"
-            cells.append(cell + "; " + found[0]["found"])
+            labels += [label(run["found"]) for run in found]
+            cell = f"{len(found)} of {len(runs)}"
+            middle = median_of_found(runs, "seconds")
+            if middle is not None:
+                cell += f", {middle:.1f} s, {median_of_found(runs, 'executions')}"
+            cells.append(cell)
+        cells.append(", ".join(sorted(set(labels), key=labels.index)))
         lines.append("| " + " | ".join(cells) + " |")
     return "\n".join(lines)
 
