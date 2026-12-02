@@ -9,9 +9,16 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# docs/building.md lists the legs. A job added here must also be added to the
+# `needs` of the last job, all-legs (that job checks it).
 jobs:
+  # Baseline x86-64 (no AVX, no FMA): -O3 with the deep tier, -O2 and -O0.
+  # The target is named: what a compiler targets without an -march belongs to
+  # the runner image, and the GCC of the ubuntu-26.04 image is configured for
+  # x86-64-v3 (its clang for baseline x86-64). tools/ci_target.sh checks that
+  # the leg is what its name says.
   linux:
-    name: linux ${{ matrix.compiler.name }} ${{ matrix.build_type }}
+    name: linux ${{ matrix.compiler.name }} ${{ matrix.build_type == 'RelWithDebInfo' && '-O2' || matrix.build_type }}
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -19,7 +26,8 @@ jobs:
         compiler:
           - {name: gcc, cc: gcc, cxx: g++}
           - {name: clang, cc: clang, cxx: clang++}
-        build_type: [Release, Debug]
+        # RelWithDebInfo is CMake's -O2 configuration for GCC and clang.
+        build_type: [Release, RelWithDebInfo, Debug]
     steps:
       - uses: actions/checkout@v4
       - name: Install GMP
@@ -29,43 +37,71 @@ jobs:
           cmake -S . -B build
           -DCMAKE_C_COMPILER=${{ matrix.compiler.cc }}
           -DCMAKE_CXX_COMPILER=${{ matrix.compiler.cxx }}
+          -DCMAKE_C_FLAGS=-march=x86-64
+          -DCMAKE_CXX_FLAGS=-march=x86-64
           -DCMAKE_BUILD_TYPE=${{ matrix.build_type }}
+          -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
           -DSHEWCHUK_REQUIRE_GMP=ON
           -DSHEWCHUK_DEEP_TESTS=${{ matrix.build_type == 'Release' && 'ON' || 'OFF' }}
+      # What tells this leg from the others: no fused multiply-add is available
+      # to the compiler with the leg's flags (the step fails if one is), and
+      # the compile command of the library, with the optimization level and
+      # the project's floating-point options behind it (the step fails if it
+      # finds no command).
+      - name: Target and compile command of the library
+        run: |
+          sh tools/ci_target.sh no-fma ${{ matrix.compiler.cxx }} -march=x86-64
+          grep -o '"command": "[^"]* -o [^" ]*CMakeFiles/shewchuk_predicates.dir/predicates.cpp.o [^"]*"' build/compile_commands.json
       - name: Build
         run: cmake --build build -j 4
       - name: Test
         run: ctest --test-dir build --output-on-failure -j 4
       - name: Stage tables, hashes, constants and negative controls
         if: always()
-        run: ctest --test-dir build -R "^(stages.coverage|differential.reference|negative_control.fp_contract|negative_control.default_flags|differential.library|differential.library_expansion_only|differential.library_portable|integer_stage.checked|integer_stage.checked_portable|integer_stage.widths|library.lto_fast_math_caller|negative_control.lto_fast_math_caller|library.stages|library.no_fma|negative_control.no_fma|library.constants)$" --verbose
+        run: ctest --test-dir build -R "^(stages.coverage|differential.reference|negative_control.fp_contract|negative_control.default_flags|negative_control.fast_math|negative_control.fast_math_without_fma|differential.library|differential.library_expansion_only|differential.library_portable|integer_stage.checked|integer_stage.checked_portable|integer_stage.widths|library.lto_fast_math_caller|negative_control.lto_fast_math_caller|library.stages|library.no_fma|negative_control.no_fma|negative_control.no_fma_call|negative_control.no_fma_vector|library.constants|library.refuses_x87|library.refuses_fast_math|ci.all_legs|negative_control.ci_all_legs|library.refuses_unknown_compiler|library.fp_environment[.a-z_]*)$" --verbose
       # No performance gating: this only shows that the harness runs here and
       # which counter backend it found (hosted runners usually have none).
       - name: Benchmark smoke run
         if: always()
         run: ctest --test-dir build -R "^bench[.]" --verbose
 
-  # Other x86 targets, Release only.
+  # Other Linux targets. Release (-O3) unless the name says otherwise. `fma`
+  # says whether fused multiply-add is available to the build of the leg.
   #   x86-64-v3: FMA is available to the whole build, so the disassembly gate
-  #     (library.no_fma) and the value hashes show that nothing was contracted.
-  #   i386 sse2: 32-bit x86 with SSE2 arithmetic. No GMP (the distribution's
-  #     is 64-bit): oracle.gmp_crosscheck reports itself as skipped.
-  # x87 arithmetic is not supported: library.refuses_x87 (in every GCC leg)
-  # checks that the library does not compile for it.
+  #     (library.no_fma) and the value hashes show that nothing was contracted;
+  #     at -O3, at -O2, and with clang at -O0, where clang's front end would
+  #     already contract a*b+c if the flags let it.
+  #   i386 sse2: 32-bit x86 with SSE2 arithmetic, GCC and clang, with the
+  #     distribution's 32-bit GMP for oracle.gmp_crosscheck.
+  #   arm64: GCC and clang on a hosted arm64 runner. FMA is always available
+  #     there, and negative_control.default_flags needs no -mfma.
+  # x87 arithmetic is not supported: library.refuses_x87 (in every GCC leg on
+  # x86) checks that the library does not compile for it.
   linux-targets:
     name: linux ${{ matrix.target.name }}
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.target.os || 'ubuntu-latest' }}
     strategy:
       fail-fast: false
       matrix:
         target:
-          - {name: gcc x86-64-v3, cc: gcc, cxx: g++, flags: "-march=x86-64-v3", packages: libgmp-dev, gmp: "ON"}
-          - {name: clang x86-64-v3, cc: clang, cxx: clang++, flags: "-march=x86-64-v3", packages: libgmp-dev, gmp: "ON"}
-          - {name: gcc i386 sse2, cc: gcc, cxx: g++, flags: "-m32 -msse2 -mfpmath=sse", packages: gcc-multilib g++-multilib, gmp: "OFF"}
+          - {name: gcc x86-64-v3, cc: gcc, cxx: g++, flags: "-march=x86-64-v3", fma: fma, packages: libgmp-dev}
+          - {name: clang x86-64-v3, cc: clang, cxx: clang++, flags: "-march=x86-64-v3", fma: fma, packages: libgmp-dev}
+          - {name: gcc x86-64-v3 -O2, cc: gcc, cxx: g++, flags: "-march=x86-64-v3", fma: fma, packages: libgmp-dev, build_type: RelWithDebInfo}
+          - {name: clang x86-64-v3 -O2, cc: clang, cxx: clang++, flags: "-march=x86-64-v3", fma: fma, packages: libgmp-dev, build_type: RelWithDebInfo}
+          - {name: clang x86-64-v3 Debug, cc: clang, cxx: clang++, flags: "-march=x86-64-v3", fma: fma, packages: libgmp-dev, build_type: Debug}
+          - {name: gcc i386 sse2, cc: gcc, cxx: g++, flags: "-m32 -msse2 -mfpmath=sse", fma: no-fma, packages: "gcc-multilib g++-multilib libgmp-dev:i386", i386: true}
+          - {name: clang i386 sse2, cc: clang, cxx: clang++, flags: "-m32 -msse2 -mfpmath=sse", fma: no-fma, packages: "gcc-multilib g++-multilib libgmp-dev:i386", i386: true}
+          - {name: gcc arm64, os: ubuntu-24.04-arm, cc: gcc, cxx: g++, flags: "", fma: fma, packages: libgmp-dev}
+          - {name: clang arm64, os: ubuntu-24.04-arm, cc: clang, cxx: clang++, flags: "", fma: fma, packages: libgmp-dev}
     steps:
       - uses: actions/checkout@v4
+      - name: Enable 32-bit packages
+        if: matrix.target.i386
+        run: sudo dpkg --add-architecture i386
       - name: Install packages
         run: sudo apt-get update && sudo apt-get install -y ${{ matrix.target.packages }}
+      # The 32-bit GMP is named explicitly: the distribution's multiarch
+      # layout gives it a library and an include directory of its own.
       - name: Configure
         run: >
           cmake -S . -B build
@@ -73,16 +109,27 @@ jobs:
           -DCMAKE_CXX_COMPILER=${{ matrix.target.cxx }}
           "-DCMAKE_C_FLAGS=${{ matrix.target.flags }}"
           "-DCMAKE_CXX_FLAGS=${{ matrix.target.flags }}"
-          -DCMAKE_BUILD_TYPE=Release
-          -DSHEWCHUK_REQUIRE_GMP=${{ matrix.target.gmp }}
-          -DCMAKE_DISABLE_FIND_PACKAGE_GMP=${{ matrix.target.gmp == 'ON' && 'OFF' || 'ON' }}
+          -DCMAKE_BUILD_TYPE=${{ matrix.target.build_type || 'Release' }}
+          -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          -DSHEWCHUK_REQUIRE_GMP=ON
+          ${{ matrix.target.i386 && '-DGMP_LIBRARY=/usr/lib/i386-linux-gnu/libgmp.so -DGMP_INCLUDE_DIR=/usr/include/i386-linux-gnu' || '' }}
+      # What tells this leg from the others: whether fused multiply-add is
+      # available to the compiler with the leg's flags (the step fails unless
+      # it is as the matrix says), and the compile command of the library,
+      # with the target flags, the optimization level and the project's
+      # floating-point options behind them (the step fails if it finds no
+      # command).
+      - name: Target and compile command of the library
+        run: |
+          sh tools/ci_target.sh ${{ matrix.target.fma }} ${{ matrix.target.cxx }} ${{ matrix.target.flags }}
+          grep -o '"command": "[^"]* -o [^" ]*CMakeFiles/shewchuk_predicates.dir/predicates.cpp.o [^"]*"' build/compile_commands.json
       - name: Build
         run: cmake --build build -j 4
       - name: Test
         run: ctest --test-dir build --output-on-failure -j 4
       - name: Stage tables, hashes, constants and negative controls
         if: always()
-        run: ctest --test-dir build -R "^(stages.coverage|differential.reference|negative_control.fp_contract|differential.library|library.stages|library.no_fma|negative_control.no_fma|library.constants|library.refuses_x87)$" --verbose
+        run: ctest --test-dir build -R "^(stages.coverage|oracle.gmp_crosscheck|differential.reference|negative_control.fp_contract|negative_control.default_flags|negative_control.fast_math|negative_control.fast_math_without_fma|differential.library|library.stages|library.no_fma|negative_control.no_fma|negative_control.no_fma_call|negative_control.no_fma_vector|library.constants|library.refuses_x87|library.refuses_fast_math|ci.all_legs|negative_control.ci_all_legs|library.fp_environment[.a-z_]*)$" --verbose
 
   # The library and the tests under sanitizers. The pristine reference is not
   # instrumented (cmake/Sanitizers.cmake): it has a known one-past-the-end
@@ -115,7 +162,9 @@ jobs:
 
   # The opt-in comparators (docs/comparators.md): third-party code downloaded
   # at configure time, each wrapper checked against the exact oracle. Linux is
-  # x86-64 (Indirect_Predicates built with AVX2 and FMA), macOS is arm64.
+  # x86-64 (Indirect_Predicates built with AVX2 and FMA), macOS is arm64. No
+  # -march here: these legs build for the default target of the image's
+  # compiler (GCC: x86-64-v3, clang: baseline x86-64).
   comparators:
     name: comparators ${{ matrix.target.name }}
     runs-on: ${{ matrix.target.os }}
@@ -175,7 +224,7 @@ jobs:
         run: ctest --test-dir build --output-on-failure -j 3
       - name: Stage tables, hashes, constants and negative controls
         if: always()
-        run: ctest --test-dir build -R "^(stages.coverage|differential.reference|negative_control.fp_contract|negative_control.default_flags|differential.library|differential.library_expansion_only|differential.library_portable|integer_stage.checked|integer_stage.checked_portable|integer_stage.widths|library.lto_fast_math_caller|negative_control.lto_fast_math_caller|library.stages|library.no_fma|negative_control.no_fma|library.constants)$" --verbose
+        run: ctest --test-dir build -R "^(stages.coverage|differential.reference|negative_control.fp_contract|negative_control.default_flags|negative_control.fast_math|negative_control.fast_math_without_fma|differential.library|differential.library_expansion_only|differential.library_portable|integer_stage.checked|integer_stage.checked_portable|integer_stage.widths|library.lto_fast_math_caller|negative_control.lto_fast_math_caller|library.stages|library.no_fma|negative_control.no_fma|negative_control.no_fma_call|negative_control.no_fma_vector|library.constants|library.refuses_fast_math|ci.all_legs|negative_control.ci_all_legs|library.refuses_unknown_compiler|library.fp_environment[.a-z_]*)$" --verbose
       # No performance gating: this only shows that the harness runs here and
       # which counter backend it found (hosted runners usually have none).
       - name: Benchmark smoke run
@@ -184,17 +233,19 @@ jobs:
 
   # /fp:precise is what the project sets on its own targets. With /fp:strict
   # in the user's flags the project uses /fp:strict instead
-  # (cmake/StrictFloatingPoint.cmake).
+  # (cmake/StrictFloatingPoint.cmake). Baseline x86-64 has no fused
+  # multiply-add instruction, so the /arch:AVX2 leg is the one in which
+  # library.no_fma and the value hashes could see MSVC contract.
   windows:
-    name: windows msvc ${{ matrix.fp }} Release
+    name: windows msvc ${{ matrix.flags }} Release
     runs-on: windows-latest
     strategy:
       fail-fast: false
       matrix:
-        fp: ["/fp:precise", "/fp:strict"]
+        flags: ["/fp:precise", "/fp:strict", "/fp:precise /arch:AVX2"]
     env:
-      CFLAGS: ${{ matrix.fp }}
-      CXXFLAGS: ${{ matrix.fp }}
+      CFLAGS: ${{ matrix.flags }}
+      CXXFLAGS: ${{ matrix.flags }}
     steps:
       - uses: actions/checkout@v4
       # No GMP here: oracle.gmp_crosscheck reports itself as skipped. MSVC has
@@ -203,16 +254,39 @@ jobs:
         run: cmake -S . -B build
       - name: Floating-point model of the library
         shell: bash
-        run: grep -o "fp:[a-z]*\|<FloatingPointModel>[A-Za-z]*" build/src/shewchuk_predicates.vcxproj | sort | uniq -c
+        run: grep -o "fp:[a-z]*\|arch:[A-Z0-9]*\|<FloatingPointModel>[A-Za-z]*\|<EnableEnhancedInstructionSet>[A-Za-z0-9]*" build/src/shewchuk_predicates.vcxproj | sort | uniq -c
       - name: Build
         run: cmake --build build --config Release -j 4
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure -j 4
       - name: Stage tables, hashes, constants and negative controls
         if: always()
-        run: ctest --test-dir build -C Release -R "^(stages.coverage|differential.reference|negative_control.fp_contract|negative_control.default_flags|differential.library|differential.library_expansion_only|differential.library_portable|integer_stage.checked|integer_stage.checked_portable|integer_stage.widths|library.lto_fast_math_caller|negative_control.lto_fast_math_caller|library.stages|library.no_fma|negative_control.no_fma|library.constants)$" --verbose
+        run: ctest --test-dir build -C Release -R "^(stages.coverage|differential.reference|negative_control.fp_contract|negative_control.default_flags|negative_control.fast_math|negative_control.fast_math_without_fma|differential.library|differential.library_expansion_only|differential.library_portable|integer_stage.checked|integer_stage.checked_portable|integer_stage.widths|library.lto_fast_math_caller|negative_control.lto_fast_math_caller|library.stages|library.no_fma|negative_control.no_fma|negative_control.no_fma_call|negative_control.no_fma_vector|library.constants|library.refuses_fast_math|ci.all_legs|negative_control.ci_all_legs|library.refuses_unknown_compiler|library.fp_environment[.a-z_]*)$" --verbose
       # No performance gating: this only shows that the harness runs here and
       # which counter backend it found (hosted runners usually have none).
       - name: Benchmark smoke run
         if: always()
         run: ctest --test-dir build -C Release -R "^bench[.]" --verbose
+
+  # One check that says whether every leg above succeeded, so that a single
+  # required status check can gate merging. (Requiring it is a repository
+  # setting and is not done here.) It runs whatever happened to the legs, and
+  # a leg that failed, was cancelled or was skipped makes it fail.
+  # It covers the jobs of this file only: a job can need jobs of its own
+  # workflow and of no other, so the jobs of another workflow file are not
+  # part of this check.
+  all-legs:
+    name: all legs
+    if: always()
+    needs: [linux, linux-targets, sanitizers, comparators, macos, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: This job needs every other job of the workflow
+        run: sh tools/check_ci_all_legs.sh .github/workflows/ci.yml
+      - name: Every leg succeeded
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          echo "$RESULTS" | jq -e 'all(.[]; .result == "success")' > /dev/null

@@ -7,17 +7,31 @@
  * The guards are an extra layer only. The safety argument is that the build
  * system compiles this translation unit with contraction disabled
  * (cmake/StrictFloatingPoint.cmake): -ffp-contract=fast defines no macro in
- * GCC or clang, so it cannot be detected here. */
-#if defined(__FAST_MATH__) || defined(__ASSOCIATIVE_MATH__) || \
-    defined(__RECIPROCAL_MATH__) || defined(_M_FP_FAST)
+ * GCC or clang, so it cannot be detected here.
+ *
+ * SHEWCHUK_REF_NEGATIVE_CONTROL_FAST_MATH switches the first guard off, and
+ * the third for the one value a fast-math mode gives it. Only the build that
+ * is meant to return wrong signs defines it (negative_control.fast_math,
+ * tests/CMakeLists.txt). */
+#if !defined(SHEWCHUK_REF_NEGATIVE_CONTROL_FAST_MATH) &&            \
+    (defined(__FAST_MATH__) || defined(__ASSOCIATIVE_MATH__) ||     \
+     defined(__RECIPROCAL_MATH__) || defined(_M_FP_FAST))
 #error "predicates.c is not exact under fast-math style floating-point flags"
+#endif
+#if defined(SHEWCHUK_REF_NEGATIVE_CONTROL_FAST_MATH) && defined(_MSC_VER) && !defined(__clang__)
+/* That control is about reassociation without fused multiply-add. MSVC's
+ * /fp:fast allows both and has no option for one without the other. */
+#pragma fp_contract(off)
 #endif
 
 #include <float.h>
 #if FLT_RADIX != 2 || DBL_MANT_DIG != 53
 #error "predicates.c is only validated for IEEE 754 binary64 doubles"
 #endif
-#if defined(FLT_EVAL_METHOD) && FLT_EVAL_METHOD != 0
+/* (MSVC reports -1, "indeterminable", under /fp:fast, which is what the
+ * negative control above is built with.) */
+#if defined(FLT_EVAL_METHOD) && FLT_EVAL_METHOD != 0 && \
+    !(defined(SHEWCHUK_REF_NEGATIVE_CONTROL_FAST_MATH) && FLT_EVAL_METHOD == -1)
 #error "predicates.c needs double arithmetic without extended precision"
 #endif
 
