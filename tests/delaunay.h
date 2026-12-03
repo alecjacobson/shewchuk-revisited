@@ -106,7 +106,14 @@ std::vector<int> delaunay_insertion_order(const double* points, long count, int 
 // The member functions are defined in delaunay_impl.h. delaunay.cpp
 // instantiates them for Implementation; a translation unit that wants another
 // table includes that header and instantiates them itself.
+//
+// (The default of the second parameter stands on a declaration of its own:
+// tools/check_draw_order.py reads these sources, and a `=` in the parameter
+// list of the definition is what it takes for the start of an initializer.)
 template <int D, class Predicates = Implementation>
+class Delaunay;
+
+template <int D, class Predicates>
 class Delaunay {
  public:
   // What a predicate returns: double, or int.
