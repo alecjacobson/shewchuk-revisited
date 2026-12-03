@@ -577,10 +577,12 @@ addresses in a linked program. **What is not promised:**
   in a 64-byte line**, and rows of the slow stages depend on that by 1% to
   2%. The text of the library's object used to be aligned to 4 bytes, so a
   link put it at one of 16 instruction slots; with one function aligned to
-  64 bytes, the text of the whole object is. The library of the revision
-  before the alignment, linked at each of the 16 slots (LLVM 22, three
-  processes each):
-  `orient2d/degenerate_lattice` takes 25.62 to 25.67 cycles where the
+  64 bytes, the text of the whole object is (as the project builds it; a
+  build that gives every function a section of its own, or link-time
+  optimization that merges the library into a caller's code, need not keep
+  the functions together). The library of the revision before the
+  alignment, linked at each of the 16 slots (LLVM 22, three processes
+  each): `orient2d/degenerate_lattice` takes 25.62 to 25.67 cycles where the
   library starts on a multiple of 16 bytes, and 25.57 to 25.63, 25.46 to
   25.50 and 25.39 to 25.42 where it starts 4, 8 and 12 bytes past one;
   `orient2d/stage_Bx` 23.33 to 23.41 on a multiple of 8 and 23.28 to 23.30
