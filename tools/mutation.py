@@ -106,11 +106,8 @@ WORK_LOCK = "lock"
 WORK_ENTRIES = ("src", "build", "build-no-static-assert", "logs", "no_static_assert.h",
                 "state.json", "state.json.part", "results.json", "results.json.part")
 # The harness's own consistency check is about the published table, which no
-# mutant of the source can change. And the budget gate (docs/budgets.md)
-# fails on a mutant whose code or frames are larger or smaller than the
-# recorded ones, which says nothing about its results: it would count as a
-# kill by a test that saw no wrong value.
-EXCLUDED_TESTS = "^(mutation[.]|library[.]budgets$)"
+# mutant of the source can change.
+EXCLUDED_TESTS = "^mutation[.]"
 LIBRARY_TARGET = "shewchuk_predicates"
 POLL_SECONDS = 2.0
 # How a test says that a predicate returned a WRONG RESULT for finite
@@ -561,6 +558,19 @@ def git_commit(root):
     return git("rev-parse", "HEAD").strip(), any(takes_part_in_build(file) for file in changed)
 
 
+# A test that fails on a mutant for what the mutant costs, not for what it
+# computes, is left out as well: the budget gate (docs/budgets.md) fails when
+# the code or a stack frame of the library has another size than the recorded
+# one, and would count as a kill by a test that saw no wrong value.
+NOT_ABOUT_RESULTS = "^library[.]budgets$"
+
+
+def ctest_command(directory, jobs):
+    """The quick tier of a build tree, without the tests the harness leaves out."""
+    return ["ctest", "--test-dir", directory, "-j", str(jobs),
+            "-E", f"{EXCLUDED_TESTS}|{NOT_ABOUT_RESULTS}"]
+
+
 class Scratch:
     """A copy of the tree and two build directories of it: "normal", and
     "static_asserts_off", in which every static_assert of the C++ code is
@@ -676,8 +686,7 @@ class Scratch:
         last = os.path.join(directory, "Testing", "Temporary", "LastTest.log")
         if os.path.isfile(last):
             os.remove(last)
-        command = ["ctest", "--test-dir", directory, "-j", str(self.options.jobs),
-                   "-E", EXCLUDED_TESTS]
+        command = ctest_command(directory, self.options.jobs)
         status, output, cap = self.command(command, directory, log, deadline)
         if cap:
             done = len(TEST_LINE.findall(output))

@@ -881,8 +881,10 @@ class Gate(unittest.TestCase):
         # test that fails as a kill. A mutant that makes a frame or the code
         # larger is not a wrong result: the harness leaves the gate out.
         import mutation
-        excluded = re.compile(mutation.EXCLUDED_TESTS)
+        command = mutation.ctest_command("build", 2)
+        excluded = re.compile(command[command.index("-E") + 1])
         self.assertTrue(excluded.search("library.budgets"))
+        self.assertTrue(excluded.search("mutation.report"))
         for name in ("library.symbols", "library.budgets_of_something", "budgets.tool",
                      "budgets.report", "negative_control.budgets", "differential.library"):
             self.assertFalse(excluded.search(name), name)
