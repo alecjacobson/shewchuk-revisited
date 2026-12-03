@@ -3,8 +3,9 @@
 
     tools/test_compare_revs.py BENCH_PREDICATES WORK_DIRECTORY
 
-Compares the benchmark binary with itself at a tiny scale, twice, and reads
-what the tool wrote:
+Compares the benchmark binary with itself at a tiny scale, twice, in two
+rounds each (the fewest the tool takes: no timing is judged here, so the rows
+may be too few for a verdict), and reads what the tool wrote:
   * with --latency the processes must have measured in latency mode (the
     harness says in every result which mode it measured in, and a latency
     result carries the check that its calls did not overlap), and the table
@@ -44,7 +45,7 @@ json.dump({
 
 def compare(binary, json_path, *extra):
     command = [sys.executable, os.path.join(TOOLS, "compare_revs.py"), "--binary-a", binary,
-               "--binary-b", binary, "--impl-a", "library", "--impl-b", "library", "--rounds", "6",
+               "--binary-b", binary, "--impl-a", "library", "--impl-b", "library", "--rounds", "2",
                "--scale", "0.002", "--pred", "orient3d", "--workload", "uniform",
                "--json", json_path, *extra]
     process = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
