@@ -12,12 +12,12 @@ cmake --build build -j 10
 ctest --test-dir build --output-on-failure -j 4
 ```
 
-The whole quick tier takes about a minute in an optimized 64-bit build: 33
-to 97 seconds with `-j 4` on the hosted runners of the CI, where the same
-leg differs by a factor of up to 1.8 from one run to the next. A 32-bit
-build takes about two minutes, a Debug or a sanitizer build four to eight.
-No test process uses more than a few MB of memory: the corpus is generated
-as a stream and never stored.
+The whole quick tier takes about a minute in an optimized 64-bit build:
+roughly 35 to 100 seconds with `-j 4` on the hosted runners of the CI, where
+two runs of the same leg have differed by a factor of almost two. A 32-bit
+build takes one and a half to two and a half minutes, a Debug or a sanitizer
+build four to eight. No test process uses more than a few MB of memory: the
+corpus is generated as a stream and never stored.
 
 Options:
 
