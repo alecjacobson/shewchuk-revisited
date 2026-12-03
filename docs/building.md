@@ -249,14 +249,14 @@ of the table above.
 | `gcc-13/linux-arm64/baseline` | 189,484 | 3,648 | 8,048 | 26,064 | 214,048 |
 | `clang-21/linux-x86-32/baseline` | 438,193 | 4,596 | 8,980 | 26,592 | 235,316 |
 | `gcc-15/linux-x86-32/baseline` | 706,661 | 4,864 | 10,432 | 26,324 | 214,212 |
-| `clang-21/linux-x86-64/baseline` | 207,381 | 3,792 | 7,960 | 26,440 | 233,712 |
-| `gcc-15/linux-x86-64/baseline` | 317,937 | 4,128 | 8,680 | 26,216 | 213,928 |
-| `clang-21/linux-x86-64/avx2+fma` | 224,919 | 3,792 | 7,984 | 26,440 | 233,848 |
-| `gcc-15/linux-x86-64/avx2+fma` | 321,201 | 4,272 | 8,792 | 26,280 | 213,976 |
+| `clang-21/linux-x86-64/baseline` | 207,381 | 3,920 | 8,088 | 26,568 | 233,840 |
+| `gcc-15/linux-x86-64/baseline` | 317,937 | 4,256 | 8,808 | 26,344 | 214,056 |
+| `clang-21/linux-x86-64/avx2+fma` | 224,919 | 3,920 | 8,112 | 26,568 | 233,976 |
+| `gcc-15/linux-x86-64/avx2+fma` | 321,201 | 4,400 | 8,920 | 26,408 | 214,104 |
 | `apple-clang-21/darwin-arm64/baseline` | 151,696 | 3,520 | 7,664 | 26,336 | 233,584 |
-| `msvc-19/windows-x86-64/baseline` | 302,437 | 4,224 | 8,240 | 22,176 | 164,304 |
-| `msvc-19/windows-x86-64/avx2` | 309,007 | 4,192 | 8,272 | 22,224 | 164,304 |
-| `msvc-19/windows-x86-64/baseline+fp-strict` | 304,580 | 4,256 | 8,272 | 22,288 | 164,096 |
+| `msvc-19.52/windows-x86-64/baseline` | 302,437 | 4,224 | 8,240 | 22,176 | 164,304 |
+| `msvc-19.52/windows-x86-64/avx2` | 309,007 | 4,192 | 8,272 | 22,224 | 164,304 |
+| `msvc-19.52/windows-x86-64/baseline+fp-strict` | 304,580 | 4,256 | 8,272 | 22,288 | 164,096 |
 <!-- budgets-consumer:end -->
 
 The code is all of the archive: every tier of the integer stage and the

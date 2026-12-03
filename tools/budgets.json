@@ -176,6 +176,21 @@
     "code.predicates": {"recorded": 166528, "floor": 163197, "budget": 169859},
     "code.total": {"recorded": 166600, "floor": 163268, "budget": 169932},
     "frame.largest": {"recorded": 214160, "floor": 209876, "budget": 218444},
+    "frame.rank.02": {"recorded": 26016, "floor": 25495, "budget": 26537},
+    "frame.rank.03": {"recorded": 17296, "floor": 16950, "budget": 17642},
+    "frame.rank.04": {"recorded": 10272, "floor": 10066, "budget": 10478},
+    "frame.rank.05": {"recorded": 6560, "floor": 6428, "budget": 6692},
+    "frame.rank.06": {"recorded": 4640, "floor": 4547, "budget": 4733},
+    "frame.rank.07": {"recorded": 3056, "floor": 2994, "budget": 3118},
+    "frame.rank.08": {"recorded": 2752, "floor": 2696, "budget": 2808},
+    "frame.rank.09": {"recorded": 2464, "floor": 2414, "budget": 2514},
+    "frame.rank.10": {"recorded": 2160, "floor": 2116, "budget": 2204},
+    "frame.rank.11": {"recorded": 1408, "floor": 1379, "budget": 1437},
+    "frame.rank.12": {"recorded": 1376, "floor": 1348, "budget": 1404},
+    "frame.rank.13": {"recorded": 1328, "floor": 1301, "budget": 1355},
+    "frame.rank.14": {"recorded": 1296, "floor": 1270, "budget": 1322},
+    "frame.rank.15": {"recorded": 1120, "floor": 1097, "budget": 1143},
+    "frame.rank.16": {"recorded": 1008, "floor": 987, "budget": 1029},
     "frame.entry.shewchuk_fp_environment": {"recorded": 0, "floor": 0, "budget": 16},
     "frame.entry.shewchuk_incircle": {"recorded": 0, "floor": 0, "budget": 16},
     "frame.entry.shewchuk_incircle_sign": {"recorded": 16, "floor": 0, "budget": 32},
@@ -201,6 +216,24 @@
    "frames_from": "clang's -fstack-usage on a second compilation of the same sources with the library's flags",
    "functions": 63,
    "largest_frame": "shewchuk_insphere",
+   "largest_frames": [
+    "shewchuk_insphere",
+    "_ZN12_GLOBAL__N_113incircleadaptEPKdS1_S1_S1_d",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage13wide_insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage13wide_incircleERKNS2_6ScaledILi8EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage13wide_orient3dERKNS2_6ScaledILi12EEE",
+    "_ZN12_GLOBAL__N_113orient3dadaptEPKdS1_S1_S1_d",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi5EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage13wide_orient2dERKNS2_6ScaledILi6EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi4EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage8insphereEPKdS4_S4_S4_S4_",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage9OutOfLineILi5EE8orient3dERKNS2_6ScaledILi12EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage8incircleEPKdS4_S4_S4_",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage8orient3dEPKdS4_S4_S4_",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage9OutOfLineILi5EE8incircleERKNS2_6ScaledILi8EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage9OutOfLineILi4EE8orient3dERKNS2_6ScaledILi12EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage9OutOfLineILi4EE8incircleERKNS2_6ScaledILi8EEE"
+   ],
    "deepest_chain": {
     "below": "shewchuk_insphere_sign",
     "frames": [
@@ -218,7 +251,8 @@
       17296
      ],
      ["_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage9mul_limbsEPmPKmiS5_i", 64]
-    ]
+    ],
+    "red_zone": 0
    }
   },
   "clang-21/linux-x86-32/baseline": {
@@ -230,6 +264,21 @@
     "code.predicates": {"recorded": 438129, "floor": 429366, "budget": 446892},
     "code.total": {"recorded": 438193, "floor": 429429, "budget": 446957},
     "frame.largest": {"recorded": 214080, "floor": 209798, "budget": 218362},
+    "frame.rank.02": {"recorded": 26320, "floor": 25793, "budget": 26847},
+    "frame.rank.03": {"recorded": 17184, "floor": 16840, "budget": 17528},
+    "frame.rank.04": {"recorded": 10240, "floor": 10035, "budget": 10445},
+    "frame.rank.05": {"recorded": 6560, "floor": 6428, "budget": 6692},
+    "frame.rank.06": {"recorded": 4704, "floor": 4609, "budget": 4799},
+    "frame.rank.07": {"recorded": 3760, "floor": 3684, "budget": 3836},
+    "frame.rank.08": {"recorded": 2800, "floor": 2744, "budget": 2856},
+    "frame.rank.09": {"recorded": 2656, "floor": 2602, "budget": 2710},
+    "frame.rank.10": {"recorded": 2448, "floor": 2399, "budget": 2497},
+    "frame.rank.11": {"recorded": 2112, "floor": 2069, "budget": 2155},
+    "frame.rank.12": {"recorded": 1920, "floor": 1881, "budget": 1959},
+    "frame.rank.13": {"recorded": 1168, "floor": 1144, "budget": 1192},
+    "frame.rank.14": {"recorded": 1168, "floor": 1144, "budget": 1192},
+    "frame.rank.15": {"recorded": 1072, "floor": 1050, "budget": 1094},
+    "frame.rank.16": {"recorded": 1040, "floor": 1019, "budget": 1061},
     "frame.entry.shewchuk_fp_environment": {"recorded": 12, "floor": 0, "budget": 28},
     "frame.entry.shewchuk_incircle": {"recorded": 112, "floor": 96, "budget": 128},
     "frame.entry.shewchuk_incircle_sign": {"recorded": 32, "floor": 16, "budget": 48},
@@ -255,6 +304,24 @@
    "frames_from": "clang's -fstack-usage on a second compilation of the same sources with the library's flags",
    "functions": 63,
    "largest_frame": "shewchuk_insphere",
+   "largest_frames": [
+    "shewchuk_insphere",
+    "_ZN12_GLOBAL__N_113incircleadaptEPKdS1_S1_S1_d",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage13wide_insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage13wide_incircleERKNS2_6ScaledILi8EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage13wide_orient3dERKNS2_6ScaledILi12EEE",
+    "_ZN12_GLOBAL__N_113orient3dadaptEPKdS1_S1_S1_d",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage8insphereEPKdS4_S4_S4_S4_",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage13wide_orient2dERKNS2_6ScaledILi6EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi5EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage8incircleEPKdS4_S4_S4_",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi4EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage8orient3dEPKdS4_S4_S4_",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi2EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage9OutOfLineILi5EE8incircleERKNS2_6ScaledILi8EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage9OutOfLineILi5EE8orient3dERKNS2_6ScaledILi12EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage8orient2dEPKdS4_S4_"
+   ],
    "deepest_chain": {
     "below": "shewchuk_insphere_sign",
     "frames": [
@@ -272,7 +339,8 @@
       17184
      ],
      ["_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage9mul_limbsEPyPKyiS5_i", 64]
-    ]
+    ],
+    "red_zone": 0
    }
   },
   "clang-21/linux-x86-64/avx2+fma": {
@@ -284,6 +352,21 @@
     "code.predicates": {"recorded": 224859, "floor": 220361, "budget": 229357},
     "code.total": {"recorded": 224919, "floor": 220420, "budget": 229418},
     "frame.largest": {"recorded": 214032, "floor": 209751, "budget": 218313},
+    "frame.rank.02": {"recorded": 26288, "floor": 25762, "budget": 26814},
+    "frame.rank.03": {"recorded": 17312, "floor": 16965, "budget": 17659},
+    "frame.rank.04": {"recorded": 10304, "floor": 10097, "budget": 10511},
+    "frame.rank.05": {"recorded": 6640, "floor": 6507, "budget": 6773},
+    "frame.rank.06": {"recorded": 4736, "floor": 4641, "budget": 4831},
+    "frame.rank.07": {"recorded": 2832, "floor": 2775, "budget": 2889},
+    "frame.rank.08": {"recorded": 2592, "floor": 2540, "budget": 2644},
+    "frame.rank.09": {"recorded": 2304, "floor": 2257, "budget": 2351},
+    "frame.rank.10": {"recorded": 2064, "floor": 2022, "budget": 2106},
+    "frame.rank.11": {"recorded": 1168, "floor": 1144, "budget": 1192},
+    "frame.rank.12": {"recorded": 1136, "floor": 1113, "budget": 1159},
+    "frame.rank.13": {"recorded": 1072, "floor": 1050, "budget": 1094},
+    "frame.rank.14": {"recorded": 960, "floor": 940, "budget": 980},
+    "frame.rank.15": {"recorded": 904, "floor": 885, "budget": 923},
+    "frame.rank.16": {"recorded": 864, "floor": 846, "budget": 882},
     "frame.entry.shewchuk_fp_environment": {"recorded": 8, "floor": 0, "budget": 24},
     "frame.entry.shewchuk_incircle": {"recorded": 56, "floor": 40, "budget": 72},
     "frame.entry.shewchuk_incircle_sign": {"recorded": 16, "floor": 0, "budget": 32},
@@ -293,15 +376,15 @@
     "frame.entry.shewchuk_orient2d_sign": {"recorded": 16, "floor": 0, "budget": 32},
     "frame.entry.shewchuk_orient3d": {"recorded": 24, "floor": 8, "budget": 40},
     "frame.entry.shewchuk_orient3d_sign": {"recorded": 16, "floor": 0, "budget": 32},
-    "frame.chain.shewchuk_fp_environment": {"recorded": 8, "floor": 0, "budget": 24},
-    "frame.chain.shewchuk_incircle": {"recorded": 26424, "floor": 25895, "budget": 26953},
-    "frame.chain.shewchuk_incircle_sign": {"recorded": 26440, "floor": 25911, "budget": 26969},
-    "frame.chain.shewchuk_insphere": {"recorded": 233832, "floor": 229155, "budget": 238509},
-    "frame.chain.shewchuk_insphere_sign": {"recorded": 233848, "floor": 229171, "budget": 238525},
-    "frame.chain.shewchuk_orient2d": {"recorded": 3784, "floor": 3708, "budget": 3860},
-    "frame.chain.shewchuk_orient2d_sign": {"recorded": 3792, "floor": 3716, "budget": 3868},
-    "frame.chain.shewchuk_orient3d": {"recorded": 7968, "floor": 7808, "budget": 8128},
-    "frame.chain.shewchuk_orient3d_sign": {"recorded": 7984, "floor": 7824, "budget": 8144}
+    "frame.chain.shewchuk_fp_environment": {"recorded": 136, "floor": 120, "budget": 152},
+    "frame.chain.shewchuk_incircle": {"recorded": 26552, "floor": 26020, "budget": 27084},
+    "frame.chain.shewchuk_incircle_sign": {"recorded": 26568, "floor": 26036, "budget": 27100},
+    "frame.chain.shewchuk_insphere": {"recorded": 233960, "floor": 229280, "budget": 238640},
+    "frame.chain.shewchuk_insphere_sign": {"recorded": 233976, "floor": 229296, "budget": 238656},
+    "frame.chain.shewchuk_orient2d": {"recorded": 3912, "floor": 3833, "budget": 3991},
+    "frame.chain.shewchuk_orient2d_sign": {"recorded": 3920, "floor": 3841, "budget": 3999},
+    "frame.chain.shewchuk_orient3d": {"recorded": 8096, "floor": 7934, "budget": 8258},
+    "frame.chain.shewchuk_orient3d_sign": {"recorded": 8112, "floor": 7949, "budget": 8275}
    },
    "read_only_bytes": 2012,
    "exported_objects": [],
@@ -309,6 +392,24 @@
    "frames_from": "clang's -fstack-usage on a second compilation of the same sources with the library's flags",
    "functions": 63,
    "largest_frame": "shewchuk_insphere",
+   "largest_frames": [
+    "shewchuk_insphere",
+    "_ZN12_GLOBAL__N_113incircleadaptEPKdS1_S1_S1_d",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage13wide_insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage13wide_incircleERKNS2_6ScaledILi8EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage13wide_orient3dERKNS2_6ScaledILi12EEE",
+    "_ZN12_GLOBAL__N_113orient3dadaptEPKdS1_S1_S1_d",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage13wide_orient2dERKNS2_6ScaledILi6EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi5EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage8insphereEPKdS4_S4_S4_S4_",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi4EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage8orient3dEPKdS4_S4_S4_",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage8incircleEPKdS4_S4_S4_",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage9OutOfLineILi5EE8incircleERKNS2_6ScaledILi8EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage9OutOfLineILi5EE8orient3dERKNS2_6ScaledILi12EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi2EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage9OutOfLineILi4EE8incircleERKNS2_6ScaledILi8EEE"
+   ],
    "deepest_chain": {
     "below": "shewchuk_insphere_sign",
     "frames": [
@@ -326,7 +427,8 @@
       17312
      ],
      ["_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage9mul_limbsEPmPKmiS5_i", 80]
-    ]
+    ],
+    "red_zone": 128
    }
   },
   "clang-21/linux-x86-64/baseline": {
@@ -338,6 +440,21 @@
     "code.predicates": {"recorded": 207321, "floor": 203174, "budget": 211468},
     "code.total": {"recorded": 207381, "floor": 203233, "budget": 211529},
     "frame.largest": {"recorded": 214032, "floor": 209751, "budget": 218313},
+    "frame.rank.02": {"recorded": 26288, "floor": 25762, "budget": 26814},
+    "frame.rank.03": {"recorded": 17296, "floor": 16950, "budget": 17642},
+    "frame.rank.04": {"recorded": 10288, "floor": 10082, "budget": 10494},
+    "frame.rank.05": {"recorded": 6624, "floor": 6491, "budget": 6757},
+    "frame.rank.06": {"recorded": 4656, "floor": 4562, "budget": 4750},
+    "frame.rank.07": {"recorded": 2816, "floor": 2759, "budget": 2873},
+    "frame.rank.08": {"recorded": 2592, "floor": 2540, "budget": 2644},
+    "frame.rank.09": {"recorded": 2224, "floor": 2179, "budget": 2269},
+    "frame.rank.10": {"recorded": 2064, "floor": 2022, "budget": 2106},
+    "frame.rank.11": {"recorded": 1152, "floor": 1128, "budget": 1176},
+    "frame.rank.12": {"recorded": 1152, "floor": 1128, "budget": 1176},
+    "frame.rank.13": {"recorded": 1072, "floor": 1050, "budget": 1094},
+    "frame.rank.14": {"recorded": 960, "floor": 940, "budget": 980},
+    "frame.rank.15": {"recorded": 896, "floor": 878, "budget": 914},
+    "frame.rank.16": {"recorded": 864, "floor": 846, "budget": 882},
     "frame.entry.shewchuk_fp_environment": {"recorded": 8, "floor": 0, "budget": 24},
     "frame.entry.shewchuk_incircle": {"recorded": 56, "floor": 40, "budget": 72},
     "frame.entry.shewchuk_incircle_sign": {"recorded": 16, "floor": 0, "budget": 32},
@@ -347,15 +464,15 @@
     "frame.entry.shewchuk_orient2d_sign": {"recorded": 16, "floor": 0, "budget": 32},
     "frame.entry.shewchuk_orient3d": {"recorded": 32, "floor": 16, "budget": 48},
     "frame.entry.shewchuk_orient3d_sign": {"recorded": 16, "floor": 0, "budget": 32},
-    "frame.chain.shewchuk_fp_environment": {"recorded": 8, "floor": 0, "budget": 24},
-    "frame.chain.shewchuk_incircle": {"recorded": 26424, "floor": 25895, "budget": 26953},
-    "frame.chain.shewchuk_incircle_sign": {"recorded": 26440, "floor": 25911, "budget": 26969},
-    "frame.chain.shewchuk_insphere": {"recorded": 233696, "floor": 229022, "budget": 238370},
-    "frame.chain.shewchuk_insphere_sign": {"recorded": 233712, "floor": 229037, "budget": 238387},
-    "frame.chain.shewchuk_orient2d": {"recorded": 3784, "floor": 3708, "budget": 3860},
-    "frame.chain.shewchuk_orient2d_sign": {"recorded": 3792, "floor": 3716, "budget": 3868},
-    "frame.chain.shewchuk_orient3d": {"recorded": 7944, "floor": 7785, "budget": 8103},
-    "frame.chain.shewchuk_orient3d_sign": {"recorded": 7960, "floor": 7800, "budget": 8120}
+    "frame.chain.shewchuk_fp_environment": {"recorded": 136, "floor": 120, "budget": 152},
+    "frame.chain.shewchuk_incircle": {"recorded": 26552, "floor": 26020, "budget": 27084},
+    "frame.chain.shewchuk_incircle_sign": {"recorded": 26568, "floor": 26036, "budget": 27100},
+    "frame.chain.shewchuk_insphere": {"recorded": 233824, "floor": 229147, "budget": 238501},
+    "frame.chain.shewchuk_insphere_sign": {"recorded": 233840, "floor": 229163, "budget": 238517},
+    "frame.chain.shewchuk_orient2d": {"recorded": 3912, "floor": 3833, "budget": 3991},
+    "frame.chain.shewchuk_orient2d_sign": {"recorded": 3920, "floor": 3841, "budget": 3999},
+    "frame.chain.shewchuk_orient3d": {"recorded": 8072, "floor": 7910, "budget": 8234},
+    "frame.chain.shewchuk_orient3d_sign": {"recorded": 8088, "floor": 7926, "budget": 8250}
    },
    "read_only_bytes": 568,
    "exported_objects": [],
@@ -363,6 +480,24 @@
    "frames_from": "clang's -fstack-usage on a second compilation of the same sources with the library's flags",
    "functions": 63,
    "largest_frame": "shewchuk_insphere",
+   "largest_frames": [
+    "shewchuk_insphere",
+    "_ZN12_GLOBAL__N_113incircleadaptEPKdS1_S1_S1_d",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage13wide_insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage13wide_incircleERKNS2_6ScaledILi8EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage13wide_orient3dERKNS2_6ScaledILi12EEE",
+    "_ZN12_GLOBAL__N_113orient3dadaptEPKdS1_S1_S1_d",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage13wide_orient2dERKNS2_6ScaledILi6EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi5EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage8insphereEPKdS4_S4_S4_S4_",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi4EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage8incircleEPKdS4_S4_S4_",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage8orient3dEPKdS4_S4_S4_",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage9OutOfLineILi5EE8incircleERKNS2_6ScaledILi8EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage9OutOfLineILi5EE8orient3dERKNS2_6ScaledILi12EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi2EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage9OutOfLineILi4EE8incircleERKNS2_6ScaledILi8EEE"
+   ],
    "deepest_chain": {
     "below": "shewchuk_insphere_sign",
     "frames": [
@@ -380,7 +515,8 @@
       17296
      ],
      ["_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage9mul_limbsEPmPKmiS5_i", 64]
-    ]
+    ],
+    "red_zone": 128
    }
   },
   "gcc-13/linux-arm64/baseline": {
@@ -392,6 +528,21 @@
     "code.predicates": {"recorded": 189416, "floor": 185627, "budget": 193205},
     "code.total": {"recorded": 189484, "floor": 185694, "budget": 193274},
     "frame.largest": {"recorded": 213872, "floor": 209594, "budget": 218150},
+    "frame.rank.02": {"recorded": 25984, "floor": 25464, "budget": 26504},
+    "frame.rank.03": {"recorded": 17408, "floor": 17059, "budget": 17757},
+    "frame.rank.04": {"recorded": 10320, "floor": 10113, "budget": 10527},
+    "frame.rank.05": {"recorded": 6624, "floor": 6491, "budget": 6757},
+    "frame.rank.06": {"recorded": 4480, "floor": 4390, "budget": 4570},
+    "frame.rank.07": {"recorded": 3440, "floor": 3371, "budget": 3509},
+    "frame.rank.08": {"recorded": 2768, "floor": 2712, "budget": 2824},
+    "frame.rank.09": {"recorded": 2752, "floor": 2696, "budget": 2808},
+    "frame.rank.10": {"recorded": 1824, "floor": 1787, "budget": 1861},
+    "frame.rank.11": {"recorded": 1760, "floor": 1724, "budget": 1796},
+    "frame.rank.12": {"recorded": 1328, "floor": 1301, "budget": 1355},
+    "frame.rank.13": {"recorded": 1184, "floor": 1160, "budget": 1208},
+    "frame.rank.14": {"recorded": 1184, "floor": 1160, "budget": 1208},
+    "frame.rank.15": {"recorded": 1024, "floor": 1003, "budget": 1045},
+    "frame.rank.16": {"recorded": 944, "floor": 925, "budget": 963},
     "frame.entry.shewchuk_fp_environment": {"recorded": 0, "floor": 0, "budget": 16},
     "frame.entry.shewchuk_incircle": {"recorded": 0, "floor": 0, "budget": 16},
     "frame.entry.shewchuk_incircle_sign": {"recorded": 16, "floor": 0, "budget": 32},
@@ -417,6 +568,24 @@
    "frames_from": "GCC's -fcallgraph-info=su on a second compilation of the same sources with the library's flags",
    "functions": 78,
    "largest_frame": "_ZN12_GLOBAL__N_113insphereadaptEPKdS1_S1_S1_S1_d",
+   "largest_frames": [
+    "_ZN12_GLOBAL__N_113insphereadaptEPKdS1_S1_S1_S1_d",
+    "_ZN12_GLOBAL__N_113incircleadaptEPKdS1_S1_S1_d",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi33EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi33EE8incircleERKNS2_6ScaledILi8EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi33EE8orient3dERKNS2_6ScaledILi12EEE",
+    "_ZN12_GLOBAL__N_113orient3dadaptEPKdS1_S1_S1_d",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi5EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi4EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi33EE8orient2dERKNS2_6ScaledILi6EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi5EE8incircleERKNS2_6ScaledILi8EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi3EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi4EE8incircleERKNS2_6ScaledILi8EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi5EE8orient3dERKNS2_6ScaledILi12EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage8orient3dEPKdS4_S4_S4_",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi3EE8incircleERKNS2_6ScaledILi8EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi2EE8insphereERKNS2_6ScaledILi15EEE"
+   ],
    "deepest_chain": {
     "below": "shewchuk_insphere_sign",
     "frames": [
@@ -424,7 +593,8 @@
      ["shewchuk_insphere", 160],
      ["_ZN12_GLOBAL__N_113insphereadaptEPKdS1_S1_S1_S1_d", 213872],
      ["_ZN12_GLOBAL__N_124scale_expansion_zeroelimEiPKddPd", 0]
-    ]
+    ],
+    "red_zone": 0
    }
   },
   "gcc-15/linux-x86-32/baseline": {
@@ -436,6 +606,21 @@
     "code.predicates": {"recorded": 706559, "floor": 692427, "budget": 720691},
     "code.total": {"recorded": 706661, "floor": 692527, "budget": 720795},
     "frame.largest": {"recorded": 213808, "floor": 209531, "budget": 218085},
+    "frame.rank.02": {"recorded": 26112, "floor": 25589, "budget": 26635},
+    "frame.rank.03": {"recorded": 17376, "floor": 17028, "budget": 17724},
+    "frame.rank.04": {"recorded": 10368, "floor": 10160, "budget": 10576},
+    "frame.rank.05": {"recorded": 6752, "floor": 6616, "budget": 6888},
+    "frame.rank.06": {"recorded": 5952, "floor": 5832, "budget": 6072},
+    "frame.rank.07": {"recorded": 4608, "floor": 4515, "budget": 4701},
+    "frame.rank.08": {"recorded": 4240, "floor": 4155, "budget": 4325},
+    "frame.rank.09": {"recorded": 3488, "floor": 3418, "budget": 3558},
+    "frame.rank.10": {"recorded": 3216, "floor": 3151, "budget": 3281},
+    "frame.rank.11": {"recorded": 3088, "floor": 3026, "budget": 3150},
+    "frame.rank.12": {"recorded": 2880, "floor": 2822, "budget": 2938},
+    "frame.rank.13": {"recorded": 2576, "floor": 2524, "budget": 2628},
+    "frame.rank.14": {"recorded": 2416, "floor": 2367, "budget": 2465},
+    "frame.rank.15": {"recorded": 2272, "floor": 2226, "budget": 2318},
+    "frame.rank.16": {"recorded": 1824, "floor": 1787, "budget": 1861},
     "frame.entry.shewchuk_fp_environment": {"recorded": 32, "floor": 16, "budget": 48},
     "frame.entry.shewchuk_incircle": {"recorded": 96, "floor": 80, "budget": 112},
     "frame.entry.shewchuk_incircle_sign": {"recorded": 96, "floor": 80, "budget": 112},
@@ -461,6 +646,24 @@
    "frames_from": "GCC's -fcallgraph-info=su on a second compilation of the same sources with the library's flags",
    "functions": 85,
    "largest_frame": "_ZN12_GLOBAL__N_1L13insphereadaptEPKdS1_S1_S1_S1_d",
+   "largest_frames": [
+    "_ZN12_GLOBAL__N_1L13insphereadaptEPKdS1_S1_S1_S1_d",
+    "_ZN12_GLOBAL__N_1L13incircleadaptEPKdS1_S1_S1_d",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi33EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi33EE8incircleERKNS2_6ScaledILi8EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi33EE8orient3dERKNS2_6ScaledILi12EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi2EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN12_GLOBAL__N_1L13orient3dadaptEPKdS1_S1_S1_d",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi5EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi4EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stageL8orient3dEPKdS4_S4_S4_",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stageL8insphereEPKdS4_S4_S4_S4_",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi33EE8orient2dERKNS2_6ScaledILi6EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stageL8incircleEPKdS4_S4_S4_",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi5EE8incircleERKNS2_6ScaledILi8EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi3EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi4EE8incircleERKNS2_6ScaledILi8EEE"
+   ],
    "deepest_chain": {
     "below": "shewchuk_insphere_sign",
     "frames": [
@@ -469,7 +672,8 @@
      ["_ZN12_GLOBAL__N_1L13insphereadaptEPKdS1_S1_S1_S1_d", 213808],
      ["_ZN12_GLOBAL__N_1L24scale_expansion_zeroelimEiPKddPd", 48],
      ["__x86.get_pc_thunk.di", 4]
-    ]
+    ],
+    "red_zone": 0
    }
   },
   "gcc-15/linux-x86-64/avx2+fma": {
@@ -481,6 +685,21 @@
     "code.predicates": {"recorded": 321088, "floor": 314666, "budget": 327510},
     "code.total": {"recorded": 321201, "floor": 314776, "budget": 327626},
     "frame.largest": {"recorded": 213792, "floor": 209516, "budget": 218068},
+    "frame.rank.02": {"recorded": 26112, "floor": 25589, "budget": 26635},
+    "frame.rank.03": {"recorded": 17504, "floor": 17153, "budget": 17855},
+    "frame.rank.04": {"recorded": 10496, "floor": 10286, "budget": 10706},
+    "frame.rank.05": {"recorded": 6752, "floor": 6616, "budget": 6888},
+    "frame.rank.06": {"recorded": 4576, "floor": 4484, "budget": 4668},
+    "frame.rank.07": {"recorded": 3872, "floor": 3794, "budget": 3950},
+    "frame.rank.08": {"recorded": 2976, "floor": 2916, "budget": 3036},
+    "frame.rank.09": {"recorded": 2944, "floor": 2885, "budget": 3003},
+    "frame.rank.10": {"recorded": 2176, "floor": 2132, "budget": 2220},
+    "frame.rank.11": {"recorded": 2080, "floor": 2038, "budget": 2122},
+    "frame.rank.12": {"recorded": 1888, "floor": 1850, "budget": 1926},
+    "frame.rank.13": {"recorded": 1696, "floor": 1662, "budget": 1730},
+    "frame.rank.14": {"recorded": 1568, "floor": 1536, "budget": 1600},
+    "frame.rank.15": {"recorded": 1472, "floor": 1442, "budget": 1502},
+    "frame.rank.16": {"recorded": 1312, "floor": 1285, "budget": 1339},
     "frame.entry.shewchuk_fp_environment": {"recorded": 32, "floor": 16, "budget": 48},
     "frame.entry.shewchuk_incircle": {"recorded": 56, "floor": 40, "budget": 72},
     "frame.entry.shewchuk_incircle_sign": {"recorded": 80, "floor": 64, "budget": 96},
@@ -490,15 +709,15 @@
     "frame.entry.shewchuk_orient2d_sign": {"recorded": 16, "floor": 0, "budget": 32},
     "frame.entry.shewchuk_orient3d": {"recorded": 24, "floor": 8, "budget": 40},
     "frame.entry.shewchuk_orient3d_sign": {"recorded": 32, "floor": 16, "budget": 48},
-    "frame.chain.shewchuk_fp_environment": {"recorded": 32, "floor": 16, "budget": 48},
-    "frame.chain.shewchuk_incircle": {"recorded": 26256, "floor": 25730, "budget": 26782},
-    "frame.chain.shewchuk_incircle_sign": {"recorded": 26280, "floor": 25754, "budget": 26806},
-    "frame.chain.shewchuk_insphere": {"recorded": 213960, "floor": 209680, "budget": 218240},
-    "frame.chain.shewchuk_insphere_sign": {"recorded": 213976, "floor": 209696, "budget": 218256},
-    "frame.chain.shewchuk_orient2d": {"recorded": 4264, "floor": 4178, "budget": 4350},
-    "frame.chain.shewchuk_orient2d_sign": {"recorded": 4272, "floor": 4186, "budget": 4358},
-    "frame.chain.shewchuk_orient3d": {"recorded": 8784, "floor": 8608, "budget": 8960},
-    "frame.chain.shewchuk_orient3d_sign": {"recorded": 8792, "floor": 8616, "budget": 8968}
+    "frame.chain.shewchuk_fp_environment": {"recorded": 160, "floor": 144, "budget": 176},
+    "frame.chain.shewchuk_incircle": {"recorded": 26384, "floor": 25856, "budget": 26912},
+    "frame.chain.shewchuk_incircle_sign": {"recorded": 26408, "floor": 25879, "budget": 26937},
+    "frame.chain.shewchuk_insphere": {"recorded": 214088, "floor": 209806, "budget": 218370},
+    "frame.chain.shewchuk_insphere_sign": {"recorded": 214104, "floor": 209821, "budget": 218387},
+    "frame.chain.shewchuk_orient2d": {"recorded": 4392, "floor": 4304, "budget": 4480},
+    "frame.chain.shewchuk_orient2d_sign": {"recorded": 4400, "floor": 4312, "budget": 4488},
+    "frame.chain.shewchuk_orient3d": {"recorded": 8912, "floor": 8733, "budget": 9091},
+    "frame.chain.shewchuk_orient3d_sign": {"recorded": 8920, "floor": 8741, "budget": 9099}
    },
    "read_only_bytes": 216,
    "exported_objects": [],
@@ -506,6 +725,24 @@
    "frames_from": "GCC's -fcallgraph-info=su on a second compilation of the same sources with the library's flags",
    "functions": 77,
    "largest_frame": "_ZN12_GLOBAL__N_1L13insphereadaptEPKdS1_S1_S1_S1_d",
+   "largest_frames": [
+    "_ZN12_GLOBAL__N_1L13insphereadaptEPKdS1_S1_S1_S1_d",
+    "_ZN12_GLOBAL__N_1L13incircleadaptEPKdS1_S1_S1_d",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi33EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi33EE8incircleERKNS2_6ScaledILi8EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi33EE8orient3dERKNS2_6ScaledILi12EEE",
+    "_ZN12_GLOBAL__N_1L13orient3dadaptEPKdS1_S1_S1_d",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi5EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi4EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi33EE8orient2dERKNS2_6ScaledILi6EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi3EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi5EE8incircleERKNS2_6ScaledILi8EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi2EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stageL8orient3dEPKdS4_S4_S4_",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi4EE8incircleERKNS2_6ScaledILi8EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi5EE8orient3dERKNS2_6ScaledILi12EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stageL8insphereEPKdS4_S4_S4_S4_"
+   ],
    "deepest_chain": {
     "below": "shewchuk_insphere_sign",
     "frames": [
@@ -513,7 +750,8 @@
      ["shewchuk_insphere", 128],
      ["_ZN12_GLOBAL__N_1L13insphereadaptEPKdS1_S1_S1_S1_d", 213792],
      ["_ZN12_GLOBAL__N_1L27fast_expansion_sum_zeroelimEiPKdiS1_Pd", 40]
-    ]
+    ],
+    "red_zone": 128
    }
   },
   "gcc-15/linux-x86-64/baseline": {
@@ -525,6 +763,21 @@
     "code.predicates": {"recorded": 317824, "floor": 311467, "budget": 324181},
     "code.total": {"recorded": 317937, "floor": 311578, "budget": 324296},
     "frame.largest": {"recorded": 213744, "floor": 209469, "budget": 218019},
+    "frame.rank.02": {"recorded": 26048, "floor": 25527, "budget": 26569},
+    "frame.rank.03": {"recorded": 17488, "floor": 17138, "budget": 17838},
+    "frame.rank.04": {"recorded": 10464, "floor": 10254, "budget": 10674},
+    "frame.rank.05": {"recorded": 6736, "floor": 6601, "budget": 6871},
+    "frame.rank.06": {"recorded": 4496, "floor": 4406, "budget": 4586},
+    "frame.rank.07": {"recorded": 3776, "floor": 3700, "budget": 3852},
+    "frame.rank.08": {"recorded": 2928, "floor": 2869, "budget": 2987},
+    "frame.rank.09": {"recorded": 2928, "floor": 2869, "budget": 2987},
+    "frame.rank.10": {"recorded": 2160, "floor": 2116, "budget": 2204},
+    "frame.rank.11": {"recorded": 2048, "floor": 2007, "budget": 2089},
+    "frame.rank.12": {"recorded": 1840, "floor": 1803, "budget": 1877},
+    "frame.rank.13": {"recorded": 1632, "floor": 1599, "budget": 1665},
+    "frame.rank.14": {"recorded": 1536, "floor": 1505, "budget": 1567},
+    "frame.rank.15": {"recorded": 1456, "floor": 1426, "budget": 1486},
+    "frame.rank.16": {"recorded": 1312, "floor": 1285, "budget": 1339},
     "frame.entry.shewchuk_fp_environment": {"recorded": 32, "floor": 16, "budget": 48},
     "frame.entry.shewchuk_incircle": {"recorded": 56, "floor": 40, "budget": 72},
     "frame.entry.shewchuk_incircle_sign": {"recorded": 80, "floor": 64, "budget": 96},
@@ -534,15 +787,15 @@
     "frame.entry.shewchuk_orient2d_sign": {"recorded": 16, "floor": 0, "budget": 32},
     "frame.entry.shewchuk_orient3d": {"recorded": 24, "floor": 8, "budget": 40},
     "frame.entry.shewchuk_orient3d_sign": {"recorded": 32, "floor": 16, "budget": 48},
-    "frame.chain.shewchuk_fp_environment": {"recorded": 32, "floor": 16, "budget": 48},
-    "frame.chain.shewchuk_incircle": {"recorded": 26192, "floor": 25668, "budget": 26716},
-    "frame.chain.shewchuk_incircle_sign": {"recorded": 26216, "floor": 25691, "budget": 26741},
-    "frame.chain.shewchuk_insphere": {"recorded": 213912, "floor": 209633, "budget": 218191},
-    "frame.chain.shewchuk_insphere_sign": {"recorded": 213928, "floor": 209649, "budget": 218207},
-    "frame.chain.shewchuk_orient2d": {"recorded": 4120, "floor": 4037, "budget": 4203},
-    "frame.chain.shewchuk_orient2d_sign": {"recorded": 4128, "floor": 4045, "budget": 4211},
-    "frame.chain.shewchuk_orient3d": {"recorded": 8672, "floor": 8498, "budget": 8846},
-    "frame.chain.shewchuk_orient3d_sign": {"recorded": 8680, "floor": 8506, "budget": 8854}
+    "frame.chain.shewchuk_fp_environment": {"recorded": 160, "floor": 144, "budget": 176},
+    "frame.chain.shewchuk_incircle": {"recorded": 26320, "floor": 25793, "budget": 26847},
+    "frame.chain.shewchuk_incircle_sign": {"recorded": 26344, "floor": 25817, "budget": 26871},
+    "frame.chain.shewchuk_insphere": {"recorded": 214040, "floor": 209759, "budget": 218321},
+    "frame.chain.shewchuk_insphere_sign": {"recorded": 214056, "floor": 209774, "budget": 218338},
+    "frame.chain.shewchuk_orient2d": {"recorded": 4248, "floor": 4163, "budget": 4333},
+    "frame.chain.shewchuk_orient2d_sign": {"recorded": 4256, "floor": 4170, "budget": 4342},
+    "frame.chain.shewchuk_orient3d": {"recorded": 8800, "floor": 8624, "budget": 8976},
+    "frame.chain.shewchuk_orient3d_sign": {"recorded": 8808, "floor": 8631, "budget": 8985}
    },
    "read_only_bytes": 216,
    "exported_objects": [],
@@ -550,6 +803,24 @@
    "frames_from": "GCC's -fcallgraph-info=su on a second compilation of the same sources with the library's flags",
    "functions": 78,
    "largest_frame": "_ZN12_GLOBAL__N_1L13insphereadaptEPKdS1_S1_S1_S1_d",
+   "largest_frames": [
+    "_ZN12_GLOBAL__N_1L13insphereadaptEPKdS1_S1_S1_S1_d",
+    "_ZN12_GLOBAL__N_1L13incircleadaptEPKdS1_S1_S1_d",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi33EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi33EE8incircleERKNS2_6ScaledILi8EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi33EE8orient3dERKNS2_6ScaledILi12EEE",
+    "_ZN12_GLOBAL__N_1L13orient3dadaptEPKdS1_S1_S1_d",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi5EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi33EE8orient2dERKNS2_6ScaledILi6EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi4EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi3EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi5EE8incircleERKNS2_6ScaledILi8EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi2EE8insphereERKNS2_6ScaledILi15EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stageL8orient3dEPKdS4_S4_S4_",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi4EE8incircleERKNS2_6ScaledILi8EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage4TierILi5EE8orient3dERKNS2_6ScaledILi12EEE",
+    "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stageL8insphereEPKdS4_S4_S4_S4_"
+   ],
    "deepest_chain": {
     "below": "shewchuk_insphere_sign",
     "frames": [
@@ -557,10 +828,11 @@
      ["shewchuk_insphere", 128],
      ["_ZN12_GLOBAL__N_1L13insphereadaptEPKdS1_S1_S1_S1_d", 213744],
      ["_ZN12_GLOBAL__N_1L27fast_expansion_sum_zeroelimEiPKdiS1_Pd", 40]
-    ]
+    ],
+    "red_zone": 128
    }
   },
-  "msvc-19/windows-x86-64/avx2": {
+  "msvc-19.52/windows-x86-64/avx2": {
    "compiler": "MSVC 19.52.37029, Windows x86-64, avx2",
    "version": "19.52.37029.0",
    "flags": "/fp:precise /arch:AVX2 /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG",
@@ -569,6 +841,21 @@
     "code.predicates": {"recorded": 308851, "floor": 302673, "budget": 315029},
     "code.total": {"recorded": 309007, "floor": 302826, "budget": 315188},
     "frame.largest": {"recorded": 137472, "floor": 134722, "budget": 140222},
+    "frame.rank.02": {"recorded": 26128, "floor": 25605, "budget": 26651},
+    "frame.rank.03": {"recorded": 21712, "floor": 21277, "budget": 22147},
+    "frame.rank.04": {"recorded": 19040, "floor": 18659, "budget": 19421},
+    "frame.rank.05": {"recorded": 10976, "floor": 10756, "budget": 11196},
+    "frame.rank.06": {"recorded": 6704, "floor": 6569, "budget": 6839},
+    "frame.rank.07": {"recorded": 4256, "floor": 4170, "budget": 4342},
+    "frame.rank.08": {"recorded": 2960, "floor": 2900, "budget": 3020},
+    "frame.rank.09": {"recorded": 2912, "floor": 2853, "budget": 2971},
+    "frame.rank.10": {"recorded": 2208, "floor": 2163, "budget": 2253},
+    "frame.rank.11": {"recorded": 1712, "floor": 1677, "budget": 1747},
+    "frame.rank.12": {"recorded": 1616, "floor": 1583, "budget": 1649},
+    "frame.rank.13": {"recorded": 1392, "floor": 1364, "budget": 1420},
+    "frame.rank.14": {"recorded": 1232, "floor": 1207, "budget": 1257},
+    "frame.rank.15": {"recorded": 1168, "floor": 1144, "budget": 1192},
+    "frame.rank.16": {"recorded": 1136, "floor": 1113, "budget": 1159},
     "frame.entry.shewchuk_fp_environment": {"recorded": 8, "floor": 0, "budget": 24},
     "frame.entry.shewchuk_incircle": {"recorded": 240, "floor": 224, "budget": 256},
     "frame.entry.shewchuk_incircle_sign": {"recorded": 48, "floor": 32, "budget": 64},
@@ -593,19 +880,38 @@
    "calls_out_of_the_library": ["__chkstk", "__security_check_cookie", "__security_cookie", "memcpy", "memset"],
    "frames_from": "the unwind information and the relocations of the objects (MSVC has no option that reports frames)",
    "functions": 395,
-   "largest_frame": "?insphereexact@?A0x3cd068e2@@YANPEBN0000@Z",
+   "largest_frame": "?insphereexact@?A0x@@YANPEBN0000@Z",
+   "largest_frames": [
+    "?insphereexact@?A0x@@YANPEBN0000@Z",
+    "?insphereadapt@?A0x@@YANPEBN0000N@Z",
+    "?incircleadapt@?A0x@@YANPEBN000N@Z",
+    "?insphere@?$Tier@$0CB@@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$0P@@2345@@Z",
+    "?incircle@?$Tier@$0CB@@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$07@2345@@Z",
+    "?orient3d@?$Tier@$0CB@@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$0M@@2345@@Z",
+    "?orient3dadapt@?A0x@@YANPEBN000N@Z",
+    "?insphere@?$Tier@$04@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$0P@@2345@@Z",
+    "?orient2d@?$Tier@$0CB@@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$05@2345@@Z",
+    "?insphere@?$Tier@$03@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$0P@@2345@@Z",
+    "?lift3@?$Tier@$0CB@@integer_stage@?A0x@detail@shewchuk@@SA?AU?$Var@$01@2345@HAEBU?$Var@$00@2345@00@Z",
+    "?insphere@?$Tier@$02@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$0P@@2345@@Z",
+    "?incircle@?$Tier@$04@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$07@2345@@Z",
+    "?orient3d@?$Tier@$04@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$0M@@2345@@Z",
+    "?minor2@?$Tier@$0CB@@integer_stage@?A0x@detail@shewchuk@@SA?AU?$Var@$01@2345@HAEBU?$Var@$00@2345@000@Z",
+    "?insphere@?$Tier@$01@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$0P@@2345@@Z"
+   ],
    "deepest_chain": {
     "below": "shewchuk_insphere_sign",
     "frames": [
      ["shewchuk_insphere_sign", 64],
      ["shewchuk_insphere", 512],
-     ["?insphereadapt@?A0x3cd068e2@@YANPEBN0000N@Z", 26128],
-     ["?insphereexact@?A0x3cd068e2@@YANPEBN0000@Z", 137472],
-     ["?scale_expansion_zeroelim@?A0x3cd068e2@@YAHHPEBNNPEAN@Z", 128]
-    ]
+     ["?insphereadapt@?A0x@@YANPEBN0000N@Z", 26128],
+     ["?insphereexact@?A0x@@YANPEBN0000@Z", 137472],
+     ["?scale_expansion_zeroelim@?A0x@@YAHHPEBNNPEAN@Z", 128]
+    ],
+    "red_zone": 0
    }
   },
-  "msvc-19/windows-x86-64/baseline": {
+  "msvc-19.52/windows-x86-64/baseline": {
    "compiler": "MSVC 19.52.37029, Windows x86-64, baseline",
    "version": "19.52.37029.0",
    "flags": "/fp:precise /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG",
@@ -614,6 +920,21 @@
     "code.predicates": {"recorded": 302282, "floor": 296236, "budget": 308328},
     "code.total": {"recorded": 302437, "floor": 296388, "budget": 308486},
     "frame.largest": {"recorded": 137488, "floor": 134738, "budget": 140238},
+    "frame.rank.02": {"recorded": 26192, "floor": 25668, "budget": 26716},
+    "frame.rank.03": {"recorded": 21696, "floor": 21262, "budget": 22130},
+    "frame.rank.04": {"recorded": 19008, "floor": 18627, "budget": 19389},
+    "frame.rank.05": {"recorded": 10992, "floor": 10772, "budget": 11212},
+    "frame.rank.06": {"recorded": 6704, "floor": 6569, "budget": 6839},
+    "frame.rank.07": {"recorded": 4320, "floor": 4233, "budget": 4407},
+    "frame.rank.08": {"recorded": 2912, "floor": 2853, "budget": 2971},
+    "frame.rank.09": {"recorded": 2640, "floor": 2587, "budget": 2693},
+    "frame.rank.10": {"recorded": 2240, "floor": 2195, "budget": 2285},
+    "frame.rank.11": {"recorded": 1712, "floor": 1677, "budget": 1747},
+    "frame.rank.12": {"recorded": 1632, "floor": 1599, "budget": 1665},
+    "frame.rank.13": {"recorded": 1376, "floor": 1348, "budget": 1404},
+    "frame.rank.14": {"recorded": 1168, "floor": 1144, "budget": 1192},
+    "frame.rank.15": {"recorded": 1136, "floor": 1113, "budget": 1159},
+    "frame.rank.16": {"recorded": 1120, "floor": 1097, "budget": 1143},
     "frame.entry.shewchuk_fp_environment": {"recorded": 8, "floor": 0, "budget": 24},
     "frame.entry.shewchuk_incircle": {"recorded": 224, "floor": 208, "budget": 240},
     "frame.entry.shewchuk_incircle_sign": {"recorded": 48, "floor": 32, "budget": 64},
@@ -638,19 +959,38 @@
    "calls_out_of_the_library": ["__chkstk", "__security_check_cookie", "__security_cookie", "memcpy", "memset"],
    "frames_from": "the unwind information and the relocations of the objects (MSVC has no option that reports frames)",
    "functions": 395,
-   "largest_frame": "?insphereexact@?A0x9fd2798b@@YANPEBN0000@Z",
+   "largest_frame": "?insphereexact@?A0x@@YANPEBN0000@Z",
+   "largest_frames": [
+    "?insphereexact@?A0x@@YANPEBN0000@Z",
+    "?insphereadapt@?A0x@@YANPEBN0000N@Z",
+    "?incircleadapt@?A0x@@YANPEBN000N@Z",
+    "?insphere@?$Tier@$0CB@@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$0P@@2345@@Z",
+    "?incircle@?$Tier@$0CB@@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$07@2345@@Z",
+    "?orient3d@?$Tier@$0CB@@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$0M@@2345@@Z",
+    "?orient3dadapt@?A0x@@YANPEBN000N@Z",
+    "?orient2d@?$Tier@$0CB@@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$05@2345@@Z",
+    "?insphere@?$Tier@$04@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$0P@@2345@@Z",
+    "?insphere@?$Tier@$03@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$0P@@2345@@Z",
+    "?lift3@?$Tier@$0CB@@integer_stage@?A0x@detail@shewchuk@@SA?AU?$Var@$01@2345@HAEBU?$Var@$00@2345@00@Z",
+    "?insphere@?$Tier@$02@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$0P@@2345@@Z",
+    "?incircle@?$Tier@$04@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$07@2345@@Z",
+    "?minor2@?$Tier@$0CB@@integer_stage@?A0x@detail@shewchuk@@SA?AU?$Var@$01@2345@HAEBU?$Var@$00@2345@000@Z",
+    "?incircle@?$Tier@$03@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$07@2345@@Z",
+    "?insphere@?$Tier@$01@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$0P@@2345@@Z"
+   ],
    "deepest_chain": {
     "below": "shewchuk_insphere_sign",
     "frames": [
      ["shewchuk_insphere_sign", 64],
      ["shewchuk_insphere", 448],
-     ["?insphereadapt@?A0x9fd2798b@@YANPEBN0000N@Z", 26192],
-     ["?insphereexact@?A0x9fd2798b@@YANPEBN0000@Z", 137488],
-     ["?scale_expansion_zeroelim@?A0x9fd2798b@@YAHHPEBNNPEAN@Z", 112]
-    ]
+     ["?insphereadapt@?A0x@@YANPEBN0000N@Z", 26192],
+     ["?insphereexact@?A0x@@YANPEBN0000@Z", 137488],
+     ["?scale_expansion_zeroelim@?A0x@@YAHHPEBNNPEAN@Z", 112]
+    ],
+    "red_zone": 0
    }
   },
-  "msvc-19/windows-x86-64/baseline+fp-strict": {
+  "msvc-19.52/windows-x86-64/baseline+fp-strict": {
    "compiler": "MSVC 19.52.37029, Windows x86-64, baseline+fp-strict",
    "version": "19.52.37029.0",
    "flags": "/fp:strict /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG",
@@ -659,6 +999,21 @@
     "code.predicates": {"recorded": 304425, "floor": 298336, "budget": 310514},
     "code.total": {"recorded": 304580, "floor": 298488, "budget": 310672},
     "frame.largest": {"recorded": 137360, "floor": 134612, "budget": 140108},
+    "frame.rank.02": {"recorded": 26192, "floor": 25668, "budget": 26716},
+    "frame.rank.03": {"recorded": 21776, "floor": 21340, "budget": 22212},
+    "frame.rank.04": {"recorded": 19008, "floor": 18627, "budget": 19389},
+    "frame.rank.05": {"recorded": 10992, "floor": 10772, "budget": 11212},
+    "frame.rank.06": {"recorded": 6704, "floor": 6569, "budget": 6839},
+    "frame.rank.07": {"recorded": 4128, "floor": 4045, "budget": 4211},
+    "frame.rank.08": {"recorded": 2912, "floor": 2853, "budget": 2971},
+    "frame.rank.09": {"recorded": 2640, "floor": 2587, "budget": 2693},
+    "frame.rank.10": {"recorded": 2240, "floor": 2195, "budget": 2285},
+    "frame.rank.11": {"recorded": 1712, "floor": 1677, "budget": 1747},
+    "frame.rank.12": {"recorded": 1632, "floor": 1599, "budget": 1665},
+    "frame.rank.13": {"recorded": 1376, "floor": 1348, "budget": 1404},
+    "frame.rank.14": {"recorded": 1168, "floor": 1144, "budget": 1192},
+    "frame.rank.15": {"recorded": 1136, "floor": 1113, "budget": 1159},
+    "frame.rank.16": {"recorded": 1120, "floor": 1097, "budget": 1143},
     "frame.entry.shewchuk_fp_environment": {"recorded": 8, "floor": 0, "budget": 24},
     "frame.entry.shewchuk_incircle": {"recorded": 256, "floor": 240, "budget": 272},
     "frame.entry.shewchuk_incircle_sign": {"recorded": 48, "floor": 32, "budget": 64},
@@ -683,16 +1038,35 @@
    "calls_out_of_the_library": ["__chkstk", "__security_check_cookie", "__security_cookie", "fabs", "memcpy", "memset"],
    "frames_from": "the unwind information and the relocations of the objects (MSVC has no option that reports frames)",
    "functions": 395,
-   "largest_frame": "?insphereexact@?A0x9fd2798b@@YANPEBN0000@Z",
+   "largest_frame": "?insphereexact@?A0x@@YANPEBN0000@Z",
+   "largest_frames": [
+    "?insphereexact@?A0x@@YANPEBN0000@Z",
+    "?insphereadapt@?A0x@@YANPEBN0000N@Z",
+    "?incircleadapt@?A0x@@YANPEBN000N@Z",
+    "?insphere@?$Tier@$0CB@@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$0P@@2345@@Z",
+    "?incircle@?$Tier@$0CB@@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$07@2345@@Z",
+    "?orient3d@?$Tier@$0CB@@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$0M@@2345@@Z",
+    "?orient3dadapt@?A0x@@YANPEBN000N@Z",
+    "?orient2d@?$Tier@$0CB@@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$05@2345@@Z",
+    "?insphere@?$Tier@$04@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$0P@@2345@@Z",
+    "?insphere@?$Tier@$03@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$0P@@2345@@Z",
+    "?lift3@?$Tier@$0CB@@integer_stage@?A0x@detail@shewchuk@@SA?AU?$Var@$01@2345@HAEBU?$Var@$00@2345@00@Z",
+    "?insphere@?$Tier@$02@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$0P@@2345@@Z",
+    "?incircle@?$Tier@$04@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$07@2345@@Z",
+    "?minor2@?$Tier@$0CB@@integer_stage@?A0x@detail@shewchuk@@SA?AU?$Var@$01@2345@HAEBU?$Var@$00@2345@000@Z",
+    "?incircle@?$Tier@$03@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$07@2345@@Z",
+    "?insphere@?$Tier@$01@integer_stage@?A0x@detail@shewchuk@@SAHAEBU?$Scaled@$0P@@2345@@Z"
+   ],
    "deepest_chain": {
     "below": "shewchuk_insphere_sign",
     "frames": [
      ["shewchuk_insphere_sign", 64],
      ["shewchuk_insphere", 368],
-     ["?insphereadapt@?A0x9fd2798b@@YANPEBN0000N@Z", 26192],
-     ["?insphereexact@?A0x9fd2798b@@YANPEBN0000@Z", 137360],
-     ["?scale_expansion_zeroelim@?A0x9fd2798b@@YAHHPEBNNPEAN@Z", 112]
-    ]
+     ["?insphereadapt@?A0x@@YANPEBN0000N@Z", 26192],
+     ["?insphereexact@?A0x@@YANPEBN0000@Z", 137360],
+     ["?scale_expansion_zeroelim@?A0x@@YAHHPEBNNPEAN@Z", 112]
+    ],
+    "red_zone": 0
    }
   }
  },
