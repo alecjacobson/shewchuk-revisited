@@ -2545,7 +2545,7 @@
           "replace": "int sign = 0;"
         }
       ],
-      "note": "GCC's form of the conversion, which clang does not compile: in the run of this table the object code is the unmutated one and no test can tell the mutant from the original. RUN_WITH_GCC"
+      "note": "GCC's form of the conversion, which clang does not compile: in the run of this table the object code is the unmutated one and no test can tell the mutant from the original. A run with GCC (GCC 15.2 on Linux x86-64, the workflow's `compiler` input, [run 47064686578](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47064686578), commit `96a412b7014c`) killed it: `library.api`, `library.api_c`, `library.input_domain`, the four `library.metamorphic.*`, `library.sign_of_result` and `fuzz.seed_corpus` failed."
     },
     {
       "id": "sign.gcc.zero-is-negative",
@@ -2559,7 +2559,7 @@
           "replace": "sign = value <= 0.0 ? -1 : sign;"
         }
       ],
-      "note": "GCC's form of the conversion, which clang does not compile: in the run of this table the object code is the unmutated one and no test can tell the mutant from the original. RUN_WITH_GCC"
+      "note": "GCC's form of the conversion, which clang does not compile: in the run of this table the object code is the unmutated one and no test can tell the mutant from the original. A run with GCC (GCC 15.2 on Linux x86-64, the workflow's `compiler` input, [run 47064686578](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47064686578), commit `96a412b7014c`) killed it: `library.api`, `library.api_c`, `library.input_domain`, the four `library.metamorphic.*`, `library.sign_of_result` and `fuzz.seed_corpus` failed."
     },
     {
       "id": "sign.gcc.opposite",
@@ -2578,7 +2578,7 @@
           "replace": "sign = value < 0.0 ? 1 : sign;"
         }
       ],
-      "note": "GCC's form of the conversion, which clang does not compile: in the run of this table the object code is the unmutated one and no test can tell the mutant from the original. RUN_WITH_GCC"
+      "note": "GCC's form of the conversion, which clang does not compile: in the run of this table the object code is the unmutated one and no test can tell the mutant from the original. A run with GCC (GCC 15.2 on Linux x86-64, the workflow's `compiler` input, [run 47064686578](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47064686578), commit `96a412b7014c`) killed it: `library.api`, `library.api_c`, `library.input_domain`, the four `library.metamorphic.*`, `library.sign_of_result` and `fuzz.seed_corpus` failed."
     },
     {
       "id": "sign.orient2d.swapped",

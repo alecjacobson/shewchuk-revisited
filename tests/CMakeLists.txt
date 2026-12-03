@@ -1073,3 +1073,10 @@ if(SHEWCHUK_DEEP_TESTS)
   shewchuk_add_test(deep.library.sign_of_result test_sign_of_result deep)
   set_tests_properties(deep.library.sign_of_result PROPERTIES TIMEOUT 3600 LABELS deep)
 endif()
+
+# With clang the four sign-returning functions start on a 64-byte boundary
+# (src/predicates.cpp, SHEWCHUK_ALIGNED_SIGN_ENTRY, with the reason). The
+# program of library.entry_alignment (above) reads their addresses in the
+# shipped library, in the hooked build and in the portable one; skipped with
+# every other compiler and in a sanitizer build.
+shewchuk_add_test(library.sign_entry_alignment test_entry_alignment sign)

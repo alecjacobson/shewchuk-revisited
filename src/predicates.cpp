@@ -206,7 +206,8 @@ int shewchuk_hooked_orient2d_pass_on = 0;
 // behind it relative to the code in front of it, which changes what the slow
 // stages cost by a percent or two in either direction (measured as well).
 // The attribute places this function and nothing else: not the copy of the
-// test in shewchuk_orient2d_sign(), and not a copy that a link-time
+// test in shewchuk_orient2d_sign() (which clang aligns for a reason of its
+// own, SHEWCHUK_ALIGNED_SIGN_ENTRY), and not a copy that a link-time
 // optimizer inlines into a caller. MSVC has no such attribute; there the
 // entry stays where it is put.
 #if defined(__GNUC__) || defined(__clang__)
@@ -3025,23 +3026,54 @@ inline int sign_of_result(double value) noexcept
 
 }  // namespace
 
+// With clang the four functions below start on a 64-byte boundary. clang
+// does not inline orient3d, incircle and insphere into them: each of the
+// three is ten instructions around a call of the predicate, and what such a
+// function costs on the Apple M4 depends on where it lies in a 64-byte
+// line. Measured with LLVM 22: shewchuk_orient3d_sign() 52 bytes past a
+// boundary, so that its call is the last instruction of a line, took 13.86
+// cycles per call on uniform input; 4 bytes further on, or on a boundary,
+// the same instructions took 11.12 (docs/benchmarking.md, "The
+// sign-returning functions"). Without the attribute the place in the line
+// is decided by the size of everything in front of the function in this
+// object, which is itself aligned to 64 bytes (SHEWCHUK_ALIGNED_ENTRY):
+// that is where the function ended up once the conversion above had become
+// 28 bytes shorter, and where any later change in front of it could put it
+// again. shewchuk_orient2d_sign() contains a copy of the first test of
+// orient2d, to which the reasoning at SHEWCHUK_ALIGNED_ENTRY applies.
+// tests/test_entry_alignment.cpp checks the addresses.
+//
+// Not with GCC, which inlines the first filters of orient3d and incircle
+// here and was measured with the functions where it puts them; what the
+// alignment would do there was not measured. Code placement only: no
+// instruction of any function changes.
+#if defined(__clang__)
+#define SHEWCHUK_ALIGNED_SIGN_ENTRY __attribute__((aligned(64)))
+#else
+#define SHEWCHUK_ALIGNED_SIGN_ENTRY
+#endif
+
+SHEWCHUK_ALIGNED_SIGN_ENTRY
 int shewchuk_orient2d_sign(const double *pa, const double *pb, const double *pc)
 {
   return sign_of_result(shewchuk_orient2d(pa, pb, pc));
 }
 
+SHEWCHUK_ALIGNED_SIGN_ENTRY
 int shewchuk_orient3d_sign(const double *pa, const double *pb, const double *pc,
                            const double *pd)
 {
   return sign_of_result(shewchuk_orient3d(pa, pb, pc, pd));
 }
 
+SHEWCHUK_ALIGNED_SIGN_ENTRY
 int shewchuk_incircle_sign(const double *pa, const double *pb, const double *pc,
                            const double *pd)
 {
   return sign_of_result(shewchuk_incircle(pa, pb, pc, pd));
 }
 
+SHEWCHUK_ALIGNED_SIGN_ENTRY
 int shewchuk_insphere_sign(const double *pa, const double *pb, const double *pc,
                            const double *pd, const double *pe)
 {
