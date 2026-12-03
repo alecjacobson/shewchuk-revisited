@@ -12,9 +12,12 @@ cmake --build build -j 10
 ctest --test-dir build --output-on-failure -j 4
 ```
 
-The whole quick tier takes under a minute in Release. No test process uses
-more than a few MB of memory: the corpus is generated as a stream and never
-stored.
+The whole quick tier takes about a minute in an optimized 64-bit build:
+roughly 35 to 100 seconds with `-j 4` on the hosted runners of the CI, where
+two runs of the same leg have differed by a factor of almost two. A 32-bit
+build takes one and a half to two and a half minutes, a Debug or a sanitizer
+build four to eight. No test process uses more than a few MB of memory: the
+corpus is generated as a stream and never stored.
 
 Options:
 
@@ -73,6 +76,12 @@ Tests of the library (`src/predicates.cpp`):
 | `library.constants` | the compile-time constants equal the globals `exactinit()` computes, their formulas and their documented bit patterns |
 | `library.api`, `library.api_c` | the public headers from C++ and C, including the opt-in 1996 names; both forms of every predicate (the double with the exact sign, and the sign as -1, 0, +1), `SHEWCHUK_SIGN_NOT_FINITE` for a NaN or infinite coordinate, and `shewchuk_fp_environment()` returning 0 in a thread that has changed nothing (which it does where the library reads the control register: x86 with SSE2 arithmetic and arm64. On any other target the function never returns 0 and these two tests fail by construction, as does `library.fp_environment_function.*`; no such target has been built) |
 | `library.threads` | several threads calling the predicates get the single-threaded values |
+| `library.metamorphic.<predicate>` | relations between results that hold exactly and need no oracle, one test per predicate: every permutation of the points multiplies the sign by the sign of the permutation; exact transformations of the coordinates (a power of two up to the largest exponent and down into the subnormal range, an exchange of axes, negated axes, a translation that is exact for the case) change the sign as the determinant says; inputs that are zero by construction return zero, also transformed; one predicate against another (`orient3d` against `orient2d`, `insphere` against `incircle`, `incircle` against `orient3d` on the paraboloid, `incircle` and `insphere` against the side of a known circle or sphere); the sign-returning functions against the value-returning ones; the C interface against the C++ one. On every case of the corpus and on constructed cases from the whole format. No violation is allowed; every relation must have compared at least a minimum number of calls; the inputs must be the recorded ones (a hash of every case and of every compared input, so that the test makes the same comparisons with every compiler; recorded for the corpus of `tests/corpus.h`, and with another corpus the test fails and prints what to record); every translation that was found exact must have been applied; and the test-only build, which is asked which stage decided every fourth comparison, must return the shipped library's value on those. `deep.library.metamorphic.<predicate>` repeats it on the deep corpus. See [Relations that need no oracle](#relations-that-need-no-oracle) |
+| `negative_control.metamorphic` | those relations ARE violated, every one of them for every predicate, by the same determinants evaluated with the Leibniz formula in double arithmetic |
+| `negative_control.metamorphic_scale_1996` | the relation that scales a case to the largest exponent and into the subnormal range IS violated by the pristine 1996 code, for every predicate |
+| `negative_control.metamorphic_negated` | the library with every sign negated violates the four fixed calls whose sign the header states, and no relation between two calls: that is the limit of what such relations can see |
+| `metamorphic.draw_order` | no statement of the sources of those tests (`tests/metamorphic_cases.h`, `tests/metamorphic_cases.cpp`, `tests/test_metamorphic.cpp`) makes two draws from a random stream in an order that C++ leaves to the compiler: two operands of an operator, two arguments of a call. The recorded hashes see such a pair only where two compilers choose differently. `tools/check_draw_order.py` reads the text; registered where there is Python 3. See [Relations that need no oracle](#relations-that-need-no-oracle) |
+| `negative_control.metamorphic_draw_order` | that check reports each of 23 snippets it must report, the two lines that stood in those sources among them, none of 21 whose order is fixed, most of them written there, and fails on 3 that it cannot read |
 | `library.symbols` | the library exports the four `shewchuk_` predicates, each in its two forms, `shewchuk_fp_environment`, and nothing else (9 symbols) |
 | `library.entry_alignment` | `shewchuk_orient2d()` starts on a 64-byte boundary in a linked program: the test reads the address the function has in its own process, for the shipped library and for the three test-only builds of the same source (four placements, because without the attribute a linker still puts one entry in 16 on such a boundary, one in 4 with GCC). Not exactness: where that entry lies decided whether a call takes four cycles or five ([benchmarking.md](benchmarking.md#link-placement)). Skipped where the compiler has no attribute that aligns a function (MSVC) and in a sanitizer build, which may put data of its own in front of a function's entry |
 | `library.entry_alignment_lto` | the same for the copies of the library that `library.lto_fast_math_caller` and its negative control use (one of them with a consumer's `-O3 -ffast-math` in front of the project's flags; both with link-time optimization), linked into the test by a link-time-optimized link: the alignment is a property of the source and survives both (also skipped if the toolchain has no link-time optimization) |
@@ -373,6 +382,378 @@ fail in the other state, and no other check fails. On the development
 machine each fails that check for all 63 calls made in the one state and
 for none of the 63 made in the other.
 
+## Relations that need no oracle
+
+`test_metamorphic` checks statements about signs that follow from what the
+predicates are and that need no exact arithmetic to check. What it compares a
+call with is another call of the library, or what is known about the input
+from the way it was made. The library promises the exact sign for every
+finite input, so each statement must hold exactly, and one violation is a
+defect.
+
+Each predicate is the determinant of a matrix with one row per point:
+`(x, y, 1)` for `orient2d`, `(x, y, z, 1)` for `orient3d`,
+`(x, y, x² + y², 1)` for `incircle`, `(x, y, z, x² + y² + z², 1)` for
+`insphere`. The top of `tests/test_metamorphic.cpp` derives that from the
+library's code, and each relation from it; four fixed calls whose sign the
+public header states in words (`anchor`) tie it to the documented convention.
+
+| Relation | The second call | Its sign must be |
+|---|---|---|
+| `permutation` | the points in another order: all 5, 23, 23 and 119 permutations other than the identity, those that move the last point included, each applied equally often | the first call's, times the sign of the permutation (counted in inversions) |
+| `axis-exchange` | the coordinate axes in another order | times the sign of that permutation: exchanging two axes flips every one of the four predicates |
+| `negation` | some axes negated | times -1 per negated axis. All axes negated: `orient3d` and `insphere` flip, `orient2d` and `incircle` do not |
+| `mirror-and-swap` | one axis negated or two exchanged, and two points exchanged | the same |
+| `scale` | every coordinate times 2^k, where no coordinate overflows or loses a bit: until the largest has exponent 1023, until the lowest set bit is 2^-1074, and by a random power in between | the same |
+| `axis-scale` | `orient2d`, `orient3d`: each axis times its own power of two | the same |
+| `translation` | every point moved by one vector, where every sum is a double (checked without rounding) | the same |
+| `composite` | a random product of the above, the translation excepted | times the product of the factors |
+| `plane-lift` | `orient3d` of an `orient2d` case put at a height h, with any apex d; `insphere` of an `incircle` case at a height h, with any apex e | s(h - dz) times the sign of `orient2d`; s(ez - h) times the sign of `incircle` |
+| `paraboloid` | `orient3d` of the points (x, y, x² + y²) of an `incircle` case, where every x² + y² is a double (checked without rounding) | the sign of `incircle` |
+| `circle-side` | `incircle` (`insphere`) with the other points on a circle (sphere) of known centre and radius | the sign of `orient2d` (`orient3d`) of those points times the side the last point is on, which is known in integers |
+| `zero/...` | six kinds of input whose determinant is zero by construction, and transformations of them | zero |
+| `forms` | the sign-returning function, on the same input | the sign of what the value-returning function returns |
+| `interfaces` | the call from C, from C++ (`shewchuk::`) and under the 1996 names | the same double bit for bit, the same sign |
+| `not-finite` | a NaN or an infinity among the coordinates; also with the points permuted, an axis negated, two axes exchanged | NaN, and `SHEWCHUK_SIGN_NOT_FINITE` |
+| `anchor` | four fixed calls | +1 |
+
+`insphere` with all five points at one height is zero (the axis-parallel
+zero family); the relation between `insphere` and `incircle` is the one of
+the table, for four points at one height and an apex.
+
+**What it runs on.** Every case of the corpus, and constructed cases whose
+coordinates come from the whole format, subnormal numbers and the largest
+binade included (`tests/metamorphic_cases.cpp`; 59,000 in the quick tier):
+
+| Constructed family | What is known |
+|---|---|
+| two equal points; all points on an axis-parallel line or plane | zero |
+| integer points of one circle or sphere (every way of writing 25, 65, 325, 1105, 5525 as a sum of two squares and 9, 49, 81, 169, 1105 as a sum of three), moved by integers and scaled by a power of two | zero |
+| reflections of one point in the axes and diagonals; corners of an axis-parallel rectangle or box (the coordinates are arbitrary doubles) | zero |
+| power-of-two multiples of one vector (two vectors in three dimensions) | zero |
+| each of the above with one coordinate moved to the adjacent double | nothing |
+| integer points of a circle or sphere and a last point at the centre, twice as far, on it, one unit off it, anywhere | the side the last point is on, computed in integers |
+| every coordinate from anywhere in the format | nothing |
+| `thin`: a determinant that is one unit of one axis, with coordinates of one to ten bits on another axis, far away in exponent | nothing; made so that an exact translation along the short axis carries the case from one tier of the integer stage into another |
+| `near_rectangle` (`incircle`): integer points below 2^26 that are one unit of area away from a rectangle | nothing; the lifted coordinates x² + y² are doubles |
+
+How many transformations a case gets goes by its width. A case that the fast
+tiers of the integer stage hold (for `insphere`: its first three) gets 14 to
+17 of all kinds if it is a corpus case and, if it is a constructed one,
+every permutation of its points (`insphere`: 24 of the 119), every
+permutation of the axes and every set of negated axes. A wider case gets
+three in all if it is a corpus case (`insphere`: two) and five if it is a
+constructed one (`insphere`: three), of kinds taken in turn: such a case is
+not tried in every permutation. Which permutation, which power of two and
+which axes is taken in turn too, so that over the run every permutation of
+the points is applied equally often (the least used one of the 119 of
+`insphere` to 7,920 cases, of the 23 of `orient3d` to 38,627). Half of the
+calls of each relation go through the value-returning function and half
+through the sign-returning one.
+
+Where the test's time goes decided those numbers. The calls that the slow
+routes decide are few and take much of it: in a profile of the `insphere`
+test before the last of these choices was made, 2% of the calls made through
+the value-returning function were decided by the last stage of 1996 and
+took, together with the test-only build's call of the same input, 17% of
+the test's time; 0.4% were calls of the wide tier of the integer stage on
+constructed cases from the whole format and took 10%. So a wide case gets
+few transformations; a constructed family takes one case in ten from the
+whole format (the family made for that takes all); `axis-scale` goes as far
+as the format reaches one time in sixteen; and a narrow corpus case gets one
+`plane-lift`, whose second call is a call of the more expensive predicate.
+
+The counts of the quick tier (979,004 cases), the same with the three
+compilers of the development machine (Apple clang 21, clang 22.1, GCC 16.2,
+arm64):
+
+| Relation | Comparisons | A nonzero sign required | Not exact for the case, not applied |
+|---|--:|--:|--:|
+| `permutation` | 4,161,479 | 2,988,952 | |
+| `axis-exchange` | 861,708 | 614,942 | |
+| `negation` | 1,166,444 | 841,681 | |
+| `mirror-and-swap` | 867,195 | 622,822 | |
+| `scale` | 2,409,197 | 1,732,886 | 0 |
+| `axis-scale` | 434,413 | 321,864 | 0 |
+| `translation` | 642,928 | 458,739 | 241,420 |
+| `composite` | 1,657,470 | 1,192,258 | 0 |
+| `plane-lift` | 562,002 | 354,950 | |
+| `paraboloid` | 28,116 | 9,828 | 230,885 |
+| `circle-side` | 7,000 | 5,111 | |
+| `zero/...` (six kinds) | 535,632 | | 7,072 |
+| `forms` | 979,004 | 679,186 | |
+| `interfaces` | 244,754 | 169,879 | |
+| `not-finite` | 244,760 | | |
+| `anchor` | 4 | 4 | |
+| all | 14,802,106 | 9,993,102 | 479,377 |
+
+A relation between two zeros cannot see a flipped sign, hence the second
+column. The third counts transformations, not cases: a case is translated
+more than once. For the zero families every one of them is a translation.
+Each count has a minimum
+per relation and predicate (`MINIMUMS` in the test: half of today's value, a
+margin that is a choice and not derived): a change of the generators that
+takes a relation's cases away fails the test instead of silencing it.
+
+**The inputs are recorded.** The test hashes every coordinate of every case
+and of every input whose sign it compares, and in the quick tier the hashes
+must be the recorded ones (`RECORDED_INPUTS`). The cases and every choice of
+the test come from one deterministic stream, so a build with other hashes
+has a test whose choices depend on the build, and a violation found there
+cannot be reproduced elsewhere. The first version of the test had no such
+check, and needed one: two draws stood in two arguments of one call, whose
+order of evaluation the compiler chooses, and in the deep tier the number of
+compared calls of `orient2d` and of `incircle`, the two predicates that
+reach that call, differed between GCC and clang on x86-64 (96,203,253
+against 96,201,021; 77,798,163 against 77,798,218). On the development
+machine all three compilers evaluate the two arguments in the same order, so
+nothing showed there. A defective library can change which comparisons are
+made, and with them the second hash: a call that returns no sign for a
+finite input gets no transformations. Five of the mutants described below do
+that, each of them next to violations.
+
+**What the hashes cannot see is an order that every compiler chooses
+alike**, and a second pair of that kind stood in the constructed cases until
+a reviewer read every draw: two draws in the two operands of one sum, which
+every compiler tried evaluates from left to right. With the right one first
+the cases of `incircle` and of `insphere` are other cases. So the sources
+are read for it. `metamorphic.draw_order` (`tools/check_draw_order.py`)
+reports two draws in one statement unless what stands between them fixes
+their order or excludes one of them: `;`, the head of an `if` or a `for`,
+`&&`, `||`, `?:`, the comma between two declarators or between the elements
+of a list in braces, a call and the draws among its own arguments. On the
+sources as they were when the first pair was found it reports four
+statements: that pair, this one, and two with a draw on each side of an
+assignment, which were rewritten then. It is a reader of text with a small
+parser of brackets and statements, not a compiler. It reports what is in
+doubt (the two sides of an assignment, `<<`), it fails on what it cannot
+read, and a draw it does not recognize it does not see: one made through a
+callback that is handed no stream, or in a function of a file it was not
+given. It is registered for the sources of these tests only; the other
+sources that draw from a stream are not held to it.
+
+**The hashes also depend on the corpus.** They were recorded for one corpus,
+the one whose hash `tests/corpus.h` records, and with another the test fails
+and prints the values to record, as the hashes of that file do: after a
+change of the generators both are recorded again together. The first
+version left the comparison out for another corpus and passed, with a line
+"NOT COMPARED" in an output that ctest does not show. The rule is one
+function, and the self-test that every run of the test begins with requires
+of it that hashes recorded for another corpus are a failure.
+
+**Which stages meet.** The test-only build reports which stage decided a
+call, and must return the shipped library's value on it. It is asked for
+every case itself and for every fourth comparison, not for all: its call
+takes as long as the call under test, and asked every time it was about a
+third of the test, asked every second time about a quarter. For the
+comparisons it is asked about, the test prints how many had which pair of
+deciding stages, per relation and predicate. In the quick tier 659,774 of
+them compare two calls that different stages decided:
+
+- `scale` takes a case out of the range of the 1996 paper: 280,249 of its
+  asked comparisons are between a call that a floating-point stage decides
+  and the same case, scaled, decided by an integer tier (244,097 by a fast
+  one, 36,152 by the wide one). `plane-lift` compares two predicates on
+  different numbers: the first filter of `orient3d` or `insphere` takes
+  differences that the two-dimensional case never formed.
+- `translation`: where every translated coordinate is a double, the
+  differences of the coordinates are the same real numbers before and after,
+  and the floating-point stages, which start from the rounded differences
+  and their roundoff, compute what they computed. What changes is what reads
+  the coordinates themselves: the guard of the first filter, the test for
+  the floating-point domain, and the integer stage, which gets other
+  integers of another width. So a violation of this relation can only come
+  from one of those. Of its asked comparisons 2,327 are between different
+  stages: 1,866 between two tiers of the integer stage and 461 between an
+  integer tier and a stage of 1996. A translation is drawn axis by axis,
+  each axis left out one time in four, so that a case is also moved along
+  one axis alone. Of the 955,911 attempts of the quick tier (a constructed
+  case of a family made for translations gets up to eight) 666,192 were
+  applied; in 41,227 the draw left out every axis, which says nothing about
+  the case; and in 248,492 none of the candidates was exact on the axes
+  that were tried. The test prints these per predicate and requires that
+  every translation found exact was applied.
+- `negation` and `axis-exchange` compare two calls that do the same
+  operations on numbers of the same magnitudes, and a formula evaluated in
+  floating-point arithmetic satisfies both by itself, rounding to nearest
+  being symmetric: the naive control below violates `negation` only where it
+  overflows. The integer stage and the expansion arithmetic are not
+  symmetric in that way, and of the 104 defective builds of the library
+  described below 40 violate `negation` and 65 `axis-exchange`, a dropped
+  carry of a limb addition among them.
+
+**What a relation reaches.** A comparison of two calls that the first
+filter decides says nothing about the code behind it, and no relation is
+without those. Of the comparisons whose stages were asked, the first filter
+decided both calls in 40.1% for `negation`, 39.8% for `axis-scale`, 38.6%
+for `axis-exchange`, 38.5% for `translation`, 36.7% for `mirror-and-swap`,
+35.8% for `permutation`, 19.9% for `plane-lift`, 13.1% for `composite` and
+5.7% for `scale` (the test prints the counts per relation and predicate).
+Some relations reach few routes:
+
+- `negation` and `axis-exchange` compare a stage with itself: 0 and 43 of
+  their asked comparisons are between different stages; `translation` has
+  the 2,327 above.
+- `circle-side`: the compared call is decided by the first filter (796 of
+  the 1,750 asked) or by tier 1 of the integer stage (954), never by a stage
+  of 1996 or a higher tier. Every case is integers below 2^53 times one
+  power of two, so it is at most 53 bits wide. For the same reason tier 1
+  decides all 14,164 asked calls of the zero family of integer circles and
+  spheres.
+- the axis-parallel zero family of `orient2d`: 99.2% of the asked calls
+  leave by the branch for two zero products.
+- `paraboloid` applies to 28,116 of the 259,001 `incircle` cases (for the
+  others a lifted coordinate is not a double), 9,828 of them with a nonzero
+  sign. Its `orient3d` call is decided by tier 1 (61%) or by the first
+  filter (31%); of the 7,029 asked, 536 by a higher tier and one by an
+  adaptive stage of 1996.
+- `anchor` is four calls, all decided by the first filter, and the only
+  thing in these tests that notices every sign negated (below).
+
+Families that take these relations to the other routes (circles wider than
+53 bits, lifted coordinates over several tiers) do not exist.
+
+**Negative controls.** The same test with another subject in place of the
+library:
+
+- `negative_control.metamorphic`: the four determinants by the Leibniz
+  formula in double arithmetic, with a sign function that turns a NaN into
+  zero. Every relation must be violated for every predicate.
+- `negative_control.metamorphic_scale_1996`: the pristine 1996 code on the
+  `scale` relation. It must be violated for every predicate: the 1996 code
+  is wrong at the largest exponents and in the subnormal range.
+- `negative_control.metamorphic_negated`: the library with every sign
+  negated. It must violate the four anchors and nothing else. On a library
+  with any other defect this control fails as well: it is not an independent
+  detector.
+
+### What these tests can and cannot show
+
+What follows was measured with the mutation harness on hosted runners
+(x86-64 Linux, Clang 21.1.8, Release, quick tier), on the test as described
+above: every mutant of `tools/mutants.json`, and fifteen defects planted for
+these tests (a tier of the integer stage that returns the opposite sign; two
+points exchanged on the way to the integer stage, to the 1996 stages, or
+behind a failed guard; a sign-returning function that negates, or that
+returns 0 for a NaN). The harness changes the files of `src/` only; two
+defects of the wrappers in the public headers were planted by hand, in a
+copy of the tree on the development machine. The test has been changed
+since in what it counts and requires of itself, not in what it compares
+(its inputs are the recorded ones), and seven defects of that run were
+planted again on the development machine (Apple clang 21, arm64), each with
+the counts and the first cases of the hosted run: the error bound of the
+first filter of `orient2d` and of `insphere` divided by 1024, two points
+exchanged on the way to the integer stage of `orient3d`, tier 3 returning
+the opposite sign, the dropped carry of the fast tiers and that of the wide
+tier, and `guard.no-lift-test`.
+
+**They can fail, and they add one kill, which hangs on two cases.** Of the
+156 mutants the suite kills 140 with these tests in it, and 139 of those
+without them. The one more is `guard.no-lift-test` (the test of the lifted
+coordinates dropped from the guard of `insphere`), which
+[mutation.md](mutation.md), written before these tests existed, lists as
+surviving the quick tier and killed by the deep one. Two constructed cases
+of the family `scaled_vectors_one_ulp_off` violate `permutation`, `scale`
+and `mirror-and-swap` under it, in 4 of the 2.8 million comparisons of the
+`insphere` test: in both, one point has 2^-1074 on one axis and zero on the
+others (the coordinate moved to the adjacent double was a zero), next to
+coordinates near 2^188 or 2^248. No test with the oracle sees a wrong sign
+of that mutant in the quick tier. Under the version of this test that was
+measured first (commit f4f5c43) no relation was violated by it and the
+mutant survived: the kill depends on the stream of choices. All fifteen
+planted defects violate a relation, and all fifteen are also caught by at
+least three tests that existed before.
+
+**Where an oracle test sees a wrong sign of the shipped library, a relation
+is violated.** Of the 140 killed mutants, 91 return a wrong result that a
+test with the exact oracle saw. For 6 of those the shipped object is
+unchanged (the portable limb arithmetic and the scalar form of stage C of
+`orient2d`, which exist only in other builds): these tests call the shipped
+library and its test-only twin and cannot see them. For the other 85 a
+relation is violated in every case. For some of them, as for
+`guard.no-lift-test`, by very few of the 14.8 million comparisons:
+
+| Mutant | Violations | First in case |
+|---|--:|--:|
+| `guard.no-lift-test` (above) | 4, `insphere` test only | 227,089 |
+| `domain.max-exponent-210` (floating-point domain: largest exponent 210 in place of 201) | 6, `insphere` test only | 143,190 |
+| `guard.orient3d.reads-x` (the guard of `orient3d` reads another axis) | 17 | 64,379 |
+| `bound.orient2d.A.half` (first test of `orient2d`: half the error bound) | 20 | 155,270 |
+| `domain.max-exponent-260` | 69 | 133,826 |
+
+Another stream of choices could miss these, and fewer comparisons on the
+slow cases find fewer of them: the version measured first (commit f4f5c43),
+which gave those cases more transformations, had 9, 78, 39 and 98
+violations for the last four. The planted kinds:
+
+| Defect | Tests that fail: violations, first case |
+|---|---|
+| first filter's error bound divided by 1024, `orient2d` | `orient2d`: 11,753, case 50,024 |
+| the same, `orient3d` | `orient3d`: 214,692, case 10,346; `orient2d` (through `plane-lift`): 12,119, case 70; `incircle` (through `paraboloid`): 93, case 239,101 |
+| the same, `incircle` | `incircle`: 154,119, case 10,007 |
+| the same, `insphere` | `insphere`: 299,518, case 10,002; `incircle` (through `plane-lift`): 23,312, case 1,288 |
+| `orient2d`: two points exchanged on the exact route, behind stage C, in stage D | `orient2d`: 1,109, case 10,021; 69,362, case 10,019; 45,605, case 10,095 |
+| `incircle`: two points exchanged on the way to the 1996 stages | `incircle`: 14,918, case 153,753 |
+| `orient3d`: two points exchanged behind a failed guard | `orient3d`: 4,696, case 29; `orient2d`: 277, case 312; `incircle`: 219, case 247,162; `insphere`: 29, case 229,902 |
+| tier 3 of the integer stage returns the opposite sign | all four: 30,633, 22,469, 17,359, 54,022; cases 124, 10,404, 1,449, 10,002 |
+| the wide tier returns the opposite sign | all four: 123,171, 22,084, 11,403, 8,796; cases 1, 1, 33, 143,753 |
+| the carry of a limb addition dropped | all four: 60,448, 634,822, 1,097,221, 662,466; cases 124, 33, 33, 1 |
+| wide tier: the carry into the highest limb of a sum dropped | all four: 8,795, 24,861, 17,888, 12,120; cases 622, 33, 33, 133,753 |
+| `shewchuk_orient2d_sign()` returns the opposite sign | `orient2d`: 1,816,883 in ten relations, case 1 |
+| the sign-returning functions return 0 for a NaN | all four, `not-finite` only, every comparison of it, case 1 |
+| by hand: `shewchuk::incircle()` hands the C function two points exchanged | `incircle`: 1,372,998 in eleven relations, `interfaces` (43,509 of its 64,751 comparisons) and `anchor` among them, case 1. Of the tests that existed before, `library.api` and `library.lto_fast_math_caller` fail |
+| by hand: `orient3d()` of the 1996 names does | `orient3d`: 40,635 of the 58,501 comparisons of `interfaces`, and no other relation, case 1. Of the tests that existed before, `library.api` and `library.api_c` fail |
+
+These are limits of what a failure tells:
+
+- **The failing test names the predicate whose cases were run, not the one
+  at fault.** With two points exchanged in `orient3d`, the `orient2d` test
+  fails through `plane-lift`, the `incircle` test through `paraboloid` and
+  the `insphere` test through `circle-side`: three of four failing tests for
+  predicates that are intact. The relation says more than the test's name.
+- **A violation says that one of two calls is wrong, not which.**
+- **Some defects are found late.** A defect behind the integer stage is
+  reached only by the widest families of the corpus, after 130,000 to
+  155,000 cases of the predicate.
+- **A call made for a relation is a special call.** `plane-lift` gives
+  `insphere` four points at one height, so a defect of `insphere` that shows
+  only where those heights differ is invisible to it. Planted on the
+  development machine (Apple clang 21): `insphere` reading the height of b
+  from a, in the integer stage, in the first filter, and in the 1996 stages
+  behind the integer stage. The `insphere` test finds 513,675, 671,267 and
+  19,617 violations, the first in its case 2, 2 and 133,753. The `incircle`
+  test, which calls `insphere` 272,999 times through `plane-lift`, finds
+  none. And none of the three violates `negation`, under which that defect
+  is symmetric.
+
+A metamorphic test fails under 104 of the 171 defective builds of the
+harness (89 mutants and the fifteen planted defects), each time with a
+violated relation. `translation` was violated under 62 of them: by a tier
+of the integer stage that returns another sign than its neighbours, and by
+two points exchanged on the way to the integer stage or to the 1996 stages.
+It was not violated by two points exchanged behind a failed guard, in
+`orient3d` or in `insphere`; `scale` found those. Among those builds
+`interfaces` was violated only by two mutants that corrupt memory (their
+result is not a function of their input, and tests crash), and `anchor` by
+none: that those two relations can fail is shown by the two wrapper defects
+of the table and, for the anchors, by the negated control.
+
+**What they cannot see.**
+
+- *A bound that is too small.* With the error bound of the first filter of
+  `orient3d`, of `incircle` or of `insphere` halved, no relation is violated
+  in 14.8 million comparisons, and no test with the oracle sees a wrong sign
+  either. With that of `orient2d` halved, 20 are. Relations are no better
+  than the oracle at validating a constant.
+- *A change that moves no sign.* 45 mutants (tier limits one bit too wide,
+  guard floors, a domain limit, routes) are killed only by tests that pin a
+  value, a route or a constant; 16 survive every test, these included.
+- *A defect that respects the relations.* The library with every sign
+  negated violates the four anchors and nothing else.
+- *The other builds.* The portable limb arithmetic and the scalar code of
+  `orient2d` are not called.
+- *Magnitudes.* Only signs are compared, except in `forms` and `interfaces`.
+
 ## What the suite notices, and what it cannot
 
 [mutation.md](mutation.md) records what happens to wrong versions of the
@@ -601,6 +982,13 @@ doubles. There the test compares the test-only build, bit for bit, with the
 - `tests/width.h`: the width of a case, the position of the integer stage,
   the floating-point domain and the integer tier a case must be decided in,
   all independent of the library.
+- `tests/test_metamorphic.cpp`: the relations that need no oracle, each with
+  its derivation, and the driver. `tests/metamorphic_cases.*`: the
+  constructed inputs (zero by construction, on a known side of a circle,
+  nearly degenerate with room for an exact translation), from the whole
+  format. `tests/metamorphic_c_interface.c`: the public interface called
+  from C. `tools/check_draw_order.py`: reads those sources for two draws
+  from a random stream in one expression.
 - `tests/delaunay.*`, `tests/point_sets.*`, `tests/predicate_tap.*`: the
   Delaunay triangulators, their point-set families, and an implementation
   that hands every predicate call to an object (to count, record or replay
@@ -640,3 +1028,11 @@ different hash on a new platform, that is a finding to report, not a number
 to update. Update the hashes only when the generators change on purpose (the
 library's also when a change to the library is meant to change returned
 values, which needs its own justification).
+
+`tests/test_metamorphic.cpp` records hashes of its own inputs on the quick
+tier (`RECORDED_INPUTS`) and the corpus they were recorded for
+(`RECORDED_FOR_CORPUS`, the quick tier's corpus hash of `tests/corpus.h`).
+After a change of the generators `library.metamorphic.<predicate>` fails
+until both are recorded again, and prints the values. With the corpus and
+the test unchanged, a different hash of its inputs is a finding about that
+test: its choices then depend on the build.
