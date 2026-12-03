@@ -1,2 +1,0 @@
-"command": "/usr/bin/clang++  -ITREE/include -O3 -DNDEBUG -std=c++20 -arch arm64 -Wall -Wextra -fno-fast-math -ffp-contract=off -o CMakeFiles/shewchuk_predicates.dir/predicates.cpp.o -c TREE/src/predicates.cpp"
-"command": "/usr/bin/clang++  -ITREE/include -O3 -DNDEBUG -std=c++20 -arch arm64 -Wall -Wextra -fno-fast-math -ffp-contract=off -o CMakeFiles/shewchuk_predicates.dir/fp_environment.cpp.o -c TREE/src/fp_environment.cpp"
