@@ -505,7 +505,14 @@ guard (`SHEWCHUK_PREDICATES_NO_INTEGER_STAGE`, test only) still returns the
   `check_bounds()` looks at the value in place. A description of an operation
   refers to operands that outlive it: it is created and consumed inside one
   full expression, whose temporaries live until its end, and the determinants
-  never give one a name. Before, the label took the finished `Var` and handed
+  never give one a name. That they do not rests on reading the code. A
+  description with a temporary for an operand that is given a name and
+  evaluated in a later statement compiles, and reads an operand that is gone.
+  On one such example Apple clang 21 and LLVM 22 said nothing at
+  `-Wall -Wextra`, GCC 16 warned of a dangling pointer when it optimized and
+  not at `-O0`, and a build with AddressSanitizer (Apple clang 21) reported
+  the read as a use after scope. Before, the label took the finished `Var`
+  and handed
   it on by value, as the fast tiers' label still does for their fully written
   integers, and for a `Var` that was a copy of the whole struct (Apple clang
   compiled 83 calls of `memcpy` into the wide tier's `insphere` determinant).
