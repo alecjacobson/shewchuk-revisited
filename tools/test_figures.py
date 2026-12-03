@@ -169,6 +169,26 @@ class Report:
         self.marks = set()          # the colours of its marks
         self.faint_text = set()     # the colours of text below TEXT_RATIO against the surface
         self.faint_marks = set()    # the colours of marks below MARK_RATIO against it
+        self.characters = 0         # how many characters of text were measured (no white space)
+        self.shapes = 0             # how many shapes were looked at, the surface among them
+
+
+def drawn(element):
+    """(characters of text without white space, shapes) in an element: what there is to measure.
+
+    Counted from the parsed file alone, without the rules of svg_report, so that a test can
+    compare the two.
+    """
+    tag = local(element)
+    if tag in NOT_DRAWN:
+        return 0, 0
+    characters = len("".join((element.text or "").split())) if tag in TEXT else 0
+    shapes = 1 if tag in SHAPES else 0
+    for child in element:
+        more = drawn(child)
+        characters += more[0] + (len("".join((child.tail or "").split())) if tag in TEXT else 0)
+        shapes += more[1]
+    return characters, shapes
 
 
 def svg_problems(text, name):
@@ -236,6 +256,7 @@ def svg_report(text, name):
         if tag in TEXT:
             characters = (element.text or "") + "".join(child.tail or "" for child in element)
             characters = " ".join(characters.split())
+            report.characters += len(characters.replace(" ", ""))
             if characters:
                 # In ASCII: a console that cannot print an arrow must not hide the report.
                 shown = characters[:40].encode("ascii", "backslashreplace").decode("ascii")
@@ -250,6 +271,7 @@ def svg_report(text, name):
                 if below(fill, surface, TEXT_RATIO):
                     faint.setdefault(fill, []).append(shown)
         elif tag in SHAPES:
+            report.shapes += 1
             stroke = paint(state["stroke"], f"the stroke of a <{tag}>")
             try:
                 wide = float(state["stroke-width"])
@@ -337,6 +359,7 @@ def svg_report(text, name):
         problem("no surface: the first element drawn must be an opaque <rect> that covers the "
                 "whole viewBox, or the figure depends on the colour of the page", True)
     else:
+        report.shapes += 1
         own = properties(first)
         declared("rect", own, True)
         mine = {**state, **{key: own[key] for key in INHERITED if key in own}}
@@ -685,9 +708,9 @@ class Repository(unittest.TestCase):
     def test_a_committed_figure_without_its_surface_fails(self):
         """Refuse each committed figure when its surface is taken out.
 
-        What is drawn first then is not a surface: it is no <rect>, or one that
-        does not cover the viewBox (a <rect> that does would have been refused
-        in the figure as it is, as a second one).
+        What is drawn first then cannot pass for a surface: a filled <rect>
+        over the whole viewBox would have been refused in the figure as it
+        is, as a second one.
         """
         for name, text in self.committed().items():
             root = ElementTree.fromstring(text)
@@ -698,10 +721,17 @@ class Repository(unittest.TestCase):
                             f"surface. Reported: {report.problems}")
 
     def test_a_committed_figure_on_a_surface_of_one_of_its_colours_fails(self):
-        """Refuse each committed figure when its surface has the colour of its text or of a mark."""
+        """Refuse each committed figure when its surface has the colour of its text or of a mark.
+
+        First: the rules have measured all of the text and every shape of the
+        file, counted here without them.
+        """
         checked = 0
         for name, text in self.committed().items():
             own = svg_report(text, name)
+            self.assertEqual((own.characters, own.shapes), drawn(ElementTree.fromstring(text)),
+                             f"{name}: (characters of text, shapes) that the rules measured, "
+                             "and that the file has")
             for colours, faint in ((own.text, "faint_text"), (own.marks, "faint_marks")):
                 for colour in sorted(colours):
                     report = svg_report(repainted(text, colour), name)
@@ -778,6 +808,13 @@ class BrokenFigures(unittest.TestCase):
 
     def test_the_made_up_figure_passes(self):
         self.assertEqual(self.problems(), [])
+        # All of it was measured: "Title", "series", "3.0x" and "12 to 4"; the surface, the
+        # swatch, the bar and the two rules.
+        report = svg_report(GOOD, "made-up.svg")
+        self.assertEqual(drawn(ElementTree.fromstring(GOOD)), (20, 5))
+        self.assertEqual((report.characters, report.shapes), (20, 5))
+        self.assertEqual((report.surface, report.text, report.marks),
+                         ("#ffffff", {"#191919", "#666666"}, {"#257de0"}))
 
     def test_no_background(self):
         self.refused(SURFACE + "\n", "", "no surface")
