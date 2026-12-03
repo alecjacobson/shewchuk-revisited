@@ -15,6 +15,12 @@ name: Benchmark on hosted runners
 #                 (selfcheck-... with the self_check input)
 #   raw/          the complete output of every process
 #   machine.txt   processor, kernel, image, compilers, counters
+#
+# With the variant_flags input a job measures something else: the library
+# against a second build of itself that has those C++ flags in addition (a
+# macro of src/predicates.cpp that selects another form of a function, for
+# instance), in the same rounds on the same runner. The file is then
+# variant-github-hosted-..., which no table of the documentation reads.
 
 on:
   workflow_dispatch:
@@ -29,6 +35,12 @@ on:
         description: Measure every binary against itself instead (what the method reports where there is nothing to find)
         type: boolean
         default: false
+      variant_flags:
+        description: C++ flags of a second build of every target; the library is then measured against the library of that build, not against the reference
+        default: ""
+      predicates:
+        description: Predicates to measure, separated by commas (default all)
+        default: ""
 
 # No concurrency group: several runs at once are several runners, which is
 # how the variation between machines is sampled.
@@ -68,6 +80,8 @@ jobs:
       SELF_CHECK: ${{ inputs.self_check }}
       ROUNDS: ${{ inputs.rounds || '20' }}
       MAX_MINUTES: ${{ inputs.max_minutes || '22' }}
+      VARIANT_FLAGS: ${{ inputs.variant_flags }}
+      PREDICATES: ${{ inputs.predicates }}
     steps:
       - uses: actions/checkout@v4
 
@@ -98,6 +112,11 @@ jobs:
             cmake -S . -B "build-$target" -DCMAKE_BUILD_TYPE=Release \
               "-DCMAKE_C_FLAGS=$flags" "-DCMAKE_CXX_FLAGS=$flags"
             cmake --build "build-$target" -j 4 --target bench_predicates
+            if [ -n "$VARIANT_FLAGS" ]; then
+              cmake -S . -B "build-$target-variant" -DCMAKE_BUILD_TYPE=Release \
+                "-DCMAKE_C_FLAGS=$flags" "-DCMAKE_CXX_FLAGS=$flags $VARIANT_FLAGS"
+              cmake --build "build-$target-variant" -j 4 --target bench_predicates
+            fi
           done
 
       # The harness counts cycles with perf_event_open. The image forbids that
@@ -122,8 +141,21 @@ jobs:
 
       - name: Measure
         run: |
-          sides=() ratios=()
-          if [ "$SELF_CHECK" = true ]; then
+          sides=() ratios=() selection=()
+          if [ -n "$PREDICATES" ]; then
+            selection=(--pred "$PREDICATES")
+          fi
+          if [ -n "$VARIANT_FLAGS" ]; then
+            # The library against the library of the second build: a ratio
+            # above 1 says that the variant takes longer.
+            kind=variant
+            for target in $TARGETS; do
+              sides+=(--side "library@$target" "build-$target" library
+                      --side "library-variant@$target" "build-$target-variant" library)
+              ratios+=(--ratio "library-variant@$target" "library@$target")
+            done
+            selection+=(--note "variant_flags=$VARIANT_FLAGS")
+          elif [ "$SELF_CHECK" = true ]; then
             # Two sides per binary of the first target: every ratio should be 1.
             kind=selfcheck target=${TARGETS%% *}
             for implementation in reference library; do
@@ -144,7 +176,7 @@ jobs:
           # One CPU for the whole measurement: no migration between cores.
           cpu=$(( $(nproc) - 1 ))
           taskset -c "$cpu" python3 tools/bench_rounds.py "${sides[@]}" "${ratios[@]}" \
-            --rounds "$ROUNDS" --max-minutes "$MAX_MINUTES" \
+            "${selection[@]}" --rounds "$ROUNDS" --max-minutes "$MAX_MINUTES" \
             --raw-dir out/raw --out "out/$name.json" --allow-invalid \
             --note "runner_image=$ImageOS $ImageVersion" --note "run_id=$GITHUB_RUN_ID" \
             --note "run_attempt=$GITHUB_RUN_ATTEMPT" --note "job=$JOB_MACHINE $JOB_COMPILER" \

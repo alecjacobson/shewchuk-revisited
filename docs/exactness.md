@@ -155,23 +155,24 @@ mean nothing:
   raised (seen for all four predicates with coordinates of about 2^1022 and
   of about 2^-998, in the Apple clang build);
 - inside that range a build may raise overflow or underflow although no
-  operation of the source does. The arm64 builds of Apple clang 21 and of
-  LLVM clang 22 do, for `insphere` calls with coordinates above about 2^146
-  or below about 2^-146. The cause is in the disassembly. `permanent` is a
-  sum of four terms, each a sum of products of degree 3 times one of the
-  four lifted coordinates `alift` ... `dlift`. The compiler computes its
-  last addition, `(first three terms) + (...) * dlift`, in two-lane vector
-  registers: one multiplication (`fmul.2d`, at `shewchuk_insphere + 0x270`
-  in the Apple clang build) whose first lane is the product the source asks
-  for and whose second lane multiplies the sum of the first three terms,
-  which sits in that lane on its way to the addition, by `blift`. That
-  second product has degree 7 in the coordinates, where the source has
-  nothing above degree 5; nothing reads it (the following addition's first
-  lane is `permanent`). It overflows from 2^(1024/7), about 2^146, on. With
-  the overflow trap enabled the trap is taken at that instruction, and at
-  the same instruction for underflow. GCC 16 on the same machine, GCC and
-  clang on Linux (x86-64 and arm64) and MSVC raise neither flag on these
-  inputs. The returned values are unaffected.
+  operation of the source does: a compiler that pairs scalar operations
+  into two-lane instructions may fill a lane with a product that the source
+  does not contain, and nothing forbids it to. That has happened. Until the
+  first filter of `insphere` was written on pairs (issue #89), the arm64
+  builds of Apple clang 21 and of LLVM clang 22 raised overflow on every
+  `insphere` call with coordinates above about 2^146 and underflow on every
+  one below about 2^-146: they computed the last addition of `permanent` in
+  a vector register whose second lane held a product of degree 7 in the
+  coordinates, where the source has nothing above degree 5, and which
+  nothing read. In the two-lane form of the source every lane of every
+  operation is an operation of the scalar code, and the builds of the three
+  compilers of the development machine raise neither flag on those calls
+  (`library.fp_environment.default` prints the counts: 0 of 500 and 0 of 500
+  for each predicate, where the Apple clang build of the code before it
+  printed 500 of 500 for `insphere` twice). That is an observation of these
+  builds, and not a promise: the scalar code of the other predicates, of the
+  stages behind the filters and of the scalar form is still paired as the
+  compiler sees fit. The returned values are unaffected either way.
 
 So the predicates must not be called with floating-point traps enabled, and
 a caller that uses the flags for something else must clear them after a
@@ -831,10 +832,60 @@ every non-finite call of the input-domain test, by `library.input_domain`.
   floating-point stages produce, and a NaN for a coordinate that is not
   finite.
 
-Same operations, arranged differently (no value changes; `orient2d` only):
+Same operations, arranged differently (no value changes):
 
-- **Stages B and C on pairs.** Where the compiler has a generic two-lane
-  vector type (GCC, clang), `orient2dadapt()` computes the two products of
+- **The first filter of `insphere` on pairs.** Where the compiler has a
+  generic two-lane vector type and the target has two-lane instructions for
+  it (GCC and clang, for arm64 and for x86 with SSE2), the first filter of
+  `insphere` is computed on pairs of doubles; everywhere else it is the
+  scalar code of 1996. The points are taken in a circle (a, b, c, d, a) and
+  a pair holds what belongs to two neighbours: the pair `x_ab` is
+  (`aex`, `bex`), `bc_cd` is the two 2x2 minors (`bc`, `cd`), and
+  `abc_bcd = z_ab * bc_cd - z_bc * ac_bd + z_cd * ab_bc` is the two 3x3
+  minors `abc` and `bcd`, each lane the scalar line of 1996. What makes the
+  two forms return the same doubles:
+  - every lane of every `+`, `-` and `*` is the operation of the scalar
+    code on the same two operands, each a correctly rounded binary64
+    operation (assumption 1; the flags of assumption 2 apply to the lanes,
+    and `library.no_fma` reads the vector forms in the object code);
+  - the operations are in the order of the scalar code. Where that code
+    writes a sum `x + y` in one place and `y + x` in another (two of the
+    six sums of absolute values in `permanent`), the pair computes one of
+    them; addition and multiplication of doubles are commutative, also for
+    zeros and infinities;
+  - moving a lane, and the absolute value (the sign bit cleared, which is
+    `fabs`), are exact;
+  - the last three operations of `det` and of `permanent` are scalar
+    operations on lanes that were taken out of their pairs.
+
+  So `det`, `permanent` and `errbound` have the bits of the scalar form for
+  every input, the claim for stage A is the 1996 one unchanged, and the
+  guard is given the same four lifted coordinates. This is an argument
+  about the source, read line by line against the scalar code; what checks
+  it is `library.first_filter_forms`, which has both forms in one program
+  on every platform and compares every estimate, every error bound and
+  every decision bit for bit, and the value hashes, which each form must
+  reproduce where it is the shipped one (`differential.library`,
+  `differential.library_portable`). A NaN, which only an infinite
+  intermediate produces and which no filter certifies, may differ in its
+  sign or payload between the forms. All of this is for the library as the
+  project builds it. The argument rests on assumption 2: where a compiler
+  may contract, it contracts the two forms differently, each as it is
+  written (12 two-lane fused multiply-adds in the one, 29 scalar ones in
+  the other: [building.md](building.md#unsupported-and-nothing-detects-it)),
+  so a build without the project's flags is wrong in another way on a
+  target with the other form.
+- **The estimate before the bound.** In the first filters of `orient3d`,
+  `incircle` and `insphere` a statement between the last operation of `det`
+  and the first of `permanent` (`SHEWCHUK_ESTIMATE_COMES_FIRST`, an empty
+  assembler statement, with GCC and clang for arm64 and nothing elsewhere)
+  keeps the compiler from moving operations across it. It emits no instruction and no
+  operation changes.
+- **What follows the first filter of `insphere` is never inlined into it**
+  (`insphere_after_filter()`), as for `orient3d` and `incircle`.
+- **Stages B and C of `orient2d` on pairs.** Where the compiler has a generic
+  two-lane vector type (GCC, clang), `orient2dadapt()` computes the two
+  products of
   stage B, their tails, the four difference tails and the two correction
   terms of stage C with it: lane 0 holds the operand of the left product,
   lane 1 that of the right one. Each lane of `+`, `-`, `*` is the same
@@ -864,9 +915,11 @@ Same operations, arranged differently (no value changes; `orient2d` only):
   condition tests the window again to choose between `orient2dadapt()` and
   the paths outside the window. Which calls take which path is unchanged.
 
-The reason for all three is speed ([benchmarking.md](benchmarking.md), "What
+The reason for all of them is speed ([benchmarking.md](benchmarking.md), "What
 limits the first filters"); `library.stages`, `library.input_domain` and
-`library.orient2d_first_test` check the routes, the value hashes the values.
+`library.orient2d_first_test` check the routes, the value hashes the values,
+and `library.first_filter_forms` the two forms of the first filter of
+`insphere` against each other.
 
 Not arithmetic:
 

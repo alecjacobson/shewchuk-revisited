@@ -922,7 +922,8 @@ foreach(symbol orient2d orient3d incircle insphere
     orient2d_sign orient3d_sign incircle_sign insphere_sign
     last_stage last_path last_integer_tier
     filters_evaluated filter_estimate filter_bound stages_certified orient2d_pass_on
-    fast_expansion_sum_zeroelim scale_expansion_zeroelim estimate orient2d_stage_d)
+    fast_expansion_sum_zeroelim scale_expansion_zeroelim estimate orient2d_stage_d
+    first_filter_form)
   target_compile_definitions(shewchuk_predicates_hooked_loosened PUBLIC
     shewchuk_hooked_${symbol}=shewchuk_hooked_loosened_${symbol})
 endforeach()
@@ -1043,6 +1044,57 @@ if(SHEWCHUK_DEEP_TESTS)
     set_tests_properties(deep.float_filter.soundness.${predicate}
       PROPERTIES TIMEOUT 3600 LABELS deep)
   endforeach()
+endif()
+
+# --- The two forms of the first filters (test_first_filter_forms.cpp) ---------
+# The first filter of insphere is written on pairs of doubles and in scalar
+# code (src/predicates.cpp, "The first filters on pairs"); a target gets one
+# of the two. One more test-only build of the library has the OTHER form
+# (where the compiler has no vector type: the two-lane source on a struct of
+# two doubles), under renamed symbols, so that both are in one program on
+# every platform:
+#   library.first_filter_forms           the two builds return, decide and
+#                                        record the same, bit for bit, on the
+#                                        corpus, at every exponent of the
+#                                        format, on the constructed inputs of
+#                                        filter_extremes.h and on families
+#                                        that give every point and every axis
+#                                        a role of its own
+#   negative_control.first_filter_forms  the same comparison IS failed when
+#                                        the second build is given two
+#                                        coordinates exchanged
+# (The scalar form of the shipped library is what differential.library_portable
+# runs, on every platform.) A block of its own; it depends on nothing below it.
+add_library(shewchuk_predicates_hooked_other_form STATIC "${PROJECT_SOURCE_DIR}/src/predicates.cpp")
+target_compile_definitions(shewchuk_predicates_hooked_other_form PRIVATE
+  SHEWCHUK_PREDICATES_TEST_HOOKS SHEWCHUK_PREDICATES_OTHER_FIRST_FILTER_FORM)
+# Every symbol of the test-only build: one that is missing here is a
+# duplicate-symbol error at link time.
+foreach(symbol orient2d orient3d incircle insphere
+    orient2d_sign orient3d_sign incircle_sign insphere_sign
+    last_stage last_path last_integer_tier
+    filters_evaluated filter_estimate filter_bound stages_certified orient2d_pass_on
+    fast_expansion_sum_zeroelim scale_expansion_zeroelim estimate orient2d_stage_d
+    first_filter_form)
+  target_compile_definitions(shewchuk_predicates_hooked_other_form PRIVATE
+    shewchuk_hooked_${symbol}=shewchuk_hooked_other_form_${symbol})
+endforeach()
+target_include_directories(shewchuk_predicates_hooked_other_form PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_link_libraries(shewchuk_predicates_hooked_other_form PRIVATE
+  shewchuk_strict_fp shewchuk_sanitize)
+add_executable(test_first_filter_forms test_first_filter_forms.cpp)
+target_link_libraries(test_first_filter_forms PRIVATE
+  shewchuk_predicates_hooked_other_form shewchuk_test_support)
+if(MSVC)
+  # insphereexact() alone needs about 180 KB of stack.
+  target_link_options(test_first_filter_forms PRIVATE /STACK:8388608)
+endif()
+shewchuk_add_test(library.first_filter_forms test_first_filter_forms quick)
+shewchuk_add_test(negative_control.first_filter_forms
+  test_first_filter_forms quick --expect-difference)
+if(SHEWCHUK_DEEP_TESTS)
+  shewchuk_add_test(deep.library.first_filter_forms test_first_filter_forms deep)
+  set_tests_properties(deep.library.first_filter_forms PROPERTIES TIMEOUT 3600 LABELS deep)
 endif()
 
 # --- The order of random draws, in every test and benchmark source -----------

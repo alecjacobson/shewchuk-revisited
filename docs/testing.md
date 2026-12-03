@@ -69,6 +69,8 @@ Tests of the library (`src/predicates.cpp`):
 | `negative_control.filter_extremes_search` | the second of those runs IS failed by the search built against the library of `negative_control.filter_soundness`: it reports violated claims, and the control passes only if one of them is on an input that is not the last of its search |
 | `library.orient2d_forced_stages` | every stage of `orient2d` on every case: stage D as the sole decider returns the oracle's sign; stages B, Bx and C, which the force-stage switch of the test-only build makes see every case, decide only with the oracle's sign and stay within what their error bounds allow, and the first test and stages B and C report "would decide" exactly if the estimate and the bound they recorded pass the comparison. Outside the floating-point domain, where no stage is entitled to decide, stage D alone is wrong on about half of the cases |
 | `library.orient2d_stage_b_estimate` | stage B of `orient2d` returns the double that the 1996 `orient2dadapt()` returns on inputs for which adding the four components of its expansion in the other order gives a different one. Only a forced stage B sees such inputs: behind a first test that did not certify, the expansion has at most two nonzero components, which the test also checks |
+| `library.first_filter_forms` | the two forms of the first filter of `insphere`, on pairs of doubles and scalar ([exactness.md](exactness.md#differences-from-the-1996-code)), return, decide and record the same, bit for bit: the test-only build of this target against a second one with the other form, on the corpus, on a slice of it at every exponent of the format, on the constructed inputs of the filter tests and on families that give every point and every axis a role of its own. Compared on every call: the value, the deciding stage, the path, the evaluated filters, and every recorded estimate and error bound. It fails if the two builds have the same form, or if the cases do not reach a certified call, a failed guard inside and outside the floating-point domain, a call behind the filter and an estimate that is not finite. See [below](#the-two-forms-of-a-first-filter) |
+| `negative_control.first_filter_forms` | the same comparison IS failed, on most cases, when the second build is given each case with two coordinates exchanged |
 | `library.input_domain` | **the exact sign for every finite input.** See below |
 | `library.filter_guard` | the guard of the first filter of `orient3d`, `incircle` and `insphere` at run time, on its own: `holds()` and `holds_for_squares()` of `src/filter_guard.h`, called directly, return what step 2 of Theorem 1 of [proofs/input-domain.md](proofs/input-domain.md) says the guard is. The statement is made on the exponents of the doubles, without the bit arithmetic of the header, and with the floors and the powers of D of the proof's table restated: the guard is never true for an error bound below the floor; never true with a coordinate at or beyond 2^(j - 1) or a lifted coordinate at or beyond 2^(2j - 1), which is all the theorem needs of the two functions; true wherever the header says it is, so that the guard is not stricter than the one that was derived; and the same whatever the position of a value among the arguments. For every exponent an error bound can have, each with four fractions, and for the smallest and the largest double of the eight binades around the limit: 5.4 million evaluations, and no call of a predicate. `third(q)` is floor(q / 3) for every q an exponent field can give, which the header asserts at compile time. No `static_assert` evaluates the two functions, and the tests that call the predicates have no input on which a limit that is one binade too high returns a wrong sign ([mutation.md](mutation.md)) |
 | `negative_control.filter_guard` | those checks ARE failed by five wrong guards written in the test, each the guard as the theorem states it with one thing wrong, and each by exactly the checks it is wrong about: a floor one binary order of magnitude lower is true below the floor and beyond the limit; a power of D one lower, and values halved before they are compared (a limit one binade too high), are true beyond the limit; a floor one higher, and values doubled (a limit one binade too low), refuse what the guard must accept. The guard as the theorem states it passes every check. The control does not call the header: it is about the checks, and it passes whatever the header is |
@@ -152,7 +154,7 @@ A skipped test is reported as skipped, never as passed.
 ## The whole finite range
 
 `test_input_domain` compares the library's sign with the oracle's on inputs
-from everywhere outside the range of the 1996 paper, in six families:
+from everywhere outside the range of the 1996 paper, in seven families:
 
 | family | inputs |
 |---|---|
@@ -162,11 +164,33 @@ from everywhere outside the range of the 1996 paper, in six families:
 | spikes | small integers times powers of two from a list of exponents around the thresholds where products of 2 to 5 coordinates overflow or underflow, zeros of both signs: exact cancellation everywhere |
 | subnormal | every coordinate a subnormal number or zero |
 | full range | every coordinate with its own exponent from the whole format, repeated coordinates |
+| far point | `insphere`: four of the five points close together and one of `a`, `b`, `c`, `d` 2^230 to 2^420 times as far away along z, each of the four in turn; x and y so small that the product of an x and a y difference is rounded in the subnormal range |
 
 plus the insphere call for which the 1996 code was reported to return the
 opposite nonzero sign. In the quick tier one case of the slice in 48 is used
 per exponent (rotating); `deep.library.input_domain` uses six times as many
 and larger random families.
+
+The far-point family is there for one thing the others do not reach: the
+guard of the first filter of `insphere` learns the size of the coordinate
+differences from four lifted coordinates, one per point `a` to `d`, and a
+guard that does not get one of them is wrong only where that point alone is
+far away. In this family the rounding of the 2x2 minors decides the sign of
+the largest term of the determinant, the error bound knows nothing of it,
+and the first filter certifies wrong signs: the first filter of the 1996
+code, which computes the same estimate and bound, returns a wrong result on
+145 to 169 of the 2,000 quick-tier cases of each role. On about two in
+three of them the error bound is above the floor of the guard and above
+what the guard asks for differences as small as those of the three near
+points, so that only the lifted coordinate of the far point stops the
+filter: with that one coordinate withheld from the guard, each of the four
+in turn (the mutants `forms.insphere.guard-lift`, `-b`, `-c` and `-d` of
+[mutation.md](mutation.md)), the library returns wrong signs on 109, 105,
+108 and 111 of the 2,000 cases of that role, on none of another role and
+in no other family, and the test fails. Before this family only the
+comparison of the two forms of the filter noticed such a guard, as another
+route on 59 calls (`library.first_filter_forms`), and no test saw a wrong
+sign.
 
 What it requires:
 
@@ -189,6 +213,9 @@ What it requires:
   stages, a fast integer tier inside and outside the domain, the wide tier;
   and the guard must have stopped the first test at least 300 times where
   the 1996 code returned from its own;
+- **the far-point family**: with the far point in each of the four roles,
+  the first filter of the 1996 code returned a wrong result on at least 100
+  of the cases, so that the guard had wrong signs to stop in every role;
 - **the test-only build** returns the shipped library's value on every case;
 - **no exception flags**: at the corners of the floating-point domain, a call
   that a floating-point stage decides does not raise the underflow or the
@@ -695,8 +722,9 @@ of the family `scaled_vectors_one_ulp_off` violate `permutation`, `scale`
 and `mirror-and-swap` under it, in 4 of the 2.8 million comparisons of the
 `insphere` test: in both, one point has 2^-1074 on one axis and zero on the
 others (the coordinate moved to the adjacent double was a zero), next to
-coordinates near 2^188 or 2^248. No test with the oracle sees a wrong sign
-of that mutant in the quick tier. Under the version of this test that was
+coordinates near 2^188 or 2^248. No test with the oracle saw a wrong sign
+of that mutant in the quick tier then (`library.input_domain` does since it
+has its far-point family, [above](#the-whole-finite-range)). Under the version of this test that was
 measured first (commit f4f5c43) no relation was violated by it and the
 mutant survived: the kill depends on the stream of choices. All fifteen
 planted defects violate a relation, and all fifteen are also caught by at
@@ -1243,6 +1271,51 @@ flow. The order is visible when stage B is forced onto calls its first test
 would decide: on about one random call in 22 the two orders give different
 doubles. There the test compares the test-only build, bit for bit, with the
 1996 `orient2dadapt()` called directly.
+
+### The two forms of a first filter
+
+The first filter of `insphere` is in the source twice: on pairs of doubles,
+which GCC and clang compile to two-lane instructions for arm64 and for x86
+with SSE2, and in scalar code, which every other build gets
+([exactness.md](exactness.md#differences-from-the-1996-code)). The claim is
+that the two compute the same doubles. The recorded value hashes hold each
+form to it where it is the shipped one (`differential.library`, and
+`differential.library_portable` for the scalar form on every platform), but
+a hash of returned values does not see the error bound, and it sees the
+estimate only where the filter certifies.
+
+**`library.first_filter_forms`** has both forms in one program on every
+platform: the test-only build, and a second test-only build of the same
+source with the macro that selects the form the target does not get (where
+the compiler has no vector type, as with MSVC, the source of the two-lane
+form is compiled on a struct of two doubles, so that its bookkeeping of
+lanes is tested there too, in scalar operations). Each build says which
+form it has, and the test fails if the two say the same. On every case it
+calls both and compares, bit for bit, the returned value, the stage and the
+path, the set of evaluated filters and every recorded estimate and error
+bound; two NaNs count as equal. What it runs, in the quick tier (the first
+numbers are of all four predicates; only `insphere` has two forms, and the
+other three show that the builds differ in nothing else):
+
+| cases | what they are for |
+|---|---|
+| the corpus, 920,000 | every stage and route behind the filter |
+| a slice of the corpus at every binary exponent of the format | overflow and underflow in the filter: estimates and bounds that are infinite, NaN or rounded in the subnormal range, and guards that fail |
+| the rows of `tests/filter_extremes.h` | estimates that need nearly all of their bound, and estimates equal to it |
+| one point far from the others, one axis longer than the others, one point far along one axis, at every fifth exponent | two lanes, two points or two coordinates that are exchanged change the estimate or the bound; where the guard stops holding, the lifted coordinate of the far point decides it |
+| every coordinate with an exponent of its own, from seven windows | everything at once |
+| small integers times a power of two, with zeros of both signs | estimates that are exactly zero, and their signs |
+| a coordinate that is infinite or NaN | the NaN that both must return |
+
+It requires that these reach, for `insphere`, calls that the filter decides
+with its guard holding, calls on which the guard fails inside the
+floating-point domain (the estimate is returned after a recheck) and
+outside it, calls behind the filter, and estimates that are zero and that
+are not finite. It also requires of both builds that a call which stage A
+decided is one whose recorded estimate and bound certify, which is what
+`library.filter_soundness` requires of the first. What it cannot show: that
+the scalar form is right (that is the rest of the suite), and anything about
+inputs it does not run.
 
 ## Layout
 

@@ -1,9 +1,9 @@
 {
  "format": 3,
  "run": {
-  "commit": "c88cd6cd210729a21cc7e6e44f0bb615073941f0",
+  "commit": "a9f34d30368ef4937bac856e6cb1b8ca49cde234",
   "uncommitted_changes": false,
-  "tree": "80bff6b16c3a846c757d5bd9870673f772d149aaff047b207f7c23c4ec135db5",
+  "tree": "56f74ced0a7de00f79310e942f0f68cfafd46b28462739c0f0ea9c7b1957a5f6",
   "compiler": "Clang 21.1.8",
   "system": "Linux x86_64",
   "build": "Release",
@@ -100,6 +100,8 @@
    "negative_control.float_filter.relative",
    "negative_control.float_filter.narrowing",
    "negative_control.float_filter.underflow",
+   "library.first_filter_forms",
+   "negative_control.first_filter_forms",
    "tests.draw_order",
    "negative_control.tests_draw_order",
    "library.filter_guard",
@@ -118,7 +120,7 @@
   ],
   "object_code_reproducible": true,
   "date": "2026-12-03",
-  "url": "https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47098745686"
+  "url": "https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47158939256"
  },
  "mutants": [
   {
@@ -1111,7 +1113,8 @@
      "library.filter_soundness",
      "float_filter.soundness.orient3d",
      "float_filter.soundness.incircle",
-     "float_filter.soundness.insphere"
+     "float_filter.soundness.insphere",
+     "library.first_filter_forms"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -1136,6 +1139,7 @@
      "library.metamorphic.insphere",
      "negative_control.metamorphic_negated",
      "library.filter_soundness",
+     "library.first_filter_forms",
      "fuzz.seed_corpus"
     ],
     "wrong_results": [
@@ -1181,6 +1185,7 @@
      "float_filter.soundness.orient3d",
      "float_filter.soundness.incircle",
      "float_filter.soundness.insphere",
+     "library.first_filter_forms",
      "fuzz.seed_corpus"
     ],
     "wrong_results": [
@@ -1635,6 +1640,7 @@
      "library.metamorphic.insphere",
      "negative_control.metamorphic_negated",
      "library.filter_soundness",
+     "library.first_filter_forms",
      "library.filter_guard",
      "fuzz.seed_corpus"
     ],
@@ -1686,11 +1692,13 @@
     "build": "normal",
     "outcome": "killed",
     "failed": [
+     "library.input_domain",
      "library.metamorphic.insphere",
      "library.filter_guard",
      "fuzz.seed_corpus"
     ],
     "wrong_results": [
+     "library.input_domain",
      "library.metamorphic.insphere"
     ],
     "crashed": [],
@@ -1943,6 +1951,7 @@
     "outcome": "killed",
     "failed": [
      "library.input_domain",
+     "library.first_filter_forms",
      "library.filter_guard",
      "fuzz.seed_corpus"
     ],
@@ -2121,10 +2130,13 @@
     "build": "normal",
     "outcome": "killed",
     "failed": [
+     "library.input_domain",
      "library.filter_guard",
      "fuzz.seed_corpus"
     ],
-    "wrong_results": [],
+    "wrong_results": [
+     "library.input_domain"
+    ],
     "crashed": [],
     "timed_out": []
    }
@@ -2461,6 +2473,7 @@
      "negative_control.metamorphic_negated",
      "library.filter_soundness",
      "negative_control.filter_soundness",
+     "library.first_filter_forms",
      "fuzz.seed_corpus"
     ],
     "wrong_results": [
@@ -2503,6 +2516,7 @@
      "library.orient2d_forced_stages",
      "negative_control.filter_soundness",
      "float_filter.soundness.orient2d",
+     "library.first_filter_forms",
      "fuzz.seed_corpus"
     ],
     "wrong_results": [
@@ -2552,6 +2566,7 @@
      "negative_control.metamorphic_negated",
      "library.filter_soundness",
      "library.orient2d_forced_stages",
+     "library.first_filter_forms",
      "fuzz.seed_corpus"
     ],
     "wrong_results": [
@@ -4006,6 +4021,7 @@
      "library.metamorphic.incircle",
      "library.metamorphic.insphere",
      "negative_control.metamorphic_negated",
+     "library.first_filter_forms",
      "fuzz.seed_corpus"
     ],
     "wrong_results": [],
@@ -7192,6 +7208,487 @@
      "integer_stage.checked_portable"
     ],
     "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "forms.insphere.estimate-lanes",
+   "group": "forms",
+   "description": "`insphere` on pairs: the two lanes of the products (dlift abc, alift bcd) are exchanged where they are taken out",
+   "edits": "9c9d1650091372f3",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.stages",
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "delaunay.triangulators",
+     "library.lto_fast_math_caller",
+     "library.fp_environment.default",
+     "library.fp_environment.round_up",
+     "library.fp_environment.round_down",
+     "library.fp_environment.round_toward_zero",
+     "library.fp_environment.flush_to_zero",
+     "library.fp_environment.denormals_are_zero",
+     "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "library.filter_extremes_refine",
+     "float_filter.soundness.orient3d",
+     "float_filter.soundness.insphere",
+     "library.first_filter_forms",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "library.lto_fast_math_caller",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "forms.insphere.z-pair",
+   "group": "forms",
+   "description": "`insphere` on pairs: the pair (bez, cez) is made of the other halves, (dez, aez)",
+   "edits": "f1ccb1f532a6c2d8",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.stages",
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "delaunay.triangulators",
+     "library.lto_fast_math_caller",
+     "library.fp_environment.default",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "library.filter_extremes_refine",
+     "float_filter.soundness.orient3d",
+     "float_filter.soundness.insphere",
+     "library.first_filter_forms",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "library.lto_fast_math_caller",
+     "library.metamorphic.insphere",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "forms.insphere.other-lane",
+   "group": "forms",
+   "description": "`insphere` on pairs: the second lane of (dey, aey) takes the other lane of its operand, aex",
+   "edits": "4964099edc5ab0fd",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.stages",
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "delaunay.triangulators",
+     "library.lto_fast_math_caller",
+     "library.fp_environment.default",
+     "library.fp_environment.flush_to_zero",
+     "library.fp_environment.denormals_are_zero",
+     "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "library.filter_extremes_refine",
+     "float_filter.soundness.orient3d",
+     "float_filter.soundness.insphere",
+     "library.first_filter_forms",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "library.lto_fast_math_caller",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "forms.insphere.estimate-order",
+   "group": "forms",
+   "description": "`insphere` on pairs: the three terms of abc and of bcd are added in another order",
+   "edits": "98c9a846751fad0c",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.stages",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "library.lto_fast_math_caller",
+     "library.filter_soundness",
+     "float_filter.soundness.insphere",
+     "library.first_filter_forms",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "forms.insphere.scalar-order",
+   "group": "forms",
+   "description": "`insphere`, scalar form: the three terms of abc are added in another order, so that the two forms differ",
+   "edits": "ea994e5b14d3eb79",
+   "compile": null,
+   "object_changed": false,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "differential.library_portable",
+     "library.first_filter_forms"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "forms.insphere.bound-pair",
+   "group": "forms",
+   "description": "`insphere` on pairs: a pair of the permanent is made of the other halves, (cd, da) in place of (ab, bc); the estimate is untouched",
+   "edits": "31b7232743a5940a",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.stages",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "library.lto_fast_math_caller",
+     "library.metamorphic.incircle",
+     "library.filter_soundness",
+     "library.filter_extremes_refine",
+     "float_filter.soundness.insphere",
+     "library.first_filter_forms",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [
+     "library.metamorphic.incircle"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "forms.insphere.bound-order",
+   "group": "forms",
+   "description": "`insphere` on pairs: the four terms of the permanent are added in the opposite order",
+   "edits": "88fc4b8fc0fa027a",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "float_filter.soundness.insphere",
+     "library.first_filter_forms"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "forms.insphere.guard-lift",
+   "group": "forms",
+   "description": "`insphere` on pairs: the guard is given dlift twice and alift never",
+   "edits": "de74f09dfeae0c4b",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.input_domain",
+     "library.first_filter_forms"
+    ],
+    "wrong_results": [
+     "library.input_domain"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "forms.insphere.guard-lift-b",
+   "group": "forms",
+   "description": "`insphere` on pairs: the guard is given clift twice and blift never",
+   "edits": "3d8ca01544310c3f",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.input_domain",
+     "library.first_filter_forms"
+    ],
+    "wrong_results": [
+     "library.input_domain"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "forms.insphere.guard-lift-c",
+   "group": "forms",
+   "description": "`insphere` on pairs: the guard is given blift twice and clift never",
+   "edits": "184578edc2f6b0b3",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.input_domain",
+     "library.first_filter_forms",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [
+     "library.input_domain"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "forms.insphere.guard-lift-d",
+   "group": "forms",
+   "description": "`insphere` on pairs: the guard is given alift twice and dlift never",
+   "edits": "cc34cdb248844120",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.input_domain",
+     "library.first_filter_forms",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [
+     "library.input_domain"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "forms.other-form-ignored",
+   "group": "forms",
+   "description": "the macro of the tests that selects the other form of the first filter selects the form the target has anyway",
+   "edits": "c621b8f16b40e6e6",
+   "compile": null,
+   "object_changed": false,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.first_filter_forms",
+     "negative_control.first_filter_forms"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "forms.estimate-first.dropped",
+   "group": "forms",
+   "description": "code generation, arm64: the statement that keeps the operations of the estimate in front of those of the error bound is dropped (`orient3d`, `incircle`, `insphere`)",
+   "edits": "d2241e331005dac1",
+   "compile": null,
+   "object_changed": false,
+   "tests": {
+    "build": "normal",
+    "outcome": "survives",
+    "failed": [],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "route.insphere.after-filter.swapped",
+   "group": "routing",
+   "description": "`insphere` behind the first filter: what follows gets two points exchanged",
+   "edits": "f3bce38353f5a66e",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "delaunay.triangulators",
+     "library.lto_fast_math_caller",
+     "library.fp_environment.default",
+     "library.fp_environment.round_up",
+     "library.fp_environment.round_down",
+     "library.fp_environment.round_toward_zero",
+     "library.fp_environment.flush_to_zero",
+     "library.fp_environment.denormals_are_zero",
+     "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "float_filter.soundness.orient3d",
+     "float_filter.soundness.insphere",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "route.insphere.after-filter.bound-for-permanent",
+   "group": "routing",
+   "description": "`insphere` behind the first filter: the adaptive stages get the error bound in place of the permanent",
+   "edits": "b1e99c4ceeb2b2b9",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.stages",
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "delaunay.triangulators",
+     "library.lto_fast_math_caller",
+     "library.fp_environment.default",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "route.insphere.guard-failed.bound-for-estimate",
+   "group": "routing",
+   "description": "`insphere`, the filter certifies and its guard fails: the recheck gets the error bound in place of the estimate, and returns it",
+   "edits": "3d94d407ff6500ae",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.input_domain",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
+     "library.fp_environment.default",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness"
+    ],
+    "wrong_results": [
+     "library.input_domain",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "library.filter_soundness"
+    ],
     "crashed": [],
     "timed_out": []
    }

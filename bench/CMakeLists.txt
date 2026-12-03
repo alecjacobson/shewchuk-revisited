@@ -246,3 +246,15 @@ if(Python3_FOUND)
     "${PROJECT_SOURCE_DIR}/tools/float_filter_bench.py" --self-test)
   set_tests_properties(bench.float_filter_suite_selftest PROPERTIES TIMEOUT 60)
 endif()
+
+# --- tools/compare_revs.py --latency (tools/test_compare_revs.py) --------------
+# The tool compares two binaries in latency mode, and its result says which
+# mode the processes measured in: with --latency that must be latency mode,
+# with the check that the calls did not overlap, and a binary that ignores
+# the option must be refused. No timing is judged. A block of its own.
+if(Python3_FOUND)
+  add_test(NAME bench.compare_latency_smoke COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/test_compare_revs.py" "$<TARGET_FILE:bench_predicates>"
+    "${CMAKE_CURRENT_BINARY_DIR}/compare_latency_smoke")
+  set_tests_properties(bench.compare_latency_smoke PROPERTIES TIMEOUT 600)
+endif()

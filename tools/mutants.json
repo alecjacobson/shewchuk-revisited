@@ -47,6 +47,11 @@
       "id": "orient2d",
       "title": "orient2d behind its first test",
       "text": "Stages B, Bx, C and D of `orient2d` and the error-free transformations they are made of."
+    },
+    {
+      "id": "forms",
+      "title": "The first filter of insphere on pairs",
+      "text": "The two-lane form of the first filter of `insphere` in `src/predicates.cpp`, its scalar twin, the choice between the two, and the statement that orders the operations. (What the filter hands on to is under Routing.)"
     }
   ],
   "mutants": [
@@ -641,7 +646,7 @@
           "replace": "return (e >= floor_bits);"
         }
       ],
-      "note": "The guard of `insphere` is then `errbound >= 2^-683` whatever the size of the coordinates. Theorem 1 does not cover that: its step 2 needs `errbound >= 2^-683 D³` with D a bound on the differences ([proofs/input-domain.md](proofs/input-domain.md), section 3). The same mutant of `orient3d` and `incircle`, `guard.no-coordinate-test`, returns wrong results in `library.input_domain`. For `insphere` that test has no input in the quick tier on which an underflowed product is amplified by large differences past an error bound above the floor (its deep tier has: a larger sample of the spikes family). Three tests that were added later kill the mutant in the quick tier. `library.metamorphic.insphere` finds four violated relations on two constructed cases of the family `scaled_vectors_one_ulp_off` (a point with 2^-1074 on one axis next to coordinates near 2^188 or 2^248): two calls whose signs cannot both be exact. And `fuzz.seed_corpus` has three seeds on which the fuzzer stopped with a mutant of this guard planted (this one, `guard.insphere.no-third` and `guard.insphere.power-2`), calls whose first filter is trusted beyond its error bound. Both hang on few inputs: two cases of 2.8 million comparisons, and three seeds. The third test needs no input of a predicate: `library.filter_guard` calls `holds_for_squares()` directly and finds it true for lifted coordinates at and beyond the limit of step 2 of the theorem."
+      "note": "The guard of `insphere` is then `errbound >= 2^-683` whatever the size of the coordinates. Theorem 1 does not cover that: its step 2 needs `errbound >= 2^-683 D³` with D a bound on the differences ([proofs/input-domain.md](proofs/input-domain.md), section 3). The same mutant of `orient3d` and `incircle`, `guard.no-coordinate-test`, returns wrong results in `library.input_domain`. For `insphere` that test had no input in the quick tier on which an underflowed product is amplified by large differences past an error bound above the floor (its deep tier had: a larger sample of the spikes family), until it got its family with one point far away (issue #89): there the mutant returns wrong signs. Three tests that were added before that family kill the mutant in the quick tier as well. `library.metamorphic.insphere` finds four violated relations on two constructed cases of the family `scaled_vectors_one_ulp_off` (a point with 2^-1074 on one axis next to coordinates near 2^188 or 2^248): two calls whose signs cannot both be exact. And `fuzz.seed_corpus` has three seeds on which the fuzzer stopped with a mutant of this guard planted (this one, `guard.insphere.no-third` and `guard.insphere.power-2`), calls whose first filter is trusted beyond its error bound. Both hang on few inputs: two cases of 2.8 million comparisons, and three seeds. The third test needs no input of a predicate: `library.filter_guard` calls `holds_for_squares()` directly and finds it true for lifted coordinates at and beyond the limit of step 2 of the theorem."
     },
     {
       "id": "guard.no-floor-test",
@@ -853,7 +858,7 @@
           "replace": "return q;"
         }
       ],
-      "note": "As `guard.incircle.no-halving`, for `insphere`: `2^-683 D` where the proof needs `2^-683 D³` (D = 2^floor(q / 3)). Written in the constant, `guard.insphere.power-2`, a too small power of D is stopped by `sound()`. `library.filter_guard` finds `holds_for_squares()` true for lifted coordinates beyond the limit of the theorem. Two seeds of the fuzz target fail `fuzz.seed_corpus` with it, on filter evaluations beyond their error bound; the deep tier also sees wrong signs, in the spikes family of `deep.library.input_domain`."
+      "note": "As `guard.incircle.no-halving`, for `insphere`: `2^-683 D` where the proof needs `2^-683 D³` (D = 2^floor(q / 3)). Written in the constant, `guard.insphere.power-2`, a too small power of D is stopped by `sound()`. `library.filter_guard` finds `holds_for_squares()` true for lifted coordinates beyond the limit of the theorem. Two seeds of the fuzz target fail `fuzz.seed_corpus` with it, on filter evaluations beyond their error bound; `library.input_domain` sees wrong signs in its family with one point far away (issue #89), and its deep tier also in the spikes family."
     },
     {
       "id": "guard.insphere.fourth",
@@ -2569,6 +2574,215 @@
           "file": "src/integer_stage.h",
           "find": "if (D >= 1 && D <= num_tiers && bits > observed_bits[kind][D]) observed_bits[kind][D] = bits;",
           "replace": "if (false) observed_bits[kind][D] = bits;"
+        }
+      ]
+    },
+    {
+      "id": "forms.insphere.estimate-lanes",
+      "group": "forms",
+      "description": "`insphere` on pairs: the two lanes of the products (dlift abc, alift bcd) are exchanged where they are taken out",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "double dliftabc = dliftabc_aliftbcd[0], aliftbcd = dliftabc_aliftbcd[1];",
+          "replace": "double dliftabc = dliftabc_aliftbcd[1], aliftbcd = dliftabc_aliftbcd[0];"
+        }
+      ]
+    },
+    {
+      "id": "forms.insphere.z-pair",
+      "group": "forms",
+      "description": "`insphere` on pairs: the pair (bez, cez) is made of the other halves, (dez, aez)",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "const Lanes z_bc = high_low(z_ab, z_cd);",
+          "replace": "const Lanes z_bc = high_low(z_cd, z_ab);"
+        }
+      ]
+    },
+    {
+      "id": "forms.insphere.other-lane",
+      "group": "forms",
+      "description": "`insphere` on pairs: the second lane of (dey, aey) takes the other lane of its operand, aex",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "const Lanes x_da = low_low(d, a), y_da = high_high(d, a);",
+          "replace": "const Lanes x_da = low_low(d, a), y_da = high_low(d, a);"
+        }
+      ]
+    },
+    {
+      "id": "forms.insphere.estimate-order",
+      "group": "forms",
+      "description": "`insphere` on pairs: the three terms of abc and of bcd are added in another order",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "const Lanes abc_bcd = z_ab * bc_cd - z_bc * ac_bd + z_cd * ab_bc;",
+          "replace": "const Lanes abc_bcd = z_ab * bc_cd + z_cd * ab_bc - z_bc * ac_bd;"
+        }
+      ]
+    },
+    {
+      "id": "forms.insphere.scalar-order",
+      "group": "forms",
+      "description": "`insphere`, scalar form: the three terms of abc are added in another order, so that the two forms differ",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "abc = aez * bc - bez * ac + cez * ab;",
+          "replace": "abc = aez * bc + cez * ab - bez * ac;"
+        }
+      ]
+    },
+    {
+      "id": "forms.insphere.bound-pair",
+      "group": "forms",
+      "description": "`insphere` on pairs: a pair of the permanent is made of the other halves, (cd, da) in place of (ab, bc); the estimate is untouched",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "const Lanes ab_bc_plus = high_low(da_ab_plus, bc_cd_plus);",
+          "replace": "const Lanes ab_bc_plus = high_low(bc_cd_plus, da_ab_plus);"
+        }
+      ]
+    },
+    {
+      "id": "forms.insphere.bound-order",
+      "group": "forms",
+      "description": "`insphere` on pairs: the four terms of the permanent are added in the opposite order",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "permanent = aterm + bterm + cterm + dterm;",
+          "replace": "permanent = dterm + cterm + bterm + aterm;"
+        }
+      ]
+    },
+    {
+      "id": "forms.insphere.guard-lift",
+      "group": "forms",
+      "description": "`insphere` on pairs: the guard is given dlift twice and alift never",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "alift = dlift_alift[1];",
+          "replace": "alift = dlift_alift[0];"
+        }
+      ]
+    },
+    {
+      "id": "forms.insphere.guard-lift-b",
+      "group": "forms",
+      "description": "`insphere` on pairs: the guard is given clift twice and blift never",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "blift = blift_clift[0];",
+          "replace": "blift = blift_clift[1];"
+        }
+      ]
+    },
+    {
+      "id": "forms.insphere.guard-lift-c",
+      "group": "forms",
+      "description": "`insphere` on pairs: the guard is given blift twice and clift never",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "clift = blift_clift[1];",
+          "replace": "clift = blift_clift[0];"
+        }
+      ]
+    },
+    {
+      "id": "forms.insphere.guard-lift-d",
+      "group": "forms",
+      "description": "`insphere` on pairs: the guard is given alift twice and dlift never",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "dlift = dlift_alift[0];",
+          "replace": "dlift = dlift_alift[1];"
+        }
+      ]
+    },
+    {
+      "id": "forms.other-form-ignored",
+      "group": "forms",
+      "description": "the macro of the tests that selects the other form of the first filter selects the form the target has anyway",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "#define SHEWCHUK_FIRST_FILTER_ON_PAIRS (!SHEWCHUK_FIRST_FILTER_DEFAULT_ON_PAIRS)",
+          "replace": "#define SHEWCHUK_FIRST_FILTER_ON_PAIRS (SHEWCHUK_FIRST_FILTER_DEFAULT_ON_PAIRS)"
+        }
+      ]
+    },
+    {
+      "id": "forms.estimate-first.dropped",
+      "group": "forms",
+      "description": "code generation, arm64: the statement that keeps the operations of the estimate in front of those of the error bound is dropped (`orient3d`, `incircle`, `insphere`)",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "#define SHEWCHUK_ESTIMATE_COMES_FIRST() __asm__ volatile(\"\")",
+          "replace": "#define SHEWCHUK_ESTIMATE_COMES_FIRST() ((void)0)"
+        }
+      ],
+      "note": "An equivalent mutant: the statement is an empty assembler statement, which emits no instruction and changes no value; it only keeps a compiler from moving operations of the error bound in front of operations of the estimate, and only a build for arm64 has it at all (the object code of any other build is the same without it). What it is for is a measurement, not a test ([benchmarking.md](benchmarking.md#from-arguments-to-result))."
+    },
+    {
+      "id": "route.insphere.after-filter.swapped",
+      "group": "routing",
+      "description": "`insphere` behind the first filter: what follows gets two points exchanged",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return insphere_after_filter(pa, pb, pc, pd, pe, permanent);",
+          "replace": "return insphere_after_filter(pb, pa, pc, pd, pe, permanent);"
+        }
+      ]
+    },
+    {
+      "id": "route.insphere.after-filter.bound-for-permanent",
+      "group": "routing",
+      "description": "`insphere` behind the first filter: the adaptive stages get the error bound in place of the permanent",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return insphere_after_filter(pa, pb, pc, pd, pe, permanent);",
+          "replace": "return insphere_after_filter(pa, pb, pc, pd, pe, errbound);"
+        }
+      ]
+    },
+    {
+      "id": "route.insphere.guard-failed.bound-for-estimate",
+      "group": "routing",
+      "description": "`insphere`, the filter certifies and its guard fails: the recheck gets the error bound in place of the estimate, and returns it",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return insphere_guard_failed(pa, pb, pc, pd, pe, det);",
+          "replace": "return insphere_guard_failed(pa, pb, pc, pd, pe, errbound);"
         }
       ]
     }

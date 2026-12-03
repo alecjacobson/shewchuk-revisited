@@ -47,8 +47,13 @@ fails if it finds a fused multiply-add instruction or a call to `fma()`. The
 instructions it knows: on arm64 the scalar ones (`fmadd`, `fmsub`, `fnmadd`,
 `fnmsub`), the Advanced SIMD ones (`fmla`, `fmls`, on vectors and by element)
 and the SVE ones; on x86-64 those of FMA3 and FMA4, scalar and packed. The
-vector forms matter because stages B and C of `orient2d` are two-lane vector
-code, and disassemblers write them in two ways (`fmla v2.2d, v1.2d, v0.2d`,
+vector forms matter because stages B and C of `orient2d` and the first
+filter of `insphere` are two-lane vector code (compiled with
+`-ffp-contract=fast` by Apple clang 21 for arm64, that filter alone has 12
+two-lane fused multiply-adds, `fmla.2d` and `fmls.2d`; the check reports
+that build, and a build with one of them planted in the filter), and
+disassemblers write them in two ways
+(`fmla v2.2d, v1.2d, v0.2d`,
 or `fmla.2d v2, v1, v0` for a Mach-O object), both of which the check reads.
 It prints how many floating-point multiplications it recognized and under
 which mnemonics, so a log shows that the vector forms of that build were
@@ -206,7 +211,13 @@ compiler says so. Only the test suite, run on that build, would.
   arm64 the object has 1010 fused multiply-adds with GCC 16, 638 with Apple
   clang 21 and 623 with LLVM clang 22 (`clang++ -std=c++20 -O2`), and none
   with `-ffp-contract=off`. The same goes for the flags marked "not refused"
-  above.
+  above. What such a build returns also depends on which form of the first
+  filter of `insphere` its target has
+  ([exactness.md](exactness.md#differences-from-the-1996-code)): the two
+  forms are one function only with the project's options. Without them, at
+  `-O3`, the two-lane form of that filter has 12 two-lane fused
+  multiply-adds and the scalar form 29 scalar ones (Apple clang 21 and
+  GCC 16 for arm64, counted in the assembly), and none with them.
   `negative_control.lto_fast_math_caller` builds the library with
   `-ffp-contract=fast` on purpose and shows the value hashes catching it; for
   the 1996 code, `negative_control.fp_contract`,
@@ -248,18 +259,18 @@ recorded for it.
 <!-- budgets-consumer:begin -->
 | configuration | code, bytes | stack below a call, bytes: `orient2d` | `orient3d` | `incircle` | `insphere` |
 |---|--:|--:|--:|--:|--:|
-| `clang-18/linux-arm64/baseline` | 166,600 | 3,584 | 8,032 | 26,112 | 233,856 |
-| `gcc-13/linux-arm64/baseline` | 189,484 | 3,648 | 8,048 | 26,064 | 214,048 |
-| `clang-21/linux-x86-32/baseline` | 438,193 | 4,596 | 8,980 | 26,592 | 235,316 |
-| `gcc-15/linux-x86-32/baseline` | 706,661 | 4,864 | 10,432 | 26,324 | 214,212 |
-| `clang-21/linux-x86-64/baseline` | 207,381 | 3,920 | 8,088 | 26,568 | 233,840 |
-| `gcc-15/linux-x86-64/baseline` | 317,937 | 4,256 | 8,808 | 26,344 | 214,056 |
-| `clang-21/linux-x86-64/avx2+fma` | 224,919 | 3,920 | 8,112 | 26,568 | 233,976 |
-| `gcc-15/linux-x86-64/avx2+fma` | 321,201 | 4,400 | 8,920 | 26,408 | 214,104 |
-| `apple-clang-21/darwin-arm64/baseline` | 151,696 | 3,520 | 7,664 | 26,336 | 233,584 |
-| `msvc-19.52/windows-x86-64/baseline` | 302,437 | 4,224 | 8,240 | 22,176 | 164,304 |
-| `msvc-19.52/windows-x86-64/avx2` | 309,007 | 4,192 | 8,272 | 22,224 | 164,304 |
-| `msvc-19.52/windows-x86-64/baseline+fp-strict` | 304,580 | 4,256 | 8,272 | 22,288 | 164,096 |
+| `clang-18/linux-arm64/baseline` | 166,756 | 3,584 | 8,032 | 26,112 | 233,584 |
+| `gcc-13/linux-arm64/baseline` | 189,324 | 3,648 | 8,048 | 26,064 | 213,984 |
+| `clang-21/linux-x86-32/baseline` | 438,289 | 4,596 | 8,980 | 26,592 | 235,348 |
+| `gcc-15/linux-x86-32/baseline` | 707,405 | 4,864 | 10,432 | 26,324 | 214,196 |
+| `clang-21/linux-x86-64/baseline` | 206,997 | 3,920 | 8,088 | 26,568 | 233,736 |
+| `gcc-15/linux-x86-64/baseline` | 318,273 | 4,256 | 8,808 | 26,344 | 214,040 |
+| `clang-21/linux-x86-64/avx2+fma` | 225,063 | 3,920 | 8,112 | 26,568 | 233,784 |
+| `gcc-15/linux-x86-64/avx2+fma` | 321,423 | 4,400 | 8,920 | 26,408 | 214,088 |
+| `apple-clang-21/darwin-arm64/baseline` | 151,840 | 3,520 | 7,664 | 26,336 | 233,328 |
+| `msvc-19.52/windows-x86-64/baseline` | 302,364 | 4,224 | 8,240 | 22,176 | 164,384 |
+| `msvc-19.52/windows-x86-64/avx2` | 308,934 | 4,192 | 8,272 | 22,224 | 164,384 |
+| `msvc-19.52/windows-x86-64/baseline+fp-strict` | 304,528 | 4,256 | 8,272 | 22,288 | 164,192 |
 <!-- budgets-consumer:end -->
 
 The code is all of the archive: every tier of the integer stage and the
