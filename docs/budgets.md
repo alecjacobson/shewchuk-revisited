@@ -232,7 +232,7 @@ What is compared in which build:
   with an entry. The header and the exported functions are compared there
   as in every build without sanitizers: the symbols that the counters add
   are hidden from other linked images, and the tool takes for exported only
-  what is not (the CI leg requires that it finds the nine).
+  what is not (the CI leg requires that it finds the recorded ones).
   `negative_control.budgets` runs in full: its library in miniature is not
   instrumented. `record` takes no entry from such a tree.
 - **A Release build whose configuration has no entry**: a compiler nobody

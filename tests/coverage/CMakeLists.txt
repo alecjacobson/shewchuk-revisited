@@ -100,6 +100,11 @@ if(SHEWCHUK_COVERAGE)
   # or one that occurred once as never taken. Measured in a tree without the
   # flag: 40 runs of that one test gave 13 different sets of executed lines
   # and outcomes; with the flag, one.
+  #
+  # The budget gate (../budgets/CMakeLists.txt, read before this file) asks
+  # for SHEWCHUK_COVERAGE too: in such a tree it compiles the library no
+  # second time for its frames and compares no number, because these flags
+  # change the code and the frames of the two objects.
   target_compile_options(shewchuk_predicates PRIVATE
     -fprofile-instr-generate -fcoverage-mapping -fprofile-update=atomic)
   # Every program that contains those objects needs the profile runtime.

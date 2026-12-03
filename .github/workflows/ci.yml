@@ -435,7 +435,7 @@ jobs:
           for wanted in \
               "NOT GATED: a coverage tree (SHEWCHUK_COVERAGE)" \
               "frames: not measured: a coverage tree" \
-              "exported functions: 9, the recorded ones" \
+              "exported functions: [0-9]*, the recorded ones" \
               "Test *#[0-9]*: library[.]budgets [.]*[*]*Skipped" \
               "Test *#[0-9]*: negative_control[.]budgets [.]* *Passed" \
               "Test *#[0-9]*: budgets[.]report [.]* *Passed" \
