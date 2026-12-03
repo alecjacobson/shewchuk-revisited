@@ -620,7 +620,14 @@ class Signals(unittest.TestCase):
 
         self.assertTrue(alive())
         harness.send_signal(signal.SIGTERM)
-        status = harness.wait(timeout=30)
+        try:
+            status = harness.wait(timeout=30)
+        except subprocess.TimeoutExpired:
+            harness.kill()  # leave neither of the two behind
+            harness.wait()
+            if alive():
+                os.kill(pid, signal.SIGKILL)
+            self.fail("the harness that was told to stop did not end")
         waited_until = time.monotonic() + 5
         while alive() and time.monotonic() < waited_until:
             time.sleep(0.05)
@@ -656,14 +663,18 @@ class Signals(unittest.TestCase):
                     "        for _ in range(100000):  # the handler runs in here\n"
                     "            pass\n"
                     "mutation.subprocess.Popen = Late\n"
-                    + ("mutation.stop_on_signals()\n" if stops else "") +
+                    # A shell without job control starts a background job with
+                    # SIGINT ignored, and Python then leaves it ignored: the
+                    # test is about a harness that the signal does stop.
+                    + ("mutation.stop_on_signals()\n" if stops else
+                       "signal.signal(signal.SIGINT, signal.default_int_handler)\n") +
                     "import time\n"
                     "mutation.run_capped(['sleep', '300'], sys.argv[1], sys.argv[1] + '/log', "
                     "time.monotonic() + 300, 0)\n")
                 harness = subprocess.Popen([sys.executable, "-c", program, temp],
                                            stderr=subprocess.PIPE, text=True)
                 try:
-                    errors = harness.communicate(timeout=60)[1]
+                    errors = harness.communicate(timeout=30)[1]
                 except subprocess.TimeoutExpired:
                     harness.kill()
                     errors = "the harness did not stop: " + harness.communicate()[1]
@@ -693,18 +704,113 @@ class Signals(unittest.TestCase):
 
     def test_a_held_signal_is_delivered_when_the_block_ends(self):
         seen = []
-        before = signal.signal(signal.SIGTERM, lambda number, frame: seen.append(number))
-        self.addCleanup(signal.signal, signal.SIGTERM, before)
+        for number in (signal.SIGTERM, signal.SIGHUP):
+            before = signal.signal(number, lambda number, frame: seen.append(number))
+            self.addCleanup(signal.signal, number, before)
         mine = signal.getsignal(signal.SIGTERM)
         with mutation.signals_held():
             signal.raise_signal(signal.SIGTERM)
             for _ in range(1000):  # a handler of Python runs between two instructions
                 pass
+            signal.raise_signal(signal.SIGHUP)
+            for _ in range(1000):
+                pass
             self.assertEqual(seen, [])
         for _ in range(1000):
             pass
+        # The first of them: one signal stops the harness, and its number is
+        # the exit status.
         self.assertEqual(seen, [signal.SIGTERM])
         self.assertIs(signal.getsignal(signal.SIGTERM), mine)
+
+    def test_a_signal_that_was_set_to_ignored_inside_the_block_stays_ignored(self):
+        # What the handler of stop_on_signals() does to the other signals, so
+        # that a second one does not interrupt the cleaning up: the end of the
+        # block must not undo it.
+        before = signal.signal(signal.SIGTERM, lambda number, frame: None)
+        self.addCleanup(signal.signal, signal.SIGTERM, before)
+        with mutation.signals_held():
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        self.assertEqual(signal.getsignal(signal.SIGTERM), signal.SIG_IGN)
+
+    def test_a_signal_inside_the_wait_for_the_command_does_not_hang_the_harness(self):
+        # Popen.wait(timeout) takes a lock of the Popen object. A signal whose
+        # handler raises right after that leaves the lock taken, and a
+        # harness that then waited for the killed command with Popen.wait()
+        # never ended. The harness is made to send itself the signal at that
+        # moment, through a lock that is wrapped. Where Python's wait takes no
+        # such lock, the moment does not exist and the test says so.
+        temp = os.path.realpath(tempfile.mkdtemp(prefix="mutation-test-"))
+        self.addCleanup(shutil.rmtree, temp, True)
+        program = (
+            f"import os, signal, subprocess, sys, time\nsys.path.insert(0, {HERE!r})\n"
+            "import mutation\n"
+            "class Lock:\n"
+            "    def __init__(self, lock):\n"
+            "        self.lock, self.first = lock, True\n"
+            "    def acquire(self, *arguments, **options):\n"
+            "        taken = self.lock.acquire(*arguments, **options)\n"
+            "        if taken and self.first:\n"
+            "            self.first = False\n"
+            "            open(os.path.join(sys.argv[1], 'signalled'), 'w').close()\n"
+            "            os.kill(os.getpid(), signal.SIGTERM)\n"
+            "            for _ in range(100000):  # the handler raises in here\n"
+            "                pass\n"
+            "        return taken\n"
+            "    def release(self):\n"
+            "        self.lock.release()\n"
+            "    def __enter__(self):\n"
+            "        self.acquire()\n"
+            "    def __exit__(self, *exception):\n"
+            "        self.release()\n"
+            "class Waited(subprocess.Popen):\n"
+            "    first = True\n"
+            "    def __init__(self, *arguments, **options):\n"
+            "        super().__init__(*arguments, **options)\n"
+            "        if Waited.first and hasattr(self, '_waitpid_lock'):\n"
+            "            Waited.first = False\n"
+            "            with open(os.path.join(sys.argv[1], 'pid'), 'w') as file:\n"
+            "                file.write(str(self.pid))\n"
+            "            self._waitpid_lock = Lock(self._waitpid_lock)\n"
+            "mutation.subprocess.Popen = Waited\n"
+            "mutation.stop_on_signals()\n"
+            # The time limit ends a harness whose wait never takes the lock.
+            "mutation.run_capped(['sleep', '300'], sys.argv[1], sys.argv[1] + '/log', "
+            "time.monotonic() + 3, 0)\n")
+        harness = subprocess.Popen([sys.executable, "-c", program, temp],
+                                   stderr=subprocess.PIPE, text=True)
+        hung = False
+        try:
+            errors = harness.communicate(timeout=30)[1]
+        except subprocess.TimeoutExpired:
+            hung = True
+            harness.kill()
+            errors = harness.communicate()[1]
+        pid_file = os.path.join(temp, "pid")
+        if os.path.isfile(pid_file):
+            pid = int(read(pid_file))
+            waited_until = time.monotonic() + 5
+            while time.monotonic() < waited_until:
+                try:
+                    os.kill(pid, 0)
+                except ProcessLookupError:
+                    break
+                time.sleep(0.05)
+            else:
+                # A zombie of a killed harness is gone with it; anything else
+                # must not be left behind.
+                try:
+                    os.kill(pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
+                if not hung:
+                    self.fail("the command outlived the harness: " + errors)
+        self.assertFalse(hung, "the harness killed its command and did not end: " + errors)
+        if not os.path.isfile(os.path.join(temp, "signalled")):
+            self.assertEqual(harness.returncode, 0, errors)
+            self.skipTest("this Python's Popen.wait(timeout) takes no lock that a signal "
+                          "could leave taken")
+        self.assertEqual(harness.returncode, 128 + signal.SIGTERM, errors)
 
     def test_an_ignored_signal_stays_ignored_while_a_command_is_started(self):
         # What a command inherits: a handler is reset when the command is

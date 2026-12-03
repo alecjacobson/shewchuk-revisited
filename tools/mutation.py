@@ -381,7 +381,25 @@ def kill_tree(process):
         os.killpg(process.pid, signal.SIGKILL)
     except OSError:
         pass
-    process.wait()
+    reap(process)
+
+
+def reap(process):
+    """Waits for a command that was killed, without Popen.wait().
+
+    Popen.wait(timeout) takes a lock of the Popen object. An exception that
+    a signal raises there, after the lock is taken and before the `try` that
+    gives it back, leaves the lock taken, and Popen.wait() would then wait
+    for it for good: a harness that was told to stop would kill its command
+    and never end."""
+    if process.returncode is not None:
+        return
+    try:
+        _, status = os.waitpid(process.pid, 0)
+    except ChildProcessError:  # it has been waited for
+        return
+    process.returncode = (-os.WTERMSIG(status) if os.WIFSIGNALED(status)
+                          else os.WEXITSTATUS(status))
 
 
 # The signals that end the harness as an exception in the main thread: SIGINT
@@ -403,8 +421,10 @@ def signals_held():
     process by then, or the command never started. Only a signal whose
     handler is a Python function raises an exception, so no other is
     touched: one that is ignored stays ignored, which is what the command
-    inherits. Not in the main thread, where Python sets no handler, nothing
-    is held."""
+    inherits. A handler is put back only where the block's own is still in
+    place: the handler of stop_on_signals() ignores the signals from then
+    on, and that is not undone. Outside the main thread, where Python lets
+    no handler be set, nothing is held."""
     noted, before = [], {}
 
     def note(number, frame):
@@ -420,7 +440,8 @@ def signals_held():
         yield
     finally:
         for number, handler in before.items():
-            signal.signal(number, handler)
+            if signal.getsignal(number) is note:
+                signal.signal(number, handler)
         if noted:
             signal.raise_signal(noted[0])
 
