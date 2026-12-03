@@ -122,9 +122,13 @@ function(shewchuk_add_scan_row index options_text)
   set(changes "not listed")
   set(verdict "")
   if(scan_control_macros MATCHES "^NOT-ACCEPTED")
-    # The compiler does not print its macros this way: ask with the source.
+    # The compiler does not print its macros this way: whether it takes the
+    # options is asked with the source.
     shewchuk_fp_guard_verdict(verdict "${CMAKE_CXX_COMPILER}" "${SHEWCHUK_FP_COMPILER_KIND}"
       "${PROJECT_SOURCE_DIR}" ${scan_front} ${strict_options} ${row_options})
+    if(verdict MATCHES "^fails elsewhere: (.*)$")
+      set(status "${CMAKE_MATCH_1}")
+    endif()
   elseif(row_macros MATCHES "^NOT-ACCEPTED (.*)$")
     set(status "${CMAKE_MATCH_1}")
     set(changes "")

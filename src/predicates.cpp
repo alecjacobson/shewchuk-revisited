@@ -75,22 +75,27 @@
 // below are an extra layer: contraction (-ffp-contract=fast) defines no macro
 // in GCC or clang, so it cannot be detected here. Do not move arithmetic from
 // this file into a header.
-#if defined(__FAST_MATH__) || defined(__ASSOCIATIVE_MATH__) || defined(__RECIPROCAL_MATH__) || \
-    defined(__ARM_FP_FAST) || defined(_M_FP_FAST)
-#error "the predicates are not exact under fast-math style floating-point flags"
+#if defined(__FAST_MATH__)
+#error "the predicates are not exact under fast-math style floating-point flags: -ffast-math or -Ofast (__FAST_MATH__ is defined). Take the option away from this file, or put -fno-fast-math -ffp-contract=off behind it"
+#elif defined(__ASSOCIATIVE_MATH__) || defined(__RECIPROCAL_MATH__)
+#error "the predicates are not exact under fast-math style floating-point flags: -fassociative-math, -freciprocal-math or -funsafe-math-optimizations (__ASSOCIATIVE_MATH__ or __RECIPROCAL_MATH__ is defined). Take the option away from this file, or put -fno-fast-math -ffp-contract=off behind it"
+#elif defined(__ARM_FP_FAST)
+#error "the predicates are not exact under fast-math style floating-point flags: -funsafe-math-optimizations or -ffp-model=fast (__ARM_FP_FAST is defined). Take the option away from this file, or put -fno-fast-math -ffp-contract=off behind it"
+#elif defined(_M_FP_FAST)
+#error "the predicates are not exact under fast-math style floating-point flags: /fp:fast (_M_FP_FAST is defined). Compile this file with /fp:precise or /fp:strict"
 #elif defined(__FINITE_MATH_ONLY__) && (__FINITE_MATH_ONLY__ + 0) != 0
-#error "the predicates lose their contract for a NaN or infinite coordinate under -ffinite-math-only (__FINITE_MATH_ONLY__ is not 0): take the option away from this file, or put -fno-fast-math -ffp-contract=off behind it, as the project's CMake files do"
+#error "the predicates lose their contract for a NaN or infinite coordinate under -ffinite-math-only (__FINITE_MATH_ONLY__ is not 0). Take the option away from this file, or put -fno-fast-math -ffp-contract=off behind it"
 #elif defined(__clang__) && defined(__has_warning)
 #if __has_warning("-Wnan-infinity-disabled")
 #pragma clang diagnostic push
 #pragma clang diagnostic error "-Wnan-infinity-disabled"
-static_assert(__builtin_nan("") != 0.0, "refused: -fno-honor-nans (see the comment above)");
-static_assert(__builtin_inf() > 0.0, "refused: -fno-honor-infinities (see the comment above)");
+static_assert(__builtin_nan("") != 0.0, "-fno-honor-nans: refused. Put -fno-fast-math behind it");
+static_assert(__builtin_inf() > 0.0, "-fno-honor-infinities: refused. Put -fno-fast-math behind it");
 #pragma clang diagnostic pop
 #endif
 #endif
 #if defined(_M_FP_CONTRACT)
-#error "the predicates are not exact when the compiler may contract a*b+c (MSVC /fp:contract)"
+#error "the predicates are not exact when the compiler may contract a*b+c: /fp:contract (_M_FP_CONTRACT is defined). Compile this file without it"
 #endif
 
 #include <cfloat>

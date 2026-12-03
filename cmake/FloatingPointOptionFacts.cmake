@@ -101,6 +101,12 @@ function(shewchuk_fp_predefined_macros out cxx kind empty)
       list(APPEND macros "${CMAKE_MATCH_1} ${CMAKE_MATCH_2}")
     endif()
   endforeach()
+  if(NOT macros)
+    # A compiler that ignores the request (an option it does not know is a
+    # warning for some) must not read as "no macro changes".
+    set(${out} "NOT-ACCEPTED the compiler printed no predefined macro" PARENT_SCOPE)
+    return()
+  endif()
   list(SORT macros)
   set(${out} "${macros}" PARENT_SCOPE)
 endfunction()
