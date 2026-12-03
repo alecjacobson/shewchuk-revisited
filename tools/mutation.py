@@ -74,6 +74,7 @@ system. Exit status: 0 done, 1 a mutant or the unmutated tree is in error,
 --max-seconds with mutants left.
 """
 import argparse
+import contextlib
 import datetime
 import fnmatch
 import glob
@@ -380,7 +381,69 @@ def kill_tree(process):
         os.killpg(process.pid, signal.SIGKILL)
     except OSError:
         pass
-    process.wait()
+    reap(process)
+
+
+def reap(process):
+    """Waits for a command that was killed, without Popen.wait().
+
+    Popen.wait(timeout) takes a lock of the Popen object. An exception that
+    a signal raises there, after the lock is taken and before the `try` that
+    gives it back, leaves the lock taken, and Popen.wait() would then wait
+    for it for good: a harness that was told to stop would kill its command
+    and never end."""
+    if process.returncode is not None:
+        return
+    try:
+        _, status = os.waitpid(process.pid, 0)
+    except ChildProcessError:  # it has been waited for
+        return
+    process.returncode = (-os.WTERMSIG(status) if os.WIFSIGNALED(status)
+                          else os.WEXITSTATUS(status))
+
+
+# The signals that end the harness as an exception in the main thread: SIGINT
+# as Python delivers it, SIGTERM and SIGHUP after stop_on_signals().
+STOPPING_SIGNALS = tuple(getattr(signal, name) for name in ("SIGINT", "SIGTERM", "SIGHUP")
+                         if hasattr(signal, name))
+
+
+@contextlib.contextmanager
+def signals_held():
+    """Holds the signals that stop the harness back while a command is started.
+
+    run_capped() kills the command it waits for when an exception ends it.
+    An exception that a signal raises inside subprocess.Popen(), after the
+    command has started and before run_capped() has its process, would leave
+    the command running in a session of its own, with no cap on it and
+    nothing that waits for it. So inside this block such a signal is only
+    noted, and it is sent again when the block ends: the caller has the
+    process by then, or the command never started. Only a signal whose
+    handler is a Python function raises an exception, so no other is
+    touched: one that is ignored stays ignored, which is what the command
+    inherits. A handler is put back only where the block's own is still in
+    place: the handler of stop_on_signals() ignores the signals from then
+    on, and that is not undone. Outside the main thread, where Python lets
+    no handler be set, nothing is held."""
+    noted, before = [], {}
+
+    def note(number, frame):
+        noted.append(number)
+
+    try:
+        for number in STOPPING_SIGNALS:
+            try:
+                if callable(signal.getsignal(number)):
+                    before[number] = signal.signal(number, note)
+            except ValueError:  # not the main thread
+                break
+        yield
+    finally:
+        for number, handler in before.items():
+            if signal.getsignal(number) is note:
+                signal.signal(number, handler)
+        if noted:
+            signal.raise_signal(noted[0])
 
 
 def run_capped(command, cwd, log, deadline, memory_mb):
@@ -395,10 +458,12 @@ def run_capped(command, cwd, log, deadline, memory_mb):
     capture = log + ".part"
     cap = None
     with open(capture, "wb") as out:
-        process = subprocess.Popen(command, cwd=cwd, stdout=out, stderr=subprocess.STDOUT,
-                                   stdin=subprocess.DEVNULL, env=environment,
-                                   start_new_session=True)
+        process = None
         try:
+            with signals_held():
+                process = subprocess.Popen(command, cwd=cwd, stdout=out, stderr=subprocess.STDOUT,
+                                           stdin=subprocess.DEVNULL, env=environment,
+                                           start_new_session=True)
             while True:
                 try:
                     process.wait(timeout=POLL_SECONDS)
@@ -418,7 +483,8 @@ def run_capped(command, cwd, log, deadline, memory_mb):
                     kill_tree(process)
                     break
         except BaseException:
-            kill_tree(process)
+            if process is not None:
+                kill_tree(process)
             raise
     with open(capture, "rb") as file:
         output = file.read().decode(errors="replace")
