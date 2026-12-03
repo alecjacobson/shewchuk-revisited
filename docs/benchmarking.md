@@ -1734,6 +1734,12 @@ comes from runs that did not check that their calls cannot overlap.
 triangulations) compares two revisions on these workloads the way it does on
 the synthetic ones.
 
+## Experiments
+
+[float-filter.md](float-filter.md) is the feasibility experiment of issue 91:
+sound first filters in binary32, which calls they certify, and what they
+cost in a batch next to the binary64 filter and the library's scalar call.
+
 ## Adding an implementation
 
 Add one entry to the table in `tests/implementations.cpp`. The same entry

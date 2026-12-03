@@ -983,3 +983,56 @@ if(SHEWCHUK_DEEP_TESTS)
   set_tests_properties(deep.stages.coverage deep.differential.reference
     deep.negative_control.fp_contract PROPERTIES TIMEOUT 3600 LABELS deep)
 endif()
+
+# --- EXPERIMENT (issue 91): first filters in binary32 -------------------------
+# bench/float_filter.h and docs/float-filter.md. Nothing here is part of the
+# library. A block of its own: one executable, its tests, their negative
+# controls and their deep tier.
+#   float_filter.soundness.<predicate>   |estimate - determinant| <= error
+#                                        bound, compared exactly, at every
+#                                        evaluation of the binary32 filters, on
+#                                        the corpus, over the exponent range
+#                                        of binary32, on Delaunay call
+#                                        streams and on inputs directed at
+#                                        the terms of the bound; no certified
+#                                        sign is wrong
+#   float_filter.kernels                 the batch kernels return the verdicts
+#                                        of the scalar filters
+#   negative_control.float_filter.<c>    the same check IS failed, for every
+#                                        predicate, by filters with one
+#                                        constant too small
+# The quick tests also compare what they compute with the committed result
+# file that docs/float-filter.md is written from (--expect): every row of
+# every section, and what each control catches and where. A stale file, or a
+# platform that computes something else, fails them.
+set(float_filter_soundness_file
+  "${PROJECT_SOURCE_DIR}/bench/results/float-filter-soundness.json")
+add_executable(test_float_filter test_float_filter.cpp
+  "${PROJECT_SOURCE_DIR}/bench/float_filter_kernels.cpp")
+target_include_directories(test_float_filter PRIVATE "${PROJECT_SOURCE_DIR}/bench")
+target_link_libraries(test_float_filter PRIVATE shewchuk_test_support)
+if(MSVC)
+  target_link_options(test_float_filter PRIVATE /STACK:8388608)
+  # fopen() is fine here.
+  target_compile_definitions(test_float_filter PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+foreach(predicate orient2d orient3d incircle insphere)
+  shewchuk_add_test(float_filter.soundness.${predicate}
+    test_float_filter quick --predicate ${predicate}
+    --expect "${float_filter_soundness_file}")
+endforeach()
+shewchuk_add_test(float_filter.kernels test_float_filter kernels)
+foreach(control relative narrowing underflow)
+  shewchuk_add_test(negative_control.float_filter.${control}
+    test_float_filter quick --control ${control}
+    --expect "${float_filter_soundness_file}")
+endforeach()
+if(SHEWCHUK_DEEP_TESTS)
+  # One process per predicate: each stays within a few minutes.
+  foreach(predicate orient2d orient3d incircle insphere)
+    shewchuk_add_test(deep.float_filter.soundness.${predicate}
+      test_float_filter deep --predicate ${predicate})
+    set_tests_properties(deep.float_filter.soundness.${predicate}
+      PROPERTIES TIMEOUT 3600 LABELS deep)
+  endforeach()
+endif()
