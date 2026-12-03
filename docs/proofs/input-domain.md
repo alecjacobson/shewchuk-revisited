@@ -505,13 +505,16 @@ the wide tier's determinants, as the compilers report them
 | `incircle` | 10,288 | 10,272 | 31,056 | 31,504 |
 | `insphere` | 17,264 | 17,296 | 78,896 | 84,800 |
 
-(They were 20% to 45% larger while every labelled intermediate was copied:
-3,360 to 21,360 bytes with GCC and 3,920 to 27,760 with Apple clang at
-`-O3`.) They are fixed: the code has no recursion and no array whose size
-depends on the input. Below each of them there is one frame of `mul_limbs`,
-64 bytes (its result is written to the caller's frame); above them the
-frames of the stage's entry functions (at most 2,000 bytes optimized) and of
-the predicate.
+(They were larger while every labelled intermediate was copied: at `-O3`,
+3,360 to 21,360 bytes with GCC, 10% to 24% more, and 3,920 to 27,760 with
+Apple clang, 42% to 83% more.) They are fixed: the code has no recursion and
+no array whose size depends on the input. Below each of them there is one
+frame of `mul_limbs` (its result is written to the caller's frame): 64 bytes
+optimized, and unoptimized 448 with GCC and 272 with Apple clang. Above them
+are the frames of the stage's entry functions and of the predicate. The
+largest frame of an entry function, optimized, is that of `insphere` with
+clang, 2,080 bytes (Apple clang) and 2,096 (LLVM 22), and that of `orient3d`
+with GCC, 1,184 bytes.
 
 Tiers 4 and 5 of the integer stage are functions of their own as well
 (`OutOfLine<D>`), for the same reason. Their frames are smaller than the
@@ -536,7 +539,19 @@ the largest frame the library had before, and still has, holds the arrays of
 These numbers are measurements of three compilers on one target, not a
 guarantee for every compiler; the wide tier's functions are never inlined
 into the fast tiers (`SHEWCHUK_INTEGER_STAGE_NOINLINE`), so its frames are
-paid only by calls that reach it.
+paid only by calls that reach it. To measure them, compile the library's
+translation unit with its flags and `-fstack-usage`, and read the `.su` file
+the compiler writes next to the object (`-O0` in place of `-O3 -DNDEBUG` for
+the unoptimized numbers):
+
+```sh
+c++ -std=c++20 -O3 -DNDEBUG -fno-fast-math -ffp-contract=off -Iinclude \
+    -fstack-usage -c src/predicates.cpp
+```
+
+The determinant of the wide tier is the function `Tier<33>::<predicate>`, or
+`wide_<predicate>` where the compiler made the first a part of the second
+(clang at `-O3`).
 
 The wide tier is slower per limb than the fast tiers: its loops have
 run-time bounds and the multiplication is the schoolbook one. What a call
