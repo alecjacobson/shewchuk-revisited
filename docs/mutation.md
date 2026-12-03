@@ -541,9 +541,11 @@ is regenerated.
   by three parts in 2^53 (`library.orient2d_forced_stages`), and the
   summation order of the stage-B estimate
   (`library.orient2d_stage_b_estimate`).
-- **The deep tier.** The twelve mutants that the quick tier of this run
-  does not kill are being run against the deep tier; this sentence is
-  replaced by the result.
+- **The deep tier kills none of the twelve.** The mutants that the quick
+  tier of this run does not kill were run against the deep tier as well
+  (`-DSHEWCHUK_DEEP_TESTS=ON`, 123 tests;
+  [run 47074385050](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47074385050)),
+  and all twelve survive it.
   For the run before this one, the 20 mutants that the quick tier did not
   kill then were run against the deep tier of that time
   (`-DSHEWCHUK_DEEP_TESTS=ON`, 87 tests;

@@ -570,7 +570,7 @@ macros):
 **The form in the library against `main`**, `tools/compare_revs.py` on the
 two revisions, 8 or 10 interleaved rounds, CPU cycles per call (per inserted
 point for the triangulation), with the ratio and its 95% interval; load
-average 2 to 12, the row of each compiler measured in one hold:
+average 2 to 12:
 
 | | Apple clang 21 | LLVM 22 | GCC 16 |
 |---|--:|--:|--:|
@@ -608,10 +608,10 @@ the integer stage back at its place in a 64-byte line, 1.003 and 1.001).
   `uniform` in every case: with clang 21 1.17 and 1.18 times for baseline
   x86-64 and 1.05 and 1.02 for x86-64-v3 (Xeon Platinum 8370C and 8573C),
   with GCC 15 1.60 and 1.55, and 1.58 and 1.60 for x86-64-v3 (EPYC 9V74
-  both times); on the three mixtures 1.01 to 1.47. The one row of the
-  suite on which the two-lane build was not faster is `stage_D` with GCC
-  for baseline x86-64 in the second run (0.995, interval 0.992 to 1.000),
-  where the filter is under a hundredth of the call. The same runs on
+  both times); on the three mixtures 1.01 to 1.47. On rows where the filter
+  is a hundredth of the call the two builds differ a little in either
+  direction: `stage_D` with GCC for baseline x86-64 read 0.978 and 0.995,
+  `near_degenerate` with clang for x86-64-v3 0.994 and 1.010. The same runs on
   arm64 (Neoverse-N2, CPU cycles): 1.39 with clang 21 and 1.27 and 1.28
   with GCC 15. So x86 with SSE2 has the two-lane form too. How long a call
   takes from arguments to result there was not measured.
