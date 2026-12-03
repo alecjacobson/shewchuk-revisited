@@ -543,6 +543,10 @@ if(CMAKE_NM AND NOT MSVC AND NOT SHEWCHUK_SANITIZE)
     -DPREFIX=shewchuk_ -DEXPECTED_COUNT=9 -P "${PROJECT_SOURCE_DIR}/cmake/CheckSymbolPrefix.cmake")
 endif()
 
+# --- Budgets for code size, stack frames, the header and the exported symbols
+# (tests/budgets/CMakeLists.txt; tools/budgets.py; docs/budgets.md).
+add_subdirectory(budgets)
+
 # --- shewchuk_orient2d() starts on a 64-byte boundary (test_entry_alignment.cpp;
 # src/predicates.cpp, SHEWCHUK_ALIGNED_ENTRY; docs/benchmarking.md, "Link
 # placement"). The test reads the addresses the function has in its own
