@@ -1086,3 +1086,9 @@ endif()
 # library, in the hooked build and in the portable one; skipped with every
 # other compiler and in a sanitizer build.
 shewchuk_add_test(library.sign_entry_alignment test_entry_alignment sign)
+
+# --- Source coverage of the shipped library: the tree the gate measures, the
+# list of what the quick tier does not execute, and the tests of the list and
+# of the script (tests/coverage/CMakeLists.txt). A block of its own, in a file
+# of its own.
+add_subdirectory(coverage)

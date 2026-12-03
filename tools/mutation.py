@@ -111,8 +111,11 @@ WORK_LOCK = "lock"
 WORK_ENTRIES = ("src", "build", "build-no-static-assert", "logs", "no_static_assert.h",
                 "state.json", "state.json.part", "results.json", "results.json.part")
 # The harness's own consistency check is about the published table, which no
-# mutant of the source can change.
-EXCLUDED_TESTS = "^mutation[.]"
+# mutant of the source can change. The tests of the coverage list compare
+# that list with the text of the source: coverage.list fails for a mutant
+# that edits a line or a declaration the list names, whatever the mutant
+# computes, and would turn a mutant that survives into one that is killed.
+EXCLUDED_TESTS = "^(mutation|coverage)[.]"
 LIBRARY_TARGET = "shewchuk_predicates"
 POLL_SECONDS = 2.0
 # How a test says that a predicate returned a WRONG RESULT for finite

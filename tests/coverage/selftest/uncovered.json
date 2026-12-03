@@ -1,0 +1,118 @@
+{
+  "note": "The list for the made-up library of the self-test (tools/test_coverage_gate.py), in the format of ../uncovered.json: what sample_run() does not execute of src/sample.cpp and src/sample.h. It is not about the project's library.",
+  "excluded_tests": [],
+  "entries": [
+    {
+      "id": "sample.accumulate.large",
+      "category": "not-yet",
+      "reason": "sample_run() passes no value above 100 (a made-up reason for the self-test).",
+      "items": [
+        {"file": "src/sample.cpp", "function": "accumulate", "branch": "values[i] > 100", "never": "true"},
+        {"file": "src/sample.cpp", "function": "accumulate", "lines": ["total -= values[i];"], "occurrence": 2}
+      ]
+    },
+    {
+      "id": "sample.never_called",
+      "category": "defensive",
+      "reason": "Nothing calls it (a made-up reason for the self-test).",
+      "items": [
+        {"file": "src/sample.cpp", "function": "never_called", "not_called": true}
+      ]
+    },
+    {
+      "id": "sample.after_return",
+      "category": "unreachable",
+      "reason": "It stands behind a return statement (a made-up reason for the self-test).",
+      "items": [
+        {"file": "src/sample.cpp", "function": "after_return", "region": "x += 1;", "on": "return x; x += 1;"}
+      ]
+    },
+    {
+      "id": "sample.sample_run.large",
+      "category": "not-yet",
+      "reason": "The argument of the one call is 1 (a made-up reason for the self-test).",
+      "items": [
+        {"file": "src/sample.cpp", "function": "sample_run", "branch": "argument > 1000", "never": "true"},
+        {"file": "src/sample.h", "function": "scaled", "instantiation": "int sample::scaled<2>(int)"}
+      ]
+    },
+    {
+      "id": "sample.main",
+      "category": "defensive",
+      "reason": "The sample returns a positive number (a made-up reason for the self-test).",
+      "items": [
+        {"file": "src/sample.cpp", "function": "main", "branch": "sample_api_run(1) > 0", "never": "false"}
+      ]
+    },
+    {
+      "id": "sample.twice",
+      "category": "compile-time",
+      "reason": "Evaluated in the static_assert below it and nowhere else (a made-up reason for the self-test).",
+      "items": [
+        {"file": "src/sample.h", "function": "twice", "not_called": true}
+      ]
+    },
+    {
+      "id": "sample.scaled.negative",
+      "category": "not-yet",
+      "reason": "No negative argument is passed (a made-up reason for the self-test).",
+      "items": [
+        {"file": "src/sample.h", "function": "scaled", "branch": "x < 0", "never": "true"}
+      ]
+    },
+    {
+      "id": "sample.pick.first",
+      "category": "not-yet",
+      "reason": "The one call has the larger number second (a made-up reason for the self-test).",
+      "items": [
+        {"file": "src/sample.h", "function": "pick", "signature": "inline int pick(int a, int b)", "branch": "a > b", "never": "true"},
+        {"file": "src/sample.h", "function": "pick", "signature": "inline int pick(int a, int b)", "lines": ["return a;"]}
+      ]
+    },
+    {
+      "id": "sample.clamp",
+      "category": "not-yet",
+      "reason": "The one value that is clamped is below the limit (a made-up reason for the self-test).",
+      "items": [
+        {"file": "src/sample.h", "macro": "SAMPLE_CLAMP", "branch": "(value) > (limit)", "never": "true"},
+        {"file": "src/sample.h", "macro": "SAMPLE_CLAMP", "lines": ["(value) = (limit);"]}
+      ]
+    },
+    {
+      "id": "sample.magnitude.negative",
+      "category": "not-yet",
+      "reason": "No negative argument is passed. The same line stands in negate(), where it is executed (a made-up reason for the self-test).",
+      "items": [
+        {"file": "src/sample.cpp", "function": "magnitude", "branch": "x < 0", "never": "true"},
+        {"file": "src/sample.cpp", "function": "magnitude", "lines": ["return -x;"]}
+      ]
+    },
+    {
+      "id": "sample.lambdas",
+      "category": "defensive",
+      "reason": "Nothing calls these two lambdas, so the compiler makes no code for them (a made-up reason for the self-test).",
+      "items": [
+        {"file": "src/sample.cpp", "function": "lambda", "signature": "auto thrice = [](int y)", "not_compiled": true},
+        {"file": "src/sample.cpp", "function": "lambda", "signature": "auto next = [](auto y)", "not_compiled": true}
+      ]
+    },
+    {
+      "id": "sample.templates",
+      "category": "defensive",
+      "reason": "Nothing instantiates the template, uses that member of Box or copies a Box (a made-up reason for the self-test).",
+      "items": [
+        {"file": "src/sample.h", "function": "never_instantiated", "not_compiled": true},
+        {"file": "src/sample.h", "function": "Box", "signature": "Box(const Box& other) : value(other.value)", "not_compiled": true},
+        {"file": "src/sample.h", "function": "unused", "not_compiled": true}
+      ]
+    },
+    {
+      "id": "sample.constants",
+      "category": "not-yet",
+      "reason": "Of the two functions that the macro writes, sample_run() calls one (a made-up reason for the self-test).",
+      "items": [
+        {"file": "src/sample.h", "macro": "SAMPLE_CONSTANT", "instantiation": "sample::eight()"}
+      ]
+    }
+  ]
+}

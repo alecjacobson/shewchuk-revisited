@@ -4,15 +4,15 @@
 # compares them with tools/budgets.json; docs/budgets.md is the report.
 #
 #   library.budgets           the gate. The numbers are compared only in a
-#                             Release build without sanitizers; any other
-#                             build prints its numbers and reports itself as
-#                             skipped. A Release build whose configuration has
-#                             no entry in the file is skipped too, and fails
-#                             if the environment variable
-#                             SHEWCHUK_BUDGETS_REQUIRED is set, as it is in
-#                             the CI workflow. The header is compared in every
-#                             build, and the exported functions in every build
-#                             without sanitizers.
+#                             Release build without sanitizers that is not a
+#                             coverage tree; any other build prints its
+#                             numbers and reports itself as skipped. A Release
+#                             build whose configuration has no entry in the
+#                             file is skipped too, and fails if the
+#                             environment variable SHEWCHUK_BUDGETS_REQUIRED
+#                             is set, as it is in the CI workflow. The header
+#                             is compared in every build, and the exported
+#                             functions in every build without sanitizers.
 #   negative_control.budgets  the same measurement on a library in miniature
 #                             (control.cpp) whose frames, calls and symbols
 #                             are known by construction: it must find the
@@ -42,6 +42,18 @@
 # relocations of the shipped objects. In a sanitizer build, with clang-cl and
 # with a compiler that lacks the options there is no second compilation and
 # the frames are not measured.
+#
+# In a coverage tree (SHEWCHUK_COVERAGE, ../coverage/CMakeLists.txt) the two
+# objects of the library carry the counters of clang's source-based coverage:
+# their code and their frames are not those of the library that ships. There
+# the library is not compiled a second time, the manifest says what the tree
+# is, and the gate compares no number, as in a sanitizer build. The control
+# is not instrumented and is measured as in any other build. The manifest is
+# written when the tree is configured and the archive when it is built, so
+# the gate holds the one against the other: it fails if the manifest says
+# coverage tree and an object of the archive has code without counters (a
+# tree configured with the option and not built since), or if the manifest
+# of such a tree names a second compilation of the library.
 #
 # This directory depends on the rest of the test suite only through
 # shewchuk_add_test().
@@ -115,13 +127,27 @@ function(shewchuk_budget_twins library)
   endif()
 endfunction()
 
+# A coverage tree. The option is declared in ../coverage/CMakeLists.txt, which
+# is read after this file and adds the coverage flags to shewchuk_predicates
+# there: a twin made here would copy the target's options without them, and
+# its frames would be those of other code than the tree's library. (Given on
+# the command line, or set in an earlier run, the option is in the cache by
+# the time this file is read.)
+set(budget_coverage_tree "")
+if(SHEWCHUK_COVERAGE)
+  set(budget_coverage_tree "ON")
+endif()
+
 set(budget_twin_lines "")
 if(SHEWCHUK_FP_COMPILER_KIND STREQUAL "gnu" AND NOT budget_frames_unavailable)
-  shewchuk_budget_twins(shewchuk_predicates)
+  if(NOT budget_coverage_tree)
+    shewchuk_budget_twins(shewchuk_predicates)
+    list(APPEND budget_twin_lines
+      "stack_usage=$<TARGET_OBJECTS:shewchuk_predicates_budget_stack_usage>"
+      "assembly=$<TARGET_OBJECTS:shewchuk_predicates_budget_assembly>")
+  endif()
   shewchuk_budget_twins(shewchuk_budget_control)
-  set(budget_twin_lines
-    "stack_usage=$<TARGET_OBJECTS:shewchuk_predicates_budget_stack_usage>"
-    "assembly=$<TARGET_OBJECTS:shewchuk_predicates_budget_assembly>"
+  list(APPEND budget_twin_lines
     "control_stack_usage=$<TARGET_OBJECTS:shewchuk_budget_control_budget_stack_usage>"
     "control_assembly=$<TARGET_OBJECTS:shewchuk_budget_control_budget_assembly>")
 endif()
@@ -134,6 +160,7 @@ string(JOIN "\n" budget_manifest_text
   "system=${CMAKE_SYSTEM_NAME}"
   "kind=${SHEWCHUK_FP_COMPILER_KIND}"
   "sanitize=${SHEWCHUK_SANITIZE}"
+  "coverage=${budget_coverage_tree}"
   "cxx=${CMAKE_CXX_COMPILER}"
   "cxx_id=${CMAKE_CXX_COMPILER_ID}"
   "cxx_version=${CMAKE_CXX_COMPILER_VERSION}"
