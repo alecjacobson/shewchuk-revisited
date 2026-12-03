@@ -268,6 +268,68 @@ jobs:
         if: always()
         run: ctest --test-dir build -C Release -R "^bench[.]" --verbose
 
+  # The source-coverage gate (docs/testing.md, "Source coverage"). The two
+  # objects of the shipped library are compiled with clang's source-based
+  # coverage, as they ship otherwise (Release, the leg's target, the project's
+  # floating-point flags last); every test of the quick tier runs once; and
+  # tools/coverage_gate.py compares what was not executed with the list
+  # tests/coverage/uncovered.json. The job fails if a function, a line or an
+  # outcome of a condition is not executed and not on the list, if something
+  # on the list is executed, and if a test fails in this build. No GMP and no
+  # benchmark harness: neither executes the library in a test.
+  # What the gate printed, and the list as `--update` would write it, are in
+  # the artifact, also when the job fails.
+  coverage:
+    name: linux clang coverage
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # llvm-cov and llvm-profdata of the compiler's own version. The runner
+      # image has them next to its clang; if an image has not, they are in
+      # the package llvm-<version>.
+      - name: The coverage tools of the compiler
+        run: |
+          clang++ --version | head -1
+          major=$(clang++ -dumpversion | cut -d. -f1)
+          if [ ! -x "/usr/lib/llvm-$major/bin/llvm-cov" ] && ! command -v "llvm-cov-$major"; then
+            sh tools/ci_apt_install.sh "llvm-$major"
+          fi
+      - name: Configure
+        run: >
+          cmake -S . -B build
+          -DCMAKE_C_COMPILER=clang
+          -DCMAKE_CXX_COMPILER=clang++
+          -DCMAKE_C_FLAGS=-march=x86-64
+          -DCMAKE_CXX_FLAGS=-march=x86-64
+          -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          -DSHEWCHUK_BUILD_BENCH=OFF
+          -DSHEWCHUK_COVERAGE=ON
+      # The compile command of the library: the coverage flags, and behind
+      # them the project's floating-point options (the step fails if it finds
+      # no command with them).
+      - name: Compile command of the library
+        run: grep -o '"command": "[^"]*-fprofile-instr-generate -fcoverage-mapping[^"]* -o [^" ]*CMakeFiles/shewchuk_predicates.dir/predicates.cpp.o [^"]*"' build/compile_commands.json
+      - name: Build
+        run: cmake --build build -j 4
+      - name: The quick tier executes everything that is not on the list, and nothing that is
+        run: python3 tools/coverage_gate.py run --build build --jobs 4 --result build/coverage-result.json
+      # On the profiles of the step above, without running a test again: the
+      # counts are those of llvm-cov's own line view; an entry taken off the
+      # list is reported; an entry for a line that is executed is reported;
+      # and without a test, what only that test executes is reported.
+      - name: Negative controls of the gate
+        run: python3 tools/coverage_gate.py controls --build build
+      - name: Upload the result
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: coverage
+          path: |
+            build/coverage-result.json
+            build/coverage-result.proposed-list.json
+          if-no-files-found: warn
+
   # One check that says whether every leg above succeeded, so that a single
   # required status check can gate merging. (Requiring it is a repository
   # setting and is not done here.) It runs whatever happened to the legs, and
@@ -278,7 +340,7 @@ jobs:
   all-legs:
     name: all legs
     if: always()
-    needs: [linux, linux-targets, sanitizers, comparators, macos, windows]
+    needs: [linux, linux-targets, sanitizers, comparators, macos, windows, coverage]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4

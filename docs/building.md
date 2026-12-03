@@ -73,6 +73,7 @@ images when this was written; they move with the images.
 | linux gcc i386 sse2, linux clang i386 sse2 | GCC 15.2, clang 21.1 | 32-bit x86 with `-m32 -msse2 -mfpmath=sse` | Release |
 | linux gcc arm64, linux clang arm64 | GCC 13.3, clang 18.1 | arm64 (FMA always available) | Release |
 | linux clang asan+ubsan, tsan | clang 21.1 | x86-64, library and tests instrumented | RelWithDebInfo |
+| linux clang coverage | clang 21.1 | baseline x86-64, the two objects of the library with clang's source-based coverage | Release; the quick tier without the benchmark harness, and the list of what it does not execute ([testing.md](testing.md#source-coverage)) |
 | comparators linux gcc, linux clang, macos | GCC 15.2, clang 21.1, Apple clang 21 | x86-64 as the image's compiler targets it (GCC: x86-64-v3; clang: baseline), arm64 | Release, with the third-party comparators |
 | macos apple-clang | Apple clang 21 | arm64 (FMA always available) | Release |
 | windows msvc `/fp:precise`, `/fp:strict`, `/fp:precise /arch:AVX2` | MSVC 19.52 (Visual Studio 2026) | x86-64, baseline and with AVX2 and FMA | Release |

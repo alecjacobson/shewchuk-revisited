@@ -1,0 +1,185 @@
+{
+  "note": "What the quick tier does not execute of the sources of the shipped library (src/), and why. tools/coverage_gate.py compares this list with a measurement and fails if they differ, in either direction; docs/testing.md, \"Source coverage\", says how to read a failure and how to update the list. An item names its code by the text of the source, not by a line number. The categories: compile-time (evaluated by the compiler only), unreachable (no input reaches it, by the argument of the entry), other-platform, deep-tier, defensive (kept for a caller the library does not have), not-yet (reachable, and not reached by a test of the quick tier). An entry without \"platforms\" holds wherever the gate runs.",
+  "excluded_tests": [
+    {"test": "library.symbols", "reason": "It lists the symbols of the library's objects and allows the nine exported ones only. The counters and the coverage mapping add symbols of their own (__llvm_profile_runtime_user, __covrec_...), so it fails in a coverage tree by construction."},
+    {"test": "library.fp_environment.round_up", "reason": "It calls the predicates in a thread that is outside the floating-point environment of the contract, where they are not exact and their error-free transformations are not error-free. What the library executes only there is not tested code: one outcome is (the entry expansions.scale.zero-behind-a-component)."},
+    {"test": "library.fp_environment.round_down", "reason": "It calls the predicates in a thread that is outside the floating-point environment of the contract, where they are not exact and their error-free transformations are not error-free. What the library executes only there is not tested code: one outcome is (the entry expansions.scale.zero-behind-a-component)."},
+    {"test": "library.fp_environment.round_toward_zero", "reason": "It calls the predicates in a thread that is outside the floating-point environment of the contract, where they are not exact and their error-free transformations are not error-free. What the library executes only there is not tested code: one outcome is (the entry expansions.scale.zero-behind-a-component)."},
+    {"test": "library.fp_environment.flush_to_zero", "reason": "It calls the predicates in a thread that is outside the floating-point environment of the contract, where they are not exact and their error-free transformations are not error-free. What the library executes only there is not tested code: one outcome is (the entry expansions.scale.zero-behind-a-component)."},
+    {"test": "library.fp_environment.denormals_are_zero", "reason": "It calls the predicates in a thread that is outside the floating-point environment of the contract, where they are not exact and their error-free transformations are not error-free. What the library executes only there is not tested code: one outcome is (the entry expansions.scale.zero-behind-a-component)."},
+    {"test": "library.fp_environment.flush_to_zero_and_denormals_are_zero", "reason": "It calls the predicates in a thread that is outside the floating-point environment of the contract, where they are not exact and their error-free transformations are not error-free. What the library executes only there is not tested code: one outcome is (the entry expansions.scale.zero-behind-a-component)."}
+  ],
+  "entries": [
+    {
+      "id": "constants.exactinit-loop",
+      "category": "compile-time",
+      "reason": "The loop of the 1996 exactinit(), run by the compiler: the two static_asserts behind it compare epsilon and splitter with its result. Nothing calls it at run time.",
+      "items": [
+        {"file": "src/constants.h", "function": "run_exactinit_loop", "not_called": true}
+      ]
+    },
+    {
+      "id": "guard.derivation",
+      "category": "compile-time",
+      "reason": "The lemmas of docs/proofs/input-domain.md, sections 2 and 3, as constexpr code: what is known of each value a first filter computes. The static_asserts behind them evaluate it and tie the floor and the power of each guard to the derivation. The guard at run time (filter_certifies(), holds(), holds_for_squares()) compares bit patterns and calls none of these.",
+      "items": [
+        {"file": "src/filter_guard.h", "function": "larger", "not_called": true},
+        {"file": "src/filter_guard.h", "function": "bounded_difference", "not_called": true},
+        {"file": "src/filter_guard.h", "function": "free_difference", "not_called": true},
+        {"file": "src/filter_guard.h", "function": "sum", "not_called": true},
+        {"file": "src/filter_guard.h", "function": "product", "not_called": true},
+        {"file": "src/filter_guard.h", "function": "absolute", "not_called": true},
+        {"file": "src/filter_guard.h", "function": "orient2d_filter", "not_called": true},
+        {"file": "src/filter_guard.h", "function": "orient3d_filter", "not_called": true},
+        {"file": "src/filter_guard.h", "function": "incircle_filter", "not_called": true},
+        {"file": "src/filter_guard.h", "function": "insphere_filter", "not_called": true},
+        {"file": "src/filter_guard.h", "function": "sound", "not_called": true},
+        {"file": "src/filter_guard.h", "function": "needed_floor", "not_called": true}
+      ]
+    },
+    {
+      "id": "guard.third-is-exact",
+      "category": "compile-time",
+      "reason": "Checks, for every value an exponent field can have, that third() is the division by 3 it stands for. Evaluated by the static_assert behind it.",
+      "items": [
+        {"file": "src/filter_guard.h", "function": "third_is_exact", "not_called": true}
+      ]
+    },
+    {
+      "id": "integer-stage.derivation",
+      "category": "compile-time",
+      "reason": "The bounds of docs/proofs/integer-stage.md, section 3, as constexpr code: how many bits each kind of intermediate needs, and how many limbs its tier gives it. The static_asserts behind them evaluate them for every tier and every width. magnitude_bits() and limbs_of() are also called at run time by the checks of the checked build (SHEWCHUK_INTEGER_STAGE_CHECKED, a build of the tests: integer_stage.checked), which the shipped library compiles to nothing.",
+      "items": [
+        {"file": "src/integer_stage.h", "function": "magnitude_bits", "not_called": true},
+        {"file": "src/integer_stage.h", "function": "limbs_of", "not_called": true},
+        {"file": "src/integer_stage.h", "function": "tier_holds_every_intermediate", "not_called": true},
+        {"file": "src/integer_stage.h", "function": "limbs_for_width_is_right", "not_called": true},
+        {"file": "src/integer_stage.h", "function": "every_tier_holds_its_limit", "not_called": true},
+        {"file": "src/integer_stage.h", "function": "dispatch_thresholds_are_right", "not_called": true}
+      ]
+    },
+    {
+      "id": "predicates.error-constant-grid",
+      "category": "compile-time",
+      "reason": "Whether an error-bound constant is a multiple of 2^-160, which the proof of the floating-point domain needs (docs/proofs/input-domain.md, section 5). Evaluated by the static_asserts behind them, for every constant.",
+      "items": [
+        {"file": "src/predicates.cpp", "function": "is_integer_below_2_to_112", "not_called": true},
+        {"file": "src/predicates.cpp", "function": "on_error_constant_grid", "not_called": true}
+      ]
+    },
+    {
+      "id": "fp-environment.mxcsr-on-arm64",
+      "category": "other-platform",
+      "platforms": ["macos-arm64"],
+      "reason": "The table for MXCSR, the control register of x86. On arm64 shewchuk_fp_environment() reads FPCR and calls fp_environment_of_fpcr(); this function is compiled, its static_assert evaluates it, and nothing calls it. The leg of the CI, on x86-64, executes it. library.fp_environment_function.default checks both tables bit by bit on every target, in the test's own copy of the header.",
+      "items": [
+        {"file": "src/fp_environment_bits.h", "function": "fp_environment_of_mxcsr", "not_called": true}
+      ]
+    },
+    {
+      "id": "fp-environment.fpcr-on-x86-64",
+      "category": "other-platform",
+      "platforms": ["linux-x86_64"],
+      "reason": "The table for FPCR, the control register of arm64. On x86 shewchuk_fp_environment() reads MXCSR and calls fp_environment_of_mxcsr(); this function is compiled, its static_assert evaluates it, and nothing calls it. On the development machine, an arm64 Mac, it is executed with every outcome of its conditions. library.fp_environment_function.default checks both tables bit by bit on every target, in the test's own copy of the header.",
+      "items": [
+        {"file": "src/fp_environment_bits.h", "function": "fp_environment_of_fpcr", "not_called": true}
+      ]
+    },
+    {
+      "id": "fp-environment.mxcsr-reserved-bit",
+      "category": "defensive",
+      "platforms": ["linux-x86_64"],
+      "reason": "A bit of MXCSR that this file does not know makes the answer \"unknown\". No test can set one: bits 16 to 31 are reserved, and the processor refuses a write that sets one of them with a general-protection fault. The line is there for a control bit of a later processor. library.fp_environment_function.default calls the function with every single bit, the reserved ones included, in the test's own copy of the header.",
+      "items": [
+        {"file": "src/fp_environment_bits.h", "function": "fp_environment_of_mxcsr", "branch": "(mxcsr & ~known) != 0", "never": "true"}
+      ]
+    },
+    {
+      "id": "expansions.scale.zero-behind-a-component",
+      "category": "unreachable",
+      "reason": "The last component Q of the product is zero behind a component that was written. In the default floating-point environment that cannot be: Q is the rounded sum of the high part of e[i] * b and of a carry, and the carry is smaller in magnitude, because in the expansions this function is handed the components below e[i] add up to less than |e[i]| by a margin (they are strongly nonoverlapping: the paper's Theorems 12, 13 and 19 with Corollary 22, which docs/exactness.md lists as inherited). So Q is zero only if nothing was written. This is an argument, not a derivation of this repository; observed with it: no call of the quick tier in the default environment and no input of the fuzzing runs has the outcome (docs/testing.md, \"The routes it reaches\"). Under directed rounding the transformations are not error-free and it occurs: library.fp_environment.round_up and .round_down execute it, which is why the tests that leave the default environment are not part of the measurement.",
+      "items": [
+        {"file": "src/predicates.cpp", "function": "scale_expansion_zeroelim", "branch": "(hindex == 0)", "never": "false"}
+      ]
+    },
+    {
+      "id": "guard.power-3-in-holds",
+      "category": "defensive",
+      "reason": "holds() and difference_bound_exponent() are written for a guard of any power of D. The library calls holds() with the guards of orient3d (power 1) and of incircle (power 2), and difference_bound_exponent() only from holds_for_squares() with the guard of insphere (power 3): insphere takes its bound from the lifted coordinates with every compiler. So the branch of holds() for power 3 has no caller, and difference_bound_exponent() is asked for no other power. The guard is a constant at every call.",
+      "items": [
+        {"file": "src/filter_guard.h", "function": "difference_bound_exponent", "branch": "g.power == 3", "never": "false"},
+        {"file": "src/filter_guard.h", "function": "holds", "branch": "g.power == 3", "never": "true"},
+        {"file": "src/filter_guard.h", "function": "holds", "lines": ["limit = (1022 + difference_bound_exponent(g, e)) << 52;"]}
+      ]
+    },
+    {
+      "id": "integer-stage.request.never-the-default",
+      "category": "defensive",
+      "reason": "The functions of the integer stage that take a Request are called with prefer_floating_point (orient2d_outside_window(), the three *_guard_failed()) and with always_exact (orient2d_exact()). A caller that wants the default request calls the function without a Request, which is where this code ends: the request is never the default one here. integer_stage.unit passes each of the three requests, in its own copy of the header.",
+      "items": [
+        {"file": "src/integer_stage.h", "macro": "SHEWCHUK_INTEGER_STAGE_OTHER_REQUESTS", "branch": "request != Request::exact_or_floating_point", "never": "false"}
+      ]
+    },
+    {
+      "id": "integer-stage.request.all-zero",
+      "category": "unreachable",
+      "reason": "All coordinates zero under prefer_floating_point. The library makes that request in orient2d_outside_window() and in the three *_guard_failed(). The first is not reached with all coordinates zero: the error bound is then +0 and every difference is zero, which shewchuk_orient2d() decides in its branch for two zero products. The other three are reached only if filter_certifies() held, that is |det| > errbound >= 0, and with all coordinates zero det is zero. integer_stage.unit makes the request with all coordinates zero, in its own copy of the header.",
+      "items": [
+        {"file": "src/integer_stage.h", "macro": "SHEWCHUK_INTEGER_STAGE_OTHER_REQUESTS", "branch": "s.width != 0", "never": "false"}
+      ]
+    },
+    {
+      "id": "integer-stage.request.always-exact-is-wide",
+      "category": "unreachable",
+      "reason": "A width that a fast tier holds under always_exact. Only orient2d_exact() makes that request, and orient2dadapt() calls it only if the estimate of stage B is not finite, which needs Split() to overflow on a difference of 2^996 or more, so a coordinate of 2^995 or more (docs/proofs/input-domain.md, section 4). orient2dadapt() is entered inside the floating-point domain, where no coordinate is that large, or with the error bound of the first test inside its window, where both products are finite and one of them is not zero. Were the width 317 or less, the lowest set bit of every coordinate would be 2^679 or more, every difference that is not zero would be 2^679 or more, and no product of two differences could be finite without being zero. So the width is more than 317, and the wide tier decides every such call. integer_stage.unit makes the request at every width, in its own copy of the header.",
+      "items": [
+        {"file": "src/integer_stage.h", "macro": "SHEWCHUK_INTEGER_STAGE_OTHER_REQUESTS", "branch": "!tier_accepts(num_tiers, s.width)", "never": "false"}
+      ]
+    },
+    {
+      "id": "not-finite.orient2d_exact",
+      "category": "unreachable",
+      "reason": "The integer stage answers not_finite only for a coordinate that is an infinity or a NaN, and orient2d_exact() gets finite coordinates. Its only caller, orient2dadapt(), is entered either with the error bound of the first test inside its window, which makes both products, so all four differences, so all six coordinates finite; or behind the integer stage's `refused`, which it answers for finite coordinates only (docs/proofs/input-domain.md, section 6). A coordinate that is not finite ends in orient2d_outside_window(), whose return of this kind is executed.",
+      "items": [
+        {"file": "src/predicates.cpp", "function": "orient2d_exact", "branch": "sign == integer_stage::not_finite", "never": "true"},
+        {"file": "src/predicates.cpp", "function": "orient2d_exact", "lines": ["SHEWCHUK_PATH_HIT(SHEWCHUK_PATH_NOT_FINITE);", "return not_a_number();"]}
+      ]
+    },
+    {
+      "id": "not-finite.orient2d_after_stage_c",
+      "category": "unreachable",
+      "reason": "As for orient2d_exact(): the only caller of orient2d_after_stage_c() is orient2dadapt(), which is entered with finite coordinates only, and the integer stage answers not_finite for no finite input (docs/proofs/input-domain.md, section 6).",
+      "items": [
+        {"file": "src/predicates.cpp", "function": "orient2d_after_stage_c", "branch": "sign == integer_stage::not_finite", "never": "true"},
+        {"file": "src/predicates.cpp", "function": "orient2d_after_stage_c", "lines": ["SHEWCHUK_PATH_HIT(SHEWCHUK_PATH_NOT_FINITE);", "return not_a_number();"]}
+      ]
+    },
+    {
+      "id": "not-finite.orient3d_guard_failed",
+      "category": "unreachable",
+      "reason": "orient3d_guard_failed() is called only if filter_certifies() held, which is true only for a finite det and a finite error bound. A coordinate that is an infinity or a NaN makes a difference, and with it the permanent and the error bound, an infinity or a NaN: every difference is a factor of a term of the permanent, and the terms cannot cancel (they are products of absolute values). So filter_certifies() is false for such a call, and it ends in orient3d_after_filter(), whose return of this kind is executed. The integer stage answers not_finite for no other input (docs/proofs/input-domain.md, section 6).",
+      "items": [
+        {"file": "src/predicates.cpp", "function": "orient3d_guard_failed", "branch": "sign == integer_stage::not_finite", "never": "true"},
+        {"file": "src/predicates.cpp", "function": "orient3d_guard_failed", "lines": ["SHEWCHUK_PATH_HIT(SHEWCHUK_PATH_NOT_FINITE);", "return not_a_number();"]}
+      ]
+    },
+    {
+      "id": "not-finite.incircle_guard_failed",
+      "category": "unreachable",
+      "reason": "incircle_guard_failed() is called only if filter_certifies() held, which is true only for a finite det and a finite error bound. A coordinate that is an infinity or a NaN makes a difference, and with it the permanent and the error bound, an infinity or a NaN: every difference is a factor of a term of the permanent, and the terms cannot cancel (they are products of absolute values and of sums of squares). So filter_certifies() is false for such a call, and it ends in incircle_after_filter(), whose return of this kind is executed. The integer stage answers not_finite for no other input (docs/proofs/input-domain.md, section 6).",
+      "items": [
+        {"file": "src/predicates.cpp", "function": "incircle_guard_failed", "branch": "sign == integer_stage::not_finite", "never": "true"},
+        {"file": "src/predicates.cpp", "function": "incircle_guard_failed", "lines": ["SHEWCHUK_PATH_HIT(SHEWCHUK_PATH_NOT_FINITE);", "return not_a_number();"]}
+      ]
+    },
+    {
+      "id": "not-finite.insphere_guard_failed",
+      "category": "unreachable",
+      "reason": "insphere_guard_failed() is called only if filter_certifies() held, which is true only for a finite det and a finite error bound. A coordinate that is an infinity or a NaN makes a difference, and with it the permanent and the error bound, an infinity or a NaN: every difference is a factor of a term of the permanent, and the terms cannot cancel (they are products of absolute values and of sums of squares). So filter_certifies() is false for such a call, and it ends in insphere_after_filter(), whose return of this kind is executed. The integer stage answers not_finite for no other input (docs/proofs/input-domain.md, section 6).",
+      "items": [
+        {"file": "src/predicates.cpp", "function": "insphere_guard_failed", "branch": "sign == integer_stage::not_finite", "never": "true"},
+        {"file": "src/predicates.cpp", "function": "insphere_guard_failed", "lines": ["SHEWCHUK_PATH_HIT(SHEWCHUK_PATH_NOT_FINITE);", "return not_a_number();"]}
+      ]
+    }
+  ]
+}

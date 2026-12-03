@@ -21,6 +21,7 @@ the check can fail.
 | is meant to make something faster | [the benchmark rule](#the-benchmark-rule) |
 | rearranges code and changes no returned value | [refactoring only](#refactoring-only) |
 | changes the test generators, or is meant to change returned values | [the recorded hashes](#the-recorded-hashes) |
+| adds or changes code in `src/`, or removes a test | [the coverage list](#the-coverage-list) |
 
 A change can be of several kinds; then each applies. `reference/predicates.c`
 is the pristine 1996 file and is never edited.
@@ -129,6 +130,33 @@ platform tested.
   tier, and the corpus hash they were recorded for. With another corpus
   `library.metamorphic.<predicate>` fails and prints the values to record:
   record them together with those of `tests/corpus.h`.
+
+## The coverage list
+
+New code in `src/` comes with the test of the quick tier that executes it, or
+with an entry in `tests/coverage/uncovered.json` that says why no test does.
+The leg `linux clang coverage` of the CI measures which functions, lines and
+outcomes of conditions of the shipped library the quick tier does not
+execute, and fails unless they are exactly the items of that list
+([docs/testing.md](docs/testing.md#source-coverage)):
+
+- code that is not executed and not on the list fails it. That is new code
+  without a test, and also a test that was removed or changed and was the
+  only one to reach something;
+- an entry of the list whose code is executed fails it: the entry goes;
+- an entry names its code by the text of the source. After an edit of a
+  listed line, or of the declaration of its function, the entry names the
+  new text; `coverage.list` checks that in every leg, without a compiler.
+
+`python3 tools/coverage_gate.py run --build <coverage tree> --update` writes
+the list as the measurement has it, with a new entry for each new item. A new
+entry has no category and no reason, and the list is not valid until it has
+both: one of `compile-time`, `unreachable`, `other-platform`, `deep-tier`,
+`defensive`, `not-yet`, and a reason that a reader can check against the
+code. "Not reached yet" is a reason only together with what would reach it.
+The job's artifact has the same proposal, for a change made without clang.
+Executed is not tested: the list says what no test can have checked, and
+nothing about what the tests check of the rest.
 
 ## Issues and pull requests
 
