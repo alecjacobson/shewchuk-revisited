@@ -52,7 +52,8 @@ the list has the same items:
 
   not compiled    a function that the compiler makes no code for: a template
                   that nothing instantiates, a member of a class template
-                  that nothing uses, a lambda that nothing calls.
+                  that nothing uses (also a copy constructor whose every
+                  copy the compiler leaves out), a lambda that nothing calls.
   not called      a function that has code and is never entered, in any
                   instantiation. Its lines and conditions are not listed
                   again.
@@ -1131,7 +1132,7 @@ class Measurement:
             function = None
         if item.get("not_called") or item.get("not_compiled"):
             if not function.records:
-                return first, "the compiler makes no code for it: nothing instantiates it"
+                return first, "the compiler makes no code for it"
             if not function.executed:
                 return first, "the compiler makes code for it, and it is not entered"
             return first, ("it is entered (%s)" % ", ".join(
@@ -1256,8 +1257,8 @@ def describe_item(item):
     if "macro" in item and kind_of(item) in ("not_compiled", "not_called", "instantiation"):
         where = "%s, the functions that the macro %s writes" % (item.get("file"), item["macro"])
     if item.get("not_compiled"):
-        return ("%s: no code: nothing instantiates it, so the compiler makes no code and no "
-                "counters for it" % where)
+        return ("%s: no code: the compiler makes none for it (nothing uses this template or "
+                "lambda), so it has no counters" % where)
     if item.get("not_called"):
         return "%s: never called" % where
     if "instantiation" in item:
@@ -1631,11 +1632,13 @@ def objects_identity(tree):
 
 def require_objects_of_the_run(tree, work):
     """The profiles of a run say something about the objects that the tests
-    of that run executed, and about no others. llvm-cov does not hold that:
-    given the profile of another build it leaves a function that changed out
-    with a warning, or counts it as never called without one, depending on
-    one bit of the function's hash. So the run records its objects, and what
-    reads its profiles later (--reuse, `controls`) requires the same ones."""
+    of that run executed, and about no others. llvm-cov does not hold that.
+    Given the profile of another build it exits with status 0 and leaves a
+    function that changed out with a warning (LLVM 22), or counts it as
+    never called with no warning at all (seen with LLVM 20.1 and with Apple
+    clang 21 for one of three edits tried, when the object was older than
+    the profile). So the run records its objects, and what reads its
+    profiles later (--reuse, `controls`) requires the same ones."""
     path = os.path.join(work, "objects.json")
     if not os.path.isfile(path):
         raise GateError("%s has no record of a whole run: run the tests (without --reuse)"
@@ -2013,7 +2016,9 @@ def command_run(arguments):
         raise GateError("no test wrote a profile: is %s a coverage tree?" % build)
     measurement = measure(tree, profiles, store, "all")
     measured = measurement.items()
-    unlisted, stale = compare(document, measured, platform)
+    # (--report-only compares nothing: the platform may be one without a list.)
+    unlisted, stale = ([], []) if arguments.report_only else compare(
+        document, measured, platform)
     partly = measurement.partly_executed()
 
     print()
@@ -2036,7 +2041,7 @@ def command_run(arguments):
     compiled = sum(1 for function in measurement.functions.values() if function.records)
     print("function bodies in the tokens of the two translation units: %d in %s, %d of them "
           "with code and counters" % (len(measurement.functions), GATED_PREFIX, compiled))
-    print("not executed: %d functions without code (never instantiated), %d functions never "
+    print("not executed: %d functions without code (templates that nothing uses), %d never "
           "called, %d instantiations never called (of %d, of %d templates), %d runs of lines "
           "(%d lines), %d outcomes of conditions, %d parts of lines: %d items"
           % (kinds.get("not_compiled", 0), kinds.get("not_called", 0),
@@ -2057,6 +2062,7 @@ def command_run(arguments):
         "platform": platform,
         "compiler": "%s %s" % (tree["cxx_compiler_id"], tree["cxx_compiler_version"]),
         "whole_quick_tier": not selection,
+        "compared_with_the_list": not arguments.report_only,
         "tests": [{"name": r["name"], "status": r["status"], "seconds": r["seconds"],
                    "profiles": len(r["profiles"])} for r in results] + left_out,
         "summary": measurement.summary,
@@ -2166,7 +2172,7 @@ def command_run(arguments):
         print("%s executes every function, every line and every outcome of a condition that "
               "the compiler made code for in %s, except the %d items of the list that hold on "
               "%s, and it executes none of those. %d of the %d function bodies that the "
-              "preprocessor keeps there have no code (nothing instantiates them); they are "
+              "preprocessor keeps there have no code (nothing uses the template); they are "
               "among the items. Not seen: code that an #if leaves out; which outcomes one "
               "instantiation of a template has; a condition that is an operand of & or | "
               "(docs/testing.md, \"What it cannot show\")."
@@ -2502,8 +2508,8 @@ def main():
         return 1
     except GateError as error:
         sys.stdout.flush()
-        print("coverage_gate.py: NOT MEASURED (a failure of the tooling, not a finding about "
-              "the tests): %s" % error, file=sys.stderr)
+        print("coverage_gate.py: NOT MEASURED (this says nothing about the tests): %s" % error,
+              file=sys.stderr)
         return 2
     except Exception:   # an error of this script: not a finding either
         sys.stdout.flush()

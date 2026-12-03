@@ -2046,8 +2046,9 @@ entry holds on both.
   text still stands in the source is checked everywhere, by `coverage.list`.
 - The Mac half is that of a processor with FEAT_AFP (an Apple M4). On a
   processor without it the test that sets `FPCR.AH` reports itself as
-  skipped, the outcome it executes is missing, and the gate reports an item
-  that is not on the list. The key `macos-arm64` does not express that.
+  skipped, so the outcome it executes would be missing and the gate would
+  report an item that is not on the list. The key `macos-arm64` does not
+  express that, and it was not tried on such a machine.
 - On any other platform `run` stops and says that the list was not recorded
   there (`--report-only` measures without comparing).
 

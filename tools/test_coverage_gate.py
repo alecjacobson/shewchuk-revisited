@@ -162,9 +162,9 @@ def test_tools(tree, directory):
     check(said is not None and "llvm-cov warns" in said and "--reuse" in said and
           ("mismatched data" in said or "out of date" in said),
           "llvm-cov with the profile of another build is a failure of the tooling: %r" % said)
-    # The gate does not rely on that warning (llvm-cov has none if the object
-    # is older than the profile and one bit of the function's hash differs):
-    # a run records its objects, and its profiles are read with those only.
+    # The gate does not rely on that warning (llvm-cov does not always give
+    # one: require_objects_of_the_run() says what was seen). A run records
+    # its objects, and its profiles are read with those objects only.
     tree_of_sample = {"objects": [os.path.join(directory, "sample")]}
     with open(os.path.join(directory, "objects.json"), "w", encoding="utf-8") as handle:
         json.dump(gate.objects_identity(tree_of_sample), handle)
@@ -619,7 +619,7 @@ def test_sample(export, tokens, demangle, label):
     unlisted, stale = gate.compare(changed, measured, platform)
     check([item for _, item in stale] == [no_code] and len(unlisted) == 1 and
           unlisted[0][0].get("not_compiled") and
-          measurement.locate(no_code)[1].startswith("the compiler makes no code for it"),
+          measurement.locate(no_code)[1] == "the compiler makes no code for it",
           "%s: an entry that says \"never called\" of a function without code is reported: %r"
           % (label, measurement.locate(no_code)))
 
