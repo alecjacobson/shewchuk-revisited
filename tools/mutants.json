@@ -3002,8 +3002,8 @@
       "edits": [
         {
           "file": "src/predicates.cpp",
-          "find": "SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_SIGN_FIRST\nint shewchuk_orient3d_sign(",
-          "replace": "SHEWCHUK_ALIGNED_SIGN_FIRST\nint shewchuk_orient3d_sign("
+          "find": "SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_SIGN\nint shewchuk_orient3d_sign(",
+          "replace": "SHEWCHUK_ALIGNED_SIGN\nint shewchuk_orient3d_sign("
         },
         {
           "file": "src/predicates.cpp",
@@ -3012,8 +3012,8 @@
         },
         {
           "file": "src/predicates.cpp",
-          "find": "SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_SIGN\nint shewchuk_insphere_sign(",
-          "replace": "SHEWCHUK_ALIGNED_SIGN\nint shewchuk_insphere_sign("
+          "find": "SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_INSPHERE_SIGN\nint shewchuk_insphere_sign(",
+          "replace": "SHEWCHUK_ALIGNED_INSPHERE_SIGN\nint shewchuk_insphere_sign("
         },
         {
           "file": "src/predicates.cpp",

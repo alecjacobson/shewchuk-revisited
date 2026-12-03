@@ -1026,13 +1026,14 @@ Not arithmetic:
   the library's object is byte for byte the one without the attribute, and
   with GCC 16 every function has the instructions it has without it. The
   reason is speed ([benchmarking.md](benchmarking.md#link-placement)).
-- With clang the three `shewchuk_<name>_sign()` that call their predicate
-  start on a multiple of 16 bytes and `shewchuk_orient2d_sign()` on a
-  multiple of 32 (`SHEWCHUK_ALIGNED_SIGN_CALL`,
-  `SHEWCHUK_ALIGNED_SIGN_INLINED`), and `shewchuk_orient2d_sign()` is
-  defined behind the other three. Again where code lies and not what it is:
-  every function has the instructions it has without the attributes and in
-  the other order (compared with Apple clang 21 and LLVM 22, for arm64 and
-  for x86-64, and with GCC 16 for arm64, which gets no attribute). The
-  reason is speed
+- With clang `shewchuk_insphere_sign()` starts on a multiple of 32 bytes
+  and the other three `shewchuk_<name>_sign()` on a multiple of 16
+  (`SHEWCHUK_ALIGNED_INSPHERE_SIGN`, `SHEWCHUK_ALIGNED_SIGN`), and
+  `shewchuk_orient2d_sign()` is defined behind the other three. Again where
+  code lies and not what it is: every function but those four has the
+  instructions it has on `main`, where the four are in the order of the
+  header and have no such attribute (compared function by function with
+  Apple clang 21 and LLVM 22, for arm64 and for x86-64, and with GCC 16 for
+  arm64, which gets no attribute; the four differ in their conversion,
+  which is this change). The reason is speed
   ([benchmarking.md](benchmarking.md#the-sign-returning-functions)).
