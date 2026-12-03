@@ -1371,6 +1371,14 @@ def judge(budgets, measurement, required):
             have, want = header[language][field], wanted[language][field]
             if have is None and field == "macros":
                 lines.append(f"header as {language}: macros not listed by this compiler")
+            elif have != want and isinstance(have, list):
+                new, gone = sorted(set(have) - set(want)), sorted(set(want) - set(have))
+                failures.append(
+                    f"the header as {'C' if language == 'c' else 'C++'}: {field} are not the "
+                    f"recorded ones; {len(new)} new" + (f" ({', '.join(new[:8])}"
+                                                        f"{', ...' if len(new) > 8 else ''})"
+                                                        if new else "")
+                    + f"; {len(gone)} gone" + (f" ({', '.join(gone[:8])})" if gone else ""))
             elif have != want:
                 failures.append(f"the header as {'C' if language == 'c' else 'C++'}: {field} "
                                 f"{have}, recorded {want}")

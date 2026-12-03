@@ -436,7 +436,8 @@ class Gate(unittest.TestCase):
         verdict, text = self.verdict(file, made)
         self.assertEqual(verdict, "failed")
         self.assertIn("the header as C++: lines 52, recorded 15", text)
-        self.assertIn("the header as C: macros ['M', 'min'], recorded ['M']", text)
+        self.assertIn("the header as C: macros are not the recorded ones; 1 new (min); 0 gone",
+                      text)
         # A compiler that cannot list macros is not held to the list.
         made = measurement()
         made["header"]["c"]["macros"] = made["header"]["cxx"]["macros"] = None
