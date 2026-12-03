@@ -89,8 +89,8 @@
 #if __has_warning("-Wnan-infinity-disabled")
 #pragma clang diagnostic push
 #pragma clang diagnostic error "-Wnan-infinity-disabled"
-static_assert(__builtin_nan("") != 0.0, "-fno-honor-nans: refused. Put -fno-fast-math behind it");
-static_assert(__builtin_inf() > 0.0, "-fno-honor-infinities: refused. Put -fno-fast-math behind it");
+static_assert(__builtin_isnan(__builtin_nan("")), "-fno-honor-nans: put -fno-fast-math behind it");
+static_assert(__builtin_isinf(__builtin_inf()), "-fno-honor-infinities: put -fno-fast-math behind");
 #pragma clang diagnostic pop
 #endif
 #endif

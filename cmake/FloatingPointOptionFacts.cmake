@@ -66,7 +66,7 @@ endfunction()
 function(shewchuk_fp_compiler_modes syntax_out macros_out include_out kind)
   if(kind STREQUAL "msvc")
     set(${syntax_out} /nologo /std:c++20 /Zs PARENT_SCOPE)
-    set(${macros_out} /nologo /std:c++20 /EP /PD PARENT_SCOPE)
+    set(${macros_out} /nologo /std:c++20 /EP PARENT_SCOPE)
     set(${include_out} "/I" PARENT_SCOPE)
   else()
     # -Wno-error, behind every other option: a warning that the build's flags
@@ -78,12 +78,25 @@ function(shewchuk_fp_compiler_modes syntax_out macros_out include_out kind)
 endfunction()
 
 # shewchuk_fp_predefined_macros(<out> <cxx> <kind> <empty source> <options>...)
-# The predefined macros as a sorted list of "NAME VALUE", or the one entry
-# "NOT-ACCEPTED <first line of the compiler's message>" if the compiler does
-# not take the options.
+# The predefined macros as a sorted list of "NAME VALUE" (GCC and clang: all
+# of them; MSVC: the five that name its floating-point model), or the one
+# entry "NOT-ACCEPTED <first line of the compiler's message>" if the compiler
+# does not take the options.
 function(shewchuk_fp_predefined_macros out cxx kind empty)
   shewchuk_fp_compiler_modes(syntax_only print_macros include_flag "${kind}")
-  execute_process(COMMAND "${cxx}" ${ARGN} ${print_macros} "${empty}"
+  set(source "${empty}")
+  if(kind STREQUAL "msvc")
+    # MSVC does not list its macros. The ones that say which floating-point
+    # model is selected are asked by name: a line of the probe comes back as
+    # "NAME" VALUE, or as "NAME" NAME where the macro is not defined.
+    set(source "${empty}.macros.cpp")
+    set(probe "")
+    foreach(name _M_FP_PRECISE _M_FP_STRICT _M_FP_FAST _M_FP_EXCEPT _M_FP_CONTRACT)
+      string(APPEND probe "\"${name}\" ${name}\n")
+    endforeach()
+    file(WRITE "${source}" "${probe}")
+  endif()
+  execute_process(COMMAND "${cxx}" ${ARGN} ${print_macros} "${source}"
     OUTPUT_VARIABLE output ERROR_VARIABLE errors RESULT_VARIABLE result)
   if(NOT result EQUAL 0)
     string(REGEX REPLACE "[\r\n].*$" "" first_line "${errors}${output}")
@@ -95,12 +108,24 @@ function(shewchuk_fp_predefined_macros out cxx kind empty)
   string(REGEX REPLACE "[][;\t]" " " output "${output}")
   string(REGEX REPLACE "\r?\n" ";" lines "${output}")
   set(macros "")
+  set(asked 0)
   foreach(line IN LISTS lines)
     if(line MATCHES "^#define +([^ ]+) ?(.*)$")
       # Always "NAME VALUE" with one space, also for a macro without a value.
       list(APPEND macros "${CMAKE_MATCH_1} ${CMAKE_MATCH_2}")
+    elseif(line MATCHES "^\"([A-Za-z0-9_]+)\" +(.*)$")
+      math(EXPR asked "${asked} + 1")
+      set(asked_name "${CMAKE_MATCH_1}")
+      string(STRIP "${CMAKE_MATCH_2}" asked_value)
+      if(NOT asked_name STREQUAL asked_value)
+        list(APPEND macros "${asked_name} ${asked_value}")
+      endif()
     endif()
   endforeach()
+  if(kind STREQUAL "msvc" AND asked EQUAL 5)
+    # Asked and answered: none of the five defined is an answer too.
+    list(APPEND macros "(asked) _M_FP_PRECISE _M_FP_STRICT _M_FP_FAST _M_FP_EXCEPT _M_FP_CONTRACT")
+  endif()
   if(NOT macros)
     # A compiler that ignores the request (an option it does not know is a
     # warning for some) must not read as "no macro changes".

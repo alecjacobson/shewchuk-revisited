@@ -15,7 +15,7 @@
 # the project's options and then one more. -ffast-math in that place defines
 # __FAST_MATH__ and was always refused; -ffinite-math-only alone was not.
 #
-# Three lists of command lines; STRICT stands for the project's options, as
+# Three lists of command lines; {strict} stands for the project's options, as
 # the configuration gave them to this script:
 #   refused    the compiler must stop at the library's guard. An entry is
 #              "<options>=><part of the expected message>";
@@ -34,6 +34,10 @@
 # Prints a line starting with "SKIPPED:" and exits successfully for a kind of
 # compiler that has no such option; the test that runs this script declares
 # that line as its skip marker.
+
+# A quoted argument of if() is a string and never the name of a variable
+# (the default of a script only from CMake 4 on).
+cmake_policy(SET CMP0054 NEW)
 
 set(finite_error "the predicates lose their contract for a NaN or infinite coordinate")
 set(nan_error "use of NaN is undefined behavior due to the currently enabled floating-point options")
@@ -89,25 +93,25 @@ if("${probe_output}${probe_errors}" MATCHES "this compiler has -Wnan-infinity-di
 endif()
 
 set(refused
-  "STRICT -ffinite-math-only=>${finite_error}"
+  "{strict} -ffinite-math-only=>${finite_error}"
   "-ffinite-math-only=>${finite_error}")
 set(compiles
-  "STRICT"
-  "-ffinite-math-only STRICT")
+  "{strict}"
+  "-ffinite-math-only {strict}")
 set(probed "")
 if(honor_result EQUAL 0)
   message(STATUS "this compiler has -fno-honor-nans and -fno-honor-infinities")
   list(APPEND refused
-    "STRICT -fno-honor-nans -fno-honor-infinities=>${finite_error}")
+    "{strict} -fno-honor-nans -fno-honor-infinities=>${finite_error}")
   list(APPEND compiles
-    "-fno-honor-nans -fno-honor-infinities STRICT"
-    "STRICT -fno-honor-nans -fhonor-nans -fno-honor-infinities -fhonor-infinities")
+    "-fno-honor-nans -fno-honor-infinities {strict}"
+    "{strict} -fno-honor-nans -fhonor-nans -fno-honor-infinities -fhonor-infinities")
   set(probed
-    "STRICT -fno-honor-nans=>${nan_error}"
-    "STRICT -fno-honor-infinities=>${infinity_error}"
+    "{strict} -fno-honor-nans=>${nan_error}"
+    "{strict} -fno-honor-infinities=>${infinity_error}"
     # __FINITE_MATH_ONLY__ is 0 again, and one of the two assumptions is left.
-    "STRICT -ffinite-math-only -fhonor-nans=>${infinity_error}"
-    "STRICT -ffinite-math-only -fhonor-infinities=>${nan_error}")
+    "{strict} -ffinite-math-only -fhonor-nans=>${infinity_error}"
+    "{strict} -ffinite-math-only -fhonor-infinities=>${nan_error}")
   if(has_diagnostic)
     message(STATUS "and the diagnostic -Wnan-infinity-disabled: each of the two is refused alone")
   else()
@@ -127,7 +131,7 @@ function(try_flags entry)
   separate_arguments(extra_list NATIVE_COMMAND "${extra}")
   set(command_line "")
   foreach(argument IN LISTS extra_list)
-    if(argument STREQUAL "STRICT")
+    if(argument STREQUAL "{strict}")
       list(APPEND command_line ${strict})
     else()
       list(APPEND command_line "${argument}")
@@ -145,7 +149,7 @@ function(try_flags entry)
   else()
     set(outcome refused PARENT_SCOPE)
   endif()
-  string(REPLACE "STRICT" "${STRICT}" flags_text "${extra}")
+  string(REPLACE "{strict}" "${STRICT}" flags_text "${extra}")
   set(flags_tried "${flags_text}" PARENT_SCOPE)
   set(compiler_output "${output}${errors}" PARENT_SCOPE)
 endfunction()

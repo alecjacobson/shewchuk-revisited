@@ -105,7 +105,14 @@ endif()
 #                                  linked into the scan;
 #   shewchuk_scan_object_<index>   both objects of the library under their
 #                                  own names, linked into nothing: compared
-#                                  byte for byte with the control's.
+#                                  byte for byte with the control's. Not with
+#                                  MSVC, whose objects carry the time and the
+#                                  place of their compilation: no two are the
+#                                  same file.
+set(scan_compares_objects ON)
+if(SHEWCHUK_FP_COMPILER_KIND STREQUAL "msvc")
+  set(scan_compares_objects OFF)
+endif()
 set(scan_empty "${scan_dir}/empty.cpp")
 file(WRITE "${scan_empty}" "")
 shewchuk_fp_predefined_macros(scan_control_macros "${CMAKE_CXX_COMPILER}"
@@ -151,9 +158,16 @@ function(shewchuk_add_scan_row index options_text)
       shewchuk_${predicate}=shewchuk_scan_${index}_${predicate}
       shewchuk_${predicate}_sign=shewchuk_scan_${index}_${predicate}_sign)
   endforeach()
-  add_library(shewchuk_scan_object_${index} OBJECT "${unguarded}"
-    "${PROJECT_SOURCE_DIR}/src/fp_environment.cpp")
-  foreach(target shewchuk_scan_${index} shewchuk_scan_object_${index})
+  set(row_targets shewchuk_scan_${index})
+  if(scan_compares_objects)
+    add_library(shewchuk_scan_object_${index} OBJECT "${unguarded}"
+      "${PROJECT_SOURCE_DIR}/src/fp_environment.cpp")
+    list(APPEND row_targets shewchuk_scan_object_${index})
+    list(APPEND scan_object_arguments --objects ${index}
+      "$<TARGET_OBJECTS:shewchuk_scan_object_${index}>")
+    set(scan_object_arguments "${scan_object_arguments}" PARENT_SCOPE)
+  endif()
+  foreach(target IN LISTS row_targets)
     target_include_directories(${target} PRIVATE
       "${PROJECT_SOURCE_DIR}/include" "${PROJECT_SOURCE_DIR}/src")
     # The project's options, and the row's behind them. SHELL: keeps CMake
@@ -165,11 +179,8 @@ function(shewchuk_add_scan_row index options_text)
   endforeach()
   list(APPEND scan_indices ${index})
   list(APPEND scan_libraries shewchuk_scan_${index})
-  list(APPEND scan_object_arguments --objects ${index}
-    "$<TARGET_OBJECTS:shewchuk_scan_object_${index}>")
   set(scan_indices "${scan_indices}" PARENT_SCOPE)
   set(scan_libraries "${scan_libraries}" PARENT_SCOPE)
-  set(scan_object_arguments "${scan_object_arguments}" PARENT_SCOPE)
 endfunction()
 
 # Row 0 is the control: the project's options and nothing behind them.
@@ -199,9 +210,11 @@ if(MSVC)
   # insphereexact() alone needs about 180 KB of stack.
   target_link_options(test_flag_scan PRIVATE /STACK:8388608)
 endif()
-foreach(index IN LISTS scan_indices)
-  add_dependencies(test_flag_scan shewchuk_scan_object_${index})
-endforeach()
+if(scan_compares_objects)
+  foreach(index IN LISTS scan_indices)
+    add_dependencies(test_flag_scan shewchuk_scan_object_${index})
+  endforeach()
+endif()
 shewchuk_add_test(build.flag_scan test_flag_scan "${scan_dir}/rows.tsv" ${scan_object_arguments}
   --markdown "${scan_dir}/flag-scan.md")
 set_tests_properties(build.flag_scan PROPERTIES TIMEOUT 3600)
