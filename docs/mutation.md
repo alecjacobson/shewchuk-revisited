@@ -61,10 +61,11 @@ from that for a change to such code is in [CONTRIBUTING.md](../CONTRIBUTING.md).
   route or stage than the tests expect, a count of calls per route, a seed
   that the fuzz corpus requires for a route, a constant the tests restate, a
   filter evaluation that is further from the determinant than its error
-  bound allows on a call whose sign is right, a failed check of the integer
-  stage on its own. Such a test pins the code to what it is, or shows that a
-  bound no longer covers an error; it does not show a wrong result of the
-  mutant.
+  bound allows on a call whose sign is right, a failed check of the guard of
+  the first filter or of the integer stage on its own. Such a test pins the
+  code to what it is, or shows that a bound no longer covers an error or
+  that a guard no longer is the one the proof is about; it does not show a
+  wrong result of the mutant.
 - **Same object code.** The object file of the shipped library is byte for
   byte the unmutated one: the mutant is in code that this compiler does not
   put into the library (the portable limb arithmetic, the scalar form of
@@ -684,7 +685,13 @@ refused. `clean` removes what the harness put there, and only that.
   interrupted run continues and a mutant added to the list is the only one
   built. An error is not kept: such a mutant is judged again. `--again`
   judges the selected mutants once more whatever is kept. `--max-seconds`
-  stops a run after its current mutant (exit status 3).
+  stops a run after its current mutant (exit status 3). That the unmutated
+  tree passes its tests is recorded under a digest of every file of the
+  tree, not only of those that take part in the build: a test may read a
+  file that is not built (the list of mutants, a workflow, a page), and
+  after a change to such a file the tests of the unmutated tree are run
+  again before a mutant is judged, so that a test which that change broke
+  stops the run and is not counted as a kill of every mutant.
 - **Capped.** `--jobs` (parallel compilations and tests, default 4);
   `--time-limit` (default 900 seconds) for one pass over one mutant, its
   build and its tests; `--memory-limit-mb` (resident memory of any single

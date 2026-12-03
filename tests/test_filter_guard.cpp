@@ -51,11 +51,15 @@
 //                                          give (the header's static_assert,
 //                                          at run time)
 //   test_filter_guard --expect-violations  NEGATIVE CONTROL: the same checks
-//                                          on five wrong guards, each made of
-//                                          the header's functions by handing
-//                                          them a wrong argument. Each must
-//                                          fail exactly the checks it is
-//                                          wrong about.
+//                                          on guards written in this file:
+//                                          the guard as step 2 states it,
+//                                          which must pass them all, and
+//                                          five wrong ones, each of which
+//                                          must fail exactly the checks it
+//                                          is wrong about. The control does
+//                                          not call the header: it is about
+//                                          the checks, and passes whatever
+//                                          the header is.
 #include <cfloat>
 #include <climits>
 #include <cmath>
@@ -85,37 +89,41 @@ struct Row {
   guard::Guard header;  // the guard as src/filter_guard.h has it
   bool squares;         // holds_for_squares(), not holds()
   int arguments;        // the number of values the library hands over
-  bool called;          // by the library
 };
 const Row ROWS[] = {
     // orient3d: the z coordinates of the four points.
-    {"holds(orient3d_guard)", STATED_ORIENT3D, guard::orient3d_guard, false, 4, true},
+    {"holds(orient3d_guard)", STATED_ORIENT3D, guard::orient3d_guard, false, 4},
     // incircle: the eight coordinates.
-    {"holds(incircle_guard)", STATED_INCIRCLE, guard::incircle_guard, false, 8, true},
+    {"holds(incircle_guard)", STATED_INCIRCLE, guard::incircle_guard, false, 8},
     // insphere: the four lifted coordinates, or their sum.
-    {"holds_for_squares(insphere_guard)", STATED_INSPHERE, guard::insphere_guard, true, 4, true},
+    {"holds_for_squares(insphere_guard)", STATED_INSPHERE, guard::insphere_guard, true, 4},
     // The branch of holds() for p = 3, which step 2 of the theorem describes
     // and the library does not use.
     {"holds(insphere_guard), not called by the library", STATED_INSPHERE, guard::insphere_guard,
-     false, 4, false},
+     false, 4},
 };
 
-// What is tested: the header's guard, or a wrong guard made of it.
+// What is tested: the guard of the header, or (the negative control) a guard
+// written here, stated_guard(): the guard as step 2 states it, with one
+// thing made wrong.
 struct Subject {
   const char* what;
-  int floor_shift;  // added to the floor of the guard that is handed over
-  int power_shift;  // added to its power, where that leaves a power of at least 1
-  double scale;     // every value is multiplied by it before it is handed over
-  bool expected[3]; // the checks (1), (2), (3) that it must fail
+  bool header;       // holds() and holds_for_squares() of src/filter_guard.h
+  int floor_shift;   // stated_guard(): added to the floor
+  int power_shift;   // ... added to the power of D, where that leaves at least 1
+  double scale;      // ... every value is multiplied by it before it is compared
+  bool expected[3];  // the checks (1), (2), (3) that the subject must fail
 };
-const Subject HEADER = {"src/filter_guard.h", 0, 0, 1.0, {false, false, false}};
-const Subject WRONG[] = {
-    {"the floor one binary order of magnitude lower", -1, 0, 1.0, {true, true, false}},
-    {"the floor one binary order of magnitude higher", +1, 0, 1.0, {false, false, true}},
-    {"the power of D one lower (incircle: D, insphere: D^2)", 0, -1, 1.0, {false, true, false}},
-    {"every value halved before the guard sees it (a limit one binade too high)", 0, 0, 0.5,
+const Subject HEADER = {"src/filter_guard.h", true, 0, 0, 1.0, {false, false, false}};
+const Subject CONTROLS[] = {
+    {"the guard as step 2 states it", false, 0, 0, 1.0, {false, false, false}},
+    {"its floor one binary order of magnitude lower", false, -1, 0, 1.0, {true, true, false}},
+    {"its floor one binary order of magnitude higher", false, +1, 0, 1.0, {false, false, true}},
+    {"its power of D one lower (incircle: D, insphere: D^2)", false, 0, -1, 1.0,
      {false, true, false}},
-    {"every value doubled before the guard sees it (a limit one binade too low)", 0, 0, 2.0,
+    {"every value halved before it is compared (a limit one binade too high)", false, 0, 0, 0.5,
+     {false, true, false}},
+    {"every value doubled before it is compared (a limit one binade too low)", false, 0, 0, 2.0,
      {false, false, true}},
 };
 
@@ -127,15 +135,27 @@ int exponent_of(double x) {
   return std::ilogb(x);
 }
 
+// The subject of the negative control: the guard as step 2 of the theorem
+// states it, for one value, with what the control makes wrong. (The values
+// beside it in a call are zero, and zero is below every limit.)
+bool stated_guard(const Subject& subject, const Row& row, double errbound, double value) {
+  const int floor = row.stated.floor + subject.floor_shift;
+  const int shifted = row.stated.power + subject.power_shift;
+  const int power = shifted >= 1 ? shifted : row.stated.power;
+  const int e = exponent_of(errbound);
+  if (e < floor) return false;
+  const int j = (e - floor) / power;
+  return exponent_of(value * subject.scale) < (row.squares ? 2 * j - 1 : j - 1);
+}
+
 // The guard of `subject` for one row: `value` at `position` among the values
 // of a call with `count` values, the others zero.
 bool verdict(const Subject& subject, const Row& row, double errbound, double value, int count,
              int position) {
-  guard::Guard g = row.header;
-  g.floor_exponent += subject.floor_shift;
-  if (g.power + subject.power_shift >= 1) g.power += subject.power_shift;
+  if (!subject.header) return stated_guard(subject, row, errbound, value);
+  const guard::Guard g = row.header;
   double v[8] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
-  v[position] = value * subject.scale;
+  v[position] = value;
   if (row.squares) {
     return count == 1 ? guard::holds_for_squares(g, errbound, v[0])
                       : guard::holds_for_squares(g, errbound, v[0], v[1], v[2], v[3]);
@@ -257,13 +277,12 @@ int check_header() {
   return finish("the guard holds only where Theorem 1 needs it to, and wherever the header says");
 }
 
-int check_wrong_guards() {
-  std::printf("NEGATIVE CONTROL: wrong guards, made of the header's functions with a wrong "
-              "argument.\n");
-  for (const Subject& subject : WRONG) {
+int check_stated_guards() {
+  std::printf("NEGATIVE CONTROL: the checks on guards written in the test, the guard as step 2 "
+              "of Theorem 1 states it\nand five wrong ones. The header is not called.\n");
+  for (const Subject& subject : CONTROLS) {
     Counts sum;
     for (const Row& row : ROWS) {
-      if (!row.called) continue;
       const Counts counts = check_row(subject, row);
       sum.evaluations += counts.evaluations;
       for (int check = 0; check < 4; check++) {
@@ -277,18 +296,20 @@ int check_wrong_guards() {
     for (int check = 0; check < 3; check++) {
       as_expected = as_expected && (sum.failed[check] != 0) == subject.expected[check];
     }
+    const bool wrong = subject.expected[0] || subject.expected[1] || subject.expected[2];
     std::printf("  %s: %ld evaluations; %s\n", subject.what, sum.evaluations,
-                as_expected ? "caught, by the checks it must fail and by no other"
-                            : "NOT AS EXPECTED");
+                !as_expected ? "NOT AS EXPECTED"
+                : wrong      ? "caught, by the checks it must fail and by no other"
+                             : "passes every check");
     print_counts(sum);
     CHECK(as_expected);
   }
   if (failure_count() == 0) {
-    std::printf("PASS (negative control): every wrong guard fails the checks it is wrong about, "
-                "and no other\n");
+    std::printf("PASS (negative control): the stated guard passes, and every wrong guard fails "
+                "the checks it is wrong about and no other\n");
     return 0;
   }
-  std::printf("FAIL (negative control): %d wrong guards are not caught as expected\n",
+  std::printf("FAIL (negative control): %d of the guards are not judged as expected\n",
               failure_count());
   return 1;
 }
@@ -297,7 +318,7 @@ int check_wrong_guards() {
 
 int main(int argc, char** argv) {
   if (argc == 1) return check_header();
-  if (argc == 2 && std::strcmp(argv[1], "--expect-violations") == 0) return check_wrong_guards();
+  if (argc == 2 && std::strcmp(argv[1], "--expect-violations") == 0) return check_stated_guards();
   std::fprintf(stderr, "usage: %s [--expect-violations]\n", argv[0]);
   return 2;
 }

@@ -1097,11 +1097,13 @@ endif()
 #                                   with a value at or beyond the limit),
 #                                   and wherever the header says it does
 #   negative_control.filter_guard   those checks ARE failed by five wrong
-#                                   guards, made of the header's functions by
-#                                   handing them a wrong floor, a wrong power
-#                                   of D, or values that are halved or
-#                                   doubled: each by the checks it is wrong
-#                                   about, and by no other
+#                                   guards written in the test (the guard as
+#                                   the theorem states it with a wrong floor,
+#                                   a wrong power of D, or values that are
+#                                   halved or doubled): each by the checks it
+#                                   is wrong about, and by no other; and the
+#                                   guard as the theorem states it passes.
+#                                   The control does not call the header
 add_executable(test_filter_guard test_filter_guard.cpp)
 target_link_libraries(test_filter_guard PRIVATE shewchuk_test_support)
 shewchuk_add_test(library.filter_guard test_filter_guard)
