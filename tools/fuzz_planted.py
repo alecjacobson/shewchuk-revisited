@@ -4,12 +4,10 @@
     tools/fuzz_planted.py --work DIRECTORY [options] MUTANT...
     tools/fuzz_planted.py --table RESULT.json...
 
-MUTANT: ids of tools/mutants.json or of tools/fuzz_planted.json (shell
-wildcards allowed). The second list holds defects that the first does not
-have: the error bounds of the filters behind the first one of orient3d,
-incircle and insphere. For each id, a copy of the tree with the defect
-applied is built as a fuzzing build (-DSHEWCHUK_BUILD_FUZZER=ON;
-docs/testing.md, "Fuzzing"), and then
+MUTANT: ids of tools/mutants.json, the list of the mutation harness (shell
+wildcards allowed). For each id, a copy of the tree with the defect applied
+is built as a fuzzing build (-DSHEWCHUK_BUILD_FUZZER=ON; docs/testing.md,
+"Fuzzing"), and then
 
   1. the checked-in seeds are replayed (fuzz_replay --seeds, which is what
      the test fuzz.seed_corpus runs): does the replay fail, on how many
@@ -33,9 +31,12 @@ the records of several such runs and builds nothing.
 
 --require-violation makes it a check of the seed corpus: for every defect
 named, a seed must violate the property in the replay (that a required
-route has lost its seed is not enough), or the exit status is 1. --own-list
-names every defect of tools/fuzz_planted.json. The workflow runs both, with
---starts none, on a pull request that changes the seeds.
+route has lost its seed is not enough), or the exit status is 1.
+--later-bounds names the six defects that the property sees only through a
+wrong sign (LATER_BOUNDS below: the error bounds of the filters behind the
+first one of orient3d, incircle and insphere, each divided by 1024), for
+each of which the corpus has a seed. The workflow runs both, with --starts
+none, on a pull request that changes the seeds or the list.
 
 The working tree is never touched: the copy and the build are in the work
 directory, which must be a directory this script made, a new one or an
@@ -73,8 +74,17 @@ import mutation  # noqa: E402
 ROOT = os.path.dirname(HERE)
 MARKER = "made-by-fuzz_planted.py"
 SEEDS = os.path.join("tests", "fuzz", "corpus")
-PLANTED_FILE = os.path.join("tools", "fuzz_planted.json")
 UNMUTATED = "(unmutated)"
+# The error bounds of the filters behind the first one of orient3d, incircle
+# and insphere (stages B and C of 1996), each divided by 1024. The test-only
+# build records no estimate for these six filters, so the filter check of the
+# fuzz property never sees them: a bound that is too small shows only as a
+# wrong sign, on a call whose estimate in that stage has the wrong sign and
+# is still above the bound. The seed corpus has one such call for each
+# (<predicate>-wrong-estimate-in-b, -in-c), and --later-bounds with
+# --require-violation is the check that each of them still shows its defect.
+LATER_BOUNDS = tuple(f"bound.{predicate}.{stage}.1024th"
+                     for predicate in ("orient3d", "incircle", "insphere") for stage in "BC")
 
 
 def fail(text, status=1):
@@ -84,36 +94,16 @@ def fail(text, status=1):
 
 def load_planted(root=None):
     """The defects that can be planted: the mutants of tools/mutants.json,
-    then the entries of tools/fuzz_planted.json, which have the form of a
-    mutant without a group. An id names one defect of the two lists."""
-    root = root or ROOT
-    planted = list(mutation.load_mutants(root)["mutants"])
-    with open(os.path.join(root, PLANTED_FILE), encoding="utf-8") as file:
-        data = json.load(file)
-    problems, seen = [], {mutant["id"] for mutant in planted}
-    for index, entry in enumerate(data.get("planted") or []):
-        name = entry.get("id", f"entry {index + 1}")
-        for key in ("id", "description", "edits"):
-            if not entry.get(key):
-                problems.append(f"{name}: no \"{key}\"")
-        for key in set(entry) - {"id", "description", "edits", "note"}:
-            problems.append(f"{name}: unknown key \"{key}\"")
-        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*", str(entry.get("id", ""))):
-            problems.append(f"{name}: an id is made of letters, digits and . _ + -")
-        if name in seen:
-            problems.append(f"{name}: the id is used twice, here or in tools/mutants.json")
-        seen.add(name)
-        for number, edit in enumerate(entry.get("edits") or [], 1):
-            for key in ("file", "find", "replace"):
-                if not isinstance(edit.get(key), str) or (key != "replace" and not edit[key]):
-                    problems.append(f"{name}, edit {number}: no \"{key}\"")
-            for key in set(edit) - {"file", "find", "replace", "after", "before"}:
-                problems.append(f"{name}, edit {number}: unknown key \"{key}\"")
-            if edit.get("find") == edit.get("replace"):
-                problems.append(f"{name}, edit {number}: the replacement changes nothing")
-        planted.append(entry)
-    if problems:
-        fail(f"{PLANTED_FILE}:\n  " + "\n  ".join(problems))
+    in the order of that list. The six of LATER_BOUNDS must be among them."""
+    try:
+        planted = list(mutation.load_mutants(root or ROOT)["mutants"])
+    except mutation.HarnessError as error:
+        fail(str(error))
+    ids = {mutant["id"] for mutant in planted}
+    missing = [name for name in LATER_BOUNDS if name not in ids]
+    if missing:
+        fail(f"{mutation.MUTANTS_FILE} has no mutant " + ", ".join(missing)
+             + ": --later-bounds names it, and the seed corpus has a seed for it")
     return planted
 
 
@@ -382,8 +372,10 @@ def main():
                         "empty,seeds) or none (the replay of the seeds alone)")
     parser.add_argument("--require-violation", action="store_true",
                         help="exit with 1 unless a seed violates the property for every defect")
-    parser.add_argument("--own-list", action="store_true",
-                        help="also every defect of tools/fuzz_planted.json")
+    parser.add_argument("--later-bounds", action="store_true",
+                        help="also the six error bounds behind the first filter of orient3d, "
+                        "incircle and insphere, each divided by 1024 (LATER_BOUNDS), which the "
+                        "property sees only through a wrong sign")
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--memory-limit-mb", type=int, default=1024)
     parser.add_argument("--sanitize", default="address,undefined")
@@ -419,10 +411,8 @@ def main():
         if not matching:
             fail(f"no mutant has an id like {pattern}", 2)
         chosen += [m for m in matching if m not in chosen]
-    if options.own_list:
-        # (A mutant of tools/mutants.json has a group; an entry of the other
-        # list may not have one.)
-        chosen += [m for m in mutants if "group" not in m and m not in chosen]
+    if options.later_bounds:
+        chosen += [m for m in mutants if m["id"] in LATER_BOUNDS and m not in chosen]
 
     if options.shard:
         match = re.fullmatch(r"(\d+)/(\d+)", options.shard)

@@ -466,7 +466,14 @@ void full_range(const Subjects& subjects, Totals& totals, Rng& r, long per_predi
         if (r.below(10) == 0) c[i] = 0.0;
       }
       const int repeats = r.range(0, NUM_COORDS[p] / 2);
-      for (int k = 0; k < repeats; k++) c[r.below(NUM_COORDS[p])] = c[r.below(NUM_COORDS[p])];
+      for (int k = 0; k < repeats; k++) {
+        // The coordinate that is copied is drawn before the one it is copied
+        // to (the order an assignment with a draw on each side has since
+        // C++17), in two statements.
+        const std::uint64_t from = r.below(NUM_COORDS[p]);
+        const std::uint64_t to = r.below(NUM_COORDS[p]);
+        c[to] = c[from];
+      }
       run_case(subjects, totals, FULL_RANGE, pred, c);
     }
   }

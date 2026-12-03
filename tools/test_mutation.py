@@ -166,6 +166,36 @@ class WorkDirectory(TemporaryTree):
         again.sync()
         self.assertEqual(self.files_of(again.source), self.tree)
 
+    def test_the_unmutated_tree_is_tested_again_after_a_change_to_any_file(self):
+        # The list of mutants and the pages take no part in the build, so the
+        # recorded results of the mutants stay valid when they change. But a
+        # test that the harness runs may read them (fuzz.planted_tool reads
+        # the list), and a change that makes it fail on the unmutated tree
+        # must not be read as a kill of every mutant: the record "the
+        # unmutated tree passes its tests" is not trusted any more.
+        work = os.path.join(self.temp, "work")
+        record = {"passed": ["a.test"], "skipped": [], "object": "0"}
+        first = self.scratch(work)
+        first.save_state({"normal": record})
+        first.lock.close()
+        same = self.scratch(work)
+        self.assertEqual(same.load_state().get("normal"), record)
+        same.lock.close()
+        for file in (mutation.MUTANTS_FILE, "docs/page.md", ".github/workflows/ci.yml"):
+            self.assertFalse(mutation.takes_part_in_build(file))
+            write(os.path.join(self.root, file), "changed\n")
+            changed = self.scratch(work)
+            self.assertEqual(changed.tree, first.tree, file)
+            self.assertEqual(changed.load_state(), {}, file)
+            changed.save_state({"normal": record})
+            self.assertEqual(changed.load_state().get("normal"), record)
+            changed.lock.close()
+        # A file that takes part in the build changes both digests.
+        write(os.path.join(self.root, "src", "a.h"), "int changed;\n")
+        rebuilt = self.scratch(work)
+        self.assertNotEqual(rebuilt.tree, first.tree)
+        self.assertEqual(rebuilt.load_state(), {})
+
     def test_one_run_at_a_time(self):
         work = os.path.join(self.temp, "work")
         first = self.scratch(work)
@@ -216,6 +246,49 @@ class WorkDirectory(TemporaryTree):
 PASS = ""
 FAIL = "raise SystemExit(1)"
 WRONG = "print('FAIL: 3 results disagree with the exact oracle')\nraise SystemExit(1)"
+# A metamorphic test and the replay of the fuzz seeds, each failing with a
+# line that says that a predicate returned a wrong result, among lines that do
+# not; and each failing without such a line. The lines are those the tests
+# print (tests/test_metamorphic.cpp, tests/fuzz/fuzz_replay.cpp).
+RELATION_LINE = ("VIOLATION of permutation, in insphere/scaled_vectors_one_ulp_off, case 227089 "
+                 "of insphere, after 2704513 calls: the value-returning function returned sign 1 "
+                 "(decided by A), the relation requires -1")
+SEED_LINE = ("insphere-found-on-guard-no-lift-test: PROPERTY VIOLATED: WRONG SIGN: the library's "
+             "value does not have the exact sign")
+
+
+def failing(*lines):
+    return "".join(f"print({line!r})\n" for line in lines) + "raise SystemExit(1)"
+
+
+RELATION = failing("The first violations:", RELATION_LINE,
+                   "    for insphere 0x1p+0 0x0p+0 0x0p+0", "", "4 violations",
+                   "FAIL: 4 violations", "FAIL")
+RELATION_OF_ANOTHER_KIND = failing(
+    "The first violations:",
+    "VIOLATION of not-finite, in the corpus, case 16 of orient2d, after 300 calls: the "
+    "sign-returning function returned sign 0 (decided by nf), the relation requires 2",
+    "VIOLATION of interfaces, in the corpus, case 4 of orient2d, after 80 calls: another value or "
+    "sign from C, or under the 1996 names, than from C++ returned sign 1 (decided by A), the "
+    "relation requires 1",
+    "", "2 violations", "FAIL: 2 violations",
+    "FAIL: scale, orient2d: 3 comparisons of calls decided by different stages, at least 5 are "
+    "required", "FAIL")
+SEED = failing(SEED_LINE, "  exact sign -1; library 0x1p+0, sign-returning function 1",
+               "202 files, 16322 bytes",
+               "1 files violate: WRONG SIGN: the library's value does not have the exact sign",
+               "FAIL")
+SEED_OF_ANOTHER_KIND = failing(
+    "orient3d-closest-to-the-bound-of-a-0f3d2c1b: PROPERTY VIOLATED: FILTER UNSOUND: an estimate "
+    "the library may trust is further from the determinant than its error bound allows",
+    "incircle-tier-2-outside-02802658: PROPERTY VIOLATED: ROUTE NOT ALLOWED for this input",
+    "202 files, 16322 bytes",
+    "1 files violate: FILTER UNSOUND: an estimate the library may trust is further from the "
+    "determinant than its error bound allows",
+    "1 files violate: ROUTE NOT ALLOWED for this input",
+    "NO SEED TAKES THE ROUTE: insphere, C",
+    "NO SEED NEEDS 0.84 of the error bound of orient3d, filter A: the closest needs 0.424000",
+    "FAIL")
 SEGFAULT = "import os, signal\nos.kill(os.getpid(), signal.SIGSEGV)"
 ABORT = "import os, signal\nos.kill(os.getpid(), signal.SIGABRT)"
 SKIP = "raise SystemExit(77)"
@@ -308,6 +381,25 @@ class TestRuns(TemporaryTree):
                                   "timed_out": []})
         self.assertEqual(mutation.record_problems(self.record(result), names), [])
 
+    def test_a_violated_relation_and_a_seed_with_a_wrong_sign_are_wrong_results(self):
+        names = self.declare(
+            ("library.metamorphic.insphere", RELATION),
+            ("library.metamorphic.orient2d", RELATION_OF_ANOTHER_KIND),
+            ("fuzz.seed_corpus", SEED), ("fuzz.other_seeds", SEED_OF_ANOTHER_KIND))
+        result = self.judge({"passed": names, "skipped": []})
+        self.assertEqual(result["failed"], names)
+        self.assertEqual(result["wrong_results"],
+                         ["library.metamorphic.insphere", "fuzz.seed_corpus"])
+        self.assertIn("wrong results seen", mutation.describe(self.record(result)))
+
+    def test_failures_of_those_tests_that_are_no_wrong_result(self):
+        names = self.declare(("library.metamorphic.orient2d", RELATION_OF_ANOTHER_KIND),
+                             ("fuzz.seed_corpus", SEED_OF_ANOTHER_KIND))
+        result = self.judge({"passed": names, "skipped": []})
+        self.assertEqual((result["outcome"], result["failed"], result["wrong_results"]),
+                         ("killed", names, []))
+        self.assertIn("no wrong result seen", mutation.describe(self.record(result)))
+
     def test_survives(self):
         names = self.declare(("first", PASS), ("second", PASS))
         result = self.judge({"passed": names, "skipped": []})
@@ -358,6 +450,144 @@ class TestRuns(TemporaryTree):
     def record(tests):
         return {"id": "m", "group": "g", "description": "d", "edits": "0" * 16, "compile": None,
                 "object_changed": True, "tests": tests}
+
+
+class Marks(unittest.TestCase):
+    """WRONG_RESULT_MARKS: the lines of a failing test's output that say that
+    a predicate returned a wrong result for finite coordinates."""
+
+    PROPERTY = "incircle-b-50ea7d48: PROPERTY VIOLATED: "
+    WRONG = (
+        "FAIL: 3 results disagree with the exact oracle",
+        "WRONG in spikes: the library returns 0x1p+0, the exact sign is -1",
+        "wrong sign: a=(0x1p+0, 0x1p+0)",
+        "3000 cases, 2 wrong signs",
+        # The check of the filters, which also compares every returned sign.
+        "wrong signs of the test-only build: 1; exact value and oracle disagree on 0 of 146477 "
+        "cases compared;",
+        # The metamorphic tests: a relation between results for finite
+        # coordinates, a case that is zero by construction, an anchor, the
+        # two functions of the library on one input.
+        RELATION_LINE,
+        "VIOLATION of zero/equal-points, in orient3d/zero, case 3 of orient3d, after 9 calls: "
+        "the sign-returning function returned sign 1 (decided by -), the relation requires 0",
+        "VIOLATION of plane-lift, in the corpus, case 70 of orient2d, after 5001 calls: the "
+        "value-returning function returned sign -1 (decided by I3), the relation requires 1",
+        "VIOLATION of anchor, in the anchors, case 0 of incircle, after 1 calls: the "
+        "value-returning function returned sign -1 (decided by A), the relation requires 1",
+        "VIOLATION of forms, in the corpus, case 1 of orient2d, after 2 calls: the sign-returning "
+        "function against the value-returning one returned sign -1 (decided by A0), the relation "
+        "requires 1",
+        # The replay of the fuzz seeds: the shipped library's value, its
+        # sign-returning function, the build with the portable limb arithmetic.
+        SEED_LINE,
+        PROPERTY + "the coordinates are finite and the library returns a value that is not",
+        PROPERTY + "the sign-returning function does not return the exact sign",
+        PROPERTY + "WRONG SIGN from the build with the portable limb arithmetic",
+        # The fuzzer prints the same line without the name of a file.
+        "PROPERTY VIOLATED: WRONG SIGN: the library's value does not have the exact sign",
+        # Lines that no test prints today and that would be wrong results
+        # all the same: a relation with a digit, an underscore or a capital
+        # in its name, a seed in a file with a space in its name, a line that
+        # ends with a carriage return.
+        "VIOLATION of scale_by_3, in the corpus, case 4 of orient2d, after 80 calls: the "
+        "value-returning function returned sign 1 (decided by A), the relation requires -1",
+        "VIOLATION of zero/Box2, in orient3d/zero, case 3 of orient3d, after 9 calls: the "
+        "sign-returning function returned sign 1 (decided by -), the relation requires 0",
+        "a seed of 2026: PROPERTY VIOLATED: WRONG SIGN: the library's value does not have the "
+        "exact sign",
+        SEED_LINE + "\r",
+    )
+    NOT_WRONG = (
+        "3000 cases, 0 wrong signs",
+        "wrong signs of the test-only build: 0; exact value and oracle disagree on 0 of 146477 "
+        "cases compared;",
+        # The negative control of that check, on a build whose constants are
+        # loosened on purpose.
+        "The build under test returns a wrong sign on 1 of the 30 rows.",
+        # Another value from another entry point, and the contract for
+        # coordinates that are not finite.
+        "VIOLATION of interfaces, in the corpus, case 4 of orient2d, after 80 calls: another "
+        "value or sign from C, or under the 1996 names, than from C++ returned sign 1 (decided "
+        "by A), the relation requires 1",
+        "VIOLATION of not-finite, in the corpus, case 16 of orient2d, after 300 calls: the value "
+        "is not a NaN returned sign 2 (decided by nf), the relation requires 2",
+        # A relation whose name only begins like the name of one that counts.
+        "VIOLATION of interfaces, in permutation, in the corpus, case 4 of orient2d",
+        # What a metamorphic test requires of itself.
+        "4 violations",
+        "FAIL: 4 violations",
+        "FAIL: scale, orient2d: 3 comparisons, at least 5 are required",
+        "FAIL: the test-only build returned another value than the shipped library on 2 calls: "
+        "the stages reported are not those of the shipped calls",
+        "THE TEST-ONLY BUILD RETURNS 0x1p+0, the shipped library -0x1p+0:",
+        "scale                 orient2d        1000        900         100          0          3"
+        "  the first in case 17 (orient2d/near_collinear)",
+        # The other properties of the fuzz target, the summary of the replay
+        # and what the replay requires of the corpus.
+        PROPERTY + "FILTER UNSOUND: an estimate the library may trust is further from the "
+        "determinant than its error bound allows",
+        PROPERTY + "ROUTE NOT ALLOWED for this input",
+        PROPERTY + "ROUTE NOT ALLOWED for this input\r",
+        "a seed of 2026: PROPERTY VIOLATED: ROUTE NOT ALLOWED for this input",
+        PROPERTY + "the test-only build does not return the shipped library's value",
+        PROPERTY + "the integer stage decided and the value is not exactly -1, 0 or +1 with the "
+        "exact sign",
+        PROPERTY + "the build with the portable limb arithmetic returns another value",
+        PROPERTY + "a coordinate is not finite and the library does not return a NaN",
+        PROPERTY + "a coordinate is not finite and the sign-returning function does not return "
+        "SHEWCHUK_SIGN_NOT_FINITE",
+        PROPERTY + "the first filter was not evaluated",
+        PROPERTY + "the library wrote through its arguments",
+        PROPERTY + "TEST SUITE: the exact determinant (exact_determinant.h) and the oracle "
+        "(oracle.h) disagree about the sign",
+        "2 files violate: ROUTE NOT ALLOWED for this input",
+        "NO SEED TAKES THE ROUTE: insphere, C",
+        "NO SEED on which the guard stops a first test that passed a wrong sign: orient3d",
+        "NO SEED NEEDS 0.84 of the error bound of orient3d, filter A: the closest needs 0.424000",
+        "NOT IN NORMAL FORM: incircle-b-50ea7d48",
+        # The negative control of the replay: the wrong signs of the 1996 code.
+        PROPERTY + "WRONG SIGN: the value does not have the exact sign",
+        PROPERTY + "the coordinates are finite and the value is not",
+        "NEGATIVE CONTROL: 61 of 202 files violate the property (38 with a wrong sign, 23 with a "
+        "value that is not finite for finite coordinates)",
+    )
+
+    @staticmethod
+    def source(file):
+        return mutation.read_text(os.path.join(mutation.ROOT, file))
+
+    def test_lines_that_say_wrong_result(self):
+        for line in self.WRONG:
+            self.assertTrue(mutation.WRONG_RESULT.search("first line\n" + line + "\nlast line\n"),
+                            line)
+
+    def test_lines_that_do_not(self):
+        for line in self.NOT_WRONG:
+            self.assertFalse(mutation.WRONG_RESULT.search("first line\n" + line + "\nlast line\n"),
+                             line)
+        self.assertFalse(mutation.WRONG_RESULT.search("\n".join(self.NOT_WRONG)))
+
+    def test_the_tests_print_the_lines_that_are_read(self):
+        self.assertEqual(mutation.missing_marks(self.source), [])
+
+    def test_a_test_that_words_its_line_differently_is_noticed(self):
+        count = 0
+        for _, texts in mutation.WRONG_RESULT_MARKS:
+            self.assertTrue(texts)
+            for file, text in texts:
+                def reworded(name, file=file, text=text):
+                    return self.source(name).replace(text, "") if name == file else self.source(name)
+                problems = mutation.missing_marks(reworded)
+                self.assertTrue(any(file in problem and repr(text) in problem
+                                    for problem in problems), (file, text, problems))
+                count += 1
+        # Every mark names the line it reads; the relations and the
+        # properties that are told apart are named too.
+        self.assertGreaterEqual(count, 16)
+        self.assertEqual(mutation.missing_marks(lambda name: ""),
+                         [f"{file} does not have {text!r} any more"
+                          for _, texts in mutation.WRONG_RESULT_MARKS for file, text in texts])
 
 
 class Signals(unittest.TestCase):
@@ -620,6 +850,13 @@ class CommandLine(unittest.TestCase):
             self.assertEqual(done.returncode, 2, arguments)
             self.assertEqual(done.stdout, "")
         self.assertEqual(self.harness("list", "--shard", "11/12").returncode, 0)
+
+    def test_every_mutant_of_the_list_applies_to_the_source(self):
+        # `verify`: a line that a mutant edits was rewritten, or a test no
+        # longer prints a line that the harness reads.
+        done = self.harness("verify")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        self.assertIn("each applies exactly once", done.stdout)
 
     def test_run_refuses_a_work_directory_it_did_not_make(self):
         temp = os.path.realpath(tempfile.mkdtemp(prefix="mutation-test-"))

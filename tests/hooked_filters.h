@@ -38,10 +38,16 @@
 //                              with r = eps follows all the more.)
 //   stage B of orient2d        2 eps: the rounding of the estimate, which
 //                              adds the components of an expansion from
-//                              the smallest to the largest. Inherited from
-//                              the paper and observed here, not derived in
-//                              this repository. The paper says (section
-//                              4.3) that the bound for stage B "takes
+//                              the smallest to the largest. The paper's
+//                              value. For the calls on which the library
+//                              trusts stage B it is derived in
+//                              docs/proofs/stage-b-estimate.md (which gets
+//                              5/3 eps), from correct rounding and from the
+//                              paper's Theorems 7, 12 and 18, by which the
+//                              expansion that is summed is nonadjacent; not
+//                              from the paper's own sentence about it,
+//                              which has no proof there. The paper says
+//                              (section 4.3) that the bound for stage B "takes
 //                              advantage of Theorem 23, which shows that"
 //                              the estimate has a relative error below
 //                              2 eps. Its Theorem 23 is about COMPRESS;

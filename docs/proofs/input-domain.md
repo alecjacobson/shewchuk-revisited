@@ -636,15 +636,22 @@ What the tests add (`library.input_domain`, see [testing.md](../testing.md)):
   check does fire far outside the domain.
 
 **A sign test cannot validate a threshold.** Mutants of the guard and of the
-routing, each built and run against the tests that could notice (the mutants
-are not in the tree). "Wrong results" means that `library.input_domain` or
-`library.orient2d_first_test` saw the mutant return a wrong sign, or a NaN
-or an infinity for a finite input.
+routing, each built and run against the tests that could notice. "Wrong
+results" means that `library.input_domain` or `library.orient2d_first_test`
+saw the mutant return a wrong sign, or a NaN or an infinity for a finite
+input, in the quick tier. The table was made by hand. The mutants are now
+entries of `tools/mutants.json` (all but the floors lowered to 2^-1021: the
+list has them at 2^-1022), and [mutation.md](../mutation.md) has what a run
+of the whole quick tier makes of each of them and of some 170 others.
+Three rows said something else than that run and were wrong; they are
+corrected here, each split in two (the lift test of `insphere`, the floor of
+the `insphere` guard, the wide tier with 32 limbs).
 
 | Mutant | Wrong results seen | What else fails |
 |---|---|---|
 | guard removed from the first filter of `orient3d`, `incircle`, `insphere` (1996 test, finite `det`) | **yes** | |
-| the coordinate / lift test dropped from the guard (floor kept, i.e. `D = 1`) | **yes** (spikes) | |
+| the coordinate test dropped from the guard of `orient3d` and `incircle` (floor kept, i.e. `D = 1`) | **yes** (spikes) | |
+| the test of the lifted coordinates dropped from the guard of `insphere` (floor kept, i.e. `D = 1`) | **no** in the quick tier; **yes** in the deep tier (the larger sample of the spikes) | in the quick tier, tests that were added later: a relation between two results of `insphere` is violated (`library.metamorphic.insphere`), on three seeds of the fuzz target the first filter is trusted beyond its error bound (`fuzz.seed_corpus`), and the guard holds for lifted coordinates beyond the limit of the theorem (`library.filter_guard`, below) |
 | `orient3d`'s guard reads the x coordinates instead of z | **yes** (spikes) | |
 | `det` not required to be finite in the first filter | **yes** (NaN for finite input) | |
 | `orient2d`: window removed (any finite error bound) | **yes** | |
@@ -653,30 +660,55 @@ or an infinity for a finite input.
 | floating-point domain: every input counts as inside | **yes** | route check |
 | floating-point domain: largest exponent 210 or 260 instead of 201 | **yes** (not finite) | route check |
 | floating-point domain: `d L >= -1200` instead of -914 | **yes** | route check |
-| wide tier replaced by tier 3; wide tier with 32 limbs | **yes** | |
-| floors of the three guards lowered by 100 (2^-953, 2^-952, 2^-783) | **no** | only a count: fewer than 100 "rechecked" calls per predicate |
-| floors lowered to 2^-1021, and to 2^-1022 | **no** | the same count |
+| wide tier replaced by tier 3 | **yes** | |
+| wide tier with 32 limbs in place of 33 | **yes**, or a crash before a test sees one | the mutant writes past its storage, so what it returns is not a property of the mutant: which tests see a wrong sign and which die depends on the build and has changed with the code around it ([mutation.md](../mutation.md)) |
+| floors of the guards of `orient3d` and `incircle` lowered by 100 (2^-953, 2^-952) | **no** | in these two tests only a count: fewer than 100 "rechecked" calls of the predicate. Tests that were added later fail as well: `fuzz.seed_corpus`, in which no seed takes the route of the recheck any more, and `library.filter_guard` (below) |
+| floor of the guard of `insphere` lowered by 100 (2^-783) | **no** | nothing in these two tests: 173 calls of `insphere` are still rechecked (339 with the true floor), and 100 are required. Tests that were added later fail: seeds of the fuzz target take another route, so that one route its corpus must reach has no seed then (the wide tier with 6 limbs) and no seed that the guard stopped ends in a fast tier outside the floating-point domain, which the corpus also requires (`fuzz.seed_corpus`); and `library.filter_guard` (below) |
+| floors lowered to 2^-1021, and to 2^-1022 | **no** | the same count (and, for the three mutants at 2^-1022 that the list has, the tests that were added later) |
 | `orient2d` window floor 2^-800, 2^-1000 or 2^-1022 instead of 2^-600 | **no** | the route check of `library.orient2d_first_test`, which restates the window; for the last two also a count |
 | `orient2d` window ceiling 2^1024 instead of 2^950 | **no** | the same route check |
 | floating-point domain: `d L >= -1074` instead of -914 (no margin for the error-bound constants) | **no** | the route check against the independent statement of the domain in `tests/width.h` |
 
 So the tests have teeth where a mechanism is missing or misdirected: every
-part of the guard and of the routing is needed for them to pass. They have
-none for the *values* of the thresholds. Guard floors more than 160 binary
+part of the guard and of the routing is needed for the suite to pass (the
+lift test of `insphere` for the deep tier of `library.input_domain` and, in
+the quick tier, for three tests that were added later). They have none
+for the *values* of the thresholds. Guard floors more than 160 binary
 orders of magnitude lower than the proved ones, down to the smallest floor
 the bit arithmetic allows, still return the exact sign on every case
 tried; so do a window floor at 2^-1022, a window without a ceiling, and a
 domain without the margin for the error-bound constants. Those mutants fail
 only because the tests count how often each route is taken, or compare the
-route with their own copy of the constant: that pins the constants, it does
-not justify them.
+route, or the guard itself, with their own copy of the constant, or require
+a seed for a route:
+that pins the constants, it does not justify them. And a count sees only
+what moves it far enough: the floor of the `insphere` guard lowered by 100
+moves no count of these tests below its threshold.
+
+One test, added later, is not about inputs of the predicates at all.
+`library.filter_guard` calls `holds()` and `holds_for_squares()` directly
+and compares what they return with step 2 of Theorem 1, stated on the
+exponents of the doubles: the guard is not true below the floor of the
+table of section 3, not true with a coordinate at or beyond 2^(j - 1) or a
+lifted coordinate at or beyond 2^(2j - 1), and true wherever the header
+says it is. That ties the code that applies the guard at run time, which no
+`static_assert` evaluates, to the statement that the proof is about, as
+`tests/width.h` does for the domain and the tiers. Every mutant of a
+floor of these three guards, of a power of D or of the limit for the
+coordinates fails it, the lowered floors of the three guards in the table
+above included, and so do the two mutants that
+allow the coordinates one binade more than the theorem does, for which
+nobody has an input of a predicate ([mutation.md](../mutation.md)). The
+test restates the floors and the powers; like the counts, that pins them
+and does not justify them.
 
 That is expected. The derivation is deliberately pessimistic in one place:
 Lemma S charges a factor 2^56 for every addition that follows an unclean
 value, as if every such addition had a clean operand just too small to
 absorb it. An input that realizes that worst case at several additions at
 once is hard to construct, and neither random nor structured testing found
-one. The thresholds are therefore justified by the proof alone.
+one. The values of the thresholds are therefore justified by the proof
+alone.
 
 The `static_assert`s make the proof and the constants move together: a floor
 below the derived control, a window that is too wide, a wide tier that is

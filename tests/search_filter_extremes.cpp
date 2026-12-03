@@ -541,10 +541,18 @@ Input from_skeleton(const Skeleton& skeleton, Random& random) {
         }
       } else {
         const std::uint64_t kind = random.below(4);
-        const int exponent = kind < 2   ? -54 + static_cast<int>(random.below(3))
-                             : kind < 3 ? -28 + static_cast<int>(random.below(3))
-                                        : -54 - static_cast<int>(random.below(20)) +
-                                              static_cast<int>(random.below(47));
+        int exponent;
+        if (kind < 2) {
+          exponent = -54 + static_cast<int>(random.below(3));
+        } else if (kind < 3) {
+          exponent = -28 + static_cast<int>(random.below(3));
+        } else {
+          // Two draws, in this order: two statements (the order in which the
+          // operands of a sum are evaluated is the compiler's choice).
+          const int down = static_cast<int>(random.below(20));
+          const int up = static_cast<int>(random.below(47));
+          exponent = -54 - down + up;
+        }
         const double size = std::ldexp(largest, exponent) * random_significand(random);
         coordinate = (random.coin() ? size : -size) + origin;
       }
@@ -606,8 +614,9 @@ bool mutate(Pred pred, Input& input, Random& random) {
     }
   } else if (kind < 12) {
     // Every coordinate but the last point's by the same number of doubles.
-    const std::int64_t steps = static_cast<std::int64_t>(1 + random.below(3))
-                               << random.below(30);
+    // Two draws, in this order: two statements.
+    const std::int64_t unit = static_cast<std::int64_t>(1 + random.below(3));
+    const std::int64_t steps = unit << random.below(30);
     const std::int64_t signed_steps = random.coin() ? steps : -steps;
     for (int j = 0; j < count - dimension; j++) input.c[j] = stepped(input.c[j], signed_steps);
   } else {
