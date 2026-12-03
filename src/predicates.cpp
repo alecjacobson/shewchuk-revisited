@@ -70,11 +70,61 @@
 // EXACTNESS DEPENDS ON HOW THIS FILE IS COMPILED. The algorithms need every
 // operation to be one correctly rounded IEEE 754 binary64 operation, exactly
 // as written: no fused multiply-add, no reassociation, no extended precision.
-// The build system compiles this translation unit with those flags
-// (cmake/StrictFloatingPoint.cmake); that is the safety argument. The guards
-// below are an extra layer: contraction (-ffp-contract=fast) defines no macro
-// in GCC or clang, so it cannot be detected here. Do not move arithmetic from
-// this file into a header.
+// The contract for coordinates that are not finite needs one thing more: a
+// compiler that has not been told that no value is a NaN or an infinity. It
+// rests on comparisons that are false for a NaN (sign_of_result(), at the
+// end of this file), and a compiler that may assume there is none drops them.
+//
+// The build system compiles this translation unit with the flags that give
+// both, behind every other flag (cmake/StrictFloatingPoint.cmake); that is
+// the safety argument. The guards below are an extra layer, for a build that
+// is not the project's: the source in another build system, or an option
+// that stands behind the project's own, where their -fno-fast-math does not
+// undo it. They stop the compiler where it shows such an option, and it does
+// not show every one. Measured for every option of the family behind the
+// project's own, with GCC 13 to 16, clang 18 to 22 and MSVC 19.52, on the
+// quick corpus (920,000 cases), on finite inputs at both ends of the format
+// and on 5.3 million calls with a coordinate that is not finite
+// (docs/building.md, "Options behind the project's own", has the table and
+// how to make it again):
+//
+//   Seen, by a macro:
+//     __FAST_MATH__            -ffast-math; clang's -Ofast (GCC's stays
+//                              undone behind -fno-fast-math)
+//     __ASSOCIATIVE_MATH__,    GCC's -fassociative-math with -fno-signed-zeros
+//     __RECIPROCAL_MATH__      -fno-trapping-math, -freciprocal-math,
+//                              -funsafe-math-optimizations
+//     __ARM_FP_FAST            -funsafe-math-optimizations and clang's
+//                              -ffp-model=fast, for an Arm target only
+//     _M_FP_FAST,              MSVC's /fp:fast and /fp:contract
+//     _M_FP_CONTRACT
+//     __FINITE_MATH_ONLY__     -ffinite-math-only; clang's -fno-honor-nans
+//                              with -fno-honor-infinities. With it, every
+//                              one of those 5.3 million calls returned a
+//                              sign from the sign-returning form: -1 (clang),
+//                              +1 or 0 (GCC). Finite input: no difference.
+//   Seen, by a diagnostic of clang's and not by a macro:
+//     clang's -fno-honor-nans alone (the same loss) and -fno-honor-infinities
+//     alone (no result changed). Clang defines nothing for them, and warns
+//     where a NaN or an infinity is tested for under them: the two lines
+//     below do that, with the warning made an error. Clang 18 and newer;
+//     -w on the command line silences it.
+//   NOT seen: no macro and no diagnostic. Only the test suite, run on that
+//   build, notices (the value hashes, library.no_fma).
+//     -ffp-contract=fast and =on, and clang's -ffp-model=precise, which is
+//     -ffp-contract=on: contraction. Other values on a tenth of the corpus;
+//     wrong signs with GCC (34,293 of the 920,000) and with clang for
+//     x86-64 with FMA (502).
+//     With clang: -fassociative-math -fno-signed-zeros -fno-trapping-math,
+//     and for x86-64 also -funsafe-math-optimizations and -ffp-model=fast:
+//     reassociation. Wrong signs (66,345 of the 920,000).
+//     With clang: -fno-signed-zeros (GCC defines __NO_SIGNED_ZEROS__, which
+//     is not refused either). 31 of the 920,000 values are a zero of the
+//     other sign; no sign changes.
+//   The options that ask for stricter semantics or for nothing this file
+//   uses (-frounding-math, -fno-trapping-math, -fno-math-errno, ...) change
+//   no result.
+// Do not move arithmetic from this file into a header.
 #if defined(__FAST_MATH__)
 #error "the predicates are not exact under fast-math style floating-point flags: -ffast-math or -Ofast (__FAST_MATH__ is defined). Take the option away from this file, or put -fno-fast-math -ffp-contract=off behind it"
 #elif defined(__ASSOCIATIVE_MATH__) || defined(__RECIPROCAL_MATH__)
