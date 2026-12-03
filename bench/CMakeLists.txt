@@ -396,3 +396,15 @@ add_test(NAME negative_control.sign_without_branch COMMAND "${CMAKE_COMMAND}"
   "-DFIXTURES=${PROJECT_SOURCE_DIR}/cmake/sign_branch_fixtures"
   -P "${PROJECT_SOURCE_DIR}/cmake/TestCheckNoConditionalBranch.cmake")
 set_tests_properties(negative_control.sign_without_branch PROPERTIES TIMEOUT 120)
+
+# --- tools/compare_revs.py --latency (tools/test_compare_revs.py) --------------
+# The tool compares two binaries in latency mode, and its result says which
+# mode the processes measured in: with --latency that must be latency mode,
+# with the check that the calls did not overlap, and a binary that ignores
+# the option must be refused. No timing is judged. A block of its own.
+if(Python3_FOUND)
+  add_test(NAME bench.compare_latency_smoke COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/test_compare_revs.py" "$<TARGET_FILE:bench_predicates>"
+    "${CMAKE_CURRENT_BINARY_DIR}/compare_latency_smoke")
+  set_tests_properties(bench.compare_latency_smoke PROPERTIES TIMEOUT 600)
+endif()

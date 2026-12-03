@@ -623,10 +623,11 @@ unchanged.
 What the tests add (`library.input_domain`, see [testing.md](../testing.md)):
 
 - the exact sign, against the oracle, on a few hundred thousand finite
-  inputs from outside the 1996 domain in six families (rescaled corpus
+  inputs from outside the 1996 domain in seven families (rescaled corpus
   slices at every exponent up to both ends of the format, per-axis
   rescaling, exact cancellation at extreme exponents, subnormal coordinates,
-  the whole exponent range mixed), on all of which the pristine 1996 code
+  the whole exponent range mixed, and for `insphere` one of the points `a`
+  to `d` far from the other four), on all of which the pristine 1996 code
   and the library without guard and integer stage are caught failing;
 - every route of section 6 is taken, and on every call the route is one the
   proof allows;
@@ -651,7 +652,7 @@ the `insphere` guard, the wide tier with 32 limbs).
 |---|---|---|
 | guard removed from the first filter of `orient3d`, `incircle`, `insphere` (1996 test, finite `det`) | **yes** | |
 | the coordinate test dropped from the guard of `orient3d` and `incircle` (floor kept, i.e. `D = 1`) | **yes** (spikes) | |
-| the test of the lifted coordinates dropped from the guard of `insphere` (floor kept, i.e. `D = 1`) | **no** in the quick tier; **yes** in the deep tier (the larger sample of the spikes) | in the quick tier, tests that were added later: a relation between two results of `insphere` is violated (`library.metamorphic.insphere`), on three seeds of the fuzz target the first filter is trusted beyond its error bound (`fuzz.seed_corpus`), and the guard holds for lifted coordinates beyond the limit of the theorem (`library.filter_guard`, below) |
+| the test of the lifted coordinates dropped from the guard of `insphere` (floor kept, i.e. `D = 1`) | **yes**, since `library.input_domain` has its family with one point far away, which was added later (issue #89); before that **no** in the quick tier and **yes** in the deep tier (the larger sample of the spikes) | in the quick tier, other tests that were added later: a relation between two results of `insphere` is violated (`library.metamorphic.insphere`), on three seeds of the fuzz target the first filter is trusted beyond its error bound (`fuzz.seed_corpus`), and the guard holds for lifted coordinates beyond the limit of the theorem (`library.filter_guard`, below) |
 | `orient3d`'s guard reads the x coordinates instead of z | **yes** (spikes) | |
 | `det` not required to be finite in the first filter | **yes** (NaN for finite input) | |
 | `orient2d`: window removed (any finite error bound) | **yes** | |
@@ -671,8 +672,10 @@ the `insphere` guard, the wide tier with 32 limbs).
 
 So the tests have teeth where a mechanism is missing or misdirected: every
 part of the guard and of the routing is needed for the suite to pass (the
-lift test of `insphere` for the deep tier of `library.input_domain` and, in
-the quick tier, for three tests that were added later). They have none
+lift test of `insphere` for the family of `library.input_domain` with one
+point far away, which was added for it later, for the deep tier of that
+test and, in the quick tier, for three more tests that were added later).
+They have none
 for the *values* of the thresholds. Guard floors more than 160 binary
 orders of magnitude lower than the proved ones, down to the smallest floor
 the bit arithmetic allows, still return the exact sign on every case

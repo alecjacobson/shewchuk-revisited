@@ -97,6 +97,19 @@ extern int shewchuk_hooked_filters_evaluated;
 extern double shewchuk_hooked_filter_estimate[SHEWCHUK_NUM_FILTER_STAGES];
 extern double shewchuk_hooked_filter_bound[SHEWCHUK_NUM_FILTER_STAGES];
 
+/* The form of the first filters of this build (src/predicates.cpp, "The
+ * first filters on pairs"): what the two-lane form applies to is the first
+ * filter of insphere. */
+enum {
+  SHEWCHUK_FIRST_FILTER_SCALAR = 0,
+  /* Two lanes of the compiler's vector type. */
+  SHEWCHUK_FIRST_FILTER_PAIRS = 1,
+  /* The source of the two-lane form on a struct of two doubles: what the
+   * test-only build compiles where the compiler has no vector type. */
+  SHEWCHUK_FIRST_FILTER_PAIRS_OF_SCALARS = 2
+};
+extern const int shewchuk_hooked_first_filter_form;
+
 /* The force-stage switch, orient2d only. A stage of orient2d whose bit
  * `1 << stage` is set in shewchuk_hooked_orient2d_pass_on runs as usual but
  * does not decide: where it would return its value, the call goes on to

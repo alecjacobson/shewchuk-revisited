@@ -922,7 +922,8 @@ foreach(symbol orient2d orient3d incircle insphere
     orient2d_sign orient3d_sign incircle_sign insphere_sign
     last_stage last_path last_integer_tier
     filters_evaluated filter_estimate filter_bound stages_certified orient2d_pass_on
-    fast_expansion_sum_zeroelim scale_expansion_zeroelim estimate orient2d_stage_d)
+    fast_expansion_sum_zeroelim scale_expansion_zeroelim estimate orient2d_stage_d
+    first_filter_form)
   target_compile_definitions(shewchuk_predicates_hooked_loosened PUBLIC
     shewchuk_hooked_${symbol}=shewchuk_hooked_loosened_${symbol})
 endforeach()
@@ -1045,6 +1046,57 @@ if(SHEWCHUK_DEEP_TESTS)
   endforeach()
 endif()
 
+# --- The two forms of the first filters (test_first_filter_forms.cpp) ---------
+# The first filter of insphere is written on pairs of doubles and in scalar
+# code (src/predicates.cpp, "The first filters on pairs"); a target gets one
+# of the two. One more test-only build of the library has the OTHER form
+# (where the compiler has no vector type: the two-lane source on a struct of
+# two doubles), under renamed symbols, so that both are in one program on
+# every platform:
+#   library.first_filter_forms           the two builds return, decide and
+#                                        record the same, bit for bit, on the
+#                                        corpus, at every exponent of the
+#                                        format, on the constructed inputs of
+#                                        filter_extremes.h and on families
+#                                        that give every point and every axis
+#                                        a role of its own
+#   negative_control.first_filter_forms  the same comparison IS failed when
+#                                        the second build is given two
+#                                        coordinates exchanged
+# (The scalar form of the shipped library is what differential.library_portable
+# runs, on every platform.) A block of its own; it depends on nothing below it.
+add_library(shewchuk_predicates_hooked_other_form STATIC "${PROJECT_SOURCE_DIR}/src/predicates.cpp")
+target_compile_definitions(shewchuk_predicates_hooked_other_form PRIVATE
+  SHEWCHUK_PREDICATES_TEST_HOOKS SHEWCHUK_PREDICATES_OTHER_FIRST_FILTER_FORM)
+# Every symbol of the test-only build: one that is missing here is a
+# duplicate-symbol error at link time.
+foreach(symbol orient2d orient3d incircle insphere
+    orient2d_sign orient3d_sign incircle_sign insphere_sign
+    last_stage last_path last_integer_tier
+    filters_evaluated filter_estimate filter_bound stages_certified orient2d_pass_on
+    fast_expansion_sum_zeroelim scale_expansion_zeroelim estimate orient2d_stage_d
+    first_filter_form)
+  target_compile_definitions(shewchuk_predicates_hooked_other_form PRIVATE
+    shewchuk_hooked_${symbol}=shewchuk_hooked_other_form_${symbol})
+endforeach()
+target_include_directories(shewchuk_predicates_hooked_other_form PRIVATE "${PROJECT_SOURCE_DIR}/src")
+target_link_libraries(shewchuk_predicates_hooked_other_form PRIVATE
+  shewchuk_strict_fp shewchuk_sanitize)
+add_executable(test_first_filter_forms test_first_filter_forms.cpp)
+target_link_libraries(test_first_filter_forms PRIVATE
+  shewchuk_predicates_hooked_other_form shewchuk_test_support)
+if(MSVC)
+  # insphereexact() alone needs about 180 KB of stack.
+  target_link_options(test_first_filter_forms PRIVATE /STACK:8388608)
+endif()
+shewchuk_add_test(library.first_filter_forms test_first_filter_forms quick)
+shewchuk_add_test(negative_control.first_filter_forms
+  test_first_filter_forms quick --expect-difference)
+if(SHEWCHUK_DEEP_TESTS)
+  shewchuk_add_test(deep.library.first_filter_forms test_first_filter_forms deep)
+  set_tests_properties(deep.library.first_filter_forms PROPERTIES TIMEOUT 3600 LABELS deep)
+endif()
+
 # --- The conversion of a predicate's value to the int of the sign-returning
 # interface: sign_of_result() of src/predicates.cpp, which is written without
 # a branch (test_sign_of_result.cpp). A block of its own.
@@ -1065,10 +1117,13 @@ endif()
 # the benchmark harness (bench/CMakeLists.txt, bench.sign_without_branch).
 add_executable(test_sign_of_result test_sign_of_result.cpp)
 target_link_libraries(test_sign_of_result PRIVATE shewchuk_test_support)
-# The second test-only build (shewchuk_predicates_hooked_loosened, above) has
-# the conversion too, and every symbol of it needs a name of its own.
+# The other test-only builds (shewchuk_predicates_hooked_loosened and
+# shewchuk_predicates_hooked_other_form, above) have the conversion too, and
+# every symbol of them needs a name of its own.
 target_compile_definitions(shewchuk_predicates_hooked_loosened PUBLIC
   shewchuk_hooked_sign_of_result=shewchuk_hooked_loosened_sign_of_result)
+target_compile_definitions(shewchuk_predicates_hooked_other_form PRIVATE
+  shewchuk_hooked_sign_of_result=shewchuk_hooked_other_form_sign_of_result)
 shewchuk_add_test(library.sign_of_result test_sign_of_result)
 shewchuk_add_test(negative_control.sign_of_result test_sign_of_result controls)
 if(SHEWCHUK_DEEP_TESTS)

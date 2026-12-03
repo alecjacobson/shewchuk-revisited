@@ -37,6 +37,12 @@
 //   subnormal     every coordinate a subnormal number or zero;
 //   full range    every coordinate with its own exponent from the whole
 //                 range of the format, with repeated coordinates;
+//   far point     insphere: four of the five points close together and one
+//                 of a, b, c, d far away along z, each of the four in turn,
+//                 with x and y so small that the product of an x and a y
+//                 difference is rounded in the subnormal range. The first
+//                 filter then certifies wrong signs, and the lifted
+//                 coordinate of the far point is what tells its guard;
 //   the reproducer of the wrong nonzero sign that was reported for insphere.
 //
 // Scaling by a power of two is exact as long as no coordinate overflows or
@@ -146,9 +152,12 @@ struct Tally {
   long wrong() const { return wrong_sign + not_finite; }
 };
 
-enum Family { UPPER, LOWER, AXES, SPIKES, SUBNORMAL, FULL_RANGE, NUM_FAMILIES };
-const char* const FAMILY_NAME[NUM_FAMILIES] = {"upper sweep", "lower sweep", "axes",
-                                               "spikes",      "subnormal",   "full range"};
+enum Family { UPPER, LOWER, AXES, SPIKES, SUBNORMAL, FULL_RANGE, FAR_POINT, NUM_FAMILIES };
+const char* const FAMILY_NAME[NUM_FAMILIES] = {"upper sweep", "lower sweep", "axes",      "spikes",
+                                               "subnormal",   "full range",  "far point"};
+// The points of insphere that the far point of the family of that name is
+// in turn: a, b, c, d (e is the point the differences are taken from).
+const int FAR_POINT_ROLES = 4;
 
 // Columns of the route table: how a call of the library was decided.
 enum Route {
@@ -173,6 +182,10 @@ struct Totals {
   // did; and how many of them the recheck then returned after all.
   long guard_rejections[NUM_PREDS] = {};
   long guard_rejections_rechecked[NUM_PREDS] = {};
+  // The far-point family, per role of the far point: the cases, and those
+  // on which the 1996 code returned a wrong result from its first filter.
+  long far_point_cases[FAR_POINT_ROLES] = {};
+  long far_point_filter_wrong[FAR_POINT_ROLES] = {};
   long route_violations = 0, hook_value_differences = 0;
   long sign_form_differences = 0;
   // The 1996 code inside and beyond REFERENCE_LIMITS, in the two sweeps.
@@ -215,9 +228,10 @@ void count(Tally& tally, double value, int exact) {
 
 // Runs one finite case through every subject and checks the route the
 // library took. `reference_tally`, if given, also counts the 1996 code's
-// result there.
+// result there; `reference_filter_wrong`, if given, is incremented if the
+// 1996 code returned a wrong result from its first test.
 void run_case(const Subjects& subjects, Totals& totals, Family family, Pred pred, const double* c,
-              Tally* reference_tally = nullptr) {
+              Tally* reference_tally = nullptr, long* reference_filter_wrong = nullptr) {
   const int exact = oracle_sign(pred, c);
   const double value = subjects.library->call(pred, c);
   Tally& tally = totals.library[pred][family];
@@ -291,6 +305,10 @@ void run_case(const Subjects& subjects, Totals& totals, Family family, Pred pred
       route != ROUTE_ZERO) {
     totals.guard_rejections[pred]++;
     if (route == ROUTE_RECHECKED) totals.guard_rejections_rechecked[pred]++;
+  }
+  if (reference_filter_wrong && (reference_stage == STAGE_A0 || reference_stage == STAGE_A) &&
+      (!std::isfinite(reference_value) || sign_of(reference_value) != exact)) {
+    ++*reference_filter_wrong;
   }
 }
 
@@ -415,6 +433,55 @@ void spikes(const Subjects& subjects, Totals& totals, Rng& r, long per_predicate
         if (m == 0 && r.coin()) c[i] = -0.0;
       }
       run_case(subjects, totals, SPIKES, pred, c);
+    }
+  }
+}
+
+// insphere, with one of a, b, c, d far from the other four points: the case
+// in which one lifted coordinate alone tells the guard of the first filter
+// how large the differences are (filter_guard.h, holds_for_squares()).
+//
+// The x and y coordinates are integers of at most three bits times 2^X and
+// 2^Y with X + Y from -1080 to -1077, so that the product of an x and a y
+// difference, of which the 2x2 minors are made, is rounded to a multiple of
+// 2^-1074: by up to a half of what it is. The z coordinates are such
+// integers times 2^Z, 0 <= Z <= 30, except that of the far point, which is
+// 2^230 to 2^420 times as large. The lifted coordinate of the far point,
+// about the square of that z, multiplies a 3x3 minor of the other three
+// points: the rounding of the 2x2 minors decides the sign of the largest
+// term of the determinant, and the error bound, which knows nothing of that
+// rounding, is far below the term. So the first filter certifies wrong
+// signs. On many of them its error bound is above the floor of the guard
+// and above what the guard asks for differences as small as those of the
+// three near points: only the lifted coordinate of the far point is too
+// large for it. A guard that does not get that one coordinate lets those
+// wrong signs through: with each of the four withheld in turn, the library
+// returns wrong signs on 105 to 111 of the 2000 cases of that role in the
+// quick tier and on none of another role (docs/testing.md). Every case is
+// outside the floating-point domain, so nothing behind the guard returns
+// the estimate after all.
+void far_point(const Subjects& subjects, Totals& totals, long per_role) {
+  // A stream of its own: the other families draw what they drew without
+  // this one.
+  Rng r(0xfa4);
+  for (long n = 0; n < per_role; n++) {
+    for (int role = 0; role < FAR_POINT_ROLES; role++) {
+      const int x_exponent = -r.range(520, 550);
+      const int y_exponent = -r.range(1077, 1080) - x_exponent;
+      const int z_exponent = r.range(0, 30);
+      const int far_exponent = z_exponent + r.range(230, 420);
+      double c[MAX_COORDS];
+      for (int point = 0; point < NUM_POINTS[INSPHERE]; point++) {
+        c[3 * point + 0] = std::ldexp(static_cast<double>(r.range(-7, 7)), x_exponent);
+        c[3 * point + 1] = std::ldexp(static_cast<double>(r.range(-7, 7)), y_exponent);
+        c[3 * point + 2] = std::ldexp(static_cast<double>(r.range(-7, 7)), z_exponent);
+      }
+      const int magnitude = r.range(1, 7);
+      c[3 * role + 2] =
+          std::ldexp(static_cast<double>(r.coin() ? magnitude : -magnitude), far_exponent);
+      totals.far_point_cases[role]++;
+      run_case(subjects, totals, FAR_POINT, INSPHERE, c, nullptr,
+               &totals.far_point_filter_wrong[role]);
     }
   }
 }
@@ -766,6 +833,7 @@ int main(int argc, char** argv) {
   spikes(subjects, totals, r, deep ? 60000 : 8000);
   subnormals(subjects, totals, r, deep ? 20000 : 3000);
   full_range(subjects, totals, r, deep ? 15000 : 2000);
+  far_point(subjects, totals, deep ? 10000 : 2000);
 
   print_tallies("the library", totals.library);
   print_tallies("the 1996 code (negative control)", totals.reference);
@@ -775,7 +843,7 @@ int main(int argc, char** argv) {
   for (int p = 0; p < NUM_PREDS; p++) {
     for (int f = 0; f < NUM_FAMILIES; f++) {
       const Tally& library = totals.library[p][f];
-      if (f == AXES && p != ORIENT2D && p != ORIENT3D) {
+      if ((f == AXES && p != ORIENT2D && p != ORIENT3D) || (f == FAR_POINT && p != INSPHERE)) {
         CHECK(library.cases == 0);
         continue;
       }
@@ -820,6 +888,18 @@ int main(int argc, char** argv) {
     }
   }
   CHECK(totals.route_violations == 0);
+  // The far-point family has something for the guard to stop in every role:
+  // wrong results certified by the first filter of 1996, which computes the
+  // estimate and the bound that the library's computes. (That the library
+  // returns none of them is the check of its signs above.)
+  std::printf("\ninsphere, far point: wrong results out of the first filter of the 1996 code, by "
+              "the point that is far\n");
+  for (int role = 0; role < FAR_POINT_ROLES; role++) {
+    std::printf("  %c: %ld of %ld cases\n", "abcd"[role], totals.far_point_filter_wrong[role],
+                totals.far_point_cases[role]);
+    CHECK(totals.far_point_cases[role] >= 2000);
+    CHECK(totals.far_point_filter_wrong[role] >= 100);
+  }
   for (int p = 0; p < NUM_PREDS; p++) {
     std::printf("%-9s the 1996 code returns from its first test, the library's guard does not let "
                 "it: %ld calls (%ld returned by the recheck)\n",

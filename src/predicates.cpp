@@ -164,24 +164,52 @@ int shewchuk_hooked_orient2d_pass_on = 0;
 #endif
 
 // The first filter of a predicate decides almost every call, so it should be
-// a small leaf function: no stack frame, no saved registers, a tail call to
-// the *adapt() function when the filter fails. The *adapt() functions have
+// a small function: no saved registers, no large stack frame, a tail call to
+// what follows when the filter fails. The functions behind the filter have
 // internal linkage and one caller each, so clang inlines them unless told not
 // to, and the predicate then sets up the adaptive stages' stack frame (saved
 // registers, a stack probe, a stack-protector check) on every call, including
 // the calls the filter decides. Code generation only: the arithmetic is the
 // same either way.
 //
-// insphereadapt() is deliberately not marked. Measured with clang, the
-// first filter of insphere is faster when insphereadapt() is inlined into it
-// (the compiler then vectorizes the filter), and GCC does not inline it
-// either way. Measure before changing that (docs/benchmarking.md).
+// The functions the first filters call are all marked: orient2dadapt(),
+// *_after_filter() and *_guard_failed(). (insphere_after_filter() used not
+// to be: with clang the first filter of insphere was faster with the
+// adaptive stages inlined behind it, because the compiler then happened to
+// pair some of its operations into two-lane instructions. That filter is now
+// written on pairs, see "The first filters on pairs" below, and what it
+// costs no longer depends on what stands behind it.)
 #if defined(__GNUC__) || defined(__clang__)
 #define SHEWCHUK_NOINLINE __attribute__((noinline))
 #elif defined(_MSC_VER)
 #define SHEWCHUK_NOINLINE __declspec(noinline)
 #else
 #define SHEWCHUK_NOINLINE
+#endif
+
+// Code generation only, for arm64: the operations of the estimate stand in
+// front of the operations of the error bound. A first filter returns its
+// estimate `det` and only compares the bound, so a caller that waits for
+// the result waits for the estimate alone; the processor starts the oldest
+// operation that is ready, and an operation of the bound that stands in
+// front of one of the estimate takes its place in a floating-point unit.
+// GCC arranges the instructions of a block by its own model of the processor
+// and puts operations of the bound between those of the estimate; it moves
+// nothing across a volatile assembler statement, also an empty one.
+// Measured with GCC 16 on an Apple M4 (docs/benchmarking.md, "From arguments
+// to result"): a call takes fewer cycles from its arguments to its result
+// with it, and as many when calls overlap. clang keeps the order of the
+// source by itself: for orient3d and incircle its arm64 code is the same
+// with and without the statement, and for the two-lane insphere, where it
+// is not, the two were timed and do not differ. No instruction is emitted,
+// and no value changes.
+//
+// Only for arm64, because only that was measured: no machine of this
+// project measures the time from arguments to result on x86-64.
+#if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
+#define SHEWCHUK_ESTIMATE_COMES_FIRST() __asm__ volatile("")
+#else
+#define SHEWCHUK_ESTIMATE_COMES_FIRST() ((void)0)
 #endif
 
 // shewchuk_orient2d() starts on a 64-byte boundary, wherever the linker puts
@@ -609,6 +637,114 @@ inline Pair swap_pair(Pair pair) noexcept
   const Pair swapped = {pair[1], pair[0]};
   return swapped;
 }
+#endif
+
+// ---------------------------------------------------------------------------
+// The first filters on pairs. Code generation only.
+//
+// The first filter of insphere is 127 floating-point operations in scalar
+// code, and the four floating-point units of a processor like the Apple M4
+// decide what it costs: a quarter of a cycle per operation. Its operations
+// come in fours, one for each of the points a, b, c, d (each taken relative
+// to e), so two of every four fit the two lanes of one instruction. Left to
+// the compiler, that pairing depends on what else is in the function (clang
+// paired some of it, and only with the adaptive stages inlined behind the
+// filter; GCC none). Here it is in the source.
+//
+// Every lane of every +, - and * below is the operation the scalar code
+// performs, on the same operands (the operands of + and * possibly
+// exchanged), in the same order, so the estimate `det` and the `permanent`
+// are bit for bit the scalar code's; the comments name the scalar variables
+// lane by lane. No lane computes a value the scalar code does not compute.
+// The flags that forbid contraction apply to the lanes as to scalars
+// (library.no_fma reads the object code). Rearranging lanes and taking an
+// absolute value are exact.
+//
+// Which form is compiled:
+//   two lanes  where the compiler has the vector type AND the target has
+//              two-lane instructions for it: GCC and clang for arm64 and for
+//              x86 with SSE2;
+//   scalar     everywhere else (MSVC; other targets; the build without
+//              compiler extensions).
+// SHEWCHUK_PREDICATES_OTHER_FIRST_FILTER_FORM (for tests and measurements
+// only) selects the form that this target does not get, so that the tests
+// compare the two on every platform, estimate for estimate and bound for
+// bound (library.first_filter_forms), and a benchmark can time one against
+// the other. Where the compiler has no vector type, the two-lane form is
+// then compiled with a struct of two doubles in its place: the same source,
+// lane by lane in scalar operations.
+// ---------------------------------------------------------------------------
+#if defined(SHEWCHUK_PREDICATES_PAIRS) && (defined(__aarch64__) || defined(__SSE2__))
+#define SHEWCHUK_FIRST_FILTER_DEFAULT_ON_PAIRS 1
+#else
+#define SHEWCHUK_FIRST_FILTER_DEFAULT_ON_PAIRS 0
+#endif
+#ifdef SHEWCHUK_PREDICATES_OTHER_FIRST_FILTER_FORM
+#define SHEWCHUK_FIRST_FILTER_ON_PAIRS (!SHEWCHUK_FIRST_FILTER_DEFAULT_ON_PAIRS)
+#else
+#define SHEWCHUK_FIRST_FILTER_ON_PAIRS SHEWCHUK_FIRST_FILTER_DEFAULT_ON_PAIRS
+#endif
+
+#if SHEWCHUK_FIRST_FILTER_ON_PAIRS
+#ifdef SHEWCHUK_PREDICATES_PAIRS
+#define SHEWCHUK_FIRST_FILTER_FORM 1  // two lanes of the compiler's vector type
+typedef Pair Lanes;
+typedef long long LaneBits __attribute__((vector_size(16)));
+// (|x|, |y|): the sign bits cleared, which is what fabs() does.
+inline Lanes absolute(Lanes lanes) noexcept
+{
+  const LaneBits magnitude = {0x7fffffffffffffffLL, 0x7fffffffffffffffLL};
+  return (Lanes)((LaneBits)lanes & magnitude);
+}
+#else
+#define SHEWCHUK_FIRST_FILTER_FORM 2  // the same source on a struct of two doubles
+struct Lanes {
+  double lane[2];
+  double operator[](int index) const noexcept { return lane[index]; }
+};
+inline Lanes operator+(Lanes p, Lanes q) noexcept { return {{p[0] + q[0], p[1] + q[1]}}; }
+inline Lanes operator-(Lanes p, Lanes q) noexcept { return {{p[0] - q[0], p[1] - q[1]}}; }
+inline Lanes operator*(Lanes p, Lanes q) noexcept { return {{p[0] * q[0], p[1] * q[1]}}; }
+inline Lanes absolute(Lanes lanes) noexcept
+{
+  return {{std::fabs(lanes[0]), std::fabs(lanes[1])}};
+}
+#endif
+
+// (x, y)
+inline Lanes lanes_of(double x, double y) noexcept
+{
+  const Lanes lanes = {x, y};
+  return lanes;
+}
+// (p[0], p[1]): the x and the y coordinate of a point.
+inline Lanes load_xy(const double *p) noexcept
+{
+  Lanes lanes;
+  std::memcpy(&lanes, p, sizeof lanes);
+  return lanes;
+}
+// Lanes of two pairs: (p[0], q[0]), (p[1], q[1]) and (p[1], q[0]).
+inline Lanes low_low(Lanes p, Lanes q) noexcept { return lanes_of(p[0], q[0]); }
+inline Lanes high_high(Lanes p, Lanes q) noexcept { return lanes_of(p[1], q[1]); }
+inline Lanes high_low(Lanes p, Lanes q) noexcept { return lanes_of(p[1], q[0]); }
+static_assert(sizeof(Lanes) == 2 * sizeof(double));
+
+// Code generation only, for clang: keeps a double in a scalar floating-point
+// register at this place. Without it clang pairs the scalar operations that
+// follow into two-lane operations again, with lanes moved in and out and
+// lanes that hold sums the source does not contain (measured: one and a half
+// cycles more on the way to the estimate). GCC pairs nothing here, and with
+// the statement it copies a register for it.
+#if defined(__clang__) && defined(SHEWCHUK_PREDICATES_PAIRS) && defined(__aarch64__)
+#define SHEWCHUK_KEEP_SCALAR(value) __asm__("" : "+w"(value))
+#elif defined(__clang__) && defined(SHEWCHUK_PREDICATES_PAIRS) && defined(__SSE2__)
+#define SHEWCHUK_KEEP_SCALAR(value) __asm__("" : "+x"(value))
+#else
+#define SHEWCHUK_KEEP_SCALAR(value) ((void)0)
+#endif
+#else
+#define SHEWCHUK_FIRST_FILTER_FORM 0  // scalar
 #endif
 
 // ---------------------------------------------------------------------------
@@ -1537,6 +1673,7 @@ double shewchuk_orient3d(const double *pa, const double *pb, const double *pc,
   det = adz * (bdxcdy - cdxbdy)
       + bdz * (cdxady - adxcdy)
       + cdz * (adxbdy - bdxady);
+  SHEWCHUK_ESTIMATE_COMES_FIRST();
 
   permanent = (std::fabs(bdxcdy) + std::fabs(cdxbdy)) * std::fabs(adz)
             + (std::fabs(cdxady) + std::fabs(adxcdy)) * std::fabs(bdz)
@@ -2245,6 +2382,7 @@ double shewchuk_incircle(const double *pa, const double *pb, const double *pc,
   det = alift * (bdxcdy - cdxbdy)
       + blift * (cdxady - adxcdy)
       + clift * (adxbdy - bdxady);
+  SHEWCHUK_ESTIMATE_COMES_FIRST();
 
   permanent = (std::fabs(bdxcdy) + std::fabs(cdxbdy)) * alift
             + (std::fabs(cdxady) + std::fabs(adxcdy)) * blift
@@ -2769,8 +2907,9 @@ double insphereadapt(const double *pa, const double *pb, const double *pc,
 // tiers AND every input outside the floating-point domain; it refuses, and
 // the adaptive stages run, only inside that domain, where no operation of
 // theirs overflows or underflows (docs/proofs/input-domain.md, section 5).
-// Not marked SHEWCHUK_NOINLINE, for the reason insphereadapt() is not (see
-// there).
+// Out of line, so that stage A stays a small function without the frame of
+// the adaptive stages.
+SHEWCHUK_NOINLINE
 double insphere_after_filter(const double *pa, const double *pb, const double *pc,
                              const double *pd, const double *pe, double permanent)
 {
@@ -2821,20 +2960,100 @@ SHEWCHUK_NOINLINE double insphere_guard_failed(const double *pa, const double *p
 double shewchuk_insphere(const double *pa, const double *pb, const double *pc,
                          const double *pd, const double *pe)
 {
+  double alift, blift, clift, dlift;
+  double det;
+  double permanent, errbound;
+
+#if SHEWCHUK_FIRST_FILTER_ON_PAIRS
+  // Not from 1996 in its form: the operations of the scalar code below, two
+  // to a pair (see "The first filters on pairs"). A pair is written lane 0,
+  // lane 1: x_ab is (aex, bex), bc_cd is (bc, cd), bexcey_cexdey is
+  // (bexcey, cexdey). The points are taken in a circle, a b c d a: a pair
+  // of two neighbours is then all that is needed, and the pairs of the
+  // products and of the lifted coordinates are computed in the lanes in
+  // which they are used.
+  const Lanes e = load_xy(pe);
+  const Lanes a = load_xy(pa) - e;  // (aex, aey)
+  const Lanes b = load_xy(pb) - e;  // (bex, bey)
+  const Lanes c = load_xy(pc) - e;  // (cex, cey)
+  const Lanes d = load_xy(pd) - e;  // (dex, dey)
+  const Lanes x_ab = low_low(a, b), y_ab = high_high(a, b);
+  const Lanes x_bc = low_low(b, c), y_bc = high_high(b, c);
+  const Lanes x_cd = low_low(c, d), y_cd = high_high(c, d);
+  const Lanes x_da = low_low(d, a), y_da = high_high(d, a);
+  const Lanes ez = lanes_of(pe[2], pe[2]);
+  const Lanes z_ab = lanes_of(pa[2], pb[2]) - ez;  // (aez, bez)
+  const Lanes z_cd = lanes_of(pc[2], pd[2]) - ez;  // (cez, dez)
+  const Lanes z_bc = high_low(z_ab, z_cd);         // (bez, cez)
+  const Lanes z_da = high_low(z_cd, z_ab);         // (dez, aez)
+
+  const Lanes bexcey_cexdey = x_bc * y_cd, cexbey_dexcey = x_cd * y_bc;
+  const Lanes bc_cd = bexcey_cexdey - cexbey_dexcey;
+  const Lanes dexaey_aexbey = x_da * y_ab, aexdey_bexaey = x_ab * y_da;
+  const Lanes da_ab = dexaey_aexbey - aexdey_bexaey;
+  const Lanes aexcey_bexdey = x_ab * y_cd, cexaey_dexbey = x_cd * y_ab;
+  const Lanes ac_bd = aexcey_bexdey - cexaey_dexbey;
+  const Lanes ab_bc = high_low(da_ab, bc_cd);
+  const Lanes cd_da = high_low(bc_cd, da_ab);
+
+  const Lanes abc_bcd = z_ab * bc_cd - z_bc * ac_bd + z_cd * ab_bc;
+  const Lanes cda_dab = z_cd * da_ab + z_da * ac_bd + z_ab * cd_da;
+
+  const Lanes dlift_alift = x_da * x_da + y_da * y_da + z_da * z_da;
+  const Lanes blift_clift = x_bc * x_bc + y_bc * y_bc + z_bc * z_bc;
+
+  // det = (dlift * abc - clift * dab) + (blift * cda - alift * bcd): the four
+  // products on pairs, the two differences and their sum on scalars (each
+  // difference takes one lane 0 and one lane 1).
+  const Lanes dliftabc_aliftbcd = dlift_alift * abc_bcd;
+  const Lanes bliftcda_cliftdab = blift_clift * cda_dab;
+  double dliftabc = dliftabc_aliftbcd[0], aliftbcd = dliftabc_aliftbcd[1];
+  double bliftcda = bliftcda_cliftdab[0], cliftdab = bliftcda_cliftdab[1];
+  SHEWCHUK_KEEP_SCALAR(dliftabc);
+  SHEWCHUK_KEEP_SCALAR(aliftbcd);
+  SHEWCHUK_KEEP_SCALAR(bliftcda);
+  SHEWCHUK_KEEP_SCALAR(cliftdab);
+  det = (dliftabc - cliftdab) + (bliftcda - aliftbcd);
+  SHEWCHUK_ESTIMATE_COMES_FIRST();
+
+  // bc_cd_plus is (bexceyplus + cexbeyplus, cexdeyplus + dexceyplus).
+  const Lanes bc_cd_plus = absolute(bexcey_cexdey) + absolute(cexbey_dexcey);
+  const Lanes da_ab_plus = absolute(dexaey_aexbey) + absolute(aexdey_bexaey);
+  const Lanes ac_bd_plus = absolute(aexcey_bexdey) + absolute(cexaey_dexbey);
+  const Lanes ab_bc_plus = high_low(da_ab_plus, bc_cd_plus);
+  const Lanes cd_da_plus = high_low(bc_cd_plus, da_ab_plus);
+  const Lanes z_ab_plus = absolute(z_ab), z_bc_plus = absolute(z_bc);
+  const Lanes z_cd_plus = absolute(z_cd), z_da_plus = absolute(z_da);
+  // The four terms of the permanent: (the one with dlift, the one with
+  // alift) and (the one with blift, the one with clift).
+  const Lanes dterm_aterm = (bc_cd_plus * z_ab_plus + ac_bd_plus * z_bc_plus
+                             + ab_bc_plus * z_cd_plus) * dlift_alift;
+  const Lanes bterm_cterm = (da_ab_plus * z_cd_plus + ac_bd_plus * z_da_plus
+                             + cd_da_plus * z_ab_plus) * blift_clift;
+  double dterm = dterm_aterm[0], aterm = dterm_aterm[1];
+  double bterm = bterm_cterm[0], cterm = bterm_cterm[1];
+  SHEWCHUK_KEEP_SCALAR(dterm);
+  SHEWCHUK_KEEP_SCALAR(aterm);
+  SHEWCHUK_KEEP_SCALAR(bterm);
+  SHEWCHUK_KEEP_SCALAR(cterm);
+  permanent = aterm + bterm + cterm + dterm;
+
+  dlift = dlift_alift[0];
+  alift = dlift_alift[1];
+  blift = blift_clift[0];
+  clift = blift_clift[1];
+#else
   double aex, bex, cex, dex;
   double aey, bey, cey, dey;
   double aez, bez, cez, dez;
   double aexbey, bexaey, bexcey, cexbey, cexdey, dexcey, dexaey, aexdey;
   double aexcey, cexaey, bexdey, dexbey;
-  double alift, blift, clift, dlift;
   double ab, bc, cd, da, ac, bd;
   double abc, bcd, cda, dab;
   double aezplus, bezplus, cezplus, dezplus;
   double aexbeyplus, bexaeyplus, bexceyplus, cexbeyplus;
   double cexdeyplus, dexceyplus, dexaeyplus, aexdeyplus;
   double aexceyplus, cexaeyplus, bexdeyplus, dexbeyplus;
-  double det;
-  double permanent, errbound;
 
   aex = pa[0] - pe[0];
   bex = pb[0] - pe[0];
@@ -2880,6 +3099,7 @@ double shewchuk_insphere(const double *pa, const double *pb, const double *pc,
   dlift = dex * dex + dey * dey + dez * dez;
 
   det = (dlift * abc - clift * dab) + (blift * cda - alift * bcd);
+  SHEWCHUK_ESTIMATE_COMES_FIRST();
 
   aezplus = std::fabs(aez);
   bezplus = std::fabs(bez);
@@ -2913,6 +3133,7 @@ double shewchuk_insphere(const double *pa, const double *pb, const double *pc,
                + (cexaeyplus + aexceyplus) * bezplus
                + (aexbeyplus + bexaeyplus) * cezplus)
             * dlift;
+#endif
   errbound = isperrboundA * permanent;
   SHEWCHUK_FILTER_HIT(SHEWCHUK_STAGE_A, det, errbound);
 #ifdef SHEWCHUK_PREDICATES_NO_INTEGER_STAGE
@@ -2929,10 +3150,11 @@ double shewchuk_insphere(const double *pa, const double *pb, const double *pc,
   if (guard::filter_certifies(det, errbound)) {
     // The four lifted coordinates bound all twelve differences, with far
     // fewer operations than testing the fifteen coordinates. Which form costs
-    // less depends on what the compiler made of the filter (measured, see
-    // docs/benchmarking.md): clang keeps the lifts in vector registers, where
-    // adding them up is cheaper than taking them out one by one; either form
-    // is a set of sums of squares in the sense of holds_for_squares().
+    // less depends on what the compiler makes of the filter (measured, see
+    // docs/benchmarking.md): clang adds the lifts up where they are, in
+    // vector registers, which is cheaper there than taking them out one by
+    // one; either form is a set of sums of squares in the sense of
+    // holds_for_squares().
 #if defined(__clang__)
     if (guard::holds_for_squares(guard::insphere_guard, errbound,
                                  (alift + blift) + (clift + dlift))) [[likely]] {
@@ -3140,6 +3362,9 @@ SHEWCHUK_DEFINE_ORIENT2D_SIGN
 #endif
 
 #ifdef SHEWCHUK_PREDICATES_TEST_HOOKS
+// Test-only: the form of the first filters in this build (test_hooks.h).
+const int shewchuk_hooked_first_filter_form = SHEWCHUK_FIRST_FILTER_FORM;
+
 // Test-only exports of the internal expansion routines (test_hooks.h).
 int shewchuk_hooked_fast_expansion_sum_zeroelim(int elen, const double *e, int flen,
                                                 const double *f, double *h)
