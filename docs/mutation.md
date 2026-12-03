@@ -764,7 +764,8 @@ refused. `clean` removes what the harness put there, and only that.
   The harness does not turn a cut-off test run into a verdict.
 - **Stopped as a whole.** On SIGINT, SIGTERM or SIGHUP the harness kills the
   build or the tests it is waiting for, with all their processes, before it
-  exits.
+  exits. A signal that arrives while such a command is being started is held
+  until the harness has the command's process, and stops both then.
 
 A mutant takes one to several minutes, so only a sample is run on the
 development machine. **The whole list runs on hosted runners**: the workflow

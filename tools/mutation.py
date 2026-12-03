@@ -74,6 +74,7 @@ system. Exit status: 0 done, 1 a mutant or the unmutated tree is in error,
 --max-seconds with mutants left.
 """
 import argparse
+import contextlib
 import datetime
 import fnmatch
 import glob
@@ -383,6 +384,47 @@ def kill_tree(process):
     process.wait()
 
 
+# The signals that end the harness as an exception in the main thread: SIGINT
+# as Python delivers it, SIGTERM and SIGHUP after stop_on_signals().
+STOPPING_SIGNALS = tuple(getattr(signal, name) for name in ("SIGINT", "SIGTERM", "SIGHUP")
+                         if hasattr(signal, name))
+
+
+@contextlib.contextmanager
+def signals_held():
+    """Holds the signals that stop the harness back while a command is started.
+
+    run_capped() kills the command it waits for when an exception ends it.
+    An exception that a signal raises inside subprocess.Popen(), after the
+    command has started and before run_capped() has its process, would leave
+    the command running in a session of its own, with no cap on it and
+    nothing that waits for it. So inside this block such a signal is only
+    noted, and it is sent again when the block ends: the caller has the
+    process by then, or the command never started. Only a signal whose
+    handler is a Python function raises an exception, so no other is
+    touched: one that is ignored stays ignored, which is what the command
+    inherits. Not in the main thread, where Python sets no handler, nothing
+    is held."""
+    noted, before = [], {}
+
+    def note(number, frame):
+        noted.append(number)
+
+    try:
+        for number in STOPPING_SIGNALS:
+            try:
+                if callable(signal.getsignal(number)):
+                    before[number] = signal.signal(number, note)
+            except ValueError:  # not the main thread
+                break
+        yield
+    finally:
+        for number, handler in before.items():
+            signal.signal(number, handler)
+        if noted:
+            signal.raise_signal(noted[0])
+
+
 def run_capped(command, cwd, log, deadline, memory_mb):
     """Runs `command` with its output appended to the file `log`. Returns
     (exit status, output, cap), where cap is None or says which cap stopped
@@ -395,10 +437,12 @@ def run_capped(command, cwd, log, deadline, memory_mb):
     capture = log + ".part"
     cap = None
     with open(capture, "wb") as out:
-        process = subprocess.Popen(command, cwd=cwd, stdout=out, stderr=subprocess.STDOUT,
-                                   stdin=subprocess.DEVNULL, env=environment,
-                                   start_new_session=True)
+        process = None
         try:
+            with signals_held():
+                process = subprocess.Popen(command, cwd=cwd, stdout=out, stderr=subprocess.STDOUT,
+                                           stdin=subprocess.DEVNULL, env=environment,
+                                           start_new_session=True)
             while True:
                 try:
                     process.wait(timeout=POLL_SECONDS)
@@ -418,7 +462,8 @@ def run_capped(command, cwd, log, deadline, memory_mb):
                     kill_tree(process)
                     break
         except BaseException:
-            kill_tree(process)
+            if process is not None:
+                kill_tree(process)
             raise
     with open(capture, "rb") as file:
         output = file.read().decode(errors="replace")

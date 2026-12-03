@@ -630,6 +630,102 @@ class Signals(unittest.TestCase):
         self.assertFalse(outlived, "the command outlived the harness that was told to stop")
         self.assertEqual(status, 128 + signal.SIGTERM)
 
+    def test_a_signal_that_arrives_while_the_command_is_started_stops_it_too(self):
+        # The signal reaches the harness inside subprocess.Popen(), when the
+        # command runs and run_capped() does not have its process yet: the
+        # moment at which the test above failed on a loaded machine, once in
+        # some hundred runs. Here the harness is made to send the signal to
+        # itself at that moment.
+        for name, stops in (("SIGTERM", True), ("SIGHUP", True), ("SIGINT", False)):
+            with self.subTest(signal=name):
+                temp = os.path.realpath(tempfile.mkdtemp(prefix="mutation-test-"))
+                self.addCleanup(shutil.rmtree, temp, True)
+                program = (
+                    f"import os, signal, subprocess, sys\nsys.path.insert(0, {HERE!r})\n"
+                    "import mutation\n"
+                    "class Late(subprocess.Popen):\n"
+                    "    first = True\n"
+                    "    def __init__(self, *arguments, **options):\n"
+                    "        super().__init__(*arguments, **options)\n"
+                    "        if not Late.first:  # the harness starts `ps` to stop the command\n"
+                    "            return\n"
+                    "        Late.first = False\n"
+                    "        with open(os.path.join(sys.argv[1], 'pid'), 'w') as file:\n"
+                    "            file.write(str(self.pid))\n"
+                    f"        os.kill(os.getpid(), signal.{name})\n"
+                    "        for _ in range(100000):  # the handler runs in here\n"
+                    "            pass\n"
+                    "mutation.subprocess.Popen = Late\n"
+                    + ("mutation.stop_on_signals()\n" if stops else "") +
+                    "import time\n"
+                    "mutation.run_capped(['sleep', '300'], sys.argv[1], sys.argv[1] + '/log', "
+                    "time.monotonic() + 300, 0)\n")
+                harness = subprocess.Popen([sys.executable, "-c", program, temp],
+                                           stderr=subprocess.PIPE, text=True)
+                try:
+                    errors = harness.communicate(timeout=60)[1]
+                except subprocess.TimeoutExpired:
+                    harness.kill()
+                    errors = "the harness did not stop: " + harness.communicate()[1]
+                pid_file = os.path.join(temp, "pid")
+                self.assertTrue(os.path.isfile(pid_file), "the command did not start: " + errors)
+                pid = int(read(pid_file))
+
+                def alive():
+                    try:
+                        os.kill(pid, 0)
+                    except ProcessLookupError:
+                        return False
+                    return True
+
+                waited_until = time.monotonic() + 5
+                while alive() and time.monotonic() < waited_until:
+                    time.sleep(0.05)
+                outlived = alive()
+                if outlived:
+                    os.kill(pid, signal.SIGKILL)  # do not leave it behind
+                self.assertFalse(outlived, "the command outlived the harness that was told to "
+                                           "stop while it started the command: " + errors)
+                number = getattr(signal, name)
+                # SIGTERM and SIGHUP end the harness with 128 plus the number;
+                # Python ends itself with SIGINT after a KeyboardInterrupt.
+                self.assertEqual(harness.returncode, 128 + number if stops else -number, errors)
+
+    def test_a_held_signal_is_delivered_when_the_block_ends(self):
+        seen = []
+        before = signal.signal(signal.SIGTERM, lambda number, frame: seen.append(number))
+        self.addCleanup(signal.signal, signal.SIGTERM, before)
+        mine = signal.getsignal(signal.SIGTERM)
+        with mutation.signals_held():
+            signal.raise_signal(signal.SIGTERM)
+            for _ in range(1000):  # a handler of Python runs between two instructions
+                pass
+            self.assertEqual(seen, [])
+        for _ in range(1000):
+            pass
+        self.assertEqual(seen, [signal.SIGTERM])
+        self.assertIs(signal.getsignal(signal.SIGTERM), mine)
+
+    def test_an_ignored_signal_stays_ignored_while_a_command_is_started(self):
+        # What a command inherits: a handler is reset when the command is
+        # executed, "ignored" is not.
+        before = signal.signal(signal.SIGHUP, signal.SIG_IGN)
+        self.addCleanup(signal.signal, signal.SIGHUP, before)
+        with mutation.signals_held():
+            self.assertEqual(signal.getsignal(signal.SIGHUP), signal.SIG_IGN)
+            signal.raise_signal(signal.SIGHUP)
+        self.assertEqual(signal.getsignal(signal.SIGHUP), signal.SIG_IGN)
+
+    def test_the_handlers_are_put_back_when_the_command_cannot_be_started(self):
+        before = {number: signal.getsignal(number) for number in mutation.STOPPING_SIGNALS}
+        temp = os.path.realpath(tempfile.mkdtemp(prefix="mutation-test-"))
+        self.addCleanup(shutil.rmtree, temp, True)
+        with self.assertRaises(OSError):
+            mutation.run_capped([os.path.join(temp, "no-such-command")], temp,
+                                os.path.join(temp, "log"), time.monotonic() + 30, 0)
+        self.assertEqual({number: signal.getsignal(number)
+                          for number in mutation.STOPPING_SIGNALS}, before)
+
 
 class Records(unittest.TestCase):
     """What `merge` and `report` accept and what the table says, on a made-up
