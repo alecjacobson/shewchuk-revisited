@@ -74,7 +74,7 @@ else()
   return()
 endif()
 
-set(disassembly "")
+set(disassembly "\n")
 foreach(object IN LISTS OBJECT)
   execute_process(COMMAND ${command} "${object}"
     OUTPUT_VARIABLE disassembly_of_object ERROR_VARIABLE errors RESULT_VARIABLE result)
@@ -95,22 +95,34 @@ string(REPLACE "\r" "" disassembly "${disassembly}")
 # that ends in a colon and is either one word (otool, dumpbin) or an address
 # and a name in angle brackets (objdump); the symbol may have a leading
 # underscore (Mach-O, 32-bit Windows). Empty if there is no such function.
+# (Plain searches, and a pattern only on the text behind the label: the
+# disassembly of the library is megabytes long.)
 function(function_text symbol variable)
   set(${variable} "" PARENT_SCOPE)
-  string(REGEX MATCH "\n([0-9a-fA-F]+ <)?_?${symbol}>?:[ \t]*\n" label "\n${disassembly}")
-  if(label STREQUAL "")
+  set(start -1)
+  foreach(label "\n${symbol}:\n" "\n_${symbol}:\n" " <${symbol}>:\n" " <_${symbol}>:\n")
+    string(FIND "${disassembly}" "${label}" start)
+    if(NOT start EQUAL -1)
+      string(LENGTH "${label}" label_length)
+      break()
+    endif()
+  endforeach()
+  if(start EQUAL -1)
     return()
   endif()
-  string(FIND "\n${disassembly}" "${label}" start)
-  string(LENGTH "${label}" label_length)
   math(EXPR start "${start} + ${label_length}")
-  string(SUBSTRING "\n${disassembly}" ${start} -1 rest)
-  # The next label, or a line without an instruction (objdump puts an empty
-  # line between two functions, and "Disassembly of section" in front of a
-  # section).
+  # No function that is looked at here is as long as this.
+  string(SUBSTRING "${disassembly}" ${start} 100000 rest)
+  # The function ends in front of the next label, or at an empty line if that
+  # comes first (objdump puts one behind every function, and the name of the
+  # next object file behind the last function of an object).
   string(REGEX MATCH "\n([0-9a-fA-F]+ <[^>\n]+>|[^ \t\n]+):[ \t]*\n" next "\n${rest}")
   if(NOT next STREQUAL "")
     string(FIND "\n${rest}" "${next}" end)
+    string(SUBSTRING "${rest}" 0 ${end} rest)
+  endif()
+  string(FIND "${rest}" "\n\n" end)
+  if(NOT end EQUAL -1)
     string(SUBSTRING "${rest}" 0 ${end} rest)
   endif()
   set(${variable} "${rest}" PARENT_SCOPE)

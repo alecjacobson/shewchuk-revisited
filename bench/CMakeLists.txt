@@ -313,10 +313,10 @@ endif()
 #                                         function that has some (orient3d,
 #                                         whose first filter ends in one)
 # Judged in an optimized build without a sanitizer, for the compilers whose
-# object code was examined when the function was written: GCC and clang. For
-# any other compiler the test prints what it finds and says that it did not
-# judge. The disassembler is looked for as tests/CMakeLists.txt looks for the
-# one of library.no_fma.
+# object code was examined when the function was written: GCC, clang and
+# MSVC. For any other compiler the test prints what it finds and says that it
+# did not judge. The disassembler is looked for as tests/CMakeLists.txt looks
+# for the one of library.no_fma.
 set(sign_disassembler "")
 if(MSVC)
   get_filename_component(sign_linker_dir "${CMAKE_LINKER}" DIRECTORY)
@@ -340,7 +340,7 @@ if(CMAKE_OSX_ARCHITECTURES)
   set(sign_arch "${CMAKE_OSX_ARCHITECTURES}")
 endif()
 set(sign_not_judged "")
-if(NOT CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$" OR MSVC)
+if(NOT CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang|MSVC)$")
   set(sign_not_judged
     "-DNOT_JUDGED=the object code of ${CMAKE_CXX_COMPILER_ID} was not examined when the function was written")
 endif()

@@ -1061,6 +1061,10 @@ endif()
 # the benchmark harness (bench/CMakeLists.txt, bench.sign_without_branch).
 add_executable(test_sign_of_result test_sign_of_result.cpp)
 target_link_libraries(test_sign_of_result PRIVATE shewchuk_test_support)
+# The second test-only build (shewchuk_predicates_hooked_loosened, above) has
+# the conversion too, and every symbol of it needs a name of its own.
+target_compile_definitions(shewchuk_predicates_hooked_loosened PUBLIC
+  shewchuk_hooked_sign_of_result=shewchuk_hooked_loosened_sign_of_result)
 shewchuk_add_test(library.sign_of_result test_sign_of_result)
 shewchuk_add_test(negative_control.sign_of_result test_sign_of_result controls)
 if(SHEWCHUK_DEEP_TESTS)

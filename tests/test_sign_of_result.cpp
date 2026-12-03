@@ -10,10 +10,10 @@
 //   a NaN, whatever its sign bit and      SHEWCHUK_SIGN_NOT_FINITE
 //   payload, quiet or signalling
 //
-// The function is written without a branch (see its comment), and a form
-// without a branch is easy to get wrong for exactly the values the predicates
-// rarely or never return: a NaN, a negative zero, a subnormal number, an
-// infinity. Through the predicates the function sees finite values and quiet
+// The function is written without a branch, as arithmetic on the results of
+// three comparisons (see its comment), and such a form is easy to get wrong
+// for exactly the values the predicates rarely or never return: a NaN, a
+// negative zero, a subnormal number, an infinity. Through the predicates the function sees finite values and quiet
 // NaNs only, so this test hands it bit patterns directly:
 //
 //   classes   named values of every class: normal numbers of both signs,
@@ -39,10 +39,11 @@
 // run on three wrong conversions, and each must be caught in exactly the
 // classes it is wrong for:
 //
-//   nan-as-zero            (value > 0) - (value < 0): a NaN gives 0
-//   negative-zero          -0.0 gives -1 (the sign bit read as the sign)
-//   comparisons-exchanged  the two comparisons with zero exchanged: every
-//                          nonzero number gets the opposite sign
+//   nan-as-zero       (value > 0) - (value < 0): a NaN gives 0
+//   negative-zero     -0.0 gives -1 (the sign bit read as the sign)
+//   signs-exchanged   `negative - positive` where the library has
+//                     `positive - negative`: every nonzero number gets the
+//                     opposite sign
 //
 // test_sign_of_result deep: the deep tier, a differential run of the
 // conversion against the two specifications.
@@ -115,11 +116,11 @@ int negative_zero(double value) {
   if (to_bits(value) == SIGN_BIT) return -1;
   return expected_from_comparisons(value);
 }
-int comparisons_exchanged(double value) {
-  int sign = value == 0.0 ? 0 : SHEWCHUK_SIGN_NOT_FINITE;
-  sign = value > 0.0 ? -1 : sign;
-  sign = value < 0.0 ? 1 : sign;
-  return sign;
+// The library's expression with its first two terms exchanged.
+int signs_exchanged(double value) {
+  const int positive = value > 0.0, negative = value < 0.0;
+  const int positive_or_nan = !(value <= 0.0);
+  return negative - positive + SHEWCHUK_SIGN_NOT_FINITE * (positive_or_nan - positive);
 }
 
 // --- The values.
@@ -360,7 +361,7 @@ int test_controls() {
        {false, false, false, false, false, false, false, false, true, true, true, true}},
       {"negative-zero: -0.0 gives -1", negative_zero,
        {false, false, false, true, false, false, false, false, false, false, false, false}},
-      {"comparisons-exchanged: the two comparisons with zero exchanged", comparisons_exchanged,
+      {"signs-exchanged: negative - positive in place of positive - negative", signs_exchanged,
        {true, true, false, false, true, true, true, true, false, false, false, false}},
   };
   for (const Control& control : controls) {
