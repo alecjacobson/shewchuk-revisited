@@ -8,15 +8,15 @@
 # object code contains a conditional branch.
 #
 # What it is for: sign_of_result() of src/predicates.cpp, which turns the
-# value of a predicate into the int of the sign-returning interface. Its
-# source has no `if`, so that the compiler emits conditional selects and not
-# branches on the sign of a determinant, which no branch predictor can know
-# (docs/benchmarking.md, "The sign-returning functions"). Whether a compiler
-# does emit selects is a property of its object code, and this script reads
-# it, in the function of the test-only build that is nothing but that
-# conversion (shewchuk_hooked_sign_of_result(), src/test_hooks.h). It is a
-# check of speed, not of exactness: with a branch the function returns the
-# same ints.
+# value of a predicate into the int of the sign-returning interface. It is
+# written, for each compiler in another way, so that the compiler emits
+# conditional selects and not branches on the sign of a determinant, which
+# no branch predictor can know (docs/benchmarking.md, "The sign-returning
+# functions"). Whether a compiler does emit selects is a property of its
+# object code, and this script reads it, in the function of the test-only
+# build that is nothing but that conversion
+# (shewchuk_hooked_sign_of_result(), src/test_hooks.h). It is a check of
+# speed, not of exactness: with a branch the function returns the same ints.
 #
 # The instructions looked for:
 #   arm64          b.<condition>, bc.<condition>, cbz, cbnz, tbz, tbnz
@@ -32,8 +32,9 @@
 # conversion is inlined behind the predicate); they are not judged.
 #
 # With -DNOT_JUDGED=<reason> a conditional branch is reported and is not a
-# failure: for a compiler whose object code has not been examined, the test
-# prints what it found and says that it did not judge.
+# failure: for a compiler that is known to make branches of the form it is
+# given, or that is given the chain of comparisons, the test prints what it
+# found and says that it did not judge.
 # With -DEXPECT_BRANCH=ON the verdict is inverted (negative control: a
 # function that is known to branch must be caught).
 #

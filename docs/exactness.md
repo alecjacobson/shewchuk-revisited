@@ -743,16 +743,66 @@ or that tests only `x > 0` and `x < 0`, turns a NaN into "zero".
 sign). It is not an error code to be ignored: every value other than -1, 0
 and +1 means that there was no determinant to take the sign of.
 
-The sign-returning functions are the double-returning ones followed by
-`value > 0 ? 1 : value < 0 ? -1 : value == 0 ? 0 : SHEWCHUK_SIGN_NOT_FINITE`,
-inside the translation unit of the predicates (a caller compiled with
-`-ffinite-math-only` could not make the last comparison). That this is the
-contract above follows from [proofs/input-domain.md](proofs/input-domain.md),
+The sign-returning functions are the double-returning ones followed by a
+conversion of the value (`sign_of_result()` in `src/predicates.cpp`): +1 if
+`value > 0`, -1 if `value < 0`, 0 if `value == 0`, and
+`SHEWCHUK_SIGN_NOT_FINITE` otherwise, that is, for a NaN. The comparisons
+are made inside the translation unit of the predicates (a caller compiled
+with `-ffinite-math-only` could not tell a NaN). That this is the contract
+above follows from [proofs/input-domain.md](proofs/input-domain.md),
 Theorem 4: the double-returning function returns a finite value with the
-exact sign for finite coordinates and a NaN otherwise, so the three
-comparisons give the exact sign in the first case and all fail in the
-second. Tested by `library.api`, `library.api_c` and, on every case and
+exact sign for finite coordinates and a NaN otherwise, so the comparisons
+give the exact sign in the first case and all fail in the second.
+
+The conversion is written in three ways, one per kind of compiler, and all
+three are the same function of a double:
+
+```c
+/* clang */  return value <= 0 ? -(value < 0) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0);
+/* GCC */    sign = value == 0 ? 0 : SHEWCHUK_SIGN_NOT_FINITE;
+             sign = value < 0 ? -1 : sign;
+             sign = value > 0 ? 1 : sign;
+/* others */ value > 0 ? 1 : value < 0 ? -1 : value == 0 ? 0 : SHEWCHUK_SIGN_NOT_FINITE
+```
+
+The last is the chain that the function was for every compiler. Each form
+is a function of which of `value > 0`, `value < 0`, `value == 0` holds: at
+most one does, and none for a NaN. The second form applies the three
+selections one after the other, and since at most one comparison holds, the
+order does not matter. In the first, `value <= 0` is `value < 0 ||
+value == 0` for every double: where it holds the result is -1 or 0, and
+where it fails the value is positive or a NaN, and the result is
+`SHEWCHUK_SIGN_NOT_FINITE - 1`, which is +1 as long as the constant is 2
+(a `static_assert` next to the function), or `SHEWCHUK_SIGN_NOT_FINITE`.
+None of this needs an assumption about the floating-point environment: a
+thread in which subnormal operands are read as zero gets the same answers
+from the comparisons of every form.
+
+The reason for the forms is speed
+([benchmarking.md](benchmarking.md#the-sign-returning-functions)): the
+compilers turned the chain into branches on the sign of the result, and each
+compiler makes two conditional selects of another form. A fourth form,
+`positive - negative + SHEWCHUK_SIGN_NOT_FINITE * (!(value <= 0) - positive)`,
+which is the same function as well, was right in the source and **wrong in
+the object code of MSVC**: with `/fp:precise`, the model the project builds
+the library with, MSVC 19 compiled `!(value <= 0.0)` as `value > 0.0`, so
+that the term for a NaN vanished and the sign-returning functions reported
+a NaN or infinite coordinate as 0. `library.api` and
+`library.sign_of_result` failed on the two `/fp:precise` legs of the CI and
+passed with `/fp:strict`; that form was never merged. The rule it leaves
+behind: no comparison in the predicates' translation unit is written
+negated, and a form of this function is only as good as its object code
+with every compiler that compiles it.
+
+Tested by `library.sign_of_result`, which hands the conversion every class
+of double through the test-only build (both zeros, subnormal numbers, the
+largest and the smallest magnitudes, infinities, quiet and signalling NaNs
+with either sign bit; a predicate returns only some of these) and has a
+negative control; by `library.api`, `library.api_c`; and, on every case and
 every non-finite call of the input-domain test, by `library.input_domain`.
+`deep.library.sign_of_result` compares the conversion with the chain on 2^32
+bit patterns and on the values the predicates return for more than ten
+million cases of the corpus generators.
 
 ## What is and is not established
 

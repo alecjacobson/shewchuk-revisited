@@ -2966,37 +2966,61 @@ namespace {
 // 1 if value > 0, -1 if value < 0, 0 if value == 0 (a zero of either sign),
 // and SHEWCHUK_SIGN_NOT_FINITE otherwise, that is, for a NaN.
 //
-// Three comparisons, used as the numbers 0 and 1, and no `if`. `value <= 0.0`
-// fails for a positive value and for a NaN and for nothing else, so
-// `positive_or_nan - positive` is 1 for a NaN and 0 for every other double.
-// The four cases:
+// One function, written three ways. Which way a compiler gets is a matter of
+// the code it makes of it and of nothing else: each way returns the same int
+// for every double (tests/test_sign_of_result.cpp requires it for every class
+// of double, on every platform of the CI).
 //
-//                 positive  negative  positive_or_nan   returned
-//   value > 0        1         0            1              1
-//   value < 0        0         1            0             -1
-//   value == 0       0         0            0              0
-//   a NaN            0         0            1       SHEWCHUK_SIGN_NOT_FINITE
+// The last way, a chain of `if`s, is what the function was for every
+// compiler. GCC and clang turn it into conditional branches on the sign of
+// the result: GCC in all four functions below, clang in
+// shewchuk_orient2d_sign(), into which it inlines the predicate, and on
+// x86-64 in all four. The sign of a determinant is what a branch predictor
+// cannot know, so on random input every second call paid for a misprediction
+// (docs/benchmarking.md, "The sign-returning functions").
 //
-// The form is code generation only, and it matters. The sign of a determinant
-// is what a branch predictor cannot know, and the chain this function was
-// before (`if (value > 0.0) return 1; if (value < 0.0) return -1; ...`) was
-// compiled to conditional branches on that sign: by GCC in all four functions
-// below, by clang in shewchuk_orient2d_sign(), into which it inlines the
-// predicate, and on x86-64 in all four. On random input every second call
-// then paid for a misprediction (docs/benchmarking.md, "The sign-returning
-// functions"). Comparisons used as numbers are compiled to conditional sets;
-// on arm64 the three come from one comparison instruction. Other forms
-// without an `if` were turned back into branches by one compiler or another:
-// conditional expressions (`value > 0.0 ? 1 : ...`) by GCC before version 16
-// and by MSVC, and `value == 0.0` or `value != value`, which on x86 need the
-// parity flag, by GCC (a selection on it) and by MSVC.
-// tests/test_sign_of_result.cpp requires the result for every class of
-// double, and cmake/CheckNoConditionalBranch.cmake reads the object code.
+// A form without a branch is not enough. A caller that branches on the sign
+// waits for the int, so every operation between the comparison and the int
+// delays that branch of the caller: arithmetic on three comparisons
+// (`positive - negative + ...`) has no branch with any compiler and made a
+// caller that branches slower than the chain did. What costs nothing either
+// way is one comparison and an int that is two conditional selects away from
+// it, and each compiler makes that of another form:
+//
+//   clang   one selection between two values that are ready together. Of
+//           the chain it makes three selects in a row where it does not
+//           branch.
+//   GCC     three selections, of which the last that applies wins. GCC 16
+//           makes two conditional selects of them on arm64. Earlier
+//           versions make branches on the sign, as of the chain; on x86-64
+//           GCC keeps one branch, on the parity flag, which only a NaN
+//           takes. Of clang's form GCC makes a branch on the sign.
+//   others  the chain, as before: nothing was measured there. (MSVC is one
+//           reason more to leave it alone: with /fp:precise it compiles
+//           `!(value <= 0.0)` as `value > 0.0`, which is wrong for a NaN.
+//           No comparison of this function may be written negated.)
+//
+// cmake/CheckNoConditionalBranch.cmake reads the object code where a form
+// is known to have no branch.
 inline int sign_of_result(double value) noexcept
 {
-  const int positive = value > 0.0, negative = value < 0.0;
-  const int positive_or_nan = !(value <= 0.0);
-  return positive - negative + SHEWCHUK_SIGN_NOT_FINITE * (positive_or_nan - positive);
+#if defined(__clang__)
+  // Not above zero: -1 or 0. Above zero, or a NaN: 1 or
+  // SHEWCHUK_SIGN_NOT_FINITE.
+  static_assert(SHEWCHUK_SIGN_NOT_FINITE - 1 == 1,
+                "a positive value must give +1: the form below is written for the constant 2");
+  return value <= 0.0 ? -(value < 0.0) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);
+#elif defined(__GNUC__)
+  int sign = value == 0.0 ? 0 : SHEWCHUK_SIGN_NOT_FINITE;
+  sign = value < 0.0 ? -1 : sign;
+  sign = value > 0.0 ? 1 : sign;
+  return sign;
+#else
+  if (value > 0.0) return 1;
+  if (value < 0.0) return -1;
+  if (value == 0.0) return 0;
+  return SHEWCHUK_SIGN_NOT_FINITE;
+#endif
 }
 
 }  // namespace

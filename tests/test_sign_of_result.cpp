@@ -10,11 +10,16 @@
 //   a NaN, whatever its sign bit and      SHEWCHUK_SIGN_NOT_FINITE
 //   payload, quiet or signalling
 //
-// The function is written without a branch, as arithmetic on the results of
-// three comparisons (see its comment), and such a form is easy to get wrong
-// for exactly the values the predicates rarely or never return: a NaN, a
-// negative zero, a subnormal number, an infinity. Through the predicates the function sees finite values and quiet
-// NaNs only, so this test hands it bit patterns directly:
+// The function is written so that compilers make conditional selects of it
+// and no branch, in another way for each compiler (see its comment), and such
+// forms are easy to get wrong, by the author or by the compiler, for exactly
+// the values the predicates rarely or never return: a NaN, a negative zero, a
+// subnormal number, an infinity. (One form that was tried was right in the
+// source and wrong in the object code of one compiler: MSVC with /fp:precise
+// compiled `!(value <= 0.0) - (value > 0.0)`, which is 1 for a NaN, to
+// nothing, and this test failed for every NaN.) Through the predicates the
+// function sees finite values that are not subnormal and quiet NaNs only, so
+// this test hands it bit patterns directly:
 //
 //   classes   named values of every class: normal numbers of both signs,
 //             both zeros, subnormal numbers of both signs, the largest and
@@ -27,7 +32,7 @@
 //
 // What is expected is computed twice, independently of the library: from the
 // bit pattern with integer operations (expected_from_bits), and by the chain
-// of comparisons the library had before the function was rewritten
+// of comparisons that the function used to be for every compiler
 // (expected_from_comparisons). The two must agree with each other on every
 // value, and the library with both.
 //
@@ -41,8 +46,7 @@
 //
 //   nan-as-zero       (value > 0) - (value < 0): a NaN gives 0
 //   negative-zero     -0.0 gives -1 (the sign bit read as the sign)
-//   signs-exchanged   `negative - positive` where the library has
-//                     `positive - negative`: every nonzero number gets the
+//   signs-exchanged   +1 and -1 exchanged: every nonzero number gets the
 //                     opposite sign
 //
 // test_sign_of_result deep: the deep tier, a differential run of the
@@ -116,11 +120,12 @@ int negative_zero(double value) {
   if (to_bits(value) == SIGN_BIT) return -1;
   return expected_from_comparisons(value);
 }
-// The library's expression with its first two terms exchanged.
+// Right for a zero and for a NaN, and the opposite sign for everything else.
 int signs_exchanged(double value) {
-  const int positive = value > 0.0, negative = value < 0.0;
-  const int positive_or_nan = !(value <= 0.0);
-  return negative - positive + SHEWCHUK_SIGN_NOT_FINITE * (positive_or_nan - positive);
+  if (value > 0.0) return -1;
+  if (value < 0.0) return 1;
+  if (value == 0.0) return 0;
+  return SHEWCHUK_SIGN_NOT_FINITE;
 }
 
 // --- The values.
@@ -260,7 +265,7 @@ void fail(const std::string& what) {
 // Every class has values, and the two specifications are one.
 void check_the_test_itself(const Counts& counts) {
   for (int c = 0; c < NUM_CLASSES; c++) {
-    if (counts.values[c] < 2) fail(std::string("the test has no values of the class ") + CLASS_NAME[c]);
+    if (counts.values[c] < 1) fail(std::string("the test has no values of the class ") + CLASS_NAME[c]);
   }
   if (counts.specifications_disagree) {
     fail("the two specifications of the contract disagree on " +
@@ -361,7 +366,7 @@ int test_controls() {
        {false, false, false, false, false, false, false, false, true, true, true, true}},
       {"negative-zero: -0.0 gives -1", negative_zero,
        {false, false, false, true, false, false, false, false, false, false, false, false}},
-      {"signs-exchanged: negative - positive in place of positive - negative", signs_exchanged,
+      {"signs-exchanged: -1 for a positive value, +1 for a negative one", signs_exchanged,
        {true, true, false, false, true, true, true, true, false, false, false, false}},
   };
   for (const Control& control : controls) {

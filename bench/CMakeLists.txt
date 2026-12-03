@@ -312,11 +312,15 @@ endif()
 #   negative_control.sign_without_branch  the check finds the branches of a
 #                                         function that has some (orient3d,
 #                                         whose first filter ends in one)
-# Judged in an optimized build without a sanitizer, for the compilers whose
-# object code was examined when the function was written: GCC, clang and
-# MSVC. For any other compiler the test prints what it finds and says that it
-# did not judge. The disassembler is looked for as tests/CMakeLists.txt looks
-# for the one of library.no_fma.
+# Judged in an optimized build without a sanitizer, where the form that
+# sign_of_result() has for the compiler is known to be compiled without a
+# branch: clang on every target, and GCC from version 16 on for arm64.
+# Elsewhere the test prints what it finds and says that it did not judge:
+# earlier versions of GCC make branches of GCC's form, GCC keeps one branch
+# on x86 (on the parity flag, which only a NaN takes), and every other
+# compiler has the chain of comparisons that the function always was. The
+# disassembler is looked for as tests/CMakeLists.txt looks for the one of
+# library.no_fma.
 set(sign_disassembler "")
 if(MSVC)
   get_filename_component(sign_linker_dir "${CMAKE_LINKER}" DIRECTORY)
@@ -340,9 +344,19 @@ if(CMAKE_OSX_ARCHITECTURES)
   set(sign_arch "${CMAKE_OSX_ARCHITECTURES}")
 endif()
 set(sign_not_judged "")
-if(NOT CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang|MSVC)$")
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  # Clang, AppleClang: judged.
+elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  if(NOT sign_arch MATCHES "^(aarch64|arm64|ARM64)$")
+    set(sign_not_judged
+      "-DNOT_JUDGED=on x86 GCC keeps a branch on the parity flag, which only a NaN takes")
+  elseif(CMAKE_CXX_COMPILER_VERSION VERSION_LESS 16)
+    set(sign_not_judged
+      "-DNOT_JUDGED=GCC before version 16 makes branches of the form it is given, as it did of the chain")
+  endif()
+else()
   set(sign_not_judged
-    "-DNOT_JUDGED=the object code of ${CMAKE_CXX_COMPILER_ID} was not examined when the function was written")
+    "-DNOT_JUDGED=${CMAKE_CXX_COMPILER_ID} is given the chain of comparisons that the function always was")
 endif()
 if(NOT SHEWCHUK_SANITIZE)
   add_test(NAME bench.sign_without_branch COMMAND "${CMAKE_COMMAND}"

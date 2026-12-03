@@ -42,6 +42,11 @@
       "id": "orient2d",
       "title": "orient2d behind its first test",
       "text": "Stages B, Bx, C and D of `orient2d` and the error-free transformations they are made of."
+    },
+    {
+      "id": "sign",
+      "title": "The sign-returning functions",
+      "text": "What a `shewchuk_<name>_sign()` makes of the value its predicate returned (`sign_of_result()` in `src/predicates.cpp`), and which predicate each of the four calls with which points. The conversion is written in three ways, one for clang, one for GCC and the chain of comparisons for every other compiler; a run of this table compiles one of them, and a mutant of another has the object code of the original."
     }
   ],
   "mutants": [
@@ -2408,6 +2413,209 @@
           "file": "src/integer_stage.h",
           "find": "if (D >= 1 && D <= num_tiers && bits > observed_bits[kind][D]) observed_bits[kind][D] = bits;",
           "replace": "if (false) observed_bits[kind][D] = bits;"
+        }
+      ]
+    },
+    {
+      "id": "sign.nan-as-zero",
+      "group": "sign",
+      "description": "clang's form: the selection of `SHEWCHUK_SIGN_NOT_FINITE` dropped, a NaN gives 0",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return value <= 0.0 ? -(value < 0.0) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);",
+          "replace": "return value <= 0.0 ? -(value < 0.0) : (value > 0.0);"
+        }
+      ]
+    },
+    {
+      "id": "sign.not-finite-inverted",
+      "group": "sign",
+      "description": "clang's form: a positive value gives `SHEWCHUK_SIGN_NOT_FINITE` and a NaN gives +1",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return value <= 0.0 ? -(value < 0.0) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);",
+          "replace": "return value <= 0.0 ? -(value < 0.0) : 1 + (value > 0.0);"
+        }
+      ]
+    },
+    {
+      "id": "sign.arms-exchanged",
+      "group": "sign",
+      "description": "clang's form: the two arms of the selection exchanged",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return value <= 0.0 ? -(value < 0.0) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);",
+          "replace": "return value <= 0.0 ? SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0) : -(value < 0.0);"
+        }
+      ]
+    },
+    {
+      "id": "sign.split.strict",
+      "group": "sign",
+      "description": "clang's form: `value < 0.0` in place of `value <= 0.0` in the selection, a zero gives `SHEWCHUK_SIGN_NOT_FINITE`",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return value <= 0.0 ? -(value < 0.0) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);",
+          "replace": "return value < 0.0 ? -(value < 0.0) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);"
+        }
+      ]
+    },
+    {
+      "id": "sign.split.direction",
+      "group": "sign",
+      "description": "clang's form: `value >= 0.0` in place of `value <= 0.0` in the selection, a positive value gives 0 and a negative one `SHEWCHUK_SIGN_NOT_FINITE`",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return value <= 0.0 ? -(value < 0.0) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);",
+          "replace": "return value >= 0.0 ? -(value < 0.0) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);"
+        }
+      ]
+    },
+    {
+      "id": "sign.zero-is-negative",
+      "group": "sign",
+      "description": "clang's form: `value <= 0.0` in place of `value < 0.0`, a zero gives -1",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return value <= 0.0 ? -(value < 0.0) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);",
+          "replace": "return value <= 0.0 ? -(value <= 0.0) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);"
+        }
+      ]
+    },
+    {
+      "id": "sign.negative.sign-bit",
+      "group": "sign",
+      "description": "clang's form: the sign bit in place of `value < 0.0`, -0.0 gives -1",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return value <= 0.0 ? -(value < 0.0) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);",
+          "replace": "return value <= 0.0 ? -static_cast<int>(std::signbit(value)) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);"
+        }
+      ]
+    },
+    {
+      "id": "sign.negative.dropped",
+      "group": "sign",
+      "description": "clang's form: a negative value gives 0",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return value <= 0.0 ? -(value < 0.0) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);",
+          "replace": "return value <= 0.0 ? 0 : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);"
+        }
+      ]
+    },
+    {
+      "id": "sign.opposite",
+      "group": "sign",
+      "description": "clang's form: +1 for a negative value and -1 for a positive one",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return value <= 0.0 ? -(value < 0.0) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);",
+          "replace": "return value <= 0.0 ? (value < 0.0) : SHEWCHUK_SIGN_NOT_FINITE - 3 * (value > 0.0);"
+        }
+      ]
+    },
+    {
+      "id": "sign.gcc.nan-as-zero",
+      "group": "sign",
+      "description": "GCC's form: the selection of `SHEWCHUK_SIGN_NOT_FINITE` dropped, a NaN gives 0",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "int sign = value == 0.0 ? 0 : SHEWCHUK_SIGN_NOT_FINITE;",
+          "replace": "int sign = 0;"
+        }
+      ],
+      "note": "GCC's form of the conversion, which clang does not compile: in the run of this table the object code is the unmutated one and no test can tell the mutant from the original. RUN_WITH_GCC"
+    },
+    {
+      "id": "sign.gcc.zero-is-negative",
+      "group": "sign",
+      "description": "GCC's form: `value <= 0.0` in place of `value < 0.0`, a zero gives -1",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "sign = value < 0.0 ? -1 : sign;",
+          "replace": "sign = value <= 0.0 ? -1 : sign;"
+        }
+      ],
+      "note": "GCC's form of the conversion, which clang does not compile: in the run of this table the object code is the unmutated one and no test can tell the mutant from the original. RUN_WITH_GCC"
+    },
+    {
+      "id": "sign.gcc.opposite",
+      "group": "sign",
+      "description": "GCC's form: the two comparisons with zero exchanged, every nonzero value gets the opposite sign",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "sign = value < 0.0 ? -1 : sign;",
+          "replace": "sign = value > 0.0 ? -1 : sign;"
+        },
+        {
+          "file": "src/predicates.cpp",
+          "find": "sign = value > 0.0 ? 1 : sign;",
+          "replace": "sign = value < 0.0 ? 1 : sign;"
+        }
+      ],
+      "note": "GCC's form of the conversion, which clang does not compile: in the run of this table the object code is the unmutated one and no test can tell the mutant from the original. RUN_WITH_GCC"
+    },
+    {
+      "id": "sign.orient2d.swapped",
+      "group": "sign",
+      "description": "`shewchuk_orient2d_sign()` hands its predicate two points exchanged",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return sign_of_result(shewchuk_orient2d(pa, pb, pc));",
+          "replace": "return sign_of_result(shewchuk_orient2d(pb, pa, pc));"
+        }
+      ]
+    },
+    {
+      "id": "sign.orient3d.calls-incircle",
+      "group": "sign",
+      "description": "`shewchuk_orient3d_sign()` calls `incircle`, which takes the same arguments",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return sign_of_result(shewchuk_orient3d(pa, pb, pc, pd));",
+          "replace": "return sign_of_result(shewchuk_incircle(pa, pb, pc, pd));"
+        }
+      ]
+    },
+    {
+      "id": "sign.insphere.comparison",
+      "group": "sign",
+      "description": "`shewchuk_insphere_sign()` returns the comparison `value > 0` in place of the sign: 1 or 0",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return sign_of_result(shewchuk_insphere(pa, pb, pc, pd, pe));",
+          "replace": "return shewchuk_insphere(pa, pb, pc, pd, pe) > 0.0;"
         }
       ]
     }

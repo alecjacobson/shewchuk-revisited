@@ -33,6 +33,9 @@ Useful options of `bench_predicates`: `--impl NAME`, `--pred LIST`,
 40 MB of memory: inputs are generated chunk by chunk into one reused buffer.
 `--suite delaunay` selects the workloads of
 [Realistic call streams](#realistic-call-streams), which need more.
+`--impl library_sign` and `--use branch` measure
+[the sign-returning functions](#the-sign-returning-functions) and a caller
+that branches on the sign; neither is part of the standard suite.
 
 ## What is measured
 
@@ -1803,7 +1806,27 @@ timed loops), and the same for the Delaunay suite (`bench.delaunay_smoke`,
 that the code runs on every platform, including the wall-clock fallback.
 `bench.delaunay_streams_smoke` runs the census on small point sets and fails
 if the library and the 1996 code disagree on the sign of a call, or either
-with the exact oracle. `bench.tools_unit` (`tools/test_bench_tools.py`) feeds
+with the exact oracle. For [the sign-returning
+functions](#the-sign-returning-functions): `bench.sign_kernel` checks the
+contract of their loops without timing anything (every case once, in call
+order; the sum of the returned ints; the branching loops put every call on
+the list of its sign; `library_sign` is the library's four functions; the
+triangulator builds, simplex by simplex, the same triangulation from the
+sign-returning functions as from the value-returning ones, also on points
+with exact ties); `bench.sign_smoke`, `bench.sign_branch_smoke`,
+`bench.value_branch_smoke`, `bench.sign_delaunay_smoke` and
+`bench.sign_end_to_end_smoke` run every loop and the whole triangulations
+at a tiny scale, where a sum of signs that is not the 1996 code's, or a
+triangulation that is not the recorded one, is a failure;
+`bench.sign_latency_refused`, `bench.branch_latency_refused` and
+`bench.branch_end_to_end_refused` require the harness to refuse what it has
+no loop for; `bench.sign_compare_smoke` and `bench.use_option_unit`
+(`tools/test_benchlib.py`, on a made-up benchmark program that writes down
+how it was started) check that the tools hand `--use` to every process;
+`bench.sign_without_branch` reads the object code of the conversion and
+fails if it has a conditional branch, with
+`negative_control.sign_without_branch` on a function that has some.
+`bench.tools_unit` (`tools/test_bench_tools.py`) feeds
 `tools/bench_rounds.py` made-up processes with known disturbances: the test
 across rounds must find exactly those, `--from-raw` must reproduce a file or
 refuse, and the table script must report a missing cell instead of failing
