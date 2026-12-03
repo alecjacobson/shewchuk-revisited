@@ -77,6 +77,42 @@
         {"file": "src/sample.h", "macro": "SAMPLE_CLAMP", "branch": "(value) > (limit)", "never": "true"},
         {"file": "src/sample.h", "macro": "SAMPLE_CLAMP", "lines": ["(value) = (limit);"]}
       ]
+    },
+    {
+      "id": "sample.magnitude.negative",
+      "category": "not-yet",
+      "reason": "No negative argument is passed. The same line stands in negate(), where it is executed (a made-up reason for the self-test).",
+      "items": [
+        {"file": "src/sample.cpp", "function": "magnitude", "branch": "x < 0", "never": "true"},
+        {"file": "src/sample.cpp", "function": "magnitude", "lines": ["return -x;"]}
+      ]
+    },
+    {
+      "id": "sample.lambdas",
+      "category": "defensive",
+      "reason": "Nothing calls these two lambdas, so the compiler makes no code for them (a made-up reason for the self-test).",
+      "items": [
+        {"file": "src/sample.cpp", "function": "lambda", "signature": "auto thrice = [](int y)", "not_compiled": true},
+        {"file": "src/sample.cpp", "function": "lambda", "signature": "auto next = [](auto y)", "not_compiled": true}
+      ]
+    },
+    {
+      "id": "sample.templates",
+      "category": "defensive",
+      "reason": "Nothing instantiates the template, uses that member of Box or copies a Box (a made-up reason for the self-test).",
+      "items": [
+        {"file": "src/sample.h", "function": "never_instantiated", "not_compiled": true},
+        {"file": "src/sample.h", "function": "Box", "signature": "Box(const Box& other) : value(other.value)", "not_compiled": true},
+        {"file": "src/sample.h", "function": "unused", "not_compiled": true}
+      ]
+    },
+    {
+      "id": "sample.constants",
+      "category": "not-yet",
+      "reason": "Of the two functions that the macro writes, sample_run() calls one (a made-up reason for the self-test).",
+      "items": [
+        {"file": "src/sample.h", "macro": "SAMPLE_CONSTANT", "instantiation": "sample::eight()"}
+      ]
     }
   ]
 }

@@ -89,7 +89,7 @@
       "id": "fp-environment.mxcsr-reserved-bit",
       "category": "defensive",
       "platforms": ["linux-x86_64"],
-      "reason": "A bit of MXCSR that this file does not know makes the answer \"unknown\". No test can set one: bits 16 to 31 are reserved, and the processor refuses a write that sets one of them with a general-protection fault. The line is there for a control bit of a later processor. library.fp_environment_function.default calls the function with every single bit, the reserved ones included, in the test's own copy of the header.",
+      "reason": "A bit of MXCSR that this file does not know makes the answer \"unknown\". No test sets one, because which of the bits 16 to 31 a thread can set depends on the processor. A write that sets a bit the processor does not have ends in a general-protection fault; and bit 17, the one bit of that range that some processors have (the misaligned-exception mask of AMD processors with misaligned SSE, which the comment above the condition names), can be set on those and on no other. A test that set it would take this outcome on one runner and have to skip on the next, and the gate would depend on the runner's processor. The line is there for such a bit and for a control bit of a later processor. library.fp_environment_function.default calls the function with every single bit, bit 17 and the reserved ones included, in the test's own copy of the header.",
       "items": [
         {"file": "src/fp_environment_bits.h", "function": "fp_environment_of_mxcsr", "branch": "(mxcsr & ~known) != 0", "never": "true"}
       ]
@@ -134,6 +134,22 @@
       "reason": "A width that a fast tier holds under always_exact. Only orient2d_exact() makes that request, and orient2dadapt() calls it only if the estimate of stage B is not finite, which needs Split() to overflow on a difference of 2^996 or more, so a coordinate of 2^995 or more (docs/proofs/input-domain.md, section 4). orient2dadapt() is entered inside the floating-point domain, where no coordinate is that large, or with the error bound of the first test inside its window, where both products are finite and one of them is not zero. Were the width 317 or less, the lowest set bit of every coordinate would be 2^679 or more, every difference that is not zero would be 2^679 or more, and no product of two differences could be finite without being zero. So the width is more than 317, and the wide tier decides every such call. integer_stage.unit makes the request at every width, in its own copy of the header.",
       "items": [
         {"file": "src/integer_stage.h", "macro": "SHEWCHUK_INTEGER_STAGE_OTHER_REQUESTS", "branch": "!tier_accepts(num_tiers, s.width)", "never": "false"}
+      ]
+    },
+    {
+      "id": "integer-stage.scale-without-an-extent",
+      "category": "defensive",
+      "reason": "The form of scale() for a caller that does not want the Extent, the lowest and the highest bit of the coordinates. Every call in the library hands one over (the two macros of the dispatch, which ask it whether the call is inside the floating-point domain), so nothing in the library uses this template and the compiler makes no code for it. tests/test_integer_stage.cpp calls it (integer_stage.unit), in its own copy of the header.",
+      "items": [
+        {"file": "src/integer_stage.h", "function": "scale", "signature": "template <int K> SHEWCHUK_INTEGER_STAGE_INLINE bool scale(const limb* bits, Scaled<K>& out) noexcept", "not_compiled": true}
+      ]
+    },
+    {
+      "id": "integer-stage.var-copy",
+      "category": "defensive",
+      "reason": "The copy of an integer of the wide tier, written so that it reads only the limbs that were written. evaluate(), bounded() and wide_coordinate() return a local Var by value, and the language wants a copy constructor for such a return also where no copy is made. clang makes none: it constructs each of these locals in the caller's variable, which is what the comment above bounded() relies on, so no code is made for this constructor and its lines have no counters. A compiler or a change that does copy a Var makes code for it, and then this entry fails. No test calls it.",
+      "items": [
+        {"file": "src/integer_stage.h", "function": "Var", "signature": "SHEWCHUK_INTEGER_STAGE_INLINE Var(const Var& other) noexcept : n(other.n)", "not_compiled": true}
       ]
     },
     {

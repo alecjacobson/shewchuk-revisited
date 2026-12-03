@@ -275,9 +275,9 @@ jobs:
   # tools/coverage_gate.py compares what was not executed with the list
   # tests/coverage/uncovered.json. The job fails if a function, a line or an
   # outcome of a condition is not executed and not on the list, if something
-  # on the list is executed, and if a test fails in this build. No GMP and no
-  # benchmark harness: neither executes the library in a test. The log names
-  # every test with what it reported: passed, skipped or failed.
+  # on the list is executed, and if a test fails in this build. No benchmark
+  # harness: a line that only a benchmark executes is not tested. The log
+  # names every test with what it reported: passed, skipped or failed.
   # What the gate printed, and the list as `--update` would write it, are in
   # the artifact, also when the job fails.
   coverage:
@@ -319,9 +319,11 @@ jobs:
       # On the profiles of the step above: the counts are those of llvm-cov's
       # own line view; an entry taken off the list is reported; an entry for
       # a line that is executed is reported; without the tests that execute
-      # it, code is reported as not executed. And ten runs of the test that
-      # calls the library from several threads execute the same lines and
-      # outcomes (the counters are atomic: plain ones lose updates there).
+      # it, code is reported as not executed; without llvm-cov's records of a
+      # template, the template is reported as a function without code. And
+      # ten runs of the test that calls the library from several threads
+      # execute the same lines and outcomes (the counters are atomic: plain
+      # ones lose updates there).
       - name: Negative controls of the gate
         run: python3 tools/coverage_gate.py controls --build build
       - name: Upload the result

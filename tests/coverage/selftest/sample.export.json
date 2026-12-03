@@ -79,9 +79,9 @@
     {
      "branches": [
       [
-       41,
+       64,
        7,
-       41,
+       64,
        22,
        0,
        1,
@@ -90,9 +90,9 @@
        4
       ],
       [
-       49,
+       76,
        21,
-       49,
+       76,
        42,
        1,
        0,
@@ -129,6 +129,17 @@
        24,
        0,
        3,
+       0,
+       0,
+       4
+      ],
+      [
+       41,
+       7,
+       41,
+       12,
+       0,
+       1,
        0,
        0,
        4
@@ -371,7 +382,23 @@
       ],
       [
        37,
-       30,
+       19,
+       1,
+       true,
+       true,
+       false
+      ],
+      [
+       39,
+       2,
+       0,
+       false,
+       false,
+       false
+      ],
+      [
+       40,
+       22,
        1,
        true,
        true,
@@ -387,7 +414,7 @@
       ],
       [
        41,
-       22,
+       12,
        1,
        true,
        false,
@@ -395,7 +422,7 @@
       ],
       [
        41,
-       23,
+       13,
        0,
        true,
        false,
@@ -403,22 +430,38 @@
       ],
       [
        41,
-       24,
+       14,
        0,
        true,
        true,
        false
       ],
       [
-       41,
-       61,
+       43,
+       4,
+       1,
+       true,
+       false,
+       true
+      ],
+      [
+       44,
+       3,
+       1,
+       true,
+       true,
+       false
+      ],
+      [
+       44,
+       11,
        1,
        true,
        false,
        false
       ],
       [
-       47,
+       45,
        2,
        0,
        false,
@@ -427,6 +470,94 @@
       ],
       [
        49,
+       20,
+       1,
+       true,
+       true,
+       false
+      ],
+      [
+       50,
+       26,
+       1,
+       true,
+       true,
+       false
+      ],
+      [
+       50,
+       43,
+       1,
+       true,
+       false,
+       false
+      ],
+      [
+       56,
+       2,
+       0,
+       false,
+       false,
+       false
+      ],
+      [
+       60,
+       30,
+       1,
+       true,
+       true,
+       false
+      ],
+      [
+       64,
+       7,
+       1,
+       true,
+       true,
+       false
+      ],
+      [
+       64,
+       22,
+       1,
+       true,
+       false,
+       false
+      ],
+      [
+       64,
+       23,
+       0,
+       true,
+       false,
+       true
+      ],
+      [
+       64,
+       24,
+       0,
+       true,
+       true,
+       false
+      ],
+      [
+       64,
+       61,
+       1,
+       true,
+       false,
+       false
+      ],
+      [
+       74,
+       2,
+       0,
+       false,
+       false,
+       false
+      ],
+      [
+       76,
        12,
        1,
        true,
@@ -434,7 +565,7 @@
        false
       ],
       [
-       49,
+       76,
        21,
        1,
        true,
@@ -442,7 +573,7 @@
        false
       ],
       [
-       49,
+       76,
        42,
        1,
        true,
@@ -450,7 +581,7 @@
        false
       ],
       [
-       49,
+       76,
        45,
        1,
        true,
@@ -458,7 +589,7 @@
        false
       ],
       [
-       49,
+       76,
        46,
        1,
        true,
@@ -466,7 +597,7 @@
        false
       ],
       [
-       49,
+       76,
        49,
        0,
        true,
@@ -474,7 +605,7 @@
        false
       ],
       [
-       49,
+       76,
        50,
        1,
        true,
@@ -482,7 +613,7 @@
        false
       ],
       [
-       49,
+       76,
        53,
        0,
        false,
@@ -492,25 +623,25 @@
      ],
      "summary": {
       "branches": {
-       "count": 12,
-       "covered": 8,
-       "notcovered": 4,
-       "percent": 66.66666666666666
+       "count": 14,
+       "covered": 9,
+       "notcovered": 5,
+       "percent": 64.28571428571429
       },
       "functions": {
-       "count": 6,
-       "covered": 5,
-       "percent": 83.33333333333334
+       "count": 10,
+       "covered": 9,
+       "percent": 90
       },
       "instantiations": {
-       "count": 6,
-       "covered": 5,
-       "percent": 83.33333333333334
+       "count": 10,
+       "covered": 9,
+       "percent": 90
       },
       "lines": {
-       "count": 33,
-       "covered": 29,
-       "percent": 87.87878787878788
+       "count": 55,
+       "covered": 49,
+       "percent": 89.0909090909091
       },
       "mcdc": {
        "count": 0,
@@ -519,10 +650,10 @@
        "percent": 0
       },
       "regions": {
-       "count": 22,
-       "covered": 16,
-       "notcovered": 6,
-       "percent": 72.72727272727273
+       "count": 29,
+       "covered": 22,
+       "notcovered": 7,
+       "percent": 75.86206896551724
       }
      }
     },
@@ -807,6 +938,86 @@
        false,
        false,
        false
+      ],
+      [
+       49,
+       30,
+       1,
+       true,
+       true,
+       false
+      ],
+      [
+       49,
+       33,
+       0,
+       false,
+       false,
+       false
+      ],
+      [
+       49,
+       34,
+       1,
+       true,
+       true,
+       false
+      ],
+      [
+       49,
+       36,
+       0,
+       false,
+       false,
+       false
+      ],
+      [
+       51,
+       19,
+       1,
+       true,
+       true,
+       false
+      ],
+      [
+       51,
+       36,
+       0,
+       false,
+       false,
+       false
+      ],
+      [
+       57,
+       28,
+       1,
+       true,
+       true,
+       false
+      ],
+      [
+       60,
+       2,
+       0,
+       false,
+       false,
+       false
+      ],
+      [
+       68,
+       21,
+       1,
+       true,
+       true,
+       false
+      ],
+      [
+       68,
+       38,
+       0,
+       false,
+       false,
+       false
       ]
      ],
      "summary": {
@@ -817,19 +1028,19 @@
        "percent": 50
       },
       "functions": {
-       "count": 4,
-       "covered": 3,
-       "percent": 75
+       "count": 8,
+       "covered": 7,
+       "percent": 87.5
       },
       "instantiations": {
-       "count": 5,
-       "covered": 3,
-       "percent": 60
+       "count": 10,
+       "covered": 7,
+       "percent": 70
       },
       "lines": {
-       "count": 12,
-       "covered": 9,
-       "percent": 75
+       "count": 19,
+       "covered": 16,
+       "percent": 84.21052631578947
       },
       "mcdc": {
        "count": 0,
@@ -838,10 +1049,10 @@
        "percent": 0
       },
       "regions": {
-       "count": 10,
-       "covered": 7,
+       "count": 15,
+       "covered": 12,
        "notcovered": 3,
-       "percent": 70
+       "percent": 80
       }
      }
     }
@@ -850,9 +1061,9 @@
     {
      "branches": [
       [
-       41,
+       64,
        7,
-       41,
+       64,
        22,
        0,
        1,
@@ -869,9 +1080,9 @@
      "name": "_Z10sample_runi",
      "regions": [
       [
-       37,
+       60,
        30,
-       47,
+       74,
        2,
        1,
        0,
@@ -879,9 +1090,9 @@
        0
       ],
       [
-       41,
+       64,
        7,
-       41,
+       64,
        22,
        1,
        0,
@@ -889,9 +1100,9 @@
        0
       ],
       [
-       41,
+       64,
        23,
-       41,
+       64,
        24,
        0,
        0,
@@ -899,9 +1110,9 @@
        3
       ],
       [
-       41,
+       64,
        24,
-       41,
+       64,
        61,
        0,
        0,
@@ -913,9 +1124,9 @@
     {
      "branches": [
       [
-       49,
+       76,
        21,
-       49,
+       76,
        42,
        1,
        0,
@@ -932,9 +1143,9 @@
      "name": "main",
      "regions": [
       [
-       49,
+       76,
        12,
-       49,
+       76,
        53,
        1,
        0,
@@ -942,9 +1153,9 @@
        0
       ],
       [
-       49,
+       76,
        21,
-       49,
+       76,
        42,
        1,
        0,
@@ -952,9 +1163,9 @@
        0
       ],
       [
-       49,
+       76,
        44,
-       49,
+       76,
        45,
        1,
        0,
@@ -962,9 +1173,9 @@
        3
       ],
       [
-       49,
+       76,
        45,
-       49,
+       76,
        46,
        1,
        0,
@@ -972,9 +1183,9 @@
        0
       ],
       [
+       76,
        49,
-       49,
-       49,
+       76,
        50,
        0,
        0,
@@ -1371,6 +1582,173 @@
      "branches": [],
      "count": 1,
      "filenames": [
+      "@ROOT@/src/sample.cpp"
+     ],
+     "mcdc_records": [],
+     "name": "sample.cpp:_ZN12_GLOBAL__N_16negateEi",
+     "regions": [
+      [
+       37,
+       19,
+       39,
+       2,
+       1,
+       0,
+       0,
+       0
+      ]
+     ]
+    },
+    {
+     "branches": [
+      [
+       41,
+       7,
+       41,
+       12,
+       0,
+       1,
+       0,
+       0,
+       4
+      ]
+     ],
+     "count": 1,
+     "filenames": [
+      "@ROOT@/src/sample.cpp"
+     ],
+     "mcdc_records": [],
+     "name": "sample.cpp:_ZN12_GLOBAL__N_19magnitudeEi",
+     "regions": [
+      [
+       40,
+       22,
+       45,
+       2,
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       41,
+       7,
+       41,
+       12,
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       41,
+       13,
+       41,
+       14,
+       0,
+       0,
+       0,
+       3
+      ],
+      [
+       41,
+       14,
+       43,
+       4,
+       0,
+       0,
+       0,
+       0
+      ],
+      [
+       43,
+       4,
+       44,
+       3,
+       1,
+       0,
+       0,
+       3
+      ],
+      [
+       44,
+       3,
+       44,
+       11,
+       1,
+       0,
+       0,
+       0
+      ]
+     ]
+    },
+    {
+     "branches": [],
+     "count": 1,
+     "filenames": [
+      "@ROOT@/src/sample.cpp"
+     ],
+     "mcdc_records": [],
+     "name": "sample.cpp:_ZN12_GLOBAL__N_17lambdasEi",
+     "regions": [
+      [
+       49,
+       20,
+       56,
+       2,
+       1,
+       0,
+       0,
+       0
+      ]
+     ]
+    },
+    {
+     "branches": [],
+     "count": 1,
+     "filenames": [
+      "@ROOT@/src/sample.cpp"
+     ],
+     "mcdc_records": [],
+     "name": "sample.cpp:_ZZN12_GLOBAL__N_17lambdasEiENK3$_2clEi",
+     "regions": [
+      [
+       50,
+       26,
+       50,
+       43,
+       1,
+       0,
+       0,
+       0
+      ]
+     ]
+    },
+    {
+     "branches": [],
+     "count": 1,
+     "filenames": [
+      "@ROOT@/src/sample.h"
+     ],
+     "mcdc_records": [],
+     "name": "_ZN6sample5sevenEv",
+     "regions": [
+      [
+       68,
+       21,
+       68,
+       38,
+       1,
+       0,
+       0,
+       0
+      ]
+     ]
+    },
+    {
+     "branches": [],
+     "count": 1,
+     "filenames": [
       "@ROOT@/include/sample_api.h"
      ],
      "mcdc_records": [],
@@ -1556,6 +1934,79 @@
     },
     {
      "branches": [],
+     "count": 1,
+     "filenames": [
+      "@ROOT@/src/sample.h"
+     ],
+     "mcdc_records": [],
+     "name": "_ZN6sample5boxedILi3EEENS_3BoxIXT_EEEi",
+     "regions": [
+      [
+       57,
+       28,
+       60,
+       2,
+       1,
+       0,
+       0,
+       0
+      ]
+     ]
+    },
+    {
+     "branches": [],
+     "count": 1,
+     "filenames": [
+      "@ROOT@/src/sample.h"
+     ],
+     "mcdc_records": [],
+     "name": "_ZN6sample3BoxILi3EEC2Ei",
+     "regions": [
+      [
+       49,
+       30,
+       49,
+       33,
+       1,
+       0,
+       0,
+       0
+      ],
+      [
+       49,
+       34,
+       49,
+       36,
+       1,
+       0,
+       0,
+       0
+      ]
+     ]
+    },
+    {
+     "branches": [],
+     "count": 1,
+     "filenames": [
+      "@ROOT@/src/sample.h"
+     ],
+     "mcdc_records": [],
+     "name": "_ZNK6sample3BoxILi3EE3getEv",
+     "regions": [
+      [
+       51,
+       19,
+       51,
+       36,
+       1,
+       0,
+       0,
+       0
+      ]
+     ]
+    },
+    {
+     "branches": [],
      "count": 0,
      "filenames": [
       "@ROOT@/src/sample.h"
@@ -1568,6 +2019,27 @@
        28,
        10,
        45,
+       0,
+       0,
+       0,
+       0
+      ]
+     ]
+    },
+    {
+     "branches": [],
+     "count": 0,
+     "filenames": [
+      "@ROOT@/src/sample.h"
+     ],
+     "mcdc_records": [],
+     "name": "_ZN6sample5eightEv",
+     "regions": [
+      [
+       68,
+       21,
+       68,
+       38,
        0,
        0,
        0,
@@ -1620,25 +2092,25 @@
    ],
    "totals": {
     "branches": {
-     "count": 16,
-     "covered": 10,
-     "notcovered": 6,
-     "percent": 62.5
+     "count": 18,
+     "covered": 11,
+     "notcovered": 7,
+     "percent": 61.111111111111114
     },
     "functions": {
-     "count": 12,
-     "covered": 9,
-     "percent": 75
+     "count": 20,
+     "covered": 17,
+     "percent": 85
     },
     "instantiations": {
-     "count": 13,
-     "covered": 9,
-     "percent": 69.23076923076923
+     "count": 22,
+     "covered": 17,
+     "percent": 77.27272727272727
     },
     "lines": {
-     "count": 47,
-     "covered": 39,
-     "percent": 82.97872340425532
+     "count": 76,
+     "covered": 66,
+     "percent": 86.8421052631579
     },
     "mcdc": {
      "count": 0,
@@ -1647,10 +2119,10 @@
      "percent": 0
     },
     "regions": {
-     "count": 34,
-     "covered": 24,
-     "notcovered": 10,
-     "percent": 70.58823529411765
+     "count": 46,
+     "covered": 35,
+     "notcovered": 11,
+     "percent": 76.08695652173914
     }
    }
   }

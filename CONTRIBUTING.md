@@ -142,12 +142,13 @@ execute, and fails unless they are exactly the items of that list
 ([docs/testing.md](docs/testing.md#source-coverage)):
 
 - code that is not executed and not on the list fails it. That is new code
-  without a test, and also a test that was removed or changed and was the
-  only one to reach something;
+  without a test, also a template that nothing instantiates, and a test
+  that was removed or changed and was the only one to reach something;
 - an entry of the list whose code is executed fails it: the entry goes;
-- an entry names its code by the text of the source. After an edit of a
-  listed line, or of the declaration of its function, the entry names the
-  new text; `coverage.list` checks that in every leg, without a compiler.
+- an entry names its code by the text of the source, inside the function it
+  names. After an edit of a listed line, or of the declaration of its
+  function, the entry names the new text; `coverage.list` checks that in
+  every leg, without a compiler.
 
 `python3 tools/coverage_gate.py run --build <coverage tree> --update` writes
 the list as the measurement has it, with a new entry for each new item. A new

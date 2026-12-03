@@ -32,6 +32,29 @@ int after_return(int x) {
   return x; x += 1;
 }
 
+// The line `return -x;` stands in two functions, and only the one in
+// magnitude() is never executed.
+int negate(int x) {
+  return -x;
+}
+int magnitude(int x) {
+  if (x < 0) {
+    return -x;
+  }
+  return x;
+}
+
+// A lambda that is called, one that nothing calls, and a generic one that
+// nothing calls: for the last two the compiler makes no code.
+int lambdas(int x) {
+  auto twice = [](int y) { return 2 * y; };
+  auto thrice = [](int y) { return 3 * y; };
+  auto next = [](auto y) { return y + 1; };
+  (void)thrice;
+  (void)next;
+  return twice(x);
+}
+
 }  // namespace
 
 int sample_run(int argument) {
@@ -43,6 +66,10 @@ int sample_run(int argument) {
   result += sample::pick(1, 2);
   result += clamp(3);
   result += after_return(1);
+  result += negate(1) + magnitude(2);
+  result += lambdas(1);
+  result += sample::boxed<3>(1).get();
+  result += sample::seven() + sample::table[static_cast<int>(sample::Mode::on)];
   return result;
 }
 

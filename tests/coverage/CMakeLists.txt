@@ -6,19 +6,24 @@
 #   coverage.list           the list of what the quick tier does not execute
 #                           (uncovered.json, next to this file) is well
 #                           formed, every entry has a category and a reason,
-#                           and every item names text that its source file
-#                           has. It builds nothing and measures nothing: in
-#                           every build, wherever there is Python 3
+#                           and every item names text that the function or
+#                           the macro it names has in its source file. It
+#                           builds nothing and measures nothing: in every
+#                           build, wherever there is Python 3
 #   coverage.gate_selftest  the script that measures and compares
 #                           (tools/coverage_gate.py), on the committed output
-#                           of llvm-cov for a small made-up library
-#                           (selftest/): the items it makes of it, and that
-#                           it reports an item that is not on the list, an
-#                           entry that is executed and an entry whose text is
-#                           gone (tools/test_coverage_gate.py)
+#                           of llvm-cov and of clang's token dump for a small
+#                           made-up library (selftest/): the items it makes
+#                           of them, and that it reports an item that is not
+#                           on the list, an entry that is executed, an entry
+#                           whose text is gone and a function that the
+#                           compiler makes no code for
+#                           (tools/test_coverage_gate.py)
 #   coverage.gate_selftest_compiled
-#                           the same on what this tree's compiler makes of
-#                           that library; in a coverage tree only
+#                           the same on what this tree's compiler and tools
+#                           make of that library, and what they say of a
+#                           profile that is not the object's; in a coverage
+#                           tree only
 #
 # The measurement itself is not a test of this file: it runs the tests.
 #   cmake -S . -B build-coverage -DSHEWCHUK_COVERAGE=ON -DSHEWCHUK_BUILD_BENCH=OFF \
@@ -99,6 +104,12 @@ if(SHEWCHUK_COVERAGE)
     -fprofile-instr-generate -fcoverage-mapping -fprofile-update=atomic)
   # Every program that contains those objects needs the profile runtime.
   target_link_options(shewchuk_predicates INTERFACE -fprofile-instr-generate)
+  # The compile commands of those two objects, in compile_commands.json at
+  # the top of the tree: tools/coverage_gate.py asks clang for the tokens of
+  # the two translation units with them, to find the functions that the
+  # compiler makes no code for (a template that nothing instantiates has no
+  # counters, and llvm-cov does not know that it exists).
+  set_target_properties(shewchuk_predicates PROPERTIES EXPORT_COMPILE_COMMANDS ON)
 
   # What tools/coverage_gate.py needs to know of this tree.
   file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/coverage_tree.json" CONTENT

@@ -33,4 +33,40 @@ inline int pick(int a, int b) {
     (value) = (limit);             \
   }
 
+// A function template that nothing instantiates. The compiler makes no code
+// and no counters for it, and llvm-cov does not know that it exists.
+template <int N>
+inline int never_instantiated(int x) {
+  if (x > N) return x - N;
+  return x + N;
+}
+
+// A class template. One of its members is never used, and its copy is never
+// made: boxed() constructs the Box it returns in the caller's variable.
+template <int N>
+struct Box {
+  int value;
+  explicit Box(int x) : value{x} {}
+  Box(const Box& other) : value(other.value) {}
+  int get() const { return value; }
+  int unused() const {
+    return value + N;
+  }
+};
+template <int N>
+inline Box<N> boxed(int x) {
+  Box<N> box(x);
+  return box;
+}
+
+// Braces that are not the body of a function.
+enum class Mode { off, on };
+inline constexpr int table[2] = {1, 2};
+
+// Two functions whose bodies a macro writes; one is never called.
+#define SAMPLE_CONSTANT(name, value) \
+  inline int name() { return value; }
+SAMPLE_CONSTANT(seven, 7)
+SAMPLE_CONSTANT(eight, 8)
+
 }  // namespace sample
