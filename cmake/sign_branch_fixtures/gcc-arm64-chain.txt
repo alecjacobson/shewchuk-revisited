@@ -1,0 +1,91 @@
+# GCC 16, arm64, -O3: sign-returning functions with the chain of comparisons
+# that sign_of_result() was (objdump -d): conditional branches on the sign
+# (b.gt, b.mi) behind the inlined predicate and behind a call.
+
+000000000002e6ec <_shewchuk_orient2d_sign>:
+   2e6ec: 6d407859     	ldp	d25, d30, [x2]
+   2e6f0: d2800083     	mov	x3, #0x4                ; =4
+   2e6f4: d2fcb204     	mov	x4, #-0x1a70000000000000 ; =-1905022642377719808
+   2e6f8: f2e79703     	movk	x3, #0x3cb8, lsl #48
+   2e6fc: 92f3e405     	mov	x5, #0x60dfffffffffffff ; =6980579422424268799
+   2e700: 6d406c3d     	ldp	d29, d27, [x1]
+   2e704: 9e67007f     	fmov	d31, x3
+   2e708: 6d40701a     	ldp	d26, d28, [x0]
+   2e70c: 1e793bbd     	fsub	d29, d29, d25
+   2e710: 1e7e3b7b     	fsub	d27, d27, d30
+   2e714: 1e793b5a     	fsub	d26, d26, d25
+   2e718: 1e7e3b9c     	fsub	d28, d28, d30
+   2e71c: 1e7b0b5e     	fmul	d30, d26, d27
+   2e720: 1e7d0b99     	fmul	d25, d28, d29
+   2e724: 1e60c3c0     	fabs	d0, d30
+   2e728: 1e60c338     	fabs	d24, d25
+   2e72c: 1e793bde     	fsub	d30, d30, d25
+   2e730: 1e782800     	fadd	d0, d0, d24
+   2e734: 9e6603c3     	fmov	x3, d30
+   2e738: 1e7f081f     	fmul	d31, d0, d31
+   2e73c: 9240f866     	and	x6, x3, #0x7fffffffffffffff
+   2e740: 9e6603e3     	fmov	x3, d31
+   2e744: eb06007f     	cmp	x3, x6
+   2e748: 8b040064     	add	x4, x3, x4
+   2e74c: fa459082     	ccmp	x4, x5, #0x2, ls
+   2e750: 54000148     	b.hi	0x2e778 <_shewchuk_orient2d_sign+0x8c>
+   2e754: 1e6023d8     	fcmpe	d30, #0.0
+   2e758: 52800020     	mov	w0, #0x1                ; =1
+   2e75c: 540000cc     	b.gt	0x2e774 <_shewchuk_orient2d_sign+0x88>
+   2e760: 54000484     	b.mi	0x2e7f0 <_shewchuk_orient2d_sign+0x104>
+   2e764: 1e6023c8     	fcmp	d30, #0.0
+   2e768: 1a9f07e0     	cset	w0, ne
+   2e76c: 531f7800     	lsl	w0, w0, #1
+   2e770: d65f03c0     	ret
+   2e774: d65f03c0     	ret
+   2e778: a9bf7bfd     	stp	x29, x30, [sp, #-0x10]!
+   2e77c: 910003fd     	mov	x29, sp
+   2e780: eb05009f     	cmp	x4, x5
+   2e784: 54000188     	b.hi	0x2e7b4 <_shewchuk_orient2d_sign+0xc8>
+   2e788: 94000000     	bl	0x2e788 <_shewchuk_orient2d_sign+0x9c>
+   2e78c: 1e60401e     	fmov	d30, d0
+   2e790: 1e6023d8     	fcmpe	d30, #0.0
+   2e794: 52800020     	mov	w0, #0x1                ; =1
+   2e798: 540000ac     	b.gt	0x2e7ac <_shewchuk_orient2d_sign+0xc0>
+   2e79c: 540002e4     	b.mi	0x2e7f8 <_shewchuk_orient2d_sign+0x10c>
+   2e7a0: 1e6023c8     	fcmp	d30, #0.0
+   2e7a4: 1a9f07e0     	cset	w0, ne
+   2e7a8: 531f7800     	lsl	w0, w0, #1
+   2e7ac: a8c17bfd     	ldp	x29, x30, [sp], #0x10
+   2e7b0: d65f03c0     	ret
+   2e7b4: 1e602348     	fcmp	d26, #0.0
+   2e7b8: 2f00e41f     	movi	d31, #0000000000000000
+   2e7bc: 1e7f1764     	fccmp	d27, d31, #0x4, ne
+   2e7c0: 1a9f17e4     	cset	w4, eq
+   2e7c4: 1e7f2380     	fcmp	d28, d31
+   2e7c8: 1e7f17a4     	fccmp	d29, d31, #0x4, ne
+   2e7cc: 1a9f17e5     	cset	w5, eq
+   2e7d0: 0a050084     	and	w4, w4, w5
+   2e7d4: f100007f     	cmp	x3, #0x0
+   2e7d8: 1a9f17e3     	cset	w3, eq
+   2e7dc: 6a04007f     	tst	w3, w4
+   2e7e0: 54fffd81     	b.ne	0x2e790 <_shewchuk_orient2d_sign+0xa4>
+   2e7e4: 94000000     	bl	0x2e7e4 <_shewchuk_orient2d_sign+0xf8>
+   2e7e8: 1e60401e     	fmov	d30, d0
+   2e7ec: 17ffffe9     	b	0x2e790 <_shewchuk_orient2d_sign+0xa4>
+   2e7f0: 12800000     	mov	w0, #-0x1               ; =-1
+   2e7f4: d65f03c0     	ret
+   2e7f8: 12800000     	mov	w0, #-0x1               ; =-1
+   2e7fc: 17ffffec     	b	0x2e7ac <_shewchuk_orient2d_sign+0xc0>
+
+000000000002eb80 <_shewchuk_insphere_sign>:
+   2eb80: a9bf7bfd     	stp	x29, x30, [sp, #-0x10]!
+   2eb84: 910003fd     	mov	x29, sp
+   2eb88: 94000000     	bl	0x2eb88 <_shewchuk_insphere_sign+0x8>
+   2eb8c: 1e602018     	fcmpe	d0, #0.0
+   2eb90: 52800020     	mov	w0, #0x1                ; =1
+   2eb94: 540000ac     	b.gt	0x2eba8 <_shewchuk_insphere_sign+0x28>
+   2eb98: 540000c4     	b.mi	0x2ebb0 <_shewchuk_insphere_sign+0x30>
+   2eb9c: 1e602008     	fcmp	d0, #0.0
+   2eba0: 1a9f07e0     	cset	w0, ne
+   2eba4: 531f7800     	lsl	w0, w0, #1
+   2eba8: a8c17bfd     	ldp	x29, x30, [sp], #0x10
+   2ebac: d65f03c0     	ret
+   2ebb0: 12800000     	mov	w0, #-0x1               ; =-1
+   2ebb4: 17fffffd     	b	0x2eba8 <_shewchuk_insphere_sign+0x28>
+

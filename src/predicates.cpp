@@ -207,7 +207,7 @@ int shewchuk_hooked_orient2d_pass_on = 0;
 // stages cost by a percent or two in either direction (measured as well).
 // The attribute places this function and nothing else: not the copy of the
 // test in shewchuk_orient2d_sign() (which clang aligns for a reason of its
-// own, SHEWCHUK_ALIGNED_SIGN_ENTRY), and not a copy that a link-time
+// own, SHEWCHUK_ALIGNED_SIGN_INLINED), and not a copy that a link-time
 // optimizer inlines into a caller. MSVC has no such attribute; there the
 // entry stays where it is put.
 #if defined(__GNUC__) || defined(__clang__)
@@ -3001,8 +3001,11 @@ namespace {
 //           `!(value <= 0.0)` as `value > 0.0`, which is wrong for a NaN.
 //           No comparison of this function may be written negated.)
 //
-// cmake/CheckNoConditionalBranch.cmake reads the object code where a form
-// is known to have no branch.
+// cmake/CheckNoConditionalBranch.cmake reads the object code of the four
+// functions below, where a form is known to have no branch: what a compiler
+// makes of the conversion alone says nothing about what it makes of it
+// behind an inlined predicate (of the chain, clang makes selects in the one
+// place and branches in the other).
 inline int sign_of_result(double value) noexcept
 {
 #if defined(__clang__)
@@ -3026,58 +3029,80 @@ inline int sign_of_result(double value) noexcept
 
 }  // namespace
 
-// With clang the four functions below start on a 64-byte boundary. clang
-// does not inline orient3d, incircle and insphere into them: each of the
-// three is ten instructions around a call of the predicate, and what such a
-// function costs on the Apple M4 depends on where it lies in a 64-byte
-// line. Measured with LLVM 22: shewchuk_orient3d_sign() 52 bytes past a
-// boundary, so that its call is the last instruction of a line, took 13.86
-// cycles per call on uniform input; 4 bytes further on, or on a boundary,
-// the same instructions took 11.12 (docs/benchmarking.md, "The
-// sign-returning functions"). Without the attribute the place in the line
-// is decided by the size of everything in front of the function in this
-// object, which is itself aligned to 64 bytes (SHEWCHUK_ALIGNED_ENTRY):
-// that is where the function ended up once the conversion above had become
-// 28 bytes shorter, and where any later change in front of it could put it
-// again. shewchuk_orient2d_sign() contains a copy of the first test of
-// orient2d, to which the reasoning at SHEWCHUK_ALIGNED_ENTRY applies.
-// tests/test_entry_alignment.cpp checks the addresses.
+// Where the four functions below lie, with clang. Code placement only: no
+// instruction of any function depends on it.
 //
-// Not with GCC, which inlines the first filters of orient3d and incircle
-// here and was measured with the functions where it puts them; what the
-// alignment would do there was not measured. Code placement only: no
-// instruction of any function changes.
+// SHEWCHUK_ALIGNED_SIGN_CALL. clang does not inline orient3d, incircle and
+// insphere into their sign-returning functions: each of the three is ten
+// instructions around a call of the predicate, and what such a function
+// costs on the Apple M4 depends on where it lies in a 64-byte line. With its
+// entry 52 bytes past a 64-byte boundary, so that the call, its third
+// instruction, is the last instruction of a line, such a function took 13.8
+// cycles per call on uniform input where it takes 11.1 to 11.3 at the other
+// fifteen places (docs/benchmarking.md, "The sign-returning functions").
+// That is where shewchuk_orient3d_sign() ended up with LLVM 22 once the
+// conversion above had become shorter. On a multiple of 16 bytes the call
+// is never the last instruction of a line.
+//
+// SHEWCHUK_ALIGNED_SIGN_INLINED. shewchuk_orient2d_sign() contains a copy of
+// the first test of orient2d (see SHEWCHUK_ALIGNED_ENTRY for the runs in
+// which the processor takes in instructions): 36 instructions up to the
+// return, three runs. A 4 KiB boundary makes that four runs if it stands 1
+// to 3, 17 to 19 or 33 to 35 instructions behind the entry, and behind an
+// entry on a multiple of 16 bytes it stands at none of those.
+//
+// Why 32 bytes and not 16, and why shewchuk_orient2d_sign() is defined
+// behind the other three: clang emits the slow stages of the four predicates
+// behind these functions, so what the four take up decides where the slow
+// stages lie in a 64-byte line, and what the slow stages cost depends on
+// that by up to a percent. (A first version of this change put each of the
+// four on a 64-byte boundary. The code behind them moved by 52 bytes with
+// Apple clang 21 and by 84 with LLVM 22, and rows of the standard suite read
+// 0.6% to 1.0% higher, at every link placement of the library.) In this
+// order and with these alignments the four functions take up exactly the
+// bytes they took up before the conversion was rewritten, 384 with Apple
+// clang 21 and 372 with LLVM 22, so every other function of the object lies
+// where it lay. That holds for these two compilers and for the code in front
+// of these functions as it is today; the attributes do not promise it, and a
+// change in front moves these functions and what is behind them as it always
+// did. tests/test_entry_alignment.cpp checks the alignments.
+//
+// Not with GCC, which emits these functions behind everything else, inlines
+// the first filters of orient3d and incircle into them, and was measured
+// with the functions where it puts them.
 #if defined(__clang__)
-#define SHEWCHUK_ALIGNED_SIGN_ENTRY __attribute__((aligned(64)))
+#define SHEWCHUK_ALIGNED_SIGN_CALL __attribute__((aligned(16)))
+#define SHEWCHUK_ALIGNED_SIGN_INLINED __attribute__((aligned(32)))
 #else
-#define SHEWCHUK_ALIGNED_SIGN_ENTRY
+#define SHEWCHUK_ALIGNED_SIGN_CALL
+#define SHEWCHUK_ALIGNED_SIGN_INLINED
 #endif
 
-SHEWCHUK_ALIGNED_SIGN_ENTRY
-int shewchuk_orient2d_sign(const double *pa, const double *pb, const double *pc)
-{
-  return sign_of_result(shewchuk_orient2d(pa, pb, pc));
-}
-
-SHEWCHUK_ALIGNED_SIGN_ENTRY
+SHEWCHUK_ALIGNED_SIGN_CALL
 int shewchuk_orient3d_sign(const double *pa, const double *pb, const double *pc,
                            const double *pd)
 {
   return sign_of_result(shewchuk_orient3d(pa, pb, pc, pd));
 }
 
-SHEWCHUK_ALIGNED_SIGN_ENTRY
+SHEWCHUK_ALIGNED_SIGN_CALL
 int shewchuk_incircle_sign(const double *pa, const double *pb, const double *pc,
                            const double *pd)
 {
   return sign_of_result(shewchuk_incircle(pa, pb, pc, pd));
 }
 
-SHEWCHUK_ALIGNED_SIGN_ENTRY
+SHEWCHUK_ALIGNED_SIGN_CALL
 int shewchuk_insphere_sign(const double *pa, const double *pb, const double *pc,
                            const double *pd, const double *pe)
 {
   return sign_of_result(shewchuk_insphere(pa, pb, pc, pd, pe));
+}
+
+SHEWCHUK_ALIGNED_SIGN_INLINED
+int shewchuk_orient2d_sign(const double *pa, const double *pb, const double *pc)
+{
+  return sign_of_result(shewchuk_orient2d(pa, pb, pc));
 }
 #endif
 

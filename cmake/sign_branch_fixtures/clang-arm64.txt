@@ -1,0 +1,94 @@
+# Apple clang 21, arm64, -O3: the four sign-returning functions with clang's
+# form of sign_of_result() (objdump -d).
+
+0000000000003460 <_shewchuk_orient2d_sign>:
+    3460: a9bf7bfd     	stp	x29, x30, [sp, #-0x10]!
+    3464: 910003fd     	mov	x29, sp
+    3468: 6d400440     	ldp	d0, d1, [x2]
+    346c: 6d401402     	ldp	d2, d5, [x0]
+    3470: 1e603843     	fsub	d3, d2, d0
+    3474: 6d400826     	ldp	d6, d2, [x1]
+    3478: 1e613844     	fsub	d4, d2, d1
+    347c: 1e6138a2     	fsub	d2, d5, d1
+    3480: 1e6038c5     	fsub	d5, d6, d0
+    3484: 1e640861     	fmul	d1, d3, d4
+    3488: 1e650846     	fmul	d6, d2, d5
+    348c: 1e663820     	fsub	d0, d1, d6
+    3490: 9e660009     	fmov	x9, d0
+    3494: 1e60c021     	fabs	d1, d1
+    3498: 1e60c0c6     	fabs	d6, d6
+    349c: 1e662821     	fadd	d1, d1, d6
+    34a0: d2800088     	mov	x8, #0x4                ; =4
+    34a4: f2e79708     	movk	x8, #0x3cb8, lsl #48
+    34a8: 9e670106     	fmov	d6, x8
+    34ac: 1e660826     	fmul	d6, d1, d6
+    34b0: 9e6600c8     	fmov	x8, d6
+    34b4: d2fcb20a     	mov	x10, #-0x1a70000000000000 ; =-1905022642377719808
+    34b8: 8b0a010a     	add	x10, x8, x10
+    34bc: 9240f92b     	and	x11, x9, #0x7fffffffffffffff
+    34c0: d375fd49     	lsr	x9, x10, #53
+    34c4: eb08017f     	cmp	x11, x8
+    34c8: 54000143     	b.lo	0x34f0 <_shewchuk_orient2d_sign+0x90>
+    34cc: f10c1d3f     	cmp	x9, #0x307
+    34d0: 54000102     	b.hs	0x34f0 <_shewchuk_orient2d_sign+0x90>
+    34d4: 1e602008     	fcmp	d0, #0.0
+    34d8: 5a9f53e8     	csetm	w8, mi
+    34dc: 52800049     	mov	w9, #0x2                ; =2
+    34e0: 1a9fd529     	csinc	w9, w9, wzr, le
+    34e4: 1a888120     	csel	w0, w9, w8, hi
+    34e8: a8c17bfd     	ldp	x29, x30, [sp], #0x10
+    34ec: d65f03c0     	ret
+    34f0: f10c193f     	cmp	x9, #0x306
+    34f4: 54000088     	b.hi	0x3504 <_shewchuk_orient2d_sign+0xa4>
+    34f8: 4ea11c20     	mov.16b	v0, v1
+    34fc: 94000000     	bl	0x34fc <_shewchuk_orient2d_sign+0x9c>
+    3500: 17fffff5     	b	0x34d4 <_shewchuk_orient2d_sign+0x74>
+    3504: 1e602068     	fcmp	d3, #0.0
+    3508: 1a9f17e9     	cset	w9, eq
+    350c: 1e602088     	fcmp	d4, #0.0
+    3510: 1a9f1529     	csinc	w9, w9, wzr, ne
+    3514: 1e6020a8     	fcmp	d5, #0.0
+    3518: 6f00e401     	movi.2d	v1, #0000000000000000
+    351c: 1e611444     	fccmp	d2, d1, #0x4, ne
+    3520: 7a400924     	ccmp	w9, #0x0, #0x4, eq
+    3524: fa401900     	ccmp	x8, #0x0, #0x0, ne
+    3528: 54fffd60     	b.eq	0x34d4 <_shewchuk_orient2d_sign+0x74>
+    352c: 94000000     	bl	0x352c <_shewchuk_orient2d_sign+0xcc>
+    3530: 17ffffe9     	b	0x34d4 <_shewchuk_orient2d_sign+0x74>
+
+00000000000033c0 <_shewchuk_orient3d_sign>:
+    33c0: a9bf7bfd     	stp	x29, x30, [sp, #-0x10]!
+    33c4: 910003fd     	mov	x29, sp
+    33c8: 94000000     	bl	0x33c8 <_shewchuk_orient3d_sign+0x8>
+    33cc: 1e602008     	fcmp	d0, #0.0
+    33d0: 5a9f53e8     	csetm	w8, mi
+    33d4: 52800049     	mov	w9, #0x2                ; =2
+    33d8: 1a9fd529     	csinc	w9, w9, wzr, le
+    33dc: 1a888120     	csel	w0, w9, w8, hi
+    33e0: a8c17bfd     	ldp	x29, x30, [sp], #0x10
+    33e4: d65f03c0     	ret
+
+00000000000033f0 <_shewchuk_incircle_sign>:
+    33f0: a9bf7bfd     	stp	x29, x30, [sp, #-0x10]!
+    33f4: 910003fd     	mov	x29, sp
+    33f8: 94000000     	bl	0x33f8 <_shewchuk_incircle_sign+0x8>
+    33fc: 1e602008     	fcmp	d0, #0.0
+    3400: 5a9f53e8     	csetm	w8, mi
+    3404: 52800049     	mov	w9, #0x2                ; =2
+    3408: 1a9fd529     	csinc	w9, w9, wzr, le
+    340c: 1a888120     	csel	w0, w9, w8, hi
+    3410: a8c17bfd     	ldp	x29, x30, [sp], #0x10
+    3414: d65f03c0     	ret
+
+0000000000003420 <_shewchuk_insphere_sign>:
+    3420: a9bf7bfd     	stp	x29, x30, [sp, #-0x10]!
+    3424: 910003fd     	mov	x29, sp
+    3428: 94000000     	bl	0x3428 <_shewchuk_insphere_sign+0x8>
+    342c: 1e602008     	fcmp	d0, #0.0
+    3430: 5a9f53e8     	csetm	w8, mi
+    3434: 52800049     	mov	w9, #0x2                ; =2
+    3438: 1a9fd529     	csinc	w9, w9, wzr, le
+    343c: 1a888120     	csel	w0, w9, w8, hi
+    3440: a8c17bfd     	ldp	x29, x30, [sp], #0x10
+    3444: d65f03c0     	ret
+

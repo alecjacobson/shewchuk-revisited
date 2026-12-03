@@ -1,5 +1,7 @@
 // shewchuk_orient2d() starts on a 64-byte boundary, and with clang the four
-// sign-returning functions do.
+// sign-returning functions start on boundaries of their own: the three that
+// call their predicate on a multiple of 16 bytes, shewchuk_orient2d_sign()
+// on a multiple of 32.
 //
 // src/predicates.cpp promises it (SHEWCHUK_ALIGNED_ENTRY, with the reason;
 // docs/benchmarking.md, "Link placement"): where the entry of orient2d lies
@@ -24,18 +26,21 @@
 //                                  library as the project's build makes it, of
 //                                  the hooked build and of the portable one.
 //                                  Promised with clang only
-//                                  (SHEWCHUK_ALIGNED_SIGN_ENTRY in
-//                                  src/predicates.cpp, with the reason: where
-//                                  the call in a ten-instruction function
-//                                  lies in a 64-byte line decides what the
-//                                  function costs)
+//                                  (SHEWCHUK_ALIGNED_SIGN_CALL and
+//                                  SHEWCHUK_ALIGNED_SIGN_INLINED in
+//                                  src/predicates.cpp, with the reasons: a
+//                                  call that is the last instruction of a
+//                                  64-byte line, and a 4 KiB boundary at the
+//                                  wrong place in the copy of the first test
+//                                  of orient2d)
 //
 // Several builds, because one address proves little: without the attribute
 // the linker still puts an entry on a 64-byte boundary now and then (one
-// placement in 16 with clang, one in 4 with GCC), and a single such accident
-// would pass. Every build of the source in the program has to be aligned.
+// placement in 16 with clang, one in 4 with GCC), and a function that may
+// start at any multiple of 4 bytes is on a multiple of 16 one time in four.
+// Every build of the source in the program has to be aligned.
 //
-// Exit status 0: every entry is on a 64-byte boundary. 1: one is not. 77
+// Exit status 0: every entry is on its boundary. 1: one is not. 77
 // (skipped): the compiler has no attribute that aligns a function (MSVC), the
 // build is instrumented by a sanitizer (which may put data of its own between
 // the boundary and the entry), for `lto`, the toolchain has no link-time
@@ -71,9 +76,13 @@ double shewchuk_lto_contracted_orient2d(const double*, const double*, const doub
 
 namespace {
 
-// What SHEWCHUK_ALIGNED_ENTRY and SHEWCHUK_ALIGNED_SIGN_ENTRY in
-// src/predicates.cpp ask for.
-const std::uintptr_t PROMISED_ALIGNMENT = 64;
+// What src/predicates.cpp asks for: SHEWCHUK_ALIGNED_ENTRY for orient2d,
+// SHEWCHUK_ALIGNED_SIGN_CALL for the three sign-returning functions that
+// call their predicate, SHEWCHUK_ALIGNED_SIGN_INLINED for
+// shewchuk_orient2d_sign().
+const std::uintptr_t ENTRY_ALIGNMENT = 64;
+const std::uintptr_t SIGN_CALL_ALIGNMENT = 16;
+const std::uintptr_t SIGN_INLINED_ALIGNMENT = 32;
 
 // The functions have four signatures; only their addresses are read.
 using Function = void();
@@ -81,11 +90,12 @@ using Function = void();
 struct Entry {
   const char* name;
   Function* function;
+  std::uintptr_t alignment;
 };
 
 template <class Signature>
-Entry entry(const char* name, Signature* function) {
-  return {name, reinterpret_cast<Function*>(function)};
+Entry entry(const char* name, Signature* function, std::uintptr_t alignment = ENTRY_ALIGNMENT) {
+  return {name, reinterpret_cast<Function*>(function), alignment};
 }
 
 // Returns the number of entries that are not on a boundary.
@@ -96,9 +106,9 @@ int check(const Entry* entries, int count) {
     // the alignment a function asks for must not answer in place of the
     // address the function got.
     volatile std::uintptr_t address = reinterpret_cast<std::uintptr_t>(entries[i].function);
-    const std::uintptr_t offset = address % PROMISED_ALIGNMENT;
+    const std::uintptr_t offset = address % entries[i].alignment;
     std::printf("  %-34s ...%03" PRIxPTR "  %2" PRIuPTR " bytes past a %" PRIuPTR "-byte boundary%s\n",
-                entries[i].name, address % 4096, offset, PROMISED_ALIGNMENT,
+                entries[i].name, address % 4096, offset, entries[i].alignment,
                 offset ? "  <-- NOT ALIGNED" : "");
     misplaced += offset != 0;
   }
@@ -154,18 +164,23 @@ int main(int argc, char** argv) {
     misplaced = check(entries, count);
   } else if (sign) {
     const Entry entries[] = {
-        entry("shewchuk_orient2d_sign", &shewchuk_orient2d_sign),
-        entry("shewchuk_orient3d_sign", &shewchuk_orient3d_sign),
-        entry("shewchuk_incircle_sign", &shewchuk_incircle_sign),
-        entry("shewchuk_insphere_sign", &shewchuk_insphere_sign),
-        entry("shewchuk_hooked_orient2d_sign", &shewchuk_hooked_orient2d_sign),
-        entry("shewchuk_hooked_orient3d_sign", &shewchuk_hooked_orient3d_sign),
-        entry("shewchuk_hooked_incircle_sign", &shewchuk_hooked_incircle_sign),
-        entry("shewchuk_hooked_insphere_sign", &shewchuk_hooked_insphere_sign),
-        entry("shewchuk_portable_orient2d_sign", &shewchuk_portable_orient2d_sign),
-        entry("shewchuk_portable_orient3d_sign", &shewchuk_portable_orient3d_sign),
-        entry("shewchuk_portable_incircle_sign", &shewchuk_portable_incircle_sign),
-        entry("shewchuk_portable_insphere_sign", &shewchuk_portable_insphere_sign),
+        entry("shewchuk_orient2d_sign", &shewchuk_orient2d_sign, SIGN_INLINED_ALIGNMENT),
+        entry("shewchuk_orient3d_sign", &shewchuk_orient3d_sign, SIGN_CALL_ALIGNMENT),
+        entry("shewchuk_incircle_sign", &shewchuk_incircle_sign, SIGN_CALL_ALIGNMENT),
+        entry("shewchuk_insphere_sign", &shewchuk_insphere_sign, SIGN_CALL_ALIGNMENT),
+        entry("shewchuk_hooked_orient2d_sign", &shewchuk_hooked_orient2d_sign,
+              SIGN_INLINED_ALIGNMENT),
+        entry("shewchuk_hooked_orient3d_sign", &shewchuk_hooked_orient3d_sign, SIGN_CALL_ALIGNMENT),
+        entry("shewchuk_hooked_incircle_sign", &shewchuk_hooked_incircle_sign, SIGN_CALL_ALIGNMENT),
+        entry("shewchuk_hooked_insphere_sign", &shewchuk_hooked_insphere_sign, SIGN_CALL_ALIGNMENT),
+        entry("shewchuk_portable_orient2d_sign", &shewchuk_portable_orient2d_sign,
+              SIGN_INLINED_ALIGNMENT),
+        entry("shewchuk_portable_orient3d_sign", &shewchuk_portable_orient3d_sign,
+              SIGN_CALL_ALIGNMENT),
+        entry("shewchuk_portable_incircle_sign", &shewchuk_portable_incircle_sign,
+              SIGN_CALL_ALIGNMENT),
+        entry("shewchuk_portable_insphere_sign", &shewchuk_portable_insphere_sign,
+              SIGN_CALL_ALIGNMENT),
     };
     count = static_cast<int>(sizeof entries / sizeof entries[0]);
     what = "sign-returning functions";
@@ -189,11 +204,10 @@ int main(int argc, char** argv) {
 #endif
   }
   if (misplaced) {
-    std::printf("FAILED: %d of the %d %s do not start on a %" PRIuPTR "-byte boundary\n",
-                misplaced, count, what, PROMISED_ALIGNMENT);
+    std::printf("FAILED: %d of the %d %s do not start on the boundary promised for them\n",
+                misplaced, count, what);
     return 1;
   }
-  std::printf("OK: all %d %s start on a %" PRIuPTR "-byte boundary\n", count, what,
-              PROMISED_ALIGNMENT);
+  std::printf("OK: all %d %s start on the boundary promised for them\n", count, what);
   return 0;
 }

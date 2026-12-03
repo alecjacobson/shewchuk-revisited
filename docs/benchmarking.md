@@ -587,7 +587,9 @@ in the source, so that holds for a consumer's flags (`-O0`, `-Os`,
 `-falign-functions=1`, `-ffunction-sections`, link-time optimization:
 `library.entry_alignment_lto`), and `library.entry_alignment` reads the
 addresses in a linked program. With clang the four `shewchuk_<name>_sign()`
-start on a multiple of 64 as well, for a reason of their own
+have alignments of their own, for reasons of their own: a multiple of 16
+bytes for the three that call their predicate, a multiple of 32 for
+`shewchuk_orient2d_sign()`
 ([The sign-returning functions](#the-sign-returning-functions);
 `library.sign_entry_alignment`). **What is not promised:**
 
@@ -2149,9 +2151,22 @@ triangulation that is not the recorded one, is a failure;
 no loop for; `bench.sign_compare_smoke` and `bench.use_option_unit`
 (`tools/test_benchlib.py`, on a made-up benchmark program that writes down
 how it was started) check that the tools hand `--use` to every process;
-`bench.sign_without_branch` reads the object code of the conversion and
-fails if it has a conditional branch, with
-`negative_control.sign_without_branch` on a function that has some.
+`bench.sign_without_branch` reads the object code of the four shipped
+`shewchuk_<name>_sign()` and of the conversion alone
+(`cmake/CheckNoConditionalBranch.cmake`, which states the rule: no
+conditional branch between a floating-point comparison and the return behind
+it, and none in front of a return that no comparison precedes). It judges
+where the form is known to have no branch on the sign: clang on every
+target and GCC from version 16 on arm64 must have no conditional branch
+there, GCC from version 15 on x86 none but the one on the parity flag. On
+every other leg (GCC 13 on arm64, MSVC, an unoptimized build) it prints what
+it found and reports itself as skipped, not as passed.
+`negative_control.sign_without_branch` runs the same script on
+disassemblies whose verdict is known (`cmake/sign_branch_fixtures/`: what
+Apple clang 21, GCC 16, GCC 15 and MSVC 19 made of these functions with the
+conversion as it is and with the chain that it was), on every leg: the
+chain must be caught as each of them translated it, also where it is
+branches only behind the inlined predicate, and nothing else may be.
 `bench.tools_unit` (`tools/test_bench_tools.py`) feeds
 `tools/bench_rounds.py` made-up processes with known disturbances: the test
 across rounds must find exactly those, `--from-raw` must reproduce a file or

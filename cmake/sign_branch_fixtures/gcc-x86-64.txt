@@ -1,0 +1,428 @@
+# GCC 15.2, x86-64, -O3 (the leg 'linux gcc Release' of the CI): the
+# conversion alone and the four sign-returning functions with GCC's form of
+# sign_of_result() (objdump -d). One conditional branch per conversion, on the
+# parity flag (jp), which only a NaN takes.
+
+000000000004e060 <shewchuk_hooked_sign_of_result>:
+   4e060:	f3 0f 1e fa          	endbr64
+   4e064:	66 0f 28 c8          	movapd %xmm0,%xmm1
+   4e068:	66 0f ef c0          	pxor   %xmm0,%xmm0
+   4e06c:	31 c0                	xor    %eax,%eax
+   4e06e:	66 0f 2f c8          	comisd %xmm0,%xmm1
+   4e072:	7a 07                	jp     4e07b <shewchuk_hooked_sign_of_result+0x1b>
+   4e074:	0f 97 c0             	seta   %al
+   4e077:	83 d8 00             	sbb    $0x0,%eax
+   4e07a:	c3                   	ret
+   4e07b:	b8 02 00 00 00       	mov    $0x2,%eax
+   4e080:	c3                   	ret
+
+000000000004d320 <shewchuk_orient2d_sign>:
+   4d320:	f3 0f 1e fa          	endbr64
+   4d324:	f2 0f 10 02          	movsd  (%rdx),%xmm0
+   4d328:	f2 0f 10 2f          	movsd  (%rdi),%xmm5
+   4d32c:	48 b8 00 00 00 00 00 	movabs $0xe590000000000000,%rax
+   4d333:	00 90 e5 
+   4d336:	f2 0f 10 4a 08       	movsd  0x8(%rdx),%xmm1
+   4d33b:	f2 0f 10 66 08       	movsd  0x8(%rsi),%xmm4
+   4d340:	f2 0f 10 5f 08       	movsd  0x8(%rdi),%xmm3
+   4d345:	f2 0f 5c e8          	subsd  %xmm0,%xmm5
+   4d349:	f2 0f 10 16          	movsd  (%rsi),%xmm2
+   4d34d:	f2 0f 5c e1          	subsd  %xmm1,%xmm4
+   4d351:	f2 0f 10 3d 00 00 00 	movsd  0x0(%rip),%xmm7        # 4d359 <shewchuk_orient2d_sign+0x39>
+   4d358:	00 
+   4d359:	f2 0f 5c d9          	subsd  %xmm1,%xmm3
+   4d35d:	f2 0f 5c d0          	subsd  %xmm0,%xmm2
+   4d361:	66 0f 28 c5          	movapd %xmm5,%xmm0
+   4d365:	f2 0f 59 c4          	mulsd  %xmm4,%xmm0
+   4d369:	66 0f 28 cb          	movapd %xmm3,%xmm1
+   4d36d:	f2 0f 59 ca          	mulsd  %xmm2,%xmm1
+   4d371:	66 0f 28 f0          	movapd %xmm0,%xmm6
+   4d375:	66 0f 54 05 00 00 00 	andpd  0x0(%rip),%xmm0        # 4d37d <shewchuk_orient2d_sign+0x5d>
+   4d37c:	00 
+   4d37d:	f2 0f 5c f1          	subsd  %xmm1,%xmm6
+   4d381:	66 0f 54 0d 00 00 00 	andpd  0x0(%rip),%xmm1        # 4d389 <shewchuk_orient2d_sign+0x69>
+   4d388:	00 
+   4d389:	f2 0f 58 c1          	addsd  %xmm1,%xmm0
+   4d38d:	66 49 0f 7e f0       	movq   %xmm6,%r8
+   4d392:	49 0f ba f0 3f       	btr    $0x3f,%r8
+   4d397:	f2 0f 59 f8          	mulsd  %xmm0,%xmm7
+   4d39b:	66 48 0f 7e f9       	movq   %xmm7,%rcx
+   4d3a0:	48 01 c8             	add    %rcx,%rax
+   4d3a3:	49 39 c8             	cmp    %rcx,%r8
+   4d3a6:	72 28                	jb     4d3d0 <shewchuk_orient2d_sign+0xb0>
+   4d3a8:	49 b8 ff ff ff ff ff 	movabs $0x60dfffffffffffff,%r8
+   4d3af:	ff df 60 
+   4d3b2:	49 39 c0             	cmp    %rax,%r8
+   4d3b5:	72 19                	jb     4d3d0 <shewchuk_orient2d_sign+0xb0>
+   4d3b7:	66 0f ef c0          	pxor   %xmm0,%xmm0
+   4d3bb:	31 c0                	xor    %eax,%eax
+   4d3bd:	66 0f 2f f0          	comisd %xmm0,%xmm6
+   4d3c1:	0f 8a 94 00 00 00    	jp     4d45b <shewchuk_orient2d_sign+0x13b>
+   4d3c7:	0f 97 c0             	seta   %al
+   4d3ca:	83 d8 00             	sbb    $0x0,%eax
+   4d3cd:	c3                   	ret
+   4d3ce:	66 90                	xchg   %ax,%ax
+   4d3d0:	49 b8 ff ff ff ff ff 	movabs $0x60dfffffffffffff,%r8
+   4d3d7:	ff df 60 
+   4d3da:	48 83 ec 08          	sub    $0x8,%rsp
+   4d3de:	49 39 c0             	cmp    %rax,%r8
+   4d3e1:	72 25                	jb     4d408 <shewchuk_orient2d_sign+0xe8>
+   4d3e3:	e8 e8 8c fe ff       	call   360d0 <_ZN12_GLOBAL__N_1L13orient2dadaptEPKdS1_S1_d>
+   4d3e8:	66 0f 28 f0          	movapd %xmm0,%xmm6
+   4d3ec:	66 0f ef c0          	pxor   %xmm0,%xmm0
+   4d3f0:	31 c0                	xor    %eax,%eax
+   4d3f2:	66 0f 2f f0          	comisd %xmm0,%xmm6
+   4d3f6:	7a 69                	jp     4d461 <shewchuk_orient2d_sign+0x141>
+   4d3f8:	0f 97 c0             	seta   %al
+   4d3fb:	83 d8 00             	sbb    $0x0,%eax
+   4d3fe:	48 83 c4 08          	add    $0x8,%rsp
+   4d402:	c3                   	ret
+   4d403:	0f 1f 44 00 00       	nopl   0x0(%rax,%rax,1)
+   4d408:	66 0f ef c0          	pxor   %xmm0,%xmm0
+   4d40c:	41 b9 00 00 00 00    	mov    $0x0,%r9d
+   4d412:	66 0f 2e e8          	ucomisd %xmm0,%xmm5
+   4d416:	41 0f 9b c0          	setnp  %r8b
+   4d41a:	45 0f 45 c1          	cmovne %r9d,%r8d
+   4d41e:	66 0f 2e e0          	ucomisd %xmm0,%xmm4
+   4d422:	0f 9b c0             	setnp  %al
+   4d425:	41 0f 45 c1          	cmovne %r9d,%eax
+   4d429:	41 09 c0             	or     %eax,%r8d
+   4d42c:	66 0f 2e d8          	ucomisd %xmm0,%xmm3
+   4d430:	0f 9b c0             	setnp  %al
+   4d433:	41 0f 45 c1          	cmovne %r9d,%eax
+   4d437:	66 0f 2e d0          	ucomisd %xmm0,%xmm2
+   4d43b:	41 0f 9b c2          	setnp  %r10b
+   4d43f:	45 0f 44 ca          	cmove  %r10d,%r9d
+   4d443:	44 09 c8             	or     %r9d,%eax
+   4d446:	41 84 c0             	test   %al,%r8b
+   4d449:	74 05                	je     4d450 <shewchuk_orient2d_sign+0x130>
+   4d44b:	48 85 c9             	test   %rcx,%rcx
+   4d44e:	74 9c                	je     4d3ec <shewchuk_orient2d_sign+0xcc>
+   4d450:	e8 9b 8f fe ff       	call   363f0 <_ZN12_GLOBAL__N_1L23orient2d_outside_windowEPKdS1_S1_>
+   4d455:	66 0f 28 f0          	movapd %xmm0,%xmm6
+   4d459:	eb 91                	jmp    4d3ec <shewchuk_orient2d_sign+0xcc>
+   4d45b:	b8 02 00 00 00       	mov    $0x2,%eax
+   4d460:	c3                   	ret
+   4d461:	b8 02 00 00 00       	mov    $0x2,%eax
+   4d466:	eb 96                	jmp    4d3fe <shewchuk_orient2d_sign+0xde>
+   4d468:	0f 1f 84 00 00 00 00 	nopl   0x0(%rax,%rax,1)
+   4d46f:	00 
+
+000000000004d470 <shewchuk_orient3d_sign>:
+   4d470:	f3 0f 1e fa          	endbr64
+   4d474:	41 56                	push   %r14
+   4d476:	49 be ff ff ff ff ff 	movabs $0x7fffffffffffffff,%r14
+   4d47d:	ff ff 7f 
+   4d480:	53                   	push   %rbx
+   4d481:	48 83 ec 08          	sub    $0x8,%rsp
+   4d485:	f2 0f 10 01          	movsd  (%rcx),%xmm0
+   4d489:	f2 0f 10 0f          	movsd  (%rdi),%xmm1
+   4d48d:	f2 0f 10 2e          	movsd  (%rsi),%xmm5
+   4d491:	f2 0f 10 12          	movsd  (%rdx),%xmm2
+   4d495:	f2 0f 5c c8          	subsd  %xmm0,%xmm1
+   4d499:	f2 0f 10 5f 08       	movsd  0x8(%rdi),%xmm3
+   4d49e:	f2 0f 10 72 08       	movsd  0x8(%rdx),%xmm6
+   4d4a3:	f2 0f 5c e8          	subsd  %xmm0,%xmm5
+   4d4a7:	f2 0f 5c d0          	subsd  %xmm0,%xmm2
+   4d4ab:	f2 0f 10 41 08       	movsd  0x8(%rcx),%xmm0
+   4d4b0:	f2 44 0f 10 56 08    	movsd  0x8(%rsi),%xmm10
+   4d4b6:	f2 44 0f 10 47 10    	movsd  0x10(%rdi),%xmm8
+   4d4bc:	f2 0f 10 7e 10       	movsd  0x10(%rsi),%xmm7
+   4d4c1:	f2 0f 5c d8          	subsd  %xmm0,%xmm3
+   4d4c5:	f2 44 0f 5c d0       	subsd  %xmm0,%xmm10
+   4d4ca:	f2 0f 10 62 10       	movsd  0x10(%rdx),%xmm4
+   4d4cf:	f2 0f 5c f0          	subsd  %xmm0,%xmm6
+   4d4d3:	f2 0f 10 41 10       	movsd  0x10(%rcx),%xmm0
+   4d4d8:	66 44 0f 28 ca       	movapd %xmm2,%xmm9
+   4d4dd:	f2 44 0f 5c c0       	subsd  %xmm0,%xmm8
+   4d4e2:	f2 0f 5c f8          	subsd  %xmm0,%xmm7
+   4d4e6:	f2 0f 59 d3          	mulsd  %xmm3,%xmm2
+   4d4ea:	f2 0f 5c e0          	subsd  %xmm0,%xmm4
+   4d4ee:	f2 45 0f 59 ca       	mulsd  %xmm10,%xmm9
+   4d4f3:	66 0f 28 c5          	movapd %xmm5,%xmm0
+   4d4f7:	f2 0f 59 c6          	mulsd  %xmm6,%xmm0
+   4d4fb:	f2 0f 59 f1          	mulsd  %xmm1,%xmm6
+   4d4ff:	f2 0f 59 eb          	mulsd  %xmm3,%xmm5
+   4d503:	f2 41 0f 59 ca       	mulsd  %xmm10,%xmm1
+   4d508:	66 44 0f 28 d2       	movapd %xmm2,%xmm10
+   4d50d:	66 0f 54 15 00 00 00 	andpd  0x0(%rip),%xmm2        # 4d515 <shewchuk_orient3d_sign+0xa5>
+   4d514:	00 
+   4d515:	66 0f 28 d8          	movapd %xmm0,%xmm3
+   4d519:	66 0f 54 05 00 00 00 	andpd  0x0(%rip),%xmm0        # 4d521 <shewchuk_orient3d_sign+0xb1>
+   4d520:	00 
+   4d521:	f2 41 0f 5c d9       	subsd  %xmm9,%xmm3
+   4d526:	f2 44 0f 5c d6       	subsd  %xmm6,%xmm10
+   4d52b:	66 44 0f 54 0d 00 00 	andpd  0x0(%rip),%xmm9        # 4d534 <shewchuk_orient3d_sign+0xc4>
+   4d532:	00 00 
+   4d534:	66 0f 54 35 00 00 00 	andpd  0x0(%rip),%xmm6        # 4d53c <shewchuk_orient3d_sign+0xcc>
+   4d53b:	00 
+   4d53c:	f2 41 0f 58 c1       	addsd  %xmm9,%xmm0
+   4d541:	f2 44 0f 59 d7       	mulsd  %xmm7,%xmm10
+   4d546:	f2 0f 58 d6          	addsd  %xmm6,%xmm2
+   4d54a:	66 0f 54 3d 00 00 00 	andpd  0x0(%rip),%xmm7        # 4d552 <shewchuk_orient3d_sign+0xe2>
+   4d551:	00 
+   4d552:	f2 41 0f 59 d8       	mulsd  %xmm8,%xmm3
+   4d557:	66 44 0f 54 05 00 00 	andpd  0x0(%rip),%xmm8        # 4d560 <shewchuk_orient3d_sign+0xf0>
+   4d55e:	00 00 
+   4d560:	f2 0f 59 d7          	mulsd  %xmm7,%xmm2
+   4d564:	f2 41 0f 59 c0       	mulsd  %xmm8,%xmm0
+   4d569:	f2 41 0f 58 da       	addsd  %xmm10,%xmm3
+   4d56e:	66 44 0f 28 d1       	movapd %xmm1,%xmm10
+   4d573:	66 0f 54 0d 00 00 00 	andpd  0x0(%rip),%xmm1        # 4d57b <shewchuk_orient3d_sign+0x10b>
+   4d57a:	00 
+   4d57b:	f2 44 0f 5c d5       	subsd  %xmm5,%xmm10
+   4d580:	66 0f 54 2d 00 00 00 	andpd  0x0(%rip),%xmm5        # 4d588 <shewchuk_orient3d_sign+0x118>
+   4d587:	00 
+   4d588:	f2 0f 58 cd          	addsd  %xmm5,%xmm1
+   4d58c:	f2 0f 58 c2          	addsd  %xmm2,%xmm0
+   4d590:	f2 44 0f 59 d4       	mulsd  %xmm4,%xmm10
+   4d595:	66 0f 54 25 00 00 00 	andpd  0x0(%rip),%xmm4        # 4d59d <shewchuk_orient3d_sign+0x12d>
+   4d59c:	00 
+   4d59d:	f2 0f 59 cc          	mulsd  %xmm4,%xmm1
+   4d5a1:	f2 0f 10 25 00 00 00 	movsd  0x0(%rip),%xmm4        # 4d5a9 <shewchuk_orient3d_sign+0x139>
+   4d5a8:	00 
+   4d5a9:	f2 41 0f 58 da       	addsd  %xmm10,%xmm3
+   4d5ae:	f2 0f 58 c1          	addsd  %xmm1,%xmm0
+   4d5b2:	66 48 0f 7e d8       	movq   %xmm3,%rax
+   4d5b7:	4c 21 f0             	and    %r14,%rax
+   4d5ba:	f2 0f 59 e0          	mulsd  %xmm0,%xmm4
+   4d5be:	66 49 0f 7e e2       	movq   %xmm4,%r10
+   4d5c3:	49 39 c2             	cmp    %rax,%r10
+   4d5c6:	0f 83 8c 00 00 00    	jae    4d658 <shewchuk_orient3d_sign+0x1e8>
+   4d5cc:	49 b8 ff ff ff ff ff 	movabs $0x7fefffffffffffff,%r8
+   4d5d3:	ff ef 7f 
+   4d5d6:	49 39 c0             	cmp    %rax,%r8
+   4d5d9:	72 7d                	jb     4d658 <shewchuk_orient3d_sign+0x1e8>
+   4d5db:	48 89 f8             	mov    %rdi,%rax
+   4d5de:	49 89 f3             	mov    %rsi,%r11
+   4d5e1:	49 89 d1             	mov    %rdx,%r9
+   4d5e4:	49 89 c8             	mov    %rcx,%r8
+   4d5e7:	48 8b 40 10          	mov    0x10(%rax),%rax
+   4d5eb:	4d 8b 5b 10          	mov    0x10(%r11),%r11
+   4d5ef:	48 bb 00 00 00 00 00 	movabs $0x3530000000000000,%rbx
+   4d5f6:	00 30 35 
+   4d5f9:	4d 21 f3             	and    %r14,%r11
+   4d5fc:	4c 21 f0             	and    %r14,%rax
+   4d5ff:	4c 01 d3             	add    %r10,%rbx
+   4d602:	4d 8b 49 10          	mov    0x10(%r9),%r9
+   4d606:	4d 8b 40 10          	mov    0x10(%r8),%r8
+   4d60a:	4c 39 d8             	cmp    %r11,%rax
+   4d60d:	49 0f 42 c3          	cmovb  %r11,%rax
+   4d611:	4d 21 f1             	and    %r14,%r9
+   4d614:	4c 39 c8             	cmp    %r9,%rax
+   4d617:	49 0f 42 c1          	cmovb  %r9,%rax
+   4d61b:	4d 21 f0             	and    %r14,%r8
+   4d61e:	4c 39 c0             	cmp    %r8,%rax
+   4d621:	49 0f 42 c0          	cmovb  %r8,%rax
+   4d625:	48 39 d8             	cmp    %rbx,%rax
+   4d628:	73 3e                	jae    4d668 <shewchuk_orient3d_sign+0x1f8>
+   4d62a:	48 b8 ff ff ff ff ff 	movabs $0xa9fffffffffffff,%rax
+   4d631:	ff 9f 0a 
+   4d634:	4c 39 d0             	cmp    %r10,%rax
+   4d637:	73 2f                	jae    4d668 <shewchuk_orient3d_sign+0x1f8>
+   4d639:	66 0f ef c0          	pxor   %xmm0,%xmm0
+   4d63d:	31 c0                	xor    %eax,%eax
+   4d63f:	66 0f 2f d8          	comisd %xmm0,%xmm3
+   4d643:	7a 32                	jp     4d677 <shewchuk_orient3d_sign+0x207>
+   4d645:	0f 97 c0             	seta   %al
+   4d648:	83 d8 00             	sbb    $0x0,%eax
+   4d64b:	48 83 c4 08          	add    $0x8,%rsp
+   4d64f:	5b                   	pop    %rbx
+   4d650:	41 5e                	pop    %r14
+   4d652:	c3                   	ret
+   4d653:	0f 1f 44 00 00       	nopl   0x0(%rax,%rax,1)
+   4d658:	e8 13 5f ff ff       	call   43570 <_ZN12_GLOBAL__N_1L21orient3d_after_filterEPKdS1_S1_S1_d>
+   4d65d:	66 0f 28 d8          	movapd %xmm0,%xmm3
+   4d661:	eb d6                	jmp    4d639 <shewchuk_orient3d_sign+0x1c9>
+   4d663:	0f 1f 44 00 00       	nopl   0x0(%rax,%rax,1)
+   4d668:	66 0f 28 c3          	movapd %xmm3,%xmm0
+   4d66c:	e8 9f f0 ff ff       	call   4c710 <_ZN12_GLOBAL__N_1L21orient3d_guard_failedEPKdS1_S1_S1_d>
+   4d671:	66 0f 28 d8          	movapd %xmm0,%xmm3
+   4d675:	eb c2                	jmp    4d639 <shewchuk_orient3d_sign+0x1c9>
+   4d677:	b8 02 00 00 00       	mov    $0x2,%eax
+   4d67c:	eb cd                	jmp    4d64b <shewchuk_orient3d_sign+0x1db>
+
+000000000004d680 <shewchuk_incircle_sign>:
+   4d680:	f3 0f 1e fa          	endbr64
+   4d684:	41 57                	push   %r15
+   4d686:	49 bf ff ff ff ff ff 	movabs $0x7fffffffffffffff,%r15
+   4d68d:	ff ff 7f 
+   4d690:	41 56                	push   %r14
+   4d692:	41 55                	push   %r13
+   4d694:	41 54                	push   %r12
+   4d696:	55                   	push   %rbp
+   4d697:	53                   	push   %rbx
+   4d698:	48 83 ec 18          	sub    $0x18,%rsp
+   4d69c:	f2 0f 10 01          	movsd  (%rcx),%xmm0
+   4d6a0:	f2 0f 10 51 08       	movsd  0x8(%rcx),%xmm2
+   4d6a5:	f2 0f 10 0f          	movsd  (%rdi),%xmm1
+   4d6a9:	f2 0f 10 77 08       	movsd  0x8(%rdi),%xmm6
+   4d6ae:	f2 0f 10 2e          	movsd  (%rsi),%xmm5
+   4d6b2:	f2 0f 10 22          	movsd  (%rdx),%xmm4
+   4d6b6:	f2 0f 5c f2          	subsd  %xmm2,%xmm6
+   4d6ba:	f2 0f 5c c8          	subsd  %xmm0,%xmm1
+   4d6be:	f2 44 0f 10 5e 08    	movsd  0x8(%rsi),%xmm11
+   4d6c4:	f2 0f 5c e8          	subsd  %xmm0,%xmm5
+   4d6c8:	f2 0f 5c e0          	subsd  %xmm0,%xmm4
+   4d6cc:	f2 0f 10 42 08       	movsd  0x8(%rdx),%xmm0
+   4d6d1:	f2 44 0f 5c da       	subsd  %xmm2,%xmm11
+   4d6d6:	66 44 0f 28 c9       	movapd %xmm1,%xmm9
+   4d6db:	66 0f 28 de          	movapd %xmm6,%xmm3
+   4d6df:	f2 0f 5c c2          	subsd  %xmm2,%xmm0
+   4d6e3:	f2 0f 59 de          	mulsd  %xmm6,%xmm3
+   4d6e7:	66 0f 28 d5          	movapd %xmm5,%xmm2
+   4d6eb:	66 44 0f 28 c1       	movapd %xmm1,%xmm8
+   4d6f0:	f2 44 0f 59 c9       	mulsd  %xmm1,%xmm9
+   4d6f5:	66 44 0f 28 d4       	movapd %xmm4,%xmm10
+   4d6fa:	66 0f 28 fd          	movapd %xmm5,%xmm7
+   4d6fe:	f2 0f 59 d0          	mulsd  %xmm0,%xmm2
+   4d702:	66 45 0f 28 e3       	movapd %xmm11,%xmm12
+   4d707:	f2 44 0f 59 c0       	mulsd  %xmm0,%xmm8
+   4d70c:	f2 0f 59 c0          	mulsd  %xmm0,%xmm0
+   4d710:	f2 45 0f 59 d3       	mulsd  %xmm11,%xmm10
+   4d715:	f2 44 0f 58 cb       	addsd  %xmm3,%xmm9
+   4d71a:	f2 0f 59 fd          	mulsd  %xmm5,%xmm7
+   4d71e:	66 0f 28 dc          	movapd %xmm4,%xmm3
+   4d722:	f2 0f 59 de          	mulsd  %xmm6,%xmm3
+   4d726:	f2 0f 59 e4          	mulsd  %xmm4,%xmm4
+   4d72a:	f2 45 0f 59 e3       	mulsd  %xmm11,%xmm12
+   4d72f:	f2 0f 59 ee          	mulsd  %xmm6,%xmm5
+   4d733:	66 0f 28 f2          	movapd %xmm2,%xmm6
+   4d737:	66 0f 54 15 00 00 00 	andpd  0x0(%rip),%xmm2        # 4d73f <shewchuk_incircle_sign+0xbf>
+   4d73e:	00 
+   4d73f:	f2 41 0f 5c f2       	subsd  %xmm10,%xmm6
+   4d744:	f2 41 0f 59 cb       	mulsd  %xmm11,%xmm1
+   4d749:	66 44 0f 54 15 00 00 	andpd  0x0(%rip),%xmm10        # 4d752 <shewchuk_incircle_sign+0xd2>
+   4d750:	00 00 
+   4d752:	f2 0f 58 e0          	addsd  %xmm0,%xmm4
+   4d756:	66 0f 28 c3          	movapd %xmm3,%xmm0
+   4d75a:	66 0f 54 1d 00 00 00 	andpd  0x0(%rip),%xmm3        # 4d762 <shewchuk_incircle_sign+0xe2>
+   4d761:	00 
+   4d762:	f2 41 0f 58 fc       	addsd  %xmm12,%xmm7
+   4d767:	f2 41 0f 5c c0       	subsd  %xmm8,%xmm0
+   4d76c:	f2 41 0f 59 f1       	mulsd  %xmm9,%xmm6
+   4d771:	66 44 0f 54 05 00 00 	andpd  0x0(%rip),%xmm8        # 4d77a <shewchuk_incircle_sign+0xfa>
+   4d778:	00 00 
+   4d77a:	f2 0f 59 c7          	mulsd  %xmm7,%xmm0
+   4d77e:	f2 41 0f 58 d8       	addsd  %xmm8,%xmm3
+   4d783:	f2 0f 59 df          	mulsd  %xmm7,%xmm3
+   4d787:	f2 0f 10 3d 00 00 00 	movsd  0x0(%rip),%xmm7        # 4d78f <shewchuk_incircle_sign+0x10f>
+   4d78e:	00 
+   4d78f:	f2 0f 58 f0          	addsd  %xmm0,%xmm6
+   4d793:	66 0f 28 c1          	movapd %xmm1,%xmm0
+   4d797:	66 0f 54 0d 00 00 00 	andpd  0x0(%rip),%xmm1        # 4d79f <shewchuk_incircle_sign+0x11f>
+   4d79e:	00 
+   4d79f:	f2 0f 5c c5          	subsd  %xmm5,%xmm0
+   4d7a3:	66 0f 54 2d 00 00 00 	andpd  0x0(%rip),%xmm5        # 4d7ab <shewchuk_incircle_sign+0x12b>
+   4d7aa:	00 
+   4d7ab:	f2 0f 58 cd          	addsd  %xmm5,%xmm1
+   4d7af:	f2 0f 59 c4          	mulsd  %xmm4,%xmm0
+   4d7b3:	f2 0f 59 cc          	mulsd  %xmm4,%xmm1
+   4d7b7:	f2 0f 58 f0          	addsd  %xmm0,%xmm6
+   4d7bb:	66 0f 28 c2          	movapd %xmm2,%xmm0
+   4d7bf:	f2 41 0f 58 c2       	addsd  %xmm10,%xmm0
+   4d7c4:	66 48 0f 7e f0       	movq   %xmm6,%rax
+   4d7c9:	f2 41 0f 59 c1       	mulsd  %xmm9,%xmm0
+   4d7ce:	4c 21 f8             	and    %r15,%rax
+   4d7d1:	f2 0f 58 c3          	addsd  %xmm3,%xmm0
+   4d7d5:	f2 0f 58 c1          	addsd  %xmm1,%xmm0
+   4d7d9:	f2 0f 59 f8          	mulsd  %xmm0,%xmm7
+   4d7dd:	66 49 0f 7e f8       	movq   %xmm7,%r8
+   4d7e2:	49 39 c0             	cmp    %rax,%r8
+   4d7e5:	0f 83 d5 00 00 00    	jae    4d8c0 <shewchuk_incircle_sign+0x240>
+   4d7eb:	49 b9 ff ff ff ff ff 	movabs $0x7fefffffffffffff,%r9
+   4d7f2:	ff ef 7f 
+   4d7f5:	49 39 c1             	cmp    %rax,%r9
+   4d7f8:	0f 82 c2 00 00 00    	jb     4d8c0 <shewchuk_incircle_sign+0x240>
+   4d7fe:	49 89 f1             	mov    %rsi,%r9
+   4d801:	48 89 f8             	mov    %rdi,%rax
+   4d804:	48 89 d5             	mov    %rdx,%rbp
+   4d807:	49 89 cb             	mov    %rcx,%r11
+   4d80a:	4d 8b 61 08          	mov    0x8(%r9),%r12
+   4d80e:	4d 8b 29             	mov    (%r9),%r13
+   4d811:	49 b9 00 00 00 00 00 	movabs $0xf550000000000000,%r9
+   4d818:	00 50 f5 
+   4d81b:	4d 01 c1             	add    %r8,%r9
+   4d81e:	49 d1 e9             	shr    $1,%r9
+   4d821:	4c 8b 70 08          	mov    0x8(%rax),%r14
+   4d825:	48 8b 00             	mov    (%rax),%rax
+   4d828:	48 89 44 24 08       	mov    %rax,0x8(%rsp)
+   4d82d:	48 b8 00 00 00 00 00 	movabs $0x3fd0000000000000,%rax
+   4d834:	00 d0 3f 
+   4d837:	49 01 c1             	add    %rax,%r9
+   4d83a:	48 8b 44 24 08       	mov    0x8(%rsp),%rax
+   4d83f:	4c 21 f8             	and    %r15,%rax
+   4d842:	4d 21 fe             	and    %r15,%r14
+   4d845:	48 8b 5d 08          	mov    0x8(%rbp),%rbx
+   4d849:	4d 8b 53 08          	mov    0x8(%r11),%r10
+   4d84d:	4d 8b 1b             	mov    (%r11),%r11
+   4d850:	48 8b 6d 00          	mov    0x0(%rbp),%rbp
+   4d854:	4c 39 f0             	cmp    %r14,%rax
+   4d857:	49 0f 42 c6          	cmovb  %r14,%rax
+   4d85b:	4d 21 fd             	and    %r15,%r13
+   4d85e:	4c 39 e8             	cmp    %r13,%rax
+   4d861:	49 0f 42 c5          	cmovb  %r13,%rax
+   4d865:	4d 21 fc             	and    %r15,%r12
+   4d868:	4c 39 e0             	cmp    %r12,%rax
+   4d86b:	49 0f 42 c4          	cmovb  %r12,%rax
+   4d86f:	4c 21 fd             	and    %r15,%rbp
+   4d872:	48 39 e8             	cmp    %rbp,%rax
+   4d875:	48 0f 42 c5          	cmovb  %rbp,%rax
+   4d879:	4c 21 fb             	and    %r15,%rbx
+   4d87c:	48 39 d8             	cmp    %rbx,%rax
+   4d87f:	48 0f 42 c3          	cmovb  %rbx,%rax
+   4d883:	4d 21 fb             	and    %r15,%r11
+   4d886:	4c 39 d8             	cmp    %r11,%rax
+   4d889:	49 0f 42 c3          	cmovb  %r11,%rax
+   4d88d:	4d 21 fa             	and    %r15,%r10
+   4d890:	4c 39 d0             	cmp    %r10,%rax
+   4d893:	49 0f 42 c2          	cmovb  %r10,%rax
+   4d897:	4c 39 c8             	cmp    %r9,%rax
+   4d89a:	73 0f                	jae    4d8ab <shewchuk_incircle_sign+0x22b>
+   4d89c:	48 b8 ff ff ff ff ff 	movabs $0xaafffffffffffff,%rax
+   4d8a3:	ff af 0a 
+   4d8a6:	4c 39 c0             	cmp    %r8,%rax
+   4d8a9:	72 1e                	jb     4d8c9 <shewchuk_incircle_sign+0x249>
+   4d8ab:	66 0f 28 c6          	movapd %xmm6,%xmm0
+   4d8af:	e8 bc e7 ff ff       	call   4c070 <_ZN12_GLOBAL__N_1L21incircle_guard_failedEPKdS1_S1_S1_d>
+   4d8b4:	66 0f 28 f0          	movapd %xmm0,%xmm6
+   4d8b8:	eb 0f                	jmp    4d8c9 <shewchuk_incircle_sign+0x249>
+   4d8ba:	66 0f 1f 44 00 00    	nopw   0x0(%rax,%rax,1)
+   4d8c0:	e8 eb 9b ff ff       	call   474b0 <_ZN12_GLOBAL__N_1L21incircle_after_filterEPKdS1_S1_S1_d>
+   4d8c5:	66 0f 28 f0          	movapd %xmm0,%xmm6
+   4d8c9:	66 0f ef c0          	pxor   %xmm0,%xmm0
+   4d8cd:	31 c0                	xor    %eax,%eax
+   4d8cf:	66 0f 2f f0          	comisd %xmm0,%xmm6
+   4d8d3:	7a 15                	jp     4d8ea <shewchuk_incircle_sign+0x26a>
+   4d8d5:	0f 97 c0             	seta   %al
+   4d8d8:	83 d8 00             	sbb    $0x0,%eax
+   4d8db:	48 83 c4 18          	add    $0x18,%rsp
+   4d8df:	5b                   	pop    %rbx
+   4d8e0:	5d                   	pop    %rbp
+   4d8e1:	41 5c                	pop    %r12
+   4d8e3:	41 5d                	pop    %r13
+   4d8e5:	41 5e                	pop    %r14
+   4d8e7:	41 5f                	pop    %r15
+   4d8e9:	c3                   	ret
+   4d8ea:	b8 02 00 00 00       	mov    $0x2,%eax
+   4d8ef:	eb ea                	jmp    4d8db <shewchuk_incircle_sign+0x25b>
+   4d8f1:	0f 1f 40 00          	nopl   0x0(%rax)
+   4d8f5:	66 66 2e 0f 1f 84 00 	data16 cs nopw 0x0(%rax,%rax,1)
+   4d8fc:	00 00 00 00 
+
+000000000004d900 <shewchuk_insphere_sign>:
+   4d900:	f3 0f 1e fa          	endbr64
+   4d904:	48 83 ec 08          	sub    $0x8,%rsp
+   4d908:	e8 00 00 00 00       	call   4d90d <shewchuk_insphere_sign+0xd>
+   4d90d:	66 0f 28 c8          	movapd %xmm0,%xmm1
+   4d911:	66 0f ef c0          	pxor   %xmm0,%xmm0
+   4d915:	66 0f 2f c8          	comisd %xmm0,%xmm1
+   4d919:	7a 10                	jp     4d92b <shewchuk_insphere_sign+0x2b>
+   4d91b:	b8 00 00 00 00       	mov    $0x0,%eax
+   4d920:	0f 97 c0             	seta   %al
+   4d923:	83 d8 00             	sbb    $0x0,%eax
+   4d926:	48 83 c4 08          	add    $0x8,%rsp
+   4d92a:	c3                   	ret
+   4d92b:	b8 02 00 00 00       	mov    $0x2,%eax
+   4d930:	eb f4                	jmp    4d926 <shewchuk_insphere_sign+0x26>
+

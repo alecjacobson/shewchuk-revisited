@@ -1,0 +1,81 @@
+# Apple clang 21, arm64, -O3: the sign-returning functions with the chain of
+# comparisons that sign_of_result() was (objdump -d). In shewchuk_orient2d_sign,
+# into which clang inlines the predicate, the chain is two conditional branches
+# (b.le, b.pl); behind a call it is three conditional selects.
+
+00000000000033b4 <_shewchuk_orient2d_sign>:
+    33b4: a9bf7bfd     	stp	x29, x30, [sp, #-0x10]!
+    33b8: 910003fd     	mov	x29, sp
+    33bc: 6d400440     	ldp	d0, d1, [x2]
+    33c0: 6d401402     	ldp	d2, d5, [x0]
+    33c4: 1e603843     	fsub	d3, d2, d0
+    33c8: 6d400826     	ldp	d6, d2, [x1]
+    33cc: 1e613844     	fsub	d4, d2, d1
+    33d0: 1e6138a2     	fsub	d2, d5, d1
+    33d4: 1e6038c5     	fsub	d5, d6, d0
+    33d8: 1e640861     	fmul	d1, d3, d4
+    33dc: 1e650846     	fmul	d6, d2, d5
+    33e0: 1e663820     	fsub	d0, d1, d6
+    33e4: 9e660009     	fmov	x9, d0
+    33e8: 1e60c021     	fabs	d1, d1
+    33ec: 1e60c0c6     	fabs	d6, d6
+    33f0: 1e662821     	fadd	d1, d1, d6
+    33f4: d2800088     	mov	x8, #0x4                ; =4
+    33f8: f2e79708     	movk	x8, #0x3cb8, lsl #48
+    33fc: 9e670106     	fmov	d6, x8
+    3400: 1e660826     	fmul	d6, d1, d6
+    3404: 9e6600c8     	fmov	x8, d6
+    3408: d2fcb20a     	mov	x10, #-0x1a70000000000000 ; =-1905022642377719808
+    340c: 8b0a010a     	add	x10, x8, x10
+    3410: 9240f92b     	and	x11, x9, #0x7fffffffffffffff
+    3414: d375fd49     	lsr	x9, x10, #53
+    3418: eb08017f     	cmp	x11, x8
+    341c: 54000223     	b.lo	0x3460 <_shewchuk_orient2d_sign+0xac>
+    3420: f10c1d3f     	cmp	x9, #0x307
+    3424: 540001e2     	b.hs	0x3460 <_shewchuk_orient2d_sign+0xac>
+    3428: 1e602008     	fcmp	d0, #0.0
+    342c: 5400008d     	b.le	0x343c <_shewchuk_orient2d_sign+0x88>
+    3430: 52800020     	mov	w0, #0x1                ; =1
+    3434: a8c17bfd     	ldp	x29, x30, [sp], #0x10
+    3438: d65f03c0     	ret
+    343c: 54000085     	b.pl	0x344c <_shewchuk_orient2d_sign+0x98>
+    3440: 12800000     	mov	w0, #-0x1               ; =-1
+    3444: a8c17bfd     	ldp	x29, x30, [sp], #0x10
+    3448: d65f03c0     	ret
+    344c: 1e602008     	fcmp	d0, #0.0
+    3450: 52800048     	mov	w8, #0x2                ; =2
+    3454: 1a8803e0     	csel	w0, wzr, w8, eq
+    3458: a8c17bfd     	ldp	x29, x30, [sp], #0x10
+    345c: d65f03c0     	ret
+    3460: f10c193f     	cmp	x9, #0x306
+    3464: 54000088     	b.hi	0x3474 <_shewchuk_orient2d_sign+0xc0>
+    3468: 4ea11c20     	mov.16b	v0, v1
+    346c: 94000000     	bl	0x346c <_shewchuk_orient2d_sign+0xb8>
+    3470: 17ffffee     	b	0x3428 <_shewchuk_orient2d_sign+0x74>
+    3474: 1e602068     	fcmp	d3, #0.0
+    3478: 1a9f17e9     	cset	w9, eq
+    347c: 1e602088     	fcmp	d4, #0.0
+    3480: 1a9f1529     	csinc	w9, w9, wzr, ne
+    3484: 1e6020a8     	fcmp	d5, #0.0
+    3488: 6f00e401     	movi.2d	v1, #0000000000000000
+    348c: 1e611444     	fccmp	d2, d1, #0x4, ne
+    3490: 7a400924     	ccmp	w9, #0x0, #0x4, eq
+    3494: fa401900     	ccmp	x8, #0x0, #0x0, ne
+    3498: 54fffc80     	b.eq	0x3428 <_shewchuk_orient2d_sign+0x74>
+    349c: 94000000     	bl	0x349c <_shewchuk_orient2d_sign+0xe8>
+    34a0: 17ffffe2     	b	0x3428 <_shewchuk_orient2d_sign+0x74>
+
+00000000000034a4 <_shewchuk_orient3d_sign>:
+    34a4: a9bf7bfd     	stp	x29, x30, [sp, #-0x10]!
+    34a8: 910003fd     	mov	x29, sp
+    34ac: 94000000     	bl	0x34ac <_shewchuk_orient3d_sign+0x8>
+    34b0: 52800028     	mov	w8, #0x1                ; =1
+    34b4: 12800009     	mov	w9, #-0x1               ; =-1
+    34b8: 1e602008     	fcmp	d0, #0.0
+    34bc: 5280004a     	mov	w10, #0x2               ; =2
+    34c0: 1a8a03ea     	csel	w10, wzr, w10, eq
+    34c4: 1a8a4129     	csel	w9, w9, w10, mi
+    34c8: 1a89c100     	csel	w0, w8, w9, gt
+    34cc: a8c17bfd     	ldp	x29, x30, [sp], #0x10
+    34d0: d65f03c0     	ret
+

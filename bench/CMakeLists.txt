@@ -313,25 +313,34 @@ if(Python3_FOUND)
 endif()
 
 # The conversion behind every sign-returning function, sign_of_result() of
-# src/predicates.cpp, has no conditional branch in its object code
-# (cmake/CheckNoConditionalBranch.cmake reads the disassembly of the function
-# of the test-only build that is nothing but the conversion). Speed, not
-# exactness: with branches on the sign of the result the function returns the
-# same ints and costs a misprediction on every second call with random input.
-# The test also prints what the compiler made of the four public functions.
-#   bench.sign_without_branch             no conditional branch
-#   negative_control.sign_without_branch  the check finds the branches of a
-#                                         function that has some (orient3d,
-#                                         whose first filter ends in one)
-# Judged in an optimized build without a sanitizer, where the form that
-# sign_of_result() has for the compiler is known to be compiled without a
-# branch: clang on every target, and GCC from version 16 on for arm64.
-# Elsewhere the test prints what it finds and says that it did not judge:
-# earlier versions of GCC make branches of GCC's form, GCC keeps one branch
-# on x86 (on the parity flag, which only a NaN takes), and every other
-# compiler has the chain of comparisons that the function always was. The
-# disassembler is looked for as tests/CMakeLists.txt looks for the one of
-# library.no_fma.
+# src/predicates.cpp, has no conditional branch in the object code of the
+# four shipped shewchuk_<name>_sign() and of the function of the test-only
+# build that is nothing but the conversion: no conditional branch between a
+# floating-point comparison and the return behind it
+# (cmake/CheckNoConditionalBranch.cmake reads the disassembly and states the
+# rule). Speed, not exactness: with branches on the sign of the result the
+# functions return the same ints and cost a misprediction on every second
+# call with random input. The shipped functions are what is judged, because
+# a compiler can make selects of a conversion that stands alone and branches
+# of the same source behind an inlined predicate (clang on arm64 did, of the
+# chain of comparisons that the function was).
+#   bench.sign_without_branch             the five functions of this build
+#   negative_control.sign_without_branch  the check on disassemblies whose
+#                                         verdict is known: it is failed by
+#                                         the chain as four compilers
+#                                         translated it, and by nothing else
+#                                         (cmake/TestCheckNoConditionalBranch.cmake;
+#                                         no compiler runs, every platform)
+# Judged in an optimized build without a sanitizer:
+#   clang, every target       no conditional branch
+#   GCC from 16 on, arm64     no conditional branch
+#   GCC from 15 on, x86       none but the one on the parity flag (jp), which
+#                             only a NaN takes: not a branch on the sign
+# Not judged, and reported as skipped with what was found: GCC before 16 on
+# arm64 and before 15 on x86, which make branches on the sign or on zero of
+# the form they are given, as they did of the chain; and every other
+# compiler, which has the chain. The disassembler is looked for as
+# tests/CMakeLists.txt looks for the one of library.no_fma.
 set(sign_disassembler "")
 if(MSVC)
   get_filename_component(sign_linker_dir "${CMAKE_LINKER}" DIRECTORY)
@@ -354,33 +363,36 @@ set(sign_arch "${CMAKE_SYSTEM_PROCESSOR}")
 if(CMAKE_OSX_ARCHITECTURES)
   set(sign_arch "${CMAKE_OSX_ARCHITECTURES}")
 endif()
-set(sign_not_judged "")
+set(sign_verdict "")
 if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
-  # Clang, AppleClang: judged.
+  # Clang, AppleClang: no conditional branch.
 elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-  if(NOT sign_arch MATCHES "^(aarch64|arm64|ARM64)$")
-    set(sign_not_judged
-      "-DNOT_JUDGED=on x86 GCC keeps a branch on the parity flag, which only a NaN takes")
-  elseif(CMAKE_CXX_COMPILER_VERSION VERSION_LESS 16)
-    set(sign_not_judged
-      "-DNOT_JUDGED=GCC before version 16 makes branches of the form it is given, as it did of the chain")
+  if(sign_arch MATCHES "^(aarch64|arm64|ARM64)$")
+    if(CMAKE_CXX_COMPILER_VERSION VERSION_LESS 16)
+      set(sign_verdict
+        "-DSKIP=GCC before version 16 makes branches on arm64 of the form it is given, as it did of the chain")
+    endif()
+  elseif(CMAKE_CXX_COMPILER_VERSION VERSION_LESS 15)
+    set(sign_verdict
+      "-DSKIP=GCC before version 15 keeps a branch on zero on x86 besides the one on the parity flag")
+  else()
+    set(sign_verdict "-DALLOW=jp")
   endif()
 else()
-  set(sign_not_judged
-    "-DNOT_JUDGED=${CMAKE_CXX_COMPILER_ID} is given the chain of comparisons that the function always was")
+  set(sign_verdict
+    "-DSKIP=${CMAKE_CXX_COMPILER_ID} is given the chain of comparisons that the function always was")
 endif()
 if(NOT SHEWCHUK_SANITIZE)
   add_test(NAME bench.sign_without_branch COMMAND "${CMAKE_COMMAND}"
     "-DOBJECT=$<TARGET_OBJECTS:shewchuk_predicates_hooked>;$<TARGET_OBJECTS:shewchuk_predicates>"
-    -DFUNCTION=shewchuk_hooked_sign_of_result "-DARCH=${sign_arch}" "-DCONFIG=$<CONFIG>"
-    "-DSHOW=shewchuk_orient2d_sign;shewchuk_orient3d_sign;shewchuk_incircle_sign;shewchuk_insphere_sign"
-    ${sign_disassembler} ${sign_not_judged}
+    "-DFUNCTIONS=shewchuk_hooked_sign_of_result;shewchuk_orient2d_sign;shewchuk_orient3d_sign;shewchuk_incircle_sign;shewchuk_insphere_sign"
+    "-DARCH=${sign_arch}" "-DCONFIG=$<CONFIG>" ${sign_disassembler} ${sign_verdict}
     -P "${PROJECT_SOURCE_DIR}/cmake/CheckNoConditionalBranch.cmake")
-  add_test(NAME negative_control.sign_without_branch COMMAND "${CMAKE_COMMAND}"
-    "-DOBJECT=$<TARGET_OBJECTS:shewchuk_predicates_hooked>"
-    -DFUNCTION=shewchuk_hooked_orient3d "-DARCH=${sign_arch}" "-DCONFIG=$<CONFIG>"
-    -DEXPECT_BRANCH=ON ${sign_disassembler}
-    -P "${PROJECT_SOURCE_DIR}/cmake/CheckNoConditionalBranch.cmake")
-  set_tests_properties(bench.sign_without_branch negative_control.sign_without_branch PROPERTIES
+  set_tests_properties(bench.sign_without_branch PROPERTIES
     SKIP_REGULAR_EXPRESSION "SKIPPED:" TIMEOUT 120)
 endif()
+add_test(NAME negative_control.sign_without_branch COMMAND "${CMAKE_COMMAND}"
+  "-DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/CheckNoConditionalBranch.cmake"
+  "-DFIXTURES=${PROJECT_SOURCE_DIR}/cmake/sign_branch_fixtures"
+  -P "${PROJECT_SOURCE_DIR}/cmake/TestCheckNoConditionalBranch.cmake")
+set_tests_properties(negative_control.sign_without_branch PROPERTIES TIMEOUT 120)

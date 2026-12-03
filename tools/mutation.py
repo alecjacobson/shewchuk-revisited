@@ -94,7 +94,12 @@ BEGIN, END = "<!-- mutation-table:begin -->", "<!-- mutation-table:end -->"
 # 2: "failed" holds only the tests that ctest reported as failed; a test that
 # ctest stopped at its time limit is in "timed_out"; a test run that a cap of
 # the harness stopped is an error, not a record.
-HARNESS_VERSION = 2
+# 3: "wrong_results" also holds library.input_domain and
+# library.lto_fast_math_caller if the sign-returning form of a predicate
+# returned an int that is not the exact sign for finite coordinates
+# (WRONG_RESULT_MARKS). A record of version 2 lists such a test as failed
+# without a wrong result.
+HARNESS_VERSION = 3
 # Files that take no part in the build or in a test the harness runs: a
 # change to them leaves recorded results valid.
 NOT_BUILT_PREFIXES = ("docs/", ".github/")
@@ -121,8 +126,18 @@ WRONG_RESULT_MARKS = (
      r"^FAIL: \d+ results disagree with the exact oracle"),
     ("tests/test_input_domain.cpp", "WRONG in %s: the library returns",
      r"^WRONG in .*: the library returns"),
+    # The same test compares the int of the sign-returning form with the
+    # exact sign on every finite case it judges, and prints how often they
+    # differ (nothing if they never do).
+    ("tests/test_input_domain.cpp",
+     "%ld results of the sign-returning form are not the exact sign",
+     r"^[1-9]\d* results of the sign-returning form are not the exact sign"),
     ("tests/test_orient2d_first_test.cpp", "wrong sign: a=", r"^wrong sign: a="),
     ("tests/test_lto_caller.cpp", "%ld cases, %ld wrong signs", r"^\d+ cases, [1-9]\d* wrong signs"),
+    # The same corpus through the sign-returning form of the same caller.
+    ("tests/test_lto_caller.cpp",
+     "the sign-returning form: %ld of %ld ints are not the exact sign",
+     r"^the sign-returning form: [1-9]\d* of \d+ ints are not the exact sign"),
 )
 WRONG_RESULT = re.compile("|".join(mark[2] for mark in WRONG_RESULT_MARKS), re.M)
 
