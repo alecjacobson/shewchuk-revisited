@@ -300,3 +300,62 @@ if(Python3_FOUND)
     "${PROJECT_SOURCE_DIR}/tools/test_benchlib.py")
   set_tests_properties(bench.use_option_unit PROPERTIES TIMEOUT 120)
 endif()
+
+# The conversion behind every sign-returning function, sign_of_result() of
+# src/predicates.cpp, has no conditional branch in its object code
+# (cmake/CheckNoConditionalBranch.cmake reads the disassembly of the function
+# of the test-only build that is nothing but the conversion). Speed, not
+# exactness: with branches on the sign of the result the function returns the
+# same ints and costs a misprediction on every second call with random input.
+# The test also prints what the compiler made of the four public functions.
+#   bench.sign_without_branch             no conditional branch
+#   negative_control.sign_without_branch  the check finds the branches of a
+#                                         function that has some (orient3d,
+#                                         whose first filter ends in one)
+# Judged in an optimized build without a sanitizer, for the compilers whose
+# object code was examined when the function was written: GCC and clang. For
+# any other compiler the test prints what it finds and says that it did not
+# judge. The disassembler is looked for as tests/CMakeLists.txt looks for the
+# one of library.no_fma.
+set(sign_disassembler "")
+if(MSVC)
+  get_filename_component(sign_linker_dir "${CMAKE_LINKER}" DIRECTORY)
+  find_program(SHEWCHUK_DUMPBIN dumpbin HINTS "${sign_linker_dir}")
+  if(SHEWCHUK_DUMPBIN)
+    set(sign_disassembler "-DDUMPBIN=${SHEWCHUK_DUMPBIN}")
+  endif()
+elseif(CMAKE_OBJDUMP)
+  set(sign_disassembler "-DOBJDUMP=${CMAKE_OBJDUMP}")
+else()
+  find_program(SHEWCHUK_OBJDUMP NAMES llvm-objdump objdump)
+  find_program(SHEWCHUK_OTOOL otool)
+  if(SHEWCHUK_OBJDUMP)
+    set(sign_disassembler "-DOBJDUMP=${SHEWCHUK_OBJDUMP}")
+  elseif(SHEWCHUK_OTOOL)
+    set(sign_disassembler "-DOTOOL=${SHEWCHUK_OTOOL}")
+  endif()
+endif()
+set(sign_arch "${CMAKE_SYSTEM_PROCESSOR}")
+if(CMAKE_OSX_ARCHITECTURES)
+  set(sign_arch "${CMAKE_OSX_ARCHITECTURES}")
+endif()
+set(sign_not_judged "")
+if(NOT CMAKE_CXX_COMPILER_ID MATCHES "^(GNU|Clang|AppleClang)$" OR MSVC)
+  set(sign_not_judged
+    "-DNOT_JUDGED=the object code of ${CMAKE_CXX_COMPILER_ID} was not examined when the function was written")
+endif()
+if(NOT SHEWCHUK_SANITIZE)
+  add_test(NAME bench.sign_without_branch COMMAND "${CMAKE_COMMAND}"
+    "-DOBJECT=$<TARGET_OBJECTS:shewchuk_predicates_hooked>;$<TARGET_OBJECTS:shewchuk_predicates>"
+    -DFUNCTION=shewchuk_hooked_sign_of_result "-DARCH=${sign_arch}" "-DCONFIG=$<CONFIG>"
+    "-DSHOW=shewchuk_orient2d_sign;shewchuk_orient3d_sign;shewchuk_incircle_sign;shewchuk_insphere_sign"
+    ${sign_disassembler} ${sign_not_judged}
+    -P "${PROJECT_SOURCE_DIR}/cmake/CheckNoConditionalBranch.cmake")
+  add_test(NAME negative_control.sign_without_branch COMMAND "${CMAKE_COMMAND}"
+    "-DOBJECT=$<TARGET_OBJECTS:shewchuk_predicates_hooked>"
+    -DFUNCTION=shewchuk_hooked_orient3d "-DARCH=${sign_arch}" "-DCONFIG=$<CONFIG>"
+    -DEXPECT_BRANCH=ON ${sign_disassembler}
+    -P "${PROJECT_SOURCE_DIR}/cmake/CheckNoConditionalBranch.cmake")
+  set_tests_properties(bench.sign_without_branch negative_control.sign_without_branch PROPERTIES
+    SKIP_REGULAR_EXPRESSION "SKIPPED:" TIMEOUT 120)
+endif()

@@ -2963,12 +2963,29 @@ double shewchuk_insphere(const double *pa, const double *pb, const double *pc,
 #ifndef SHEWCHUK_PREDICATES_NO_INTEGER_STAGE
 namespace {
 
+// 1 if value > 0, -1 if value < 0, 0 if value == 0 (a zero of either sign),
+// and SHEWCHUK_SIGN_NOT_FINITE otherwise, that is, for a NaN. At most one of
+// the three comparisons holds, so the order of the three statements does not
+// matter to the result.
+//
+// Three selections between two values each, and no `if`: the compilers turn
+// each into a conditional select, and the function into one comparison and
+// no branch. The form matters, and it is code generation only. Written as
+// `if (value > 0.0) return 1; if (value < 0.0) return -1; ...` or as one
+// nested conditional expression, the same function was compiled to branches
+// on the sign: by GCC 16 in all four functions below, by Apple clang 21 and
+// LLVM 22 in shewchuk_orient2d_sign(), into which they inline the predicate.
+// The sign of a determinant is what a branch predictor cannot know, so on
+// random input every second call paid for a misprediction
+// (docs/benchmarking.md, "The sign-returning functions").
+// tests/test_sign_of_result.cpp requires the result for every class of
+// double, and cmake/CheckNoConditionalBranch.cmake reads the object code.
 inline int sign_of_result(double value) noexcept
 {
-  if (value > 0.0) return 1;
-  if (value < 0.0) return -1;
-  if (value == 0.0) return 0;
-  return SHEWCHUK_SIGN_NOT_FINITE;
+  int sign = value == 0.0 ? 0 : SHEWCHUK_SIGN_NOT_FINITE;
+  sign = value < 0.0 ? -1 : sign;
+  sign = value > 0.0 ? 1 : sign;
+  return sign;
 }
 
 }  // namespace
@@ -3019,5 +3036,12 @@ double shewchuk_hooked_estimate(int elen, const double *e)
 double shewchuk_hooked_orient2d_stage_d(const double *pa, const double *pb, const double *pc)
 {
   return orient2d_stage_d(pa[0], pa[1], pb[0], pb[1], pc[0], pc[1]);
+}
+
+// Test-only: the conversion of the sign-returning interface on its own, for
+// any double. (Through the predicates it sees only the values they return.)
+int shewchuk_hooked_sign_of_result(double value)
+{
+  return sign_of_result(value);
 }
 #endif
