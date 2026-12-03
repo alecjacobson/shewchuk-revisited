@@ -6,9 +6,10 @@
     tools/comparator_table.py --losses   # list the benchmarks where a comparator beats the library
 
 The chart (docs/img/comparators-light.svg and comparators-dark.svg, one or
-the other shown by the reader's colour scheme) summarizes the first compiler
-of the table: for every implementation, how many times fewer CPU cycles per
-call than the 1996 code, on a logarithmic axis around 1 (no difference).
+the other shown by the reader's colour scheme, each on an opaque surface of
+its own) summarizes the first compiler of the table: for every
+implementation, how many times fewer CPU cycles per call than the 1996 code,
+on a logarithmic axis around 1 (no difference).
 
 One table per compiler: for each predicate and workload, median CPU cycles
 per call of the 1996 reference, of this library and of every comparator
@@ -27,7 +28,7 @@ import math
 import os
 import sys
 
-from readme_chart import MONO, SANS, bar_path, coordinate
+from readme_chart import MONO, THEMES, bar_path, coordinate, surface, svg_open
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MACHINE = "apple-m4"
@@ -145,13 +146,8 @@ CHART_WORKLOADS = [
     ("stage_D", "hardest cases"),
     ("wide_exponents", "wide exponents"),
 ]
-THEMES = {
-    "light": {"series": ["#257de0", "#f47230", "#00b894", "#f2a600", "#ee7fac"],
-              "text": "#191919", "muted": "#666666", "grid": "#e7e7e7", "axis": "#c2c2c2"},
-    "dark": {"series": ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b"],
-             "text": "#efefef", "muted": "#9c9c9c", "grid": "#303030", "axis": "#474747"},
-}
-# Geometry, in SVG user units. The axis runs from 0.01x to 100x.
+# The colours are those of readme_chart.py, THEMES. Geometry, in SVG user
+# units. The axis runs from 0.01x to 100x.
 WIDTH, PANEL_WIDTH, TOP = 840, 420, 66
 GUTTER, DECADE, LOW_DECADE, HIGH_DECADE = 126, 46, -2, 2
 BAR, BAR_GAP, ROW_GAP = 8, 3, 12
@@ -170,12 +166,12 @@ def chart(theme):
     c = coordinate
     height = TOP + 2 * PANEL_HEIGHT
     out = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {height}" '
-        f'width="{WIDTH}" height="{height}" role="img" font-family="{SANS}" font-size="12">',
+        svg_open(WIDTH, height),
         "<title>Exact predicate implementations compared with the 1996 predicates.c</title>",
         "<desc>Bars: how many times fewer CPU cycles per call than the 1996 code each "
         "implementation needs, logarithmic axis, bars to the left are slower than the 1996 "
         "code. The numbers are in the table of the Comparators section.</desc>",
+        surface(WIDTH, height, ink),
         f'<text x="0" y="14" font-size="13" font-weight="600" fill="{ink["text"]}">'
         "Times faster than the 1996 code (bars to the left: slower)</text>",
         f'<text x="0" y="31" font-size="11" fill="{ink["muted"]}">'
