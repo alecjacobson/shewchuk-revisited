@@ -66,9 +66,11 @@ so that a budget follows every change larger than the tolerance, in both
 directions. Symbols, names and macros must be exactly the recorded ones; the
 header and, without sanitizers, the exported functions are compared in every
 build, because they do not depend on how the library is compiled. The
-numbers of a build that is not Release or has sanitizers are not compared,
-and the test reports itself as skipped. A Release build whose configuration
-has no entry is skipped too, unless the environment variable
+numbers of a build that is not Release, has sanitizers or is a coverage tree
+(-DSHEWCHUK_COVERAGE=ON: the library's objects carry counters; a tree that
+says it is one and whose objects carry none fails) are not compared, and
+the test reports itself as skipped. A Release build whose configuration has
+no entry is skipped too, unless the environment variable
 SHEWCHUK_BUDGETS_REQUIRED is set (the CI workflow sets it): then it fails,
 and the message says whether an entry for another version of the same
 compiler exists, which is what an update of a hosted image looks like.
@@ -1254,7 +1256,8 @@ def configuration_of(manifest, arch):
                       manifest.get("cxx_flags_" + config.lower(), "")).split())
     return {"key": f"{family}-{compiler_generation(family, version)}/{system}-{arch}/{isa}",
             "family": family, "version": version, "system": system, "arch": arch, "isa": isa,
-            "build_type": config, "flags": flags, "sanitize": manifest.get("sanitize", "")}
+            "build_type": config, "flags": flags, "sanitize": manifest.get("sanitize", ""),
+            "coverage": manifest.get("coverage", "")}
 
 
 def describe(configuration):
@@ -1265,10 +1268,56 @@ def describe(configuration):
             f"{configuration['arch']}, {configuration['isa']}")
 
 
+# A tree configured with -DSHEWCHUK_COVERAGE=ON (tests/coverage/CMakeLists.txt):
+# the objects of the library are compiled with clang's source-based coverage.
+# Their compiler, target and build type can be those of a configuration with
+# an entry, and their code is about twice the size.
+COVERAGE_TREE = ("a coverage tree (SHEWCHUK_COVERAGE): the counters of clang's source-based "
+                 "coverage are in the code and in the frames of the library's objects, which "
+                 "are not the objects that ship")
+
+
+# Where clang keeps the counters of an instrumented object: a section of this
+# name in ELF and, behind the name of its segment, in Mach-O.
+COUNTER_SECTION = re.compile(r"(?:^|,)__llvm_prf_cnts$")
+
+
+def carries_counters(parsed):
+    return any(COUNTER_SECTION.search(section["name"]) for section in parsed["sections"])
+
+
+def coverage_tree_problem(manifest, members):
+    """What makes "a coverage tree" untrue of the library a manifest names, or None.
+
+    The manifest is written when a tree is configured and the archive when
+    it is built. A tree that was built without the option, configured again
+    with it and not built since has a manifest that says coverage tree and
+    the objects that ship: the gate would print their numbers, say that they
+    are those of instrumented code and report itself as skipped. And a build
+    of such a tree that compiled the library a second time would give the
+    frames of code without counters."""
+    bare = sorted(stem for stem, parsed in members.items()
+                  if section_sizes(parsed)["code"] and not carries_counters(parsed))
+    if bare:
+        return ("the manifest says that this is a coverage tree (SHEWCHUK_COVERAGE), and "
+                f"{manifest['library']} has code without the counters of clang's source-based "
+                f"coverage (no section __llvm_prf_cnts in: {', '.join(bare)}). The tree was "
+                "configured with -DSHEWCHUK_COVERAGE=ON and not built since: build it. (Or "
+                "the option no longer instruments the library.)")
+    if manifest.get("stack_usage"):
+        return ("the manifest says that this is a coverage tree (SHEWCHUK_COVERAGE) and names "
+                "a second compilation of the library with -fstack-usage: its frames would be "
+                "those of code without counters, printed as the frames of this build. "
+                "tests/budgets/CMakeLists.txt makes no such compilation in a coverage tree")
+    return None
+
+
 def not_gated_reason(configuration):
     if configuration["sanitize"]:
         return (f"a sanitizer build ({configuration['sanitize']}): the instrumentation is in "
                 "the code and in the frames")
+    if configuration.get("coverage"):     # (a measurement made before the key existed has none)
+        return COVERAGE_TREE
     if configuration["build_type"].lower() != "release":
         return (f"the build type is '{configuration['build_type']}': the budgets are for the "
                 "Release configuration, which is what the library is shipped as")
@@ -1294,6 +1343,10 @@ def measure_library(manifest, prefix=""):
     """Code, symbols and frames of the library a manifest names (prefix: control_)."""
     library = load_library(manifest[prefix + "library"])
     members = {stem: parsed for stem, (_, _, parsed) in library.items()}
+    if not prefix and manifest.get("coverage"):      # (the control is never instrumented)
+        problem = coverage_tree_problem(manifest, members)
+        if problem:
+            raise Problem(problem)
     arch = next(iter(members.values()))["arch"]
     result = {"objects": {stem: section_sizes(parsed) for stem, parsed in sorted(members.items())}}
     result["code"] = {stem: sizes["code"] for stem, sizes in result["objects"].items()}
@@ -1321,8 +1374,12 @@ def measure_library(manifest, prefix=""):
         except Problem as problem:
             frames = {"available": False, "reason": str(problem)}
     elif not manifest.get(prefix + "stack_usage"):
-        frames["reason"] = manifest.get("frames_unavailable") or \
-            "the build made no second compilation with -fstack-usage"
+        # (In a coverage tree the build compiles the control a second time
+        # and the library not.)
+        frames["reason"] = manifest.get("frames_unavailable") or (
+            "a coverage tree: the build makes no second compilation of the library, whose "
+            "objects are instrumented" if manifest.get("coverage") else
+            "the build made no second compilation with -fstack-usage")
     else:
         twins = {stem_of(path): path for path in manifest[prefix + "stack_usage"].split(";")}
         assembly = {stem_of(path): path for path in manifest[prefix + "assembly"].split(";")}
@@ -1500,9 +1557,10 @@ def interface_differences(budgets, measurement):
 def judge(budgets, measurement, required):
     """(verdict, lines): verdict is passed, failed or skipped.
 
-    The numbers are compared in a gated build (Release, no sanitizer) whose
-    configuration has an entry. The header is compared in every build, and
-    the exported functions in every build without sanitizers."""
+    The numbers are compared in a gated build (Release, no sanitizer, no
+    coverage tree) whose configuration has an entry. The header is compared
+    in every build, and the exported functions in every build without
+    sanitizers."""
     configuration = measurement["configuration"]
     lines, failures = [], []
     frames = measurement["frames"]
