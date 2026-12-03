@@ -1783,11 +1783,9 @@ def command_record(options):
             shutil.rmtree(temporary, ignore_errors=True)
     if not measurements and not options.drop:
         raise Problem("nothing to record: give build directories, measurement files or --run")
-    recorded, status, accepted_from, moved = set(), 0, None, False
-    # The exported functions and the header are one record for every
-    # configuration. With --accept-interface they are taken from the first
-    # measurement that can be recorded; every measurement must then agree
-    # with them, as it must agree with the recorded ones without the option.
+    # recorded: {configuration: how many measurements of it were recorded}
+    recorded, status, accepted_from, moved = {}, 0, None, False
+    before = dict(budgets["configurations"])
     for source, measurement in measurements:
         if measurement.get("schema") != SCHEMA:
             # Its numbers may mean something else: schema 1 had no red zone in a chain.
@@ -1797,6 +1795,10 @@ def command_record(options):
             status = 1
     measurements = [(source, measurement) for source, measurement in measurements
                     if measurement.get("schema") == SCHEMA]
+    # The exported functions and the header are one record for every
+    # configuration. With --accept-interface they are taken from the first
+    # measurement that can be recorded; every measurement must then agree
+    # with them, as it must agree with the recorded ones without the option.
     if options.accept_interface:
         for source, measurement in measurements:
             if not measurement["gated"] or measurement["frames"].get("problems"):
@@ -1844,11 +1846,16 @@ def command_record(options):
                   "than the first: two legs with one configuration must measure the same")
             status = 1
             continue
-        old = budgets["configurations"].get(key)
+        # Several legs can have one configuration (their flags differ in what
+        # selects no other instruction set). The last one is the entry.
         budgets["configurations"][key] = entry
-        recorded.add(key)
+        recorded[key] = recorded.get(key, 0) + 1
+    # What the command leaves, against what was there: once per configuration.
+    for key, legs in recorded.items():
+        old, entry = before.get(key), budgets["configurations"][key]
+        name = key + (f" ({legs} measurements, the same numbers)" if legs > 1 else "")
         if old is None:
-            print(f"recorded: {key} (new)")
+            print(f"recorded: {name} (new)")
             continue
         changes = [f"{metric} {old['metrics'][metric]['recorded']:,} -> {limits['recorded']:,}"
                    for metric, limits in entry["metrics"].items()
@@ -1862,13 +1869,13 @@ def command_record(options):
                         if field != "metrics" and entry.get(field) != old.get(field))
         if fields:
             changes.append("besides the numbers: " + ", ".join(fields))
-        print(f"recorded: {key}" + ("".join("\n    " + line for line in changes) if changes
-                                    else ": the entry is unchanged"))
+        print(f"recorded: {name}" + ("".join("\n    " + line for line in changes) if changes
+                                     else ": the entry is unchanged"))
     for key in options.drop or []:
         if budgets["configurations"].pop(key, None) is None:
             raise Problem(f"--drop {key}: no such entry")
         print(f"dropped: {key}")
-    kept = sorted(set(budgets["configurations"]) - recorded)
+    kept = sorted(set(budgets["configurations"]) - set(recorded))
     if kept:
         print("kept as they were (no measurement given): " + ", ".join(kept))
         if moved:

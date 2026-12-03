@@ -930,6 +930,20 @@ class Record(unittest.TestCase):
     def test_two_legs_of_one_configuration_must_agree(self):
         status, file = self.record(measurement(code=120000), measurement(code=120000))
         self.assertEqual(status, 0)
+        # Two legs whose flags differ and whose numbers do not (the CI has
+        # such pairs) are one line of the output, and what it says is what
+        # the command leaves in the file against what was there.
+        first, second = measurement(), measurement()
+        first["configuration"]["flags"] = "-O3 -DNDEBUG -march=x86-64"
+        self.record(first, second)
+        status, file = self.record(first, second)
+        self.assertEqual(status, 0)
+        printed = self.printed.getvalue()
+        self.assertEqual(printed.count("recorded: "), 1, printed)
+        self.assertIn("recorded: gcc-15/linux-x86-64/baseline (2 measurements, the same "
+                      "numbers): the entry is unchanged", printed)
+        self.assertEqual(file["configurations"]["gcc-15/linux-x86-64/baseline"]["flags"],
+                         "-O3 -DNDEBUG")
         status, file = self.record(measurement(code=120000), measurement(code=120004))
         self.assertEqual(status, 1)
         self.assertIn("two legs with one configuration must measure the same",
