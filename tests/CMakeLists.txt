@@ -1044,3 +1044,9 @@ if(SHEWCHUK_DEEP_TESTS)
       PROPERTIES TIMEOUT 3600 LABELS deep)
   endforeach()
 endif()
+
+# --- Source coverage of the shipped library: the tree the gate measures, the
+# list of what the quick tier does not execute, and the tests of the list and
+# of the script (tests/coverage/CMakeLists.txt). A block of its own, in a file
+# of its own.
+add_subdirectory(coverage)
