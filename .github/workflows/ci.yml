@@ -9,6 +9,12 @@ concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
+# The budget gate (library.budgets, docs/budgets.md) reports itself as skipped
+# in a Release build whose compiler has no entry in tools/budgets.json. Here
+# that is a failure: an update of a hosted image must not switch the gate off.
+env:
+  SHEWCHUK_BUDGETS_REQUIRED: "1"
+
 # docs/building.md lists the legs. A job added here must also be added to the
 # `needs` of the last job, all-legs (that job checks it).
 jobs:
@@ -64,6 +70,19 @@ jobs:
       - name: Benchmark smoke run
         if: always()
         run: ctest --test-dir build -R "^bench[.]" --verbose
+      # The budget gate with what it measured in this leg (docs/budgets.md).
+      # The measurement is kept: `tools/budgets.py record --run <this run>`
+      # reads the numbers of every leg from these artifacts.
+      - name: Budgets
+        if: always()
+        run: ctest --test-dir build -R "^(library[.]budgets|negative_control[.]budgets|budgets[.].*)$" --verbose
+      - name: Keep the budget measurement
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: budgets-${{ github.job }}-${{ strategy.job-index }}
+          path: build/tests/budgets/measurement-*.json
+          if-no-files-found: ignore
 
   # Other Linux targets. Release (-O3) unless the name says otherwise. `fma`
   # says whether fused multiply-add is available to the build of the leg.
@@ -130,6 +149,19 @@ jobs:
       - name: Stage tables, hashes, constants and negative controls
         if: always()
         run: ctest --test-dir build -R "^(stages.coverage|oracle.gmp_crosscheck|differential.reference|negative_control.fp_contract|negative_control.default_flags|negative_control.fast_math|negative_control.fast_math_without_fma|differential.library|library.stages|library.no_fma|negative_control.no_fma|negative_control.no_fma_call|negative_control.no_fma_vector|library.constants|library.refuses_x87|library.refuses_fast_math|ci.all_legs|negative_control.ci_all_legs|library.fp_environment[.a-z_]*)$" --verbose
+      # The budget gate with what it measured in this leg (docs/budgets.md).
+      # The measurement is kept: `tools/budgets.py record --run <this run>`
+      # reads the numbers of every leg from these artifacts.
+      - name: Budgets
+        if: always()
+        run: ctest --test-dir build -R "^(library[.]budgets|negative_control[.]budgets|budgets[.].*)$" --verbose
+      - name: Keep the budget measurement
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: budgets-${{ github.job }}-${{ strategy.job-index }}
+          path: build/tests/budgets/measurement-*.json
+          if-no-files-found: ignore
 
   # The library and the tests under sanitizers. The pristine reference is not
   # instrumented (cmake/Sanitizers.cmake): it has a known one-past-the-end
@@ -159,6 +191,19 @@ jobs:
         run: cmake --build build -j 4
       - name: Test
         run: ctest --test-dir build --output-on-failure -j 4
+      # The budget gate with what it measured in this leg (docs/budgets.md).
+      # The measurement is kept: `tools/budgets.py record --run <this run>`
+      # reads the numbers of every leg from these artifacts.
+      - name: Budgets
+        if: always()
+        run: ctest --test-dir build -R "^(library[.]budgets|negative_control[.]budgets|budgets[.].*)$" --verbose
+      - name: Keep the budget measurement
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: budgets-${{ github.job }}-${{ strategy.job-index }}
+          path: build/tests/budgets/measurement-*.json
+          if-no-files-found: ignore
 
   # The opt-in comparators (docs/comparators.md): third-party code downloaded
   # at configure time, each wrapper checked against the exact oracle. Linux is
@@ -208,6 +253,19 @@ jobs:
           for name in gmp_rational geogram cgal indirect geometric_predicates; do
             build/bench/bench_predicates --impl $name --smoke --out build/smoke-$name.json
           done
+      # The budget gate with what it measured in this leg (docs/budgets.md).
+      # The measurement is kept: `tools/budgets.py record --run <this run>`
+      # reads the numbers of every leg from these artifacts.
+      - name: Budgets
+        if: always()
+        run: ctest --test-dir build -R "^(library[.]budgets|negative_control[.]budgets|budgets[.].*)$" --verbose
+      - name: Keep the budget measurement
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: budgets-${{ github.job }}-${{ strategy.job-index }}
+          path: build/tests/budgets/measurement-*.json
+          if-no-files-found: ignore
 
   macos:
     name: macos apple-clang Release
@@ -230,6 +288,19 @@ jobs:
       - name: Benchmark smoke run
         if: always()
         run: ctest --test-dir build -R "^bench[.]" --verbose
+      # The budget gate with what it measured in this leg (docs/budgets.md).
+      # The measurement is kept: `tools/budgets.py record --run <this run>`
+      # reads the numbers of every leg from these artifacts.
+      - name: Budgets
+        if: always()
+        run: ctest --test-dir build -R "^(library[.]budgets|negative_control[.]budgets|budgets[.].*)$" --verbose
+      - name: Keep the budget measurement
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: budgets-${{ github.job }}-${{ strategy.job-index }}
+          path: build/tests/budgets/measurement-*.json
+          if-no-files-found: ignore
 
   # /fp:precise is what the project sets on its own targets. With /fp:strict
   # in the user's flags the project uses /fp:strict instead
@@ -267,6 +338,19 @@ jobs:
       - name: Benchmark smoke run
         if: always()
         run: ctest --test-dir build -C Release -R "^bench[.]" --verbose
+      # The budget gate with what it measured in this leg (docs/budgets.md).
+      # The measurement is kept: `tools/budgets.py record --run <this run>`
+      # reads the numbers of every leg from these artifacts.
+      - name: Budgets
+        if: always()
+        run: ctest --test-dir build -C Release -R "^(library[.]budgets|negative_control[.]budgets|budgets[.].*)$" --verbose
+      - name: Keep the budget measurement
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: budgets-${{ github.job }}-${{ strategy.job-index }}
+          path: build/tests/budgets/measurement-*.json
+          if-no-files-found: ignore
 
   # One check that says whether every leg above succeeded, so that a single
   # required status check can gate merging. (Requiring it is a repository
