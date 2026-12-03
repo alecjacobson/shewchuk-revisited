@@ -1,9 +1,9 @@
 {
  "format": 3,
  "run": {
-  "commit": "1d507b8ea923bfaca9e7102243df693bf757b020",
+  "commit": "c88cd6cd210729a21cc7e6e44f0bb615073941f0",
   "uncommitted_changes": false,
-  "tree": "07a2452f74cdae2d77420331aecc2249e892a75a0baa53b1a1932081f5f555d4",
+  "tree": "80bff6b16c3a846c757d5bd9870673f772d149aaff047b207f7c23c4ec135db5",
   "compiler": "Clang 21.1.8",
   "system": "Linux x86_64",
   "build": "Release",
@@ -102,6 +102,11 @@
    "negative_control.float_filter.underflow",
    "tests.draw_order",
    "negative_control.tests_draw_order",
+   "library.filter_guard",
+   "negative_control.filter_guard",
+   "negative_control.budgets",
+   "budgets.report",
+   "budgets.tool",
    "fuzz.seed_corpus",
    "negative_control.fuzz_property",
    "fuzz.planted_tool"
@@ -113,7 +118,7 @@
   ],
   "object_code_reproducible": true,
   "date": "2026-12-03",
-  "url": "https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47046296600"
+  "url": "https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47098745686"
  },
  "mutants": [
   {
@@ -1599,6 +1604,7 @@
      "library.metamorphic.incircle",
      "negative_control.metamorphic_negated",
      "library.filter_soundness",
+     "library.filter_guard",
      "fuzz.seed_corpus"
     ],
     "wrong_results": [
@@ -1629,6 +1635,7 @@
      "library.metamorphic.insphere",
      "negative_control.metamorphic_negated",
      "library.filter_soundness",
+     "library.filter_guard",
      "fuzz.seed_corpus"
     ],
     "wrong_results": [
@@ -1656,6 +1663,7 @@
      "library.input_domain",
      "library.metamorphic.orient3d",
      "negative_control.metamorphic_negated",
+     "library.filter_guard",
      "fuzz.seed_corpus"
     ],
     "wrong_results": [
@@ -1679,6 +1687,7 @@
     "outcome": "killed",
     "failed": [
      "library.metamorphic.insphere",
+     "library.filter_guard",
      "fuzz.seed_corpus"
     ],
     "wrong_results": [
@@ -1706,6 +1715,7 @@
      "library.metamorphic.incircle",
      "negative_control.metamorphic_negated",
      "library.filter_soundness",
+     "library.filter_guard",
      "fuzz.seed_corpus"
     ],
     "wrong_results": [
@@ -1736,6 +1746,7 @@
      "library.metamorphic.insphere",
      "negative_control.metamorphic_negated",
      "library.filter_soundness",
+     "library.filter_guard",
      "fuzz.seed_corpus"
     ],
     "wrong_results": [
@@ -1793,6 +1804,7 @@
     "outcome": "killed",
     "failed": [
      "library.input_domain",
+     "library.filter_guard",
      "fuzz.seed_corpus"
     ],
     "wrong_results": [],
@@ -1820,6 +1832,7 @@
     "outcome": "killed",
     "failed": [
      "library.input_domain",
+     "library.filter_guard",
      "fuzz.seed_corpus"
     ],
     "wrong_results": [],
@@ -1847,6 +1860,7 @@
     "outcome": "killed",
     "failed": [
      "library.input_domain",
+     "library.filter_guard",
      "fuzz.seed_corpus"
     ],
     "wrong_results": [],
@@ -1874,6 +1888,7 @@
     "outcome": "killed",
     "failed": [
      "library.input_domain",
+     "library.filter_guard",
      "fuzz.seed_corpus"
     ],
     "wrong_results": [],
@@ -1900,6 +1915,7 @@
     "build": "static_asserts_off",
     "outcome": "killed",
     "failed": [
+     "library.filter_guard",
      "fuzz.seed_corpus"
     ],
     "wrong_results": [],
@@ -1927,6 +1943,7 @@
     "outcome": "killed",
     "failed": [
      "library.input_domain",
+     "library.filter_guard",
      "fuzz.seed_corpus"
     ],
     "wrong_results": [],
@@ -1951,8 +1968,10 @@
    "object_changed": true,
    "tests": {
     "build": "static_asserts_off",
-    "outcome": "survives",
-    "failed": [],
+    "outcome": "killed",
+    "failed": [
+     "library.filter_guard"
+    ],
     "wrong_results": [],
     "crashed": [],
     "timed_out": []
@@ -1980,7 +1999,8 @@
      "library.stages",
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
-     "library.fp_environment.flush_to_zero_and_denormals_are_zero"
+     "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.filter_guard"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -2009,7 +2029,8 @@
      "library.stages",
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
-     "library.fp_environment.flush_to_zero_and_denormals_are_zero"
+     "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.filter_guard"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -2035,6 +2056,7 @@
     "build": "static_asserts_off",
     "outcome": "killed",
     "failed": [
+     "library.filter_guard",
      "fuzz.seed_corpus"
     ],
     "wrong_results": [],
@@ -2061,6 +2083,7 @@
     "build": "static_asserts_off",
     "outcome": "killed",
     "failed": [
+     "library.filter_guard",
      "fuzz.seed_corpus"
     ],
     "wrong_results": [],
@@ -2079,6 +2102,7 @@
     "build": "normal",
     "outcome": "killed",
     "failed": [
+     "library.filter_guard",
      "fuzz.seed_corpus"
     ],
     "wrong_results": [],
@@ -2097,6 +2121,7 @@
     "build": "normal",
     "outcome": "killed",
     "failed": [
+     "library.filter_guard",
      "fuzz.seed_corpus"
     ],
     "wrong_results": [],
@@ -2117,7 +2142,8 @@
     "failed": [
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
-     "library.fp_environment.flush_to_zero_and_denormals_are_zero"
+     "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.filter_guard"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -2133,8 +2159,10 @@
    "object_changed": true,
    "tests": {
     "build": "normal",
-    "outcome": "survives",
-    "failed": [],
+    "outcome": "killed",
+    "failed": [
+     "library.filter_guard"
+    ],
     "wrong_results": [],
     "crashed": [],
     "timed_out": []
@@ -2149,8 +2177,10 @@
    "object_changed": true,
    "tests": {
     "build": "normal",
-    "outcome": "survives",
-    "failed": [],
+    "outcome": "killed",
+    "failed": [
+     "library.filter_guard"
+    ],
     "wrong_results": [],
     "crashed": [],
     "timed_out": []
@@ -2170,7 +2200,8 @@
      "library.stages",
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
-     "library.fp_environment.flush_to_zero_and_denormals_are_zero"
+     "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.filter_guard"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -2194,8 +2225,10 @@
    "object_changed": true,
    "tests": {
     "build": "static_asserts_off",
-    "outcome": "survives",
-    "failed": [],
+    "outcome": "killed",
+    "failed": [
+     "library.filter_guard"
+    ],
     "wrong_results": [],
     "crashed": [],
     "timed_out": []
