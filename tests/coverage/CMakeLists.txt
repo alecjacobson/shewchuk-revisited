@@ -1,7 +1,7 @@
 # Source coverage of the shipped library (docs/testing.md, "Source coverage").
 # A block of its own: one option, two tests, and, with the option, the
-# instrumentation of one target. It changes nothing of the builds above
-# unless SHEWCHUK_COVERAGE is ON.
+# instrumentation of one target and a third test. It changes nothing of the
+# builds above unless SHEWCHUK_COVERAGE is ON.
 #
 #   coverage.list           the list of what the quick tier does not execute
 #                           (uncovered.json, next to this file) is well

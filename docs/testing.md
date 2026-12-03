@@ -1878,12 +1878,12 @@ CI it is the leg `linux clang coverage`; `coverage.list` and
   skipped is printed as skipped.
 
 What it costs: on the hosted runner of the CI leg (x86-64, clang 21.1) the
-job takes 2 minutes 40 seconds. 71 seconds of it build the tree, 73 seconds
-run the 96 tests, four at a time, merge the profiles and compare, and 7
-seconds are the negative controls. The largest process had 156 MB of
-resident memory. On the development machine (LLVM clang 22, two tests at a
-time at background priority, next to other work) the tests took 4.5 minutes
-and no process more than 78 MB.
+job takes 3 minutes. 84 seconds of it build the tree, 80 seconds run the 96
+tests, four at a time, merge the profiles and compare, and 9 seconds are the
+negative controls. The largest process had 156 MB of resident memory. On the
+development machine (LLVM clang 22 and Apple clang 21, two tests at a time at
+background priority, next to other work) the tests took 4 to 6 minutes and
+no process more than 78 MB.
 
 ### The items
 
