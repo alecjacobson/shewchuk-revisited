@@ -860,3 +860,9 @@ Not arithmetic:
   on the function in `src/predicates.cpp` states the invariant; the
   `library.expansions` test compares every output component with the 1996
   routine's.
+- `shewchuk_orient2d()` starts on a 64-byte boundary
+  (`SHEWCHUK_ALIGNED_ENTRY`, an attribute on its definition, for GCC and
+  clang). Where code lies, not what it is: with Apple clang 21 and LLVM 22
+  the library's object is byte for byte the one without the attribute, and
+  with GCC 16 every function has the instructions it has without it. The
+  reason is speed ([benchmarking.md](benchmarking.md#link-placement)).

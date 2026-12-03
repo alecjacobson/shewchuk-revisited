@@ -543,6 +543,37 @@ if(CMAKE_NM AND NOT MSVC AND NOT SHEWCHUK_SANITIZE)
     -DPREFIX=shewchuk_ -DEXPECTED_COUNT=9 -P "${PROJECT_SOURCE_DIR}/cmake/CheckSymbolPrefix.cmake")
 endif()
 
+# --- shewchuk_orient2d() starts on a 64-byte boundary (test_entry_alignment.cpp;
+# src/predicates.cpp, SHEWCHUK_ALIGNED_ENTRY; docs/benchmarking.md, "Link
+# placement"). The test reads the addresses the function has in its own
+# program, in every build of the source that the program contains:
+#   library.entry_alignment      the shipped library and its three test-only
+#                                builds (hooked, expansion_only, portable);
+#   library.entry_alignment_lto  the copies of the library that test_lto_caller
+#                                uses (above), one of them what a consumer with
+#                                fast-math flags and link-time optimization
+#                                gets, linked into this program by a
+#                                link-time-optimized link.
+# Skipped where the compiler has no attribute that aligns a function (MSVC),
+# in a sanitizer build, and the second without link-time optimization.
+add_executable(test_entry_alignment test_entry_alignment.cpp)
+target_link_libraries(test_entry_alignment PRIVATE shewchuk_test_support)
+if(SHEWCHUK_SANITIZE)
+  target_compile_definitions(test_entry_alignment PRIVATE SHEWCHUK_TEST_SANITIZED=1)
+endif()
+if(lto_supported)
+  target_sources(test_entry_alignment PRIVATE $<TARGET_OBJECTS:shewchuk_predicates_lto_exact>)
+  target_compile_definitions(test_entry_alignment PRIVATE SHEWCHUK_HAVE_LTO_COPY=1)
+  if(TARGET shewchuk_predicates_lto_contracted)
+    target_sources(test_entry_alignment PRIVATE
+      $<TARGET_OBJECTS:shewchuk_predicates_lto_contracted>)
+    target_compile_definitions(test_entry_alignment PRIVATE SHEWCHUK_HAVE_LTO_COPY_CONTRACTED=1)
+  endif()
+  set_target_properties(test_entry_alignment PROPERTIES INTERPROCEDURAL_OPTIMIZATION ON)
+endif()
+shewchuk_add_test(library.entry_alignment test_entry_alignment shipped)
+shewchuk_add_test(library.entry_alignment_lto test_entry_alignment lto)
+
 # No fused multiply-add in the library's object code (cmake/CheckNoFma.cmake).
 set(disassembler_args "")
 if(MSVC)
@@ -711,6 +742,74 @@ shewchuk_add_test(negative_control.no_fma_vector
   "${CMAKE_COMMAND}" "-DOBJECT=$<TARGET_OBJECTS:shewchuk_fma_vector>" "-DARCH=${target_arch}"
   ${disassembler_args} -DEXPECT_FMA_COUNT=6 -P "${PROJECT_SOURCE_DIR}/cmake/CheckNoFma.cmake")
 set_tests_properties(negative_control.no_fma_vector PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
+
+# --- Metamorphic and property tests (test_metamorphic.cpp) --------------------
+# Relations between results of the predicates that hold exactly and need no
+# oracle (docs/testing.md, "Relations that need no oracle"): permutations of
+# the points, exact transformations of the coordinates, inputs that are zero
+# by construction, one predicate against another, one interface against
+# another. On the corpus and on constructed cases from the whole format
+# (metamorphic_cases.cpp). The C interface is called from a C translation
+# unit (metamorphic_c_interface.c). This block depends on nothing below it.
+add_executable(test_metamorphic test_metamorphic.cpp metamorphic_cases.cpp
+  metamorphic_c_interface.c)
+target_link_libraries(test_metamorphic PRIVATE shewchuk_test_support)
+if(MSVC)
+  # The library's insphereexact() alone needs about 180 KB of stack.
+  target_link_options(test_metamorphic PRIVATE /STACK:8388608)
+endif()
+# One process per predicate, so that the four run side by side.
+foreach(predicate orient2d orient3d incircle insphere)
+  shewchuk_add_test(library.metamorphic.${predicate}
+    test_metamorphic quick --predicate ${predicate})
+endforeach()
+# NEGATIVE CONTROLS: the same test with another subject in place of the
+# library, on a part of the corpus.
+#   naive     the determinants by the Leibniz formula in double arithmetic:
+#             every relation must be violated, for every predicate;
+#   1996      the pristine 1996 code on the scale relation, which takes every
+#             case to the largest exponent and into the subnormal range: it
+#             must be violated for every predicate;
+#   negated   the library with every sign negated: the four anchors must be
+#             violated and nothing else, which is the limit of what relations
+#             between calls can see.
+shewchuk_add_test(negative_control.metamorphic
+  test_metamorphic --cases-per-generator 1000 --subject naive --expect-violations)
+shewchuk_add_test(negative_control.metamorphic_scale_1996
+  test_metamorphic --cases-per-generator 300 --subject reference --relation scale
+  --expect-violations)
+shewchuk_add_test(negative_control.metamorphic_negated
+  test_metamorphic --cases-per-generator 300 --subject negated --expect-violations)
+# The cases and the choices of these tests come from deterministic streams,
+# and the recorded hashes of the inputs see two draws made in an order that
+# C++ leaves to the compiler only when two compilers choose differently. So
+# the sources are read for it (tools/check_draw_order.py): no statement of
+# them makes two draws from a stream whose order the language does not fix.
+# NEGATIVE CONTROL: the same check on snippets it must report, the two lines
+# that stood in these sources among them, and on snippets it must not. The
+# check reads text and builds nothing; without Python 3 the two tests are not
+# registered.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+  shewchuk_add_test(metamorphic.draw_order
+    "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check_draw_order.py"
+    "${CMAKE_CURRENT_SOURCE_DIR}/metamorphic_cases.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/metamorphic_cases.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/test_metamorphic.cpp")
+  shewchuk_add_test(negative_control.metamorphic_draw_order
+    "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check_draw_order.py" --self-test)
+else()
+  message(STATUS "Python 3 not found: metamorphic.draw_order and its negative control are "
+    "not registered")
+endif()
+if(SHEWCHUK_DEEP_TESTS)
+  foreach(predicate orient2d orient3d incircle insphere)
+    shewchuk_add_test(deep.library.metamorphic.${predicate}
+      test_metamorphic deep --predicate ${predicate})
+    set_tests_properties(deep.library.metamorphic.${predicate}
+      PROPERTIES TIMEOUT 3600 LABELS deep)
+  endforeach()
+endif()
 
 # --- The aggregate job of the CI workflow (tools/check_ci_all_legs.sh) --------
 # all-legs, the job meant to be the one required status check, must need
