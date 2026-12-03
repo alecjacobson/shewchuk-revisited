@@ -407,7 +407,11 @@ Measured on the Apple M4 while the input-domain guard was designed
   (which pairs nothing), and 86 to 96 again with both clangs after an
   unrelated change to the function. Written with the compiler's two-lane
   vector type it is 75 with both clangs. That is why `orient2dadapt()` is
-  written with pairs.
+  written with pairs. The first filter of `insphere` was the second case:
+  clang paired a part of its 127 operations, and only as long as the
+  adaptive stages were inlined behind it; with them out of line it paired
+  nothing, and the filter took 33.4 cycles instead of 31.7. It is written
+  with pairs now as well ([From arguments to result](#from-arguments-to-result)).
 - **A stack frame in the first slow stage is a hazard.** With LLVM 22,
   `orient2d` on mixtures (`mix_grid`, `mix_surface`) took a different number
   of cycles in every process: 8.6 to 11.7 per call on `mix_grid` for one
@@ -428,6 +432,136 @@ Measured on the Apple M4 while the input-domain guard was designed
   from memory into integer registers, combined with the first test into one
   condition) takes 13 to 18 more instructions per call: `uniform` 4.1 to 6.0
   cycles, and `mix_grid` itself 8.6 to 10.2. Rejected.
+
+### From arguments to result
+
+The list above is about throughput. How long one call takes from its
+arguments to its result ([latency mode](#latency-mode)) has limits of its
+own, found while the first filter of `insphere` was rewritten (issue #89).
+The filter of `main` at that time took as long from arguments to result as
+the 1996 code's with the two clangs, and a triangulation in space was no
+faster with the library ([What the streams show](#what-the-streams-show)).
+All of this is the Apple M4.
+
+- **An operation in a tree takes about a cycle more than in a chain.** An
+  addition takes 2.1 cycles and a multiplication 3.1 where each operation
+  takes the result of the one before and a constant: 5.2 for one of each,
+  the latencies as they are usually measured. Where both operands are
+  results of the level before
+  (`t = x + y; u = x - y; x = t * u; y = t - u`), the same two operations
+  take 6.6, on scalars and on two lanes alike. In a first filter every
+  operation is of that kind. Probes that return an intermediate result of
+  the `insphere` filter, with nothing else left in the function (Apple
+  clang, latency mode; the loop's own 15 cycles, measured with a single
+  subtraction in place of the predicate, are taken off):
+
+  | the function returns | operations in series | their latencies added | measured |
+  |---|--:|--:|--:|
+  | the 2x2 minor `bc`, two lanes | 3 | 8 | 9.6 |
+  | the 3x3 minor `abc`, scalar | 6 | 14 | 18.8 |
+  | `det`, scalar | 9 | 21 | 32.4 |
+  | `det`, two lanes | 11 | 25 | 36.0 |
+
+  So the way from arguments to result is counted in operations in series,
+  at about one cycle more than the latency of each after the first. (The
+  last two rows also contain what the four floating-point units cost: the 77
+  operations of the scalar `det` are nearly all that four units do in 21
+  cycles.) Which part of the processor adds the cycle was not examined.
+- **A lane that is moved is an operation in series.** The two-lane form has
+  eleven where the scalar code has nine. One is at the top: a pair that
+  holds a coordinate of two points, `(aex, bex)`, has to be put together,
+  after the subtraction or (measured, the same) from single loads before
+  it, because the two do not lie side by side in memory. One is at the
+  bottom: `det = (dlift * abc - clift * dab) + (blift * cda - alift * bcd)`
+  subtracts across the lanes of its products, so a lane of each product
+  pair is taken out first. Variants of the bottom, each measured with the
+  three compilers: the last differences on pairs with two shuffles and an
+  addition of the two lanes, 1.2 to 1.5 cycles longer with the clangs and
+  2.8 with GCC; scalar multiplications by one lane, the same time with the
+  clangs, but GCC then multiplies whole vectors by a lane and leaves a
+  product nobody asked for in the other.
+- **What takes the result is the estimate, and with GCC the order of the
+  instructions decides how long that takes.** A first filter computes `det`
+  and `permanent` from the same differences and products, returns `det` and
+  only compares the bound, so the result waits for the operations of `det`
+  alone, if they get the floating-point units first. The processor starts
+  the oldest operation that is ready. clang emits the operations of `det`
+  first, as the source has them. GCC arranges a block by its own model and
+  puts absolute values and sums of the bound between the operations of
+  `det`. With an empty volatile assembler statement behind `det`
+  (`SHEWCHUK_ESTIMATE_COMES_FIRST`), across which GCC moves nothing, its
+  scalar `insphere` takes 50.8 cycles from arguments to result instead of
+  59.1, the two-lane form 52.0 instead of 54.9, `incircle` 36.9 instead of
+  40.1 and `orient3d` 35.2 instead of 36.1, each with the throughput it had
+  (GCC 16, eight rounds each, load average 12 to 13). The statement is
+  compiled in for arm64 only. clang keeps the order of the source by itself:
+  its code for `orient3d` and `incircle` is the same with and without the
+  statement, and for the two-lane `insphere`, where it is not, the two take
+  the same time (24.5 and 24.6 cycles, 50.7 and 50.8). For x86-64 nothing of
+  the kind was measured.
+- **What was looked at and is not the reason.** Loads of 16 bytes (x and y
+  of a point, which lies at any multiple of 8): with every coordinate loaded
+  by itself the estimate takes as long (51.8 against 51.4 cycles, and more
+  operations). Operations of the bound in the way of the estimate, with
+  clang: the two-lane estimate alone, with no bound behind it, takes 51.0
+  against 50.8 for the whole filter (the scalar one 47.4 against 49.8). The
+  guard: without it (not a valid predicate) the two-lane filter takes 0.9
+  cycles less when calls overlap and no less from arguments to result.
+
+**The forms of the `insphere` filter that were measured.** CPU cycles per
+call on `uniform`, throughput / latency, each form against `main` in eight
+interleaved rounds (`tools/compare_revs.py`; exploratory, at a load average
+of 5 to 13; the forms are on the branch `i89-experiments-2`, selected by
+macros):
+
+| form | Apple clang 21 | LLVM 22 | GCC 16 |
+|---|--:|--:|--:|
+| `main` before issue #89 | 31.7 / 55.2 | 31.8 / 55.3 | 33.0 / 59.1 |
+| scalar, the slow path out of line | 33.4 / 49.8 | 33.4 / 49.9 | 33.1 / 59.7 |
+| the same, the estimate first | (the same code) | (the same code) | 32.9 / 50.8 |
+| two lanes, last products scalar by one lane | 25.2 / 50.9 | 25.2 / 50.9 | 24.9 / 54.7 |
+| two lanes, last differences on pairs | 24.3 / 52.3 | 24.3 / 52.2 | 24.7 / 57.7 |
+| two lanes, last differences scalar | 24.6 / 50.8 | 24.6 / 51.0 | 24.5 / 54.9 |
+| the same, the estimate first: **the library now** | 24.5 / 50.7 | (the same code) | 24.8 / 52.0 |
+| the 1996 code | 40.9 / 53.8 | 41.0 / 54.0 | 70.5 / 81.1 |
+
+- **The scalar form has the shorter way, by one cycle, and the two-lane
+  form was taken.** With clang the scalar filter fails the first condition:
+  with the slow path out of line it is 5% slower than `main` when calls
+  overlap. With GCC it does not, and from arguments to result it reads 50.8
+  where the two-lane form reads 52.0. What decided is the application the
+  question came from: the whole triangulation of `delaunay3d_uniform` takes
+  2.8% fewer cycles with the two-lane form than with the scalar one (GCC,
+  the estimate first in both: 7,036 against 7,233 per point, ratio 0.972,
+  95% interval 0.965 to 0.979; against `main` 0.950 and 0.982), and with
+  Apple clang 5.5% fewer than `main` where the scalar form saves 3.4%. A
+  triangulator's calls overlap in part, and the two-lane form does a
+  quarter less work.
+- **The two-lane form's time from arguments to result is not one number.**
+  A process reads one of a few values half a cycle apart, 50.7 to 52.0 with
+  Apple clang (`main`: 55.2 in every process), and a comparison of several
+  rounds reports their mixture. What a process's value depends on was not
+  found; it is not the link placement of the measured binary, which is the
+  same in every process of a comparison.
+- **`orient3d` and `incircle` stay scalar.** Their determinants have three
+  terms, so two go into a pair and one stays scalar. That form has fewer
+  operations and a longer way: when calls overlap `orient3d` takes 0.87
+  times the cycles with the clangs and 0.90 with GCC, `incircle` 0.90 and
+  0.94, and from arguments to result `orient3d` takes 1.06 times with the
+  clangs and 1.08 with GCC, `incircle` 1.07 and 1.07 (the pair has to be put
+  together, and its lanes added at the end). The goal was a shorter way,
+  not a longer one; not taken. (With the two products of the third term
+  kept in scalar registers `incircle` reads 0.88 and 1.16 with the clangs.)
+- **x86-64.** There is no machine to time it on; on hosted runners
+  ([x86-64](#x86-64)) the library was timed against a build of itself with
+  the scalar form in the same rounds (one job per compiler, run
+  47045749580, wall-clock time on both; read it as a direction). The scalar
+  form took longer on `uniform` in every case: 1.17 times with clang 21 for
+  baseline x86-64 and 1.05 for x86-64-v3 (Xeon Platinum 8370C), 1.60 and
+  1.58 with GCC 15 (EPYC 9V74); on the mixtures 1.05 to 1.47. The same run
+  on arm64 (Neoverse-N2, CPU cycles): 1.39 with clang 21 and 1.27 with GCC
+  15. So x86 with SSE2 has the two-lane form too. How long a call takes
+  from arguments to result there was not measured.
 
 ## Link placement
 
@@ -1681,6 +1815,12 @@ costs 37.3 and 28.5 and the triangulation is 1.07x faster. What the library
 gains in an application on input without ties is therefore between nothing
 and the ratio of the first filters, depending on how the application uses
 the results.
+
+**After these measurements** the first filter of `insphere` was rewritten
+(issue #89; [From arguments to result](#from-arguments-to-result)), and the
+tables of this section, which are of the code before it, wait for the next
+measurement of the whole suite. What changed, by `tools/compare_revs.py`
+between the two revisions: FINAL_STREAMS_PARAGRAPH
 
 ### Limits
 

@@ -54,8 +54,9 @@ from that for a change to such code is in [CONTRIBUTING.md](../CONTRIBUTING.md).
   not show that the mutant is wrong.
 - **Same object code.** The object file of the shipped library is byte for
   byte the unmutated one: the mutant is in code that this compiler does not
-  put into the library (the portable limb arithmetic, the scalar form of
-  `orient2d`'s stage B, derivations evaluated at compile time). Only a
+  put into the library (the portable limb arithmetic, the scalar forms of
+  `orient2d`'s stage B and of the first filter of `insphere`, derivations
+  evaluated at compile time). Only a
   test-only build, or nothing, can tell such a mutant from the original.
 
 A mutant that does not apply exactly once, one that fails to compile for a
@@ -675,8 +676,12 @@ stage, the thresholds at which it enters a tier and the dispatch that asks
 for them; the routing conditions; the carries, the sign handling and the
 conversion of the limb arithmetic; the wide tier's operations, the copies of
 its integers, and the labels and statistics of the checked build; stages B
-to D of `orient2d`, with the summation order of the stage-B estimate. It is
-seeded with the mutants of
+to D of `orient2d`, with the summation order of the stage-B estimate; the
+first filter of `insphere` on pairs of doubles (issue #89): lanes that are
+exchanged or taken from the wrong pair, another order of its operations in
+the two-lane or in the scalar form, a lifted coordinate that the guard does
+not get, the macro that gives the tests the other form, and what the filter
+hands on to. It is seeded with the mutants of
 [proofs/input-domain.md](proofs/input-domain.md), section 10, and of the
 pull requests #60, #71, #75, #76, #77 and #92, which were made by hand.
 

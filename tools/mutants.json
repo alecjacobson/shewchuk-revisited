@@ -2536,7 +2536,7 @@
     {
       "id": "forms.estimate-first.dropped",
       "group": "forms",
-      "description": "code generation: the statement that keeps the operations of the estimate in front of those of the error bound is dropped (`orient3d`, `incircle`, `insphere`)",
+      "description": "code generation, arm64: the statement that keeps the operations of the estimate in front of those of the error bound is dropped (`orient3d`, `incircle`, `insphere`)",
       "from": "issue #89",
       "edits": [
         {
@@ -2545,7 +2545,7 @@
           "replace": "#define SHEWCHUK_ESTIMATE_COMES_FIRST() ((void)0)"
         }
       ],
-      "note": "An equivalent mutant: the statement is an empty assembler statement, which emits no instruction and changes no value; it only keeps a compiler from moving operations of the error bound in front of operations of the estimate. What it is for is a measurement, not a test ([benchmarking.md](benchmarking.md), \"What limits the first filters\"): with GCC 16 on an Apple M4 a call takes two to four cycles less from its arguments to its result with it."
+      "note": "An equivalent mutant: the statement is an empty assembler statement, which emits no instruction and changes no value; it only keeps a compiler from moving operations of the error bound in front of operations of the estimate, and only a build for arm64 has it at all (the object code of any other build is the same without it). What it is for is a measurement, not a test ([benchmarking.md](benchmarking.md#from-arguments-to-result))."
     },
     {
       "id": "route.insphere.after-filter.swapped",

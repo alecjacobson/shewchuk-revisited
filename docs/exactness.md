@@ -855,8 +855,9 @@ Same operations, arranged differently (no value changes):
 - **The estimate before the bound.** In the first filters of `orient3d`,
   `incircle` and `insphere` a statement between the last operation of `det`
   and the first of `permanent` (`SHEWCHUK_ESTIMATE_COMES_FIRST`, an empty
-  assembler statement, for GCC and clang) keeps the compiler from moving
-  operations across it. It emits no instruction and no operation changes.
+  assembler statement, with GCC and clang for arm64 and nothing elsewhere)
+  keeps the compiler from moving operations across it. It emits no instruction and no
+  operation changes.
 - **What follows the first filter of `insphere` is never inlined into it**
   (`insphere_after_filter()`), as for `orient3d` and `incircle`.
 - **Stages B and C of `orient2d` on pairs.** Where the compiler has a generic

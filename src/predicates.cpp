@@ -187,21 +187,26 @@ int shewchuk_hooked_orient2d_pass_on = 0;
 #define SHEWCHUK_NOINLINE
 #endif
 
-// Code generation only: the operations of the estimate stand in front of the
-// operations of the error bound. A first filter returns its estimate `det`
-// and only compares the bound, so a caller that waits for the result waits
-// for the estimate alone; the processor starts the oldest operation that is
-// ready, and an operation of the bound that stands in front of one of the
-// estimate takes its place in a floating-point unit. GCC arranges the
-// instructions of a block by its own model of the processor and puts
-// operations of the bound between those of the estimate; it moves nothing
-// across a volatile assembler statement, also an empty one. Measured with
-// GCC 16 on an Apple M4 (docs/benchmarking.md, "What limits the first
-// filters"): from arguments to result 3 cycles less for insphere and for
-// incircle and 1 for orient3d, with the same throughput. clang keeps the
-// order of the source without it, and its code is the same with it. No
-// instruction is emitted, and no value changes.
-#if defined(__GNUC__) || defined(__clang__)
+// Code generation only, for arm64: the operations of the estimate stand in
+// front of the operations of the error bound. A first filter returns its
+// estimate `det` and only compares the bound, so a caller that waits for
+// the result waits for the estimate alone; the processor starts the oldest
+// operation that is ready, and an operation of the bound that stands in
+// front of one of the estimate takes its place in a floating-point unit.
+// GCC arranges the instructions of a block by its own model of the processor
+// and puts operations of the bound between those of the estimate; it moves
+// nothing across a volatile assembler statement, also an empty one.
+// Measured with GCC 16 on an Apple M4 (docs/benchmarking.md, "From arguments
+// to result"): a call takes fewer cycles from its arguments to its result
+// with it, and as many when calls overlap. clang keeps the order of the
+// source by itself: for orient3d and incircle its arm64 code is the same
+// with and without the statement, and for the two-lane insphere, where it
+// is not, the two were timed and do not differ. No instruction is emitted,
+// and no value changes.
+//
+// Only for arm64, because only that was measured: no machine of this
+// project measures the time from arguments to result on x86-64.
+#if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
 #define SHEWCHUK_ESTIMATE_COMES_FIRST() __asm__ volatile("")
 #else
 #define SHEWCHUK_ESTIMATE_COMES_FIRST() ((void)0)
