@@ -1819,7 +1819,8 @@ later:
   `bench.comparator_table`). The colours of both charts are in
   `tools/readme_chart.py` (`THEMES`).
 - **Checked by a test, in part.** `bench.figures` (`tools/test_figures.py`)
-  reads every SVG under `docs/img/` and every Markdown file that git tracks.
+  reads every SVG under `docs/img/` and every Markdown file that git tracks
+  (in a copy of the sources without git: every one it finds).
   It requires the two files of a figure; in each an opaque surface over the
   whole image, light in the light variant and dark in the dark one; the two
   contrast ratios, computed from the colour values in the files; nothing
