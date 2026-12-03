@@ -545,13 +545,19 @@ endif()
 
 # --- The two products by a factor of ten limbs start on a 512-byte boundary
 # (src/integer_stage.h, mul_out_of_line<5, 10> and <10, 10>; clang on arm64),
-# and no loop of a multi-limb product of the library has two loads that a link
-# can give addresses which differ in bit 8 and bit 9 and in no other bit: on
-# the Apple M4 the first then waits for the store the second waits for
-# (docs/benchmarking.md, "Link placement"). tools/check_row_alignment.py reads
-# the symbols and the disassembly of a program that contains one build of the
-# library and nothing else of the project.
-#   library.row_alignment           the shipped library;
+# and no link can give the two loads of their loop addresses that differ in
+# bit 8 and bit 9 and in no other bit: on the Apple M4 the first then waits
+# for the store the second waits for (docs/benchmarking.md, "Link
+# placement"). tools/check_row_alignment.py reads the symbols and the
+# disassembly of a program that contains one build of the library and nothing
+# else of the project.
+#   library.row_alignment           the shipped library. On macOS, where that
+#                                   processor is and such a function can be
+#                                   measured, a pair of that kind fails the
+#                                   test in every multi-limb product; on other
+#                                   systems the script lists them (clang 18
+#                                   for arm64 Linux has two in its 10 x 15
+#                                   product);
 #   negative_control.row_alignment  the same source built without the
 #                                   alignment: the check must refuse both
 #                                   products;
@@ -571,9 +577,14 @@ if(Python3_FOUND AND CMAKE_NM AND CMAKE_OBJDUMP AND NOT MSVC AND NOT SHEWCHUK_SA
     AND target_arch MATCHES "^(aarch64|arm64|ARM64)$")
   add_executable(row_alignment_program row_alignment_program.c)
   target_link_libraries(row_alignment_program PRIVATE shewchuk_predicates)
+  set(row_alignment_scope "")
+  if(APPLE)
+    set(row_alignment_scope --every-product)
+  endif()
   shewchuk_add_test(library.row_alignment "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/check_row_alignment.py" "--nm=${CMAKE_NM}"
-    "--objdump=${CMAKE_OBJDUMP}" --run "$<TARGET_FILE:row_alignment_program>")
+    "--objdump=${CMAKE_OBJDUMP}" --run ${row_alignment_scope}
+    "$<TARGET_FILE:row_alignment_program>")
 
   shewchuk_add_library_variant(shewchuk_predicates_unaligned_products shewchuk_unaligned_
     SHEWCHUK_INTEGER_STAGE_UNALIGNED_PRODUCTS)

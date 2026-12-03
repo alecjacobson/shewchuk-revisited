@@ -253,8 +253,12 @@ class Smoke(unittest.TestCase):
 
         test_placement_scan.py --smoke BUILD_DIR WORK_DIR
 
-    The tool links three placements of the library of BUILD_DIR, with 0, 64
-    and 4096 bytes of padding, and runs each once at a tiny scale. The tool
+    The tool links three placements of the library of BUILD_DIR, with 0, 512
+    and 4096 bytes of padding, and runs each once at a tiny scale. (512 and
+    not less: with clang on arm64 two functions of the library are aligned
+    to 512 bytes, and the linker then rounds the library's address up to a
+    multiple of 512. A smaller padding moves the library by 512 bytes or,
+    where it fits into the gap in front of it, not at all.) The tool
     has its own check that the padding moved the code (check_moved); this
     test does not rely on it. It reads the addresses out of the file the
     tool writes: a scan in which every row is the same placement must fail
@@ -262,7 +266,7 @@ class Smoke(unittest.TestCase):
     """
     build_dir = None  # set by --smoke
     work_dir = None
-    PADS = [0, 64, 4096]
+    PADS = [0, 512, 4096]
 
     def scan(self, *options):
         """Run the tool on PADS; return (exit status, what it printed, its JSON or None)."""
@@ -296,8 +300,9 @@ class Smoke(unittest.TestCase):
         entries = [placement["addresses"]["shewchuk_orient2d"] for placement in placements]
         print("entries of shewchuk_orient2d:", " ".join(f"{entry:#x}" for entry in entries))
         self.assertLess(entries[0], entries[1],
-                        f"64 bytes of padding did not move shewchuk_orient2d ({entries[0]:#x} with "
-                        f"no padding, {entries[1]:#x} with 64 bytes): the scan scanned nothing")
+                        f"512 bytes of padding did not move shewchuk_orient2d ({entries[0]:#x} "
+                        f"with no padding, {entries[1]:#x} with 512 bytes): the scan scanned "
+                        "nothing")
         self.assertLessEqual(entries[1] - entries[0], placement_scan.MAX_ALIGNMENT)
         # 4096 is a multiple of every alignment the code can have, so the
         # code moves by exactly that much.

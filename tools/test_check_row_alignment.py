@@ -76,10 +76,11 @@ class Reading(unittest.TestCase):
             text = row(0x100056400, {0x38, 0x138}, 0x160, 0x38, dialect)
             instructions = check.parse_disassembly(text)
             self.assertEqual(len(instructions), 0x168 // 4, dialect)
-            loads = [address for address, mnemonic, _ in instructions
+            loads = [(address, text) for address, mnemonic, _, text in instructions
                      if check.LOAD.match(mnemonic)]
-            self.assertEqual(loads, [0x100056438, 0x100056538], dialect)
-            branches = [(address, target) for address, _, target in instructions if target]
+            self.assertEqual(loads, [(0x100056438, "ldr x6, [x1, x10, lsl #3]"),
+                                     (0x100056538, "ldr x6, [x1, x10, lsl #3]")], dialect)
+            branches = [(address, target) for address, _, target, _ in instructions if target]
             self.assertEqual(branches, [(0x100056560, 0x100056438)], dialect)
 
     def test_a_disassembly_with_the_bytes_is_refused(self):
@@ -97,7 +98,7 @@ class Pairs(unittest.TestCase):
     def pairs(self, entry, loads, branch=0x160, target=0x38, **more):
         text = row(entry, set(loads), branch, target, **more)
         end = entry + (more["tail"][0] if more.get("tail") else branch) + 8
-        return [(first - entry, second - entry) for first, second, _ in
+        return [(first - entry, second - entry) for first, second, _, _, _ in
                 check.colliding_pairs(check.parse_disassembly(text), entry, end)]
 
     def test_two_loads_256_bytes_apart_in_a_loop(self):
@@ -126,7 +127,7 @@ class Pairs(unittest.TestCase):
 
 
 class Verdicts(unittest.TestCase):
-    def verdict(self, layout, copies=1):
+    def verdict(self, layout, copies=1, every_product=False):
         """`layout` = {entry: (symbol, loads, branch)}; returns (refused, passed, text)."""
         functions = check.parse_functions(symbols({entry: symbol
                                                    for entry, (symbol, _, _) in layout.items()}))
@@ -137,7 +138,7 @@ class Verdicts(unittest.TestCase):
             return row(start, set(loads), branch, 0x38)
 
         refused, passed, self.with_pairs = check.check(functions, disassemble, copies,
-                                                       printed.append)
+                                                       printed.append, every_product)
         return refused, passed, "\n".join(printed)
 
     def aligned(self, first=0x100056400, second=0x10005de00):
@@ -156,7 +157,7 @@ class Verdicts(unittest.TestCase):
         self.assertFalse(passed)
         self.assertEqual(len(refused[0x100056120]), 2, text)   # the address, and the pair
         self.assertIn("288 bytes behind a 512-byte boundary", text)
-        self.assertIn("+0x38 and +0x138", text)
+        self.assertIn("+0x38 (`ldr x6, [x1, x10, lsl #3]`) and +0x138", text)
         self.assertEqual(refused[0x10005de00], [])
 
     def test_an_alignment_to_256_bytes_is_not_enough(self):
@@ -181,14 +182,21 @@ class Verdicts(unittest.TestCase):
         self.assertTrue(self.verdict(layout)[1])
 
     def test_a_pair_in_a_product_that_is_not_aligned(self):
-        # Another product whose loop has such a pair: reported, to be measured.
+        # Another product whose loop has such a pair: listed with its two
+        # instructions, to be measured; it fails the check where the test
+        # asks for every product (macOS).
         layout = self.aligned()
         layout[0x100060004] = (product(8, 8), [0x40, 0x140], 0x170)
         refused, passed, text = self.verdict(layout)
+        self.assertTrue(passed, text)
+        self.assertIn("NOT CHECKED in this product", text)
+        self.assertIn("+0x40 (`ldr x6, [x1, x10, lsl #3]`) and +0x140", text)
+        refused, passed, text = self.verdict(layout, every_product=True)
         self.assertFalse(passed)
         self.assertEqual(refused, {0x100056400: [], 0x10005de00: []})  # the two are fine
-        self.assertIn("mul_out_of_line<8, 8>", text)
-        self.assertIn("the function is not on a 512-byte boundary", text)
+        self.assertIn("mul_out_of_line<8, 8>        ...004    4 bytes behind", text)
+        self.assertIn("the function is not on a 512-byte boundary: a link can put them", text)
+        self.assertNotIn("NOT CHECKED", text)
 
     def test_a_program_without_the_products_checks_nothing_and_fails(self):
         layout = {0x100060004: (product(8, 8), [0x30, 0xe4], 0x124)}

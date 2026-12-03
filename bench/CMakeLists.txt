@@ -67,7 +67,7 @@ set_tests_properties(bench.kernel PROPERTIES TIMEOUT 60)
 #                               addresses: nothing is linked or run;
 #   bench.placement_scan_smoke  the tool on this build: it finds the link
 #                               command of the harness, links three placements
-#                               of the library (0, 64 and 4096 bytes of
+#                               of the library (0, 512 and 4096 bytes of
 #                               padding), checks that the padding stands where
 #                               it put it and the library behind it, and runs
 #                               each once at a tiny scale. The test then reads
@@ -108,15 +108,26 @@ endif()
 #                                    the function, and what stands behind it,
 #                                    lie where the paddings put them.
 # As the scan above: not on Windows, and the smoke test needs a Makefile or
-# Ninja build. It also needs a compiler whose assembly output gives the
-# object it compiles directly: GCC and clang do.
+# Ninja build. It also needs a build whose assembly output, assembled, is the
+# object the compiler writes directly, which the tool requires: a Release
+# build without a sanitizer (the build the benchmarks measure), of GCC, which
+# always goes through the assembler, or of clang for arm64. clang's assembly
+# for x86 gives the same instructions in other encodings (seen on the CI legs
+# with clang 21 for x86-64 and for 32-bit x86), and the tool refuses it.
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND AND NOT WIN32)
   add_test(NAME bench.placement_functions_unit COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/test_placement_functions.py")
   set_tests_properties(bench.placement_functions_unit PROPERTIES TIMEOUT 120)
+  set(placement_functions_arch "${CMAKE_SYSTEM_PROCESSOR}")
+  if(CMAKE_OSX_ARCHITECTURES)
+    set(placement_functions_arch "${CMAKE_OSX_ARCHITECTURES}")
+  endif()
   if(NOT CMAKE_CONFIGURATION_TYPES AND CMAKE_GENERATOR MATCHES "Makefiles|Ninja"
-      AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+      AND NOT MSVC AND CMAKE_BUILD_TYPE STREQUAL "Release" AND NOT SHEWCHUK_SANITIZE
+      AND (CMAKE_CXX_COMPILER_ID STREQUAL "GNU"
+           OR (CMAKE_CXX_COMPILER_ID MATCHES "Clang"
+               AND placement_functions_arch MATCHES "^(aarch64|arm64|ARM64)$")))
     add_test(NAME bench.placement_functions_smoke COMMAND "${Python3_EXECUTABLE}"
       "${PROJECT_SOURCE_DIR}/tools/test_placement_functions.py" --smoke "${PROJECT_BINARY_DIR}"
       "${CMAKE_CURRENT_BINARY_DIR}/placement_functions_smoke")

@@ -18,6 +18,14 @@ into a copy of the assembly, assembles it and links bench_predicates with
 that object in place of the library's. The compiler runs once, so every
 placement has the instructions of the build: only addresses differ.
 
+That needs a compiler whose assembly, assembled, is the object it writes
+directly. GCC's is (it always goes through the assembler), and clang's for
+arm64 is; clang's for x86 gives the same instructions in other encodings
+(clang 21 for x86-64 and for 32-bit x86), and so does a build with debug
+information unless the assembler is told what the compiler told it. The
+tool refuses such a build: it is for the Release build that the benchmarks
+measure.
+
     --from F              N bytes in front of F: F and everything behind it
                           in the object move by N
     --from F --until G    in addition (PERIOD - N) mod PERIOD bytes in front

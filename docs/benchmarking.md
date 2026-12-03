@@ -783,7 +783,9 @@ row by 9% without touching it. GCC 16 does not show it.
 
 `tools/placement_functions.py` finds such a function. It compiles the
 library once more, with the command of the build, to assembly; requires that
-assembly to give the build's object byte for byte; and then writes padding
+assembly to give the build's object byte for byte (GCC's does, and clang's
+for arm64; clang's for x86 gives the same instructions in other encodings,
+and the tool refuses it); and then writes padding
 in front of one function, and in front of the next one as much as keeps
 everything behind it at its address modulo 1 KiB. One function moves, and no
 instruction changes. With `--insert` it puts one more instruction into a
@@ -1041,9 +1043,11 @@ then lies is not decided here); another compiler's code, in which other
 loads may lie 256 bytes apart (GCC 16 has three such pairs in the loop of
 its 10 x 15 product, each with a second load that reads a value which was
 put on the stack in front of the loop and waits for no store of the loop;
-not measured: no workload reaches that tier of `insphere`); the wide tier's
-`mul_limbs()`, whose loops are shorter than 256 bytes; MSVC; other
-processors.
+not measured: no workload reaches that tier of `insphere`; clang 18 for
+arm64 Linux, a leg of the CI, has two in the same product, which
+`library.row_alignment` lists there and no machine of this project can
+time); the wide tier's `mul_limbs()`, whose loops are shorter than 256
+bytes; MSVC; other processors.
 
 ### When a before/after measurement needs a scan
 
@@ -2366,7 +2370,7 @@ on it. `bench.placement_scan_unit` (`tools/test_placement_scan.py`) gives
 must stand in front of the library or of everything and nothing else may
 change, and a placement in which the padding moved, or the code did not
 follow it, must be refused. `bench.placement_scan_smoke` lets the tool link
-three placements of the build it runs in (0, 64 and 4096 bytes of padding)
+three placements of the build it runs in (0, 512 and 4096 bytes of padding)
 and run each once, and then reads the addresses in the file the tool wrote:
 the entry of `orient2d` must lie somewhere else in each placement, 4096
 bytes further in the third, so that a tool whose rows are all the same
@@ -2381,8 +2385,10 @@ to stay moved, or one that was to move did not, must be refused.
 build it runs in to assembly, which must give the build's object byte for
 byte, put 0, 64 and 4096 bytes in front of `shewchuk_orient3d` and run each
 placement once, and then move that function alone; the test reads the
-addresses in the file the tool wrote (GCC and clang, not on Windows, a
-Makefile or Ninja generator). `bench.readme_chart`,
+addresses in the file the tool wrote (a Release build without a sanitizer,
+of GCC or of clang for arm64; not on Windows; a Makefile or Ninja
+generator).
+`bench.readme_chart`,
 `bench.comparator_table`, `bench.hosted_table` and `bench.delaunay_table`
 check that the generated charts and tables agree with the committed result
 files. Nothing in CI judges performance; the
