@@ -36,12 +36,29 @@
 //                              incircle and insphere; if one of them has the
 //                              last rounding inside its bound, the claim
 //                              with r = eps follows all the more.)
-//   stage B of orient2d        resulterrbound = 3 eps + 8 eps^2. The paper's
-//                              bound for stage B "takes advantage of Theorem
-//                              23", by which the estimate of an expansion
-//                              has a relative error below 2 eps; the 1996
-//                              code's constant for the rounding of an
-//                              estimate is above that.
+//   stage B of orient2d        2 eps: the rounding of the estimate, which
+//                              adds the components of an expansion from
+//                              the smallest to the largest. Inherited from
+//                              the paper and observed here, not derived in
+//                              this repository. The paper says (section
+//                              4.3) that the bound for stage B "takes
+//                              advantage of Theorem 23, which shows that"
+//                              the estimate has a relative error below
+//                              2 eps. Its Theorem 23 is about COMPRESS;
+//                              what applies to the estimate is the remark
+//                              behind it in section 2.7, printed without a
+//                              proof: such a sum "errs by less than one
+//                              ulp", which is 2 eps of a power of two. That
+//                              holds for a NONADJACENT expansion, which is
+//                              what round-to-nearest-even produces, and not
+//                              for every nonoverlapping one: the sum of
+//                              7 * 2^-56, 1 - 2^-53 and -1 from the smallest
+//                              to the largest is 0, and their value is
+//                              -2^-56. (The check was first written with
+//                              the 1996 code's constant for the rounding of
+//                              an estimate, resulterrbound = 3 eps +
+//                              8 eps^2, which is above 2 eps; it holds with
+//                              2 eps on everything the suite has.)
 //   stage C of orient2d        0: its bound has the term resulterrbound * |det|
 // The allowance matters only where |det| is far above the bound. On the
 // near-degenerate calls, where a filter's constant decides whether the sign
@@ -65,12 +82,26 @@
 
 namespace shewchuk_test {
 
-// The stages whose filter is recorded: A for every predicate, B and C for
-// orient2d.
-inline constexpr int FILTER_STAGES[] = {STAGE_A, STAGE_B, STAGE_C};
 constexpr bool same_number(int hook_value, int suite_value) { return hook_value == suite_value; }
-static_assert(same_number(SHEWCHUK_NUM_FILTER_STAGES, STAGE_C + 1),
-              "the hooks record stages up to C");
+// The index of the second evaluation of the first test of orient2d
+// (orient2d_outside_window() in src/predicates.cpp): not a stage, a second
+// record of stage A. Its number is that of no stage, so that code which
+// takes a slot for a stage (STAGE_NAME[slot], `call.stage == slot`) cannot
+// be right by accident for it.
+inline constexpr int FILTER_A_RECHECK = SHEWCHUK_FILTER_A_RECHECK;
+static_assert(FILTER_A_RECHECK >= NUM_LIBRARY_STAGES &&
+                  same_number(SHEWCHUK_NUM_FILTER_STAGES, FILTER_A_RECHECK + 1),
+              "the hooks record the filters of stages A, B and C at the numbers of those stages, "
+              "and the second evaluation of the first test of orient2d at a number that is not a "
+              "stage's");
+// The records ("slots") of a call: the filters of stages A, B and C (A for
+// every predicate, B and C for orient2d), and that second evaluation of
+// orient2d's first test, which the tables call "A2".
+inline constexpr int FILTER_STAGES[] = {STAGE_A, STAGE_B, STAGE_C, FILTER_A_RECHECK};
+inline constexpr int NUM_FILTER_SLOTS = 4;
+inline const char* filter_slot_name(int slot) {
+  return slot == FILTER_A_RECHECK ? "A2" : STAGE_NAME[slot];
+}
 static_assert(same_number(SHEWCHUK_STAGE_A, STAGE_A) && same_number(SHEWCHUK_STAGE_B, STAGE_B) &&
                   same_number(SHEWCHUK_STAGE_BX, STAGE_BX) &&
                   same_number(SHEWCHUK_STAGE_C, STAGE_C),
@@ -87,10 +118,18 @@ inline bool has_recorded_filter(Pred pred, int stage) {
 // violation.
 inline bool decides_on_equality(Pred pred) { return pred == ORIENT2D; }
 
+// The comparison by which a filter decides, applied to a recorded estimate
+// and bound. A NaN certifies nothing.
+inline bool recorded_values_certify(Pred pred, double estimate, double bound) {
+  return decides_on_equality(pred) ? std::fabs(estimate) >= bound : std::fabs(estimate) > bound;
+}
+
 // The allowance r of a filter's claim (see the top).
 inline double allowance_of(int filter_stage) {
-  if (filter_stage == STAGE_A) return shewchuk::detail::epsilon;
-  return filter_stage == STAGE_B ? shewchuk::detail::resulterrbound : 0.0;
+  if (filter_stage == STAGE_A || filter_stage == FILTER_A_RECHECK) {
+    return shewchuk::detail::epsilon;
+  }
+  return filter_stage == STAGE_B ? 2.0 * shewchuk::detail::epsilon : 0.0;
 }
 
 // One call of the test-only build and everything it recorded.
@@ -183,12 +222,18 @@ inline bool orient2d_products_have_zero_factors(const double* c) {
 //     certified. An estimate of stage C that does not certify can be an
 //     unclean value below 2^-854 (proof of Theorem 2, (d)).
 //
+//   * the second evaluation of the first test of orient2d (A2): it is made
+//     only inside the floating-point domain, so the first rule covers it;
+//     anywhere else it is not trusted (and a test counts it as a wrong
+//     route).
+//
 // This is for calls of the shipped flow. With the force-stage switch a call
 // is passed on to stages that Theorem 2 does not cover (it is about calls
 // the first test did not decide), so there only the first rule is used.
 inline bool filter_is_trusted(Pred pred, int filter_stage, const double* c,
                               const HookedCall& call, bool in_domain) {
   if (in_domain) return true;
+  if (filter_stage == FILTER_A_RECHECK) return false;
   if (pred != ORIENT2D) return call.stage == STAGE_A && call.path == SHEWCHUK_PATH_LEAF;
   const bool in_window = in_orient2d_window(call.bound[STAGE_A]);
   if (filter_stage == STAGE_A) {
@@ -197,6 +242,34 @@ inline bool filter_is_trusted(Pred pred, int filter_stage, const double* c,
   }
   if (filter_stage == STAGE_B) return in_window && std::isfinite(call.estimate[STAGE_B]);
   return in_window && call.stage == STAGE_C;
+}
+
+// THE STAGE DECIDES ON WHAT ITS HOOK RECORDS.
+//
+// The check of a filter's claim uses the estimate and the bound that the
+// hook recorded. It says something about the library only if those are the
+// numbers the stage decides on: a bound that is halved behind the hook line,
+// or a comparison with half the recorded bound, leaves the record sound and
+// the stage unsound. So "this stage decided the call" is compared with the
+// comparison of the recorded values (recorded_values_certify()):
+//   everywhere                         decided  =>  the recorded values certify
+//   inside the floating-point domain   decided <=>  the recorded values certify
+// Outside the domain a stage whose values certify may still not decide: its
+// guard or its window sends the call to the integer stage. Inside it nothing
+// stands between the comparison and the return (for the first filters: the
+// guard holds, or the recheck returns the same estimate).
+// `slot`: STAGE_A, STAGE_B, STAGE_C or FILTER_A_RECHECK. For calls of the
+// shipped flow (no force-stage switch).
+inline bool stage_decided(Pred pred, const HookedCall& call, int slot) {
+  const bool first = call.stage == STAGE_A || (pred == ORIENT2D && call.stage == STAGE_A0);
+  if (slot == STAGE_A) return first;
+  if (slot == FILTER_A_RECHECK) return first && call.path == SHEWCHUK_PATH_RECHECKED;
+  return call.stage == slot;
+}
+inline bool decides_as_recorded(Pred pred, const HookedCall& call, int slot, bool in_domain) {
+  const bool certify = recorded_values_certify(pred, call.estimate[slot], call.bound[slot]);
+  const bool decided = stage_decided(pred, call, slot);
+  return in_domain ? decided == certify : (!decided || certify);
 }
 
 // What is counted per filter.
@@ -220,6 +293,11 @@ struct FilterRow {
   // largest |estimate - determinant| / errbound.
   long beyond_plain_bound = 0;
   double largest_plain_ratio = 0.0;
+  // Among the checked evaluations on which the filter did NOT certify, the
+  // ones whose sign the constant decides: how many, and the largest
+  // |estimate - determinant| / errbound.
+  long undecided = 0;
+  double largest_undecided_ratio = 0.0;
 };
 
 inline void print_case(Pred pred, const double* c) {
@@ -250,13 +328,17 @@ inline void check_filter(FilterRow& row, Pred pred, int filter_stage, double est
     if (row.violations++ < 3) {
       std::printf("VIOLATION %s stage %s (%s): estimate %a, error bound %a, "
                   "|estimate - determinant| / bound = %.6g, needs %.6g of the bound, input:",
-                  PRED_NAME[pred], STAGE_NAME[filter_stage], where, estimate, bound, error.ratio,
-                  error.needed);
+                  PRED_NAME[pred], filter_slot_name(filter_stage), where, estimate, bound,
+                  error.ratio, error.needed);
       print_case(pred, c);
     }
   }
   if (error.against_bound > 0) row.beyond_plain_bound++;
   if (error.ratio > row.largest_plain_ratio) row.largest_plain_ratio = error.ratio;
+  if (!recorded_values_certify(pred, estimate, bound)) {
+    row.undecided++;
+    if (error.ratio > row.largest_undecided_ratio) row.largest_undecided_ratio = error.ratio;
+  }
   if (error.needed > row.largest_needed || row.largest_count == 0) {
     row.largest_needed = error.needed;
     row.largest_where = where;
@@ -278,16 +360,18 @@ inline void count_not_trusted(FilterRow& row, Pred pred, int filter_stage, doubl
 
 // "needs": the largest fraction of its error bound that an evaluation needs.
 // "error > bound": evaluations whose error is beyond the plain bound, and
-// the largest error / bound.
+// the largest error / bound. "not certified": evaluations on which the
+// filter did not certify, and the largest error / bound among them.
 inline void print_filter_header() {
-  std::printf("%-9s %-5s %11s %11s %10s %11s %9s %13s %9s  %s\n", "predicate", "stage",
+  std::printf("%-9s %-5s %11s %11s %10s %11s %9s %13s %9s %13s %9s  %s\n", "predicate", "stage",
               "evaluations", "checked", "violations", "not trusted", "needs", "error > bound",
-              "largest", "where (needs)");
+              "largest", "not certified", "largest", "where (needs)");
 }
 inline void print_filter_row(Pred pred, const char* stage, const FilterRow& row) {
-  std::printf("%-9s %-5s %11ld %11ld %10ld %11ld %9.6f %13ld %9.6f  %s\n", PRED_NAME[pred],
-              stage, row.evaluations, row.checked, row.violations, row.not_trusted,
-              row.largest_needed, row.beyond_plain_bound, row.largest_plain_ratio,
+  std::printf("%-9s %-5s %11ld %11ld %10ld %11ld %9.6f %13ld %9.6f %13ld %9.6f  %s\n",
+              PRED_NAME[pred], stage, row.evaluations, row.checked, row.violations,
+              row.not_trusted, row.largest_needed, row.beyond_plain_bound,
+              row.largest_plain_ratio, row.undecided, row.largest_undecided_ratio,
               row.largest_where.c_str());
 }
 

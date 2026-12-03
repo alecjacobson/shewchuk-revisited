@@ -76,8 +76,21 @@ extern int shewchuk_hooked_last_integer_tier;
  * The values are what the filter computed, not what it may be trusted with:
  * outside the conditions under which the library uses a filter (its guard,
  * the floating-point domain) they can be the results of overflow and
- * underflow. */
-enum { SHEWCHUK_NUM_FILTER_STAGES = SHEWCHUK_STAGE_C + 1 };
+ * underflow.
+ *
+ * The first test of orient2d is evaluated a second time, from the
+ * coordinates again, in orient2d_outside_window(): for a call whose error
+ * bound is outside the window of the first test and whose coordinates are
+ * inside the floating-point domain. What that site compares is stored at the
+ * index SHEWCHUK_FILTER_A_RECHECK, with its own bit, so that every
+ * comparison of a filter has a record. That index is a slot of the record,
+ * not a stage: it is above every stage number, so that it cannot be taken
+ * for one. (The arrays have unused slots at the stages without a recorded
+ * filter.) */
+enum {
+  SHEWCHUK_FILTER_A_RECHECK = SHEWCHUK_STAGE_I + 1,
+  SHEWCHUK_NUM_FILTER_STAGES = SHEWCHUK_STAGE_I + 2
+};
 extern int shewchuk_hooked_filters_evaluated;
 extern double shewchuk_hooked_filter_estimate[SHEWCHUK_NUM_FILTER_STAGES];
 extern double shewchuk_hooked_filter_bound[SHEWCHUK_NUM_FILTER_STAGES];
