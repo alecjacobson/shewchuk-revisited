@@ -48,7 +48,9 @@ def compare(binary, json_path, *extra):
                "--scale", "0.002", "--pred", "orient3d", "--workload", "uniform",
                "--json", json_path, *extra]
     process = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
-    return process.returncode, process.stdout, process.stderr
+    # Without the tool's progress lines.
+    errors = "\n".join(line for line in process.stderr.splitlines() if not line.startswith("round "))
+    return process.returncode, process.stdout, errors
 
 
 def main():
@@ -66,7 +68,7 @@ def main():
     # --latency: the processes measured in latency mode.
     path = os.path.join(work, "latency.json")
     status, table, errors = compare(binary, path, "--latency")
-    check(status == 0, f"--latency: the comparison runs (status {status}) {errors.strip()[-300:]}")
+    check(status == 0, f"--latency: the comparison runs (status {status}) {errors.strip()[-300:]}".rstrip())
     if status == 0:
         with open(path) as file:
             result = json.load(file)
@@ -85,7 +87,7 @@ def main():
     # Without the option: throughput.
     path = os.path.join(work, "throughput.json")
     status, table, errors = compare(binary, path)
-    check(status == 0, f"default: the comparison runs (status {status}) {errors.strip()[-300:]}")
+    check(status == 0, f"default: the comparison runs (status {status}) {errors.strip()[-300:]}".rstrip())
     if status == 0:
         with open(path) as file:
             result = json.load(file)
