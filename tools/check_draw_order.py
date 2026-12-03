@@ -39,7 +39,8 @@ them fixes their order or excludes one of them:
   - the comma between two declarators, between the elements of a list in
     braces, and the comma operator outside any bracket;
   - a call and the draws inside its own argument list: the arguments are
-    evaluated before the function is entered.
+    evaluated before the function is entered; and a call that directly
+    follows the brackets the other draw is in (`table[r.below(3)](r, x)`).
 Everything else is reported: two operands of an operator, two arguments of
 one call, two indices, the two sides of an assignment (since C++17 the
 right side is evaluated first, which no reader expects), `<<`. Brackets do
@@ -561,7 +562,8 @@ MUST_BE_REPORTED = [
     ("const int i = r.below(2) + std::max<int, long>(1, r.below(3));", NOT_READ),
 ]
 
-# None of these may be reported: each is written in the files under test.
+# None of these may be reported: the order is fixed, or one draw excludes the
+# other. Most of them are written in the files under test.
 MUST_PASS = [
     # The line above as it is written now.
     "const std::int64_t steps = r.range(-2 * sphere.reach, 2 * sphere.reach);\n"
@@ -577,6 +579,7 @@ MUST_PASS = [
     "const double x = short_value(r, r.range(-350, 400)), y = short_value(r, r.range(-350, 400));",
     "t = double_at(r, lowest + r.range(0, 52), 1);",
     "draw_all(r, pred, draw_style(r), one.coords);",
+    "thin[r.below(4)](r, one);",
     "if (r.below(4) != 0) t.shift[a] = exact_shift(pred, c, a, r);",
     "for (int a = n - 1; a > 0; a--) std::swap(order[a], order[r.below(a + 1)]);",
     "switch (r.below(4)) {\n  case 0:\n  case 1: return c[r.below(count)];\n"

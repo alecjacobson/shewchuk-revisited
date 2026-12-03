@@ -27,7 +27,12 @@
 //
 // Like generators.h: deterministic, the same on every platform. Randomness
 // comes from the splitmix64 stream only, and doubles are built from integer
-// conversions, ldexp and negation, each of which is exact here.
+// conversions, ldexp and negation, each of which is exact here. No
+// expression makes two draws from a stream in an order that the compiler
+// chooses (two operands of an operator, two arguments of a call): the test
+// metamorphic.draw_order reads these sources for it
+// (tools/check_draw_order.py), because the recorded hashes of the inputs see
+// such a pair only where two compilers choose differently.
 #pragma once
 
 #include <functional>
