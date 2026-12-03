@@ -1205,6 +1205,10 @@ doubles. There the test compares the test-only build, bit for bit, with the
   `test_fp_environment_function`. `tests/fp_environment_caller.cpp`: the
   three calls of `shewchuk_fp_environment()` around a change of the
   environment, compiled once per build under test.
+- `tests/budgets/`: the budget gate's CMake code and its control library.
+  `tools/budgets.py`: the measurement, the gate and `record`;
+  `tools/budgets.json`: the recorded numbers; `tools/budgets_report.py`:
+  the generated tables of [budgets.md](budgets.md).
 - `tests/width.h`: the width of a case, the position of the integer stage,
   the floating-point domain and the integer tier a case must be decided in,
   all independent of the library.
@@ -1220,10 +1224,6 @@ doubles. There the test compares the test-only build, bit for bit, with the
   that hands every predicate call to an object (to count, record or replay
   the calls). Used by `test_delaunay` and by the benchmark harness; how ties
   are resolved is stated at the top of `tests/delaunay.h`.
-- `tests/budgets/`: the budget gate's CMake code and its control library.
-  `tools/budgets.py`: the measurement, the gate and `record`;
-  `tools/budgets.json`: the recorded numbers; `tools/budgets_report.py`:
-  the generated tables of [budgets.md](budgets.md).
 - `tests/fuzz/`: the fuzz target and what belongs to it (next section).
   `fuzz_case.*`: the mapping from bytes to a call, and the mutator.
   `fuzz_property.*`: the property and the route table. `fuzz_predicates.cpp`:
