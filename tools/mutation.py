@@ -94,7 +94,12 @@ BEGIN, END = "<!-- mutation-table:begin -->", "<!-- mutation-table:end -->"
 # 2: "failed" holds only the tests that ctest reported as failed; a test that
 # ctest stopped at its time limit is in "timed_out"; a test run that a cap of
 # the harness stopped is an error, not a record.
-HARNESS_VERSION = 2
+# 3: "wrong_results" also holds a metamorphic test that reported a violated
+# relation between results for finite coordinates, and the replay of the fuzz
+# seeds if a seed returned a wrong sign or a value that is not finite
+# (WRONG_RESULT_MARKS). A record of version 2 lists such a test as failed
+# without a wrong result.
+HARNESS_VERSION = 3
 # Files that take no part in the build or in a test the harness runs: a
 # change to them leaves recorded results valid.
 NOT_BUILT_PREFIXES = ("docs/", ".github/")
@@ -113,18 +118,69 @@ POLL_SECONDS = 2.0
 # How a test says that a predicate returned a WRONG RESULT for finite
 # coordinates (a sign that is not the exact one, or a value that is not
 # finite), as opposed to another value, another route, a count or a restated
-# constant. Each entry: the file that prints the line, the text as it stands
-# in that file (`verify` fails if it is not there any more, so that a reworded
-# test cannot silently stop being read), and the pattern in the test's output.
+# constant. Each entry: the pattern in the test's output, and the texts the
+# pattern rests on, each with the file it stands in (`verify` fails if one is
+# not there any more, so that a reworded test cannot silently stop being
+# read).
 WRONG_RESULT_MARKS = (
-    ("tests/differential.cpp", "FAIL: %ld results disagree with the exact oracle",
-     r"^FAIL: \d+ results disagree with the exact oracle"),
-    ("tests/test_input_domain.cpp", "WRONG in %s: the library returns",
-     r"^WRONG in .*: the library returns"),
-    ("tests/test_orient2d_first_test.cpp", "wrong sign: a=", r"^wrong sign: a="),
-    ("tests/test_lto_caller.cpp", "%ld cases, %ld wrong signs", r"^\d+ cases, [1-9]\d* wrong signs"),
+    (r"^FAIL: \d+ results disagree with the exact oracle",
+     (("tests/differential.cpp", "FAIL: %ld results disagree with the exact oracle"),)),
+    (r"^WRONG in .*: the library returns",
+     (("tests/test_input_domain.cpp", "WRONG in %s: the library returns"),)),
+    (r"^wrong sign: a=", (("tests/test_orient2d_first_test.cpp", "wrong sign: a="),)),
+    (r"^\d+ cases, [1-9]\d* wrong signs",
+     (("tests/test_lto_caller.cpp", "%ld cases, %ld wrong signs"),)),
+    # library.metamorphic.<predicate>: a relation between results is violated.
+    # No oracle is asked: the signs that two calls returned for finite
+    # coordinates cannot both be exact (or the one call of an anchor, of a
+    # case that is zero by construction, or of `forms`, where the two
+    # functions of the library disagree about one input). Two relations are
+    # left out. `not-finite` is about coordinates that are not finite. Under
+    # `interfaces` two entry points returned another double or another sign,
+    # and the line does not say which: another double with the same sign is
+    # another value, not a wrong one.
+    # The test describes the first two violations of every relation, twelve
+    # in all, and a test is one predicate (--predicate), so that the two
+    # relations left out fill at most four of the twelve: if any other
+    # relation is violated, a line of it is printed. The lines are not
+    # printed by the negative controls (--expect-violations).
+    (r"^VIOLATION of (?!interfaces,|not-finite,)[a-z/-]+, in ",
+     (("tests/test_metamorphic.cpp",
+       "VIOLATION of %s, in %s, case %lld of %s, after %lld calls: %s returned sign %d "),
+      ("tests/test_metamorphic.cpp", "if (t.violations > 2 || reports_.size() >= 12) return;"),
+      ("tests/test_metamorphic.cpp", "if (!reports_.empty() && !options_.expect_violations) {"),
+      ("tests/CMakeLists.txt", "test_metamorphic quick --predicate ${predicate})"),
+      ("tests/test_metamorphic.cpp", '"interfaces",'),
+      ("tests/test_metamorphic.cpp", '"not-finite",'))),
+    # fuzz.seed_corpus: a seed violates the property of the fuzz target with
+    # a wrong sign or with a value that is not finite, from the shipped
+    # library (either of its two forms) or from the build with the portable
+    # limb arithmetic. The other ways the replay can fail are not wrong
+    # results: a filter beyond its error bound on a call that returned the
+    # exact sign, a route that is not allowed, another value from another
+    # build, the contract for coordinates that are not finite, and what is
+    # required of the corpus as a whole (a route without a seed, no seed
+    # close enough to an error bound, a seed that is not in normal form).
+    # The property names the first of its checks that fails, and the checks
+    # of the shipped library's sign come first. (The negative control of the
+    # replay words its wrong signs differently: they are the 1996 code's.)
+    (r"^(?:\S+: )?PROPERTY VIOLATED: (?:"
+     r"WRONG SIGN: the library's value does not have the exact sign|"
+     r"WRONG SIGN from the build with the portable limb arithmetic|"
+     r"the coordinates are finite and the library returns a value that is not|"
+     r"the sign-returning function does not return the exact sign)$",
+     (("tests/fuzz/fuzz_property.cpp", 'std::fprintf(out, "PROPERTY VIOLATED: %s\\n'),
+      ("tests/fuzz/fuzz_replay.cpp", 'std::printf("%s: ", path.filename().string().c_str());'),
+      ("tests/fuzz/fuzz_property.cpp",
+       '"WRONG SIGN: the library\'s value does not have the exact sign"'),
+      ("tests/fuzz/fuzz_property.cpp",
+       '"WRONG SIGN from the build with the portable limb arithmetic"'),
+      ("tests/fuzz/fuzz_property.cpp",
+       '"the coordinates are finite and the library returns a value that is not"'),
+      ("tests/fuzz/fuzz_property.cpp",
+       '"the sign-returning function does not return the exact sign"'))),
 )
-WRONG_RESULT = re.compile("|".join(mark[2] for mark in WRONG_RESULT_MARKS), re.M)
+WRONG_RESULT = re.compile("|".join(mark[0] for mark in WRONG_RESULT_MARKS), re.M)
 
 
 class HarnessError(Exception):
@@ -959,6 +1015,21 @@ def describe(result):
 # Commands
 # ---------------------------------------------------------------------------
 
+def missing_marks(read):
+    """The texts of WRONG_RESULT_MARKS that are not in their files any more,
+    as lines for a message. `read(file)` gives the text of a file of the tree."""
+    problems = []
+    for _, texts in WRONG_RESULT_MARKS:
+        for file, text in texts:
+            try:
+                found = text in read(file)
+            except OSError:
+                found = False
+            if not found:
+                problems.append(f"{file} does not have {text!r} any more")
+    return problems
+
+
 def command_verify(options):
     data = load_mutants()
     problems = []
@@ -969,9 +1040,7 @@ def command_verify(options):
             problems.append(str(error))
     if problems:
         raise HarnessError("mutants that do not apply exactly once:\n  " + "\n  ".join(problems))
-    for file, phrase, _ in WRONG_RESULT_MARKS:
-        if phrase not in read_text(os.path.join(ROOT, file)):
-            problems.append(f"{file} does not print {phrase!r} any more")
+    problems = missing_marks(lambda file: read_text(os.path.join(ROOT, file)))
     if problems:
         raise HarnessError("the harness reads these lines of the tests' output to tell a wrong "
                            "result from another failure (WRONG_RESULT_MARKS):\n  "

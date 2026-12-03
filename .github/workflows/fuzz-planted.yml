@@ -3,26 +3,27 @@ name: Fuzz, planted defects
 # How long the fuzz target of tests/fuzz needs to find defects planted in a
 # copy of the library, and whether the replay of the checked-in seeds alone
 # sees them (tools/fuzz_planted.py; docs/testing.md, "Fuzzing"). The defects
-# are mutants of tools/mutants.json and the entries of tools/fuzz_planted.json.
+# are mutants of tools/mutants.json, the list of the mutation harness.
 #   * started by hand: the defects named, three runs of `seconds` from an
 #     empty corpus and three from the seeds for each;
-#   * on a pull request that changes the script, its list, the seeds or this
-#     file: one defect and short runs, so that the tool keeps working; and
-#     the defects of tools/fuzz_planted.json with the replay alone, each of
-#     which a seed must show (these are error bounds that the fuzz property
-#     sees only through a wrong sign, so that only the seeds found for them
-#     make the replay fail).
+#   * on a pull request that changes the script, the list of mutants, the
+#     seeds or this file: one defect and short runs, so that the tool keeps
+#     working; and the six error bounds behind the first filter of orient3d,
+#     incircle and insphere (LATER_BOUNDS of the script) with the replay
+#     alone, each of which a seed must show (the fuzz property sees these
+#     bounds only through a wrong sign, so that only the seeds found for
+#     them make the replay fail).
 on:
   pull_request:
     paths:
       - "tools/fuzz_planted.py"
-      - "tools/fuzz_planted.json"
+      - "tools/mutants.json"
       - "tests/fuzz/corpus/**"
       - ".github/workflows/fuzz-planted.yml"
   workflow_dispatch:
     inputs:
       planted:
-        description: "Ids of tools/mutants.json or tools/fuzz_planted.json (shell wildcards, separated by spaces)"
+        description: "Ids of tools/mutants.json (shell wildcards, separated by spaces)"
         default: "bound.*.1024th route.orient2d.*.swapped det.* limb.add-carry limb.sub-borrow limb.mul.carry wide.mul.carry wide.add.top-carry"
       seconds:
         description: Seconds of fuzzing per run (three runs from an empty corpus and three from the seeds, per defect)
@@ -75,12 +76,12 @@ jobs:
             --memory-limit-mb 2048 --jobs 4 \
             --out "planted-${{ matrix.shard }}.json" $PLANTED
       # The same work directory: the copy and its build are there already.
-      - name: A seed shows every defect of tools/fuzz_planted.json
+      - name: A seed shows each of the six later error bounds
         if: github.event_name == 'pull_request'
         run: |
           python3 tools/fuzz_planted.py --work "$RUNNER_TEMP/planted" \
-            --own-list --starts none --require-violation --jobs 4 \
-            --out planted-own-list.json
+            --later-bounds --starts none --require-violation --jobs 4 \
+            --out planted-later-bounds.json
       - name: Keep the logs
         if: always()
         run: |
@@ -92,7 +93,7 @@ jobs:
           name: planted-${{ matrix.shard }}
           path: |
             planted-${{ matrix.shard }}.json
-            planted-own-list.json
+            planted-later-bounds.json
             planted-logs-${{ matrix.shard }}.tar.gz
 
   planted-table:

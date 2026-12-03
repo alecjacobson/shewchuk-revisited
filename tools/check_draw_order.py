@@ -60,8 +60,12 @@ Exit status: 0 nothing to report, 1 a report or a file that cannot be read,
 import re
 import sys
 
+# The classes whose objects are streams, and their member functions that draw:
+# Rng (tests/generators.h) and Random (tests/search_filter_extremes.cpp).
+STREAM_TYPES = {"Rng", "Random"}
 RNG_METHODS = {"u64", "below", "range", "coin", "unit", "symmetric", "with_exponent",
-               "with_exponent_short"}
+               "with_exponent_short", "next"}
+ACCESS = {"public", "private", "protected"}
 CONTROL = {"if", "while", "for", "switch"}
 SCOPES = {"struct", "class", "namespace", "enum", "union", "extern"}
 # Tokens after which `{` opens a list of statements, not a list of values.
@@ -229,18 +233,43 @@ class Parser:
             return last.kind in ("(", "[")
         if last.text in BLOCK_AFTER:
             return True
+        if Parser.before_return_type(items) is not None:
+            return True
         # `struct Name {`, `enum class Name {`, `namespace {`, `extern "C" {`, and
-        # the same behind `template <...>`; not `struct Name name = {`.
+        # the same behind `template <...>` or behind `private:` in a class;
+        # not `struct Name name = {`.
         words = [item.text for item in items if isinstance(item, Token)]
+        if len(words) > 2 and words[0] in ACCESS and words[1] == ":":
+            words = words[2:]
         scope = words[0] in SCOPES or (words[0] == "template" and bool(SCOPES & set(words)))
         return scope and "=" not in words
+
+    @staticmethod
+    def before_return_type(items):
+        """If these items end with the return type of a lambda or a function, `(...) -> Type`
+        (also `(...) mutable -> Type`), the items in front of the `->`; otherwise None. The
+        type is names, `::`, `*`, `&` and `const`, as in `-> Z` and `-> std::uint32_t*`."""
+        back = len(items)
+        while back > 0 and isinstance(items[back - 1], Token) and (
+                items[back - 1].kind == "name" or items[back - 1].text in ("::", "*", "&")):
+            back -= 1
+        if back == len(items) or back < 2 or not (
+                isinstance(items[back - 1], Token) and items[back - 1].text == "->"):
+            return None
+        before = [item for item in items[:back - 1]
+                  if not (isinstance(item, Token) and item.text in ("mutable", "noexcept"))]
+        if before and isinstance(before[-1], Group) and before[-1].kind == "(":
+            return items[:back - 1]
+        return None
 
     def block(self, before):
         opening = self.peek()
         self.position += 1
         block = Group("block", opening.line)
-        # `[...] {`, `[...](...) {`, `[...](...) mutable {`: the body of a lambda.
-        before = [item for item in before
+        # `[...] {`, `[...](...) {`, `[...](...) mutable {`, `[...](...) -> Type {`: the body
+        # of a lambda.
+        typed = self.before_return_type(before)
+        before = [item for item in (before if typed is None else typed)
                   if not (isinstance(item, Token) and item.text in ("mutable", "noexcept"))]
         kinds = [item.kind if isinstance(item, Group) else None for item in before[-2:]]
         block.is_lambda = kinds[-1:] == ["["] or kinds == ["[", "("]
@@ -266,7 +295,8 @@ class Parser:
             elif token.text == "{":
                 last = group.items[-1] if group.items else None
                 if (isinstance(last, Group) and last.kind in ("(", "[")) or (
-                        isinstance(last, Token) and last.text in ("mutable", "noexcept")):
+                        isinstance(last, Token) and last.text in ("mutable", "noexcept")) or (
+                        self.before_return_type(group.items) is not None):
                     group.items.append(self.block(group.items))
                 else:
                     group.items.append(self.group("{", "}"))
@@ -279,10 +309,11 @@ class Parser:
 
 
 def stream_names(tokens):
-    """The variables declared as an Rng: `Rng& r`, `Rng rng(seed)`, `std::vector<Rng> rng_`."""
+    """The variables declared as a stream: `Rng& r`, `Rng rng(seed)`, `std::vector<Rng> rng_`,
+    `Random& random`."""
     names = set()
     for index, token in enumerate(tokens):
-        if token.text != "Rng":
+        if token.text not in STREAM_TYPES:
             continue
         following = index + 1
         while following < len(tokens) and tokens[following].text in ("&", "*", ">", "const"):
@@ -306,21 +337,41 @@ def elements(items):
     return parts + [part]
 
 
+INCLUDE = re.compile(r'(?m)^[ \t]*#[ \t]*include[ \t]*"([^"]+)"')
+
+
 class Checker:
     def __init__(self):
         self.files = []  # (path, statements of the file, source lines)
+        self.declared = []  # per file: the stream names it declares, the files it includes
         self.streams, self.drawing = set(), set()
 
     def read(self, path, text):
         tokens = tokens_of(text)
-        self.streams |= stream_names(tokens)
+        self.declared.append((stream_names(tokens),
+                              {name.replace("\\", "/").split("/")[-1]
+                               for name in INCLUDE.findall(text)}))
         self.files.append((path, Parser(tokens).statements(None), text.split("\n")))
+
+    def streams_of(self, index):
+        """The names that are streams in the file with this index: those it declares and
+        those declared in the files given that it includes, directly or not (a name that is
+        a stream in an unrelated file may be a point or a row here)."""
+        names = {path.replace("\\", "/").split("/")[-1]: number
+                 for number, (path, _, _) in enumerate(self.files)}
+        seen, queue = {index}, [index]
+        while queue:
+            for name in self.declared[queue.pop()][1]:
+                if name in names and names[name] not in seen:
+                    seen.add(names[name])
+                    queue.append(names[name])
+        return set().union(*(self.declared[number][0] for number in seen))
 
     # -- what a draw is ------------------------------------------------------
 
     def hands_a_stream(self, group):
         for part in elements(group.items):
-            if any(isinstance(item, Token) and item.text == "Rng" for item in part):
+            if any(isinstance(item, Token) and item.text in STREAM_TYPES for item in part):
                 continue  # a parameter of a declaration, not an argument
             for index, item in enumerate(part):
                 if not isinstance(item, Token) or item.text not in self.streams:
@@ -394,8 +445,8 @@ class Checker:
                     yield from self.every_statement(group.statements)
 
     def definitions(self):
-        """(name, body) of every function and every named lambda of the files."""
-        for _, statements, _ in self.files:
+        """(name, body, index of its file) of every function and every named lambda."""
+        for number, (_, statements, _) in enumerate(self.files):
             for statement in self.every_statement(statements):
                 for index, item in enumerate(statement):
                     if not isinstance(item, Group) or item.kind != "block":
@@ -417,14 +468,16 @@ class Checker:
                         back -= 1
                     name = statement[back]
                     if isinstance(name, Token) and name.kind == "name" and name.text not in KEYWORDS:
-                        yield name.text, item.statements
+                        yield name.text, item.statements, number
 
     def find_drawing_functions(self):
         definitions = list(self.definitions())
+        streams = [self.streams_of(number) for number in range(len(self.files))]
         changed = True
         while changed:
             changed = False
-            for name, body in definitions:
+            for name, body, number in definitions:
+                self.streams = streams[number]
                 if name not in self.drawing and self.body_draws(body):
                     self.drawing.add(name)
                     changed = True
@@ -468,7 +521,8 @@ class Checker:
         """The reports: (path, line, text)."""
         self.find_drawing_functions()
         reports = []
-        for path, statements, lines in self.files:
+        for number, (path, statements, lines) in enumerate(self.files):
+            self.streams = self.streams_of(number)
             for statement in self.every_statement(statements):
                 draws = self.draws(statement)
                 for i, first in enumerate(draws):
@@ -496,10 +550,14 @@ def check_files(paths):
     for path, line, text in reports:
         print("%s:%d: %s" % (path, line, text))
     statements = sum(1 for _, s, _ in checker.files for _ in checker.every_statement(s))
-    draws = sum(len(checker.draws(statement)) for _, s, _ in checker.files
-                for statement in checker.every_statement(s))
+    draws, streams = 0, set()
+    for number, (_, file_statements, _) in enumerate(checker.files):
+        checker.streams = checker.streams_of(number)
+        streams |= checker.streams
+        draws += sum(len(checker.draws(statement))
+                     for statement in checker.every_statement(file_statements))
     print("%d files, %d statements, %d draws; streams: %s; functions and lambdas whose body "
-          "draws: %s" % (len(paths), statements, draws, ", ".join(sorted(checker.streams)) or "none",
+          "draws: %s" % (len(paths), statements, draws, ", ".join(sorted(streams)) or "none",
                          ", ".join(sorted(checker.drawing)) or "none"))
     if reports:
         print("FAIL: %d pairs of draws in an order that the compiler chooses, or that this check "

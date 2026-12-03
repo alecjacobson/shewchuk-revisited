@@ -11,6 +11,11 @@
       "text": "The same loosening where the bound is used, which no `static_assert` sees, and the comparisons themselves."
     },
     {
+      "id": "later",
+      "title": "Error bounds of stages B and C of orient3d, incircle and insphere",
+      "text": "PLACEHOLDER"
+    },
+    {
       "id": "guard",
       "title": "The guard of the first filter",
       "text": "Floors, ceilings and the mechanism of `src/filter_guard.h`, and where `src/predicates.cpp` applies them."
@@ -426,6 +431,97 @@
           "file": "src/filter_guard.h",
           "find": "return (a > bits_of(errbound)) & (a < infinity_bits);",
           "replace": "return (a < infinity_bits);"
+        }
+      ]
+    },
+    {
+      "id": "bound.orient3d.B.1024th",
+      "group": "later",
+      "description": "`orient3d` stage B: the error bound is 1/1024 of `o3derrboundB * permanent`",
+      "from": "PR #101",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "errbound = o3derrboundB * permanent;",
+          "replace": "errbound = 0x1p-10 * (o3derrboundB * permanent);"
+        }
+      ]
+    },
+    {
+      "id": "bound.orient3d.C.1024th",
+      "group": "later",
+      "description": "`orient3d` stage C: the error bound is 1/1024 of `o3derrboundC * permanent + resulterrbound * |det|`",
+      "from": "PR #101",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "errbound = o3derrboundC * permanent + resulterrbound * std::fabs(det);",
+          "replace": "errbound = 0x1p-10 * (o3derrboundC * permanent + resulterrbound * std::fabs(det));"
+        }
+      ]
+    },
+    {
+      "id": "bound.incircle.B.1024th",
+      "group": "later",
+      "description": "`incircle` stage B: the error bound is 1/1024 of `iccerrboundB * permanent`",
+      "from": "PR #101",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "errbound = iccerrboundB * permanent;",
+          "replace": "errbound = 0x1p-10 * (iccerrboundB * permanent);"
+        }
+      ]
+    },
+    {
+      "id": "bound.incircle.C.1024th",
+      "group": "later",
+      "description": "`incircle` stage C: the error bound is 1/1024 of `iccerrboundC * permanent + resulterrbound * |det|`",
+      "from": "PR #101",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "errbound = iccerrboundC * permanent + resulterrbound * std::fabs(det);",
+          "replace": "errbound = 0x1p-10 * (iccerrboundC * permanent + resulterrbound * std::fabs(det));"
+        }
+      ]
+    },
+    {
+      "id": "bound.insphere.B.1024th",
+      "group": "later",
+      "description": "`insphere` stage B: the error bound is 1/1024 of `isperrboundB * permanent`",
+      "from": "PR #101",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "errbound = isperrboundB * permanent;",
+          "replace": "errbound = 0x1p-10 * (isperrboundB * permanent);"
+        }
+      ]
+    },
+    {
+      "id": "bound.insphere.C.1024th",
+      "group": "later",
+      "description": "`insphere` stage C: the error bound is 1/1024 of `isperrboundC * permanent + resulterrbound * |det|`",
+      "from": "PR #101",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "errbound = isperrboundC * permanent + resulterrbound * std::fabs(det);",
+          "replace": "errbound = 0x1p-10 * (isperrboundC * permanent + resulterrbound * std::fabs(det));"
+        }
+      ]
+    },
+    {
+      "id": "bound.orient3d.B.half",
+      "group": "later",
+      "description": "`orient3d` stage B: the error bound is half of `o3derrboundB * permanent`",
+      "from": "PR #101",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "errbound = o3derrboundB * permanent;",
+          "replace": "errbound = 0.5 * (o3derrboundB * permanent);"
         }
       ]
     },
