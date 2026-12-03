@@ -44,6 +44,14 @@ set(nan_error "use of NaN is undefined behavior due to the currently enabled flo
 set(infinity_error
   "use of infinity is undefined behavior due to the currently enabled floating-point options")
 
+if(NOT KIND STREQUAL "gnu")
+  message(STATUS "SKIPPED: this test has no options for a compiler of kind '${KIND}'. MSVC has "
+    "none that says \"no value is a NaN or an infinity\" by itself: it is a part of /fp:fast, "
+    "which library.refuses_fast_math covers. clang-cl, and a compiler the project does not "
+    "know, are not tried")
+  return()
+endif()
+
 separate_arguments(flags NATIVE_COMMAND "${FLAGS}")
 separate_arguments(strict NATIVE_COMMAND "${STRICT}")
 if(SYSROOT)
@@ -57,18 +65,11 @@ file(MAKE_DIRECTORY "${WORK_DIR}")
 set(empty "${WORK_DIR}/empty.cpp")
 file(WRITE "${empty}" "")
 
-if(NOT KIND STREQUAL "gnu")
-  message(STATUS "SKIPPED: a compiler of kind '${KIND}' has no option that says \"no value is a "
-    "NaN or an infinity\" by itself (MSVC has it inside /fp:fast, which "
-    "library.refuses_fast_math covers; clang-cl is not tested)")
-  return()
-endif()
-
 # -Wno-error, behind every other flag, for the reason given in
 # CheckRefusesFastMath.cmake: a warning that the build's flags turn into an
 # error must not stop the compiler somewhere else. (It does not undo the
-# error that the library's guard asks for with a pragma: the last control
-# below would fail if it did, and the probed rows could not be refused.)
+# error that the library's guard asks for with a pragma: the rows for one of
+# clang's two options alone would not be refused if it did.)
 set(syntax_only -std=c++20 -fsyntax-only -Wno-error)
 set(SOURCE "${ROOT}/src/predicates.cpp")
 

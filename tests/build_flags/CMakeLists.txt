@@ -9,14 +9,15 @@
 #                                 infinity, behind the project's options and
 #                                 without them, and compiles with the same
 #                                 options in front of the project's
-#                                 (cmake/CheckRefusesFiniteMath.cmake). It
-#                                 also prints, for every option of the family,
-#                                 which predefined macros change and whether
-#                                 a guard stops the source. In every build.
+#                                 (cmake/CheckRefusesFiniteMath.cmake). In
+#                                 every build.
 #   build.flag_scan               -DSHEWCHUK_FLAG_SCAN=ON only: for every
-#                                 option of the family, one more build of the
-#                                 library with the option behind the
-#                                 project's, called on the corpus, on finite
+#                                 option of the family, which predefined
+#                                 macros change and whether a guard stops the
+#                                 source, and one more build of the library
+#                                 with the option behind the project's
+#                                 (cmake/FloatingPointOptionFacts.cmake has
+#                                 the list), called on the corpus, on finite
 #                                 inputs at both ends of the format and on
 #                                 inputs that are not finite, and compared
 #                                 with the shipped library, the exact oracle
