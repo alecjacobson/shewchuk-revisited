@@ -171,7 +171,10 @@
 // of them required a nonzero sign (a relation between two zeros cannot see a
 // flipped sign); how many compared two calls that were decided by different
 // stages of the library; and the transformations that were not exact for the
-// case and were therefore not applied. Which stage decided a call is asked of
+// case and were therefore not applied. (A translation is drawn axis by axis,
+// each axis left out one time in four. An attempt in which the draw left out
+// every axis is not among those: it is counted apart, with the attempts that
+// were applied.) Which stage decided a call is asked of
 // the test-only build, which reports the stage, the path and the integer tier
 // of the same call and must return the shipped library's value. It is asked
 // for every case itself and for every fourth comparison (every second of
@@ -437,6 +440,9 @@ enum Decider {
 };
 const char* const DECIDER_NAME[NUM_DECIDERS] = {"A0", "A0z", "A",  "Ar", "B",  "Bx", "C", "D", "I1",
                                                 "I2", "I3",  "I4", "I5", "Iw", "nf", "?", "-"};
+
+// The first filter: for orient2d its first test, in its three ways out.
+const Decider FIRST_FILTER[] = {DECIDER_A0, DECIDER_A0Z, DECIDER_A, DECIDER_AR};
 
 // Calls the test-only build of the library and reports what decided.
 Decider hooked_decider(Pred pred, const double* c, double* value) {
@@ -782,9 +788,13 @@ const long CONSTRUCTED_CASES[NUM_PREDS] = {2000, 1000, 1000, 400};
 // recorded here.
 //
 // They also depend on the corpus (tests/corpus.h). They were recorded for the
-// corpus whose hash is RECORDED_FOR_CORPUS; for another corpus they are not
-// compared, and the test says so. After a change of the generators, record
-// them again together with the hashes of corpus.h.
+// corpus whose hash is RECORDED_FOR_CORPUS, and with another corpus the test
+// FAILS and prints what to record, as the hashes of corpus.h themselves do:
+// after a change of the generators, record both again together. (The first
+// version left the comparison out for another corpus, printed "NOT COMPARED"
+// where ctest shows nothing of a passing test, and passed: a check that
+// switched itself off. recorded_inputs_failure() is the rule, and
+// self_test() holds it in place.)
 struct InputHashes {
   std::uint64_t cases, compared;
 };
@@ -795,6 +805,48 @@ const InputHashes RECORDED_INPUTS[NUM_PREDS] = {
     /* incircle */ {0x4f8445d1bd77c9bdull, 0xa632ac114cce1ac3ull},
     /* insphere */ {0x67f4256504ee0d76ull, 0xdf10c19fbd185d11ull},
 };
+
+// What is wrong with the inputs of one predicate in a run that must have the
+// recorded ones (the library, every relation, the quick tier), in words that
+// say what to do; empty if nothing is. `corpus` is the hash that
+// tests/corpus.h records for the corpus of the run, `found` the hashes of the
+// run. Hashes recorded for another corpus are a failure whatever the run
+// found: nothing was compared, and a test that passes then has not checked
+// what its name says.
+std::string recorded_inputs_failure(const char* predicate, std::uint64_t corpus,
+                                    std::uint64_t recorded_for_corpus, const InputHashes& found,
+                                    const InputHashes& recorded) {
+  const bool same = found.cases == recorded.cases && found.compared == recorded.compared;
+  if (corpus == recorded_for_corpus && same) return "";
+  char text[900];
+  if (corpus != recorded_for_corpus) {
+    std::snprintf(text, sizeof text,
+                  "%s: the recorded hashes of the inputs are those of another corpus "
+                  "(tests/corpus.h records %016llx for this tier, RECORDED_FOR_CORPUS is "
+                  "%016llx), so the inputs of this run were compared with nothing. If the "
+                  "generators were changed on purpose, record again, together with the hashes "
+                  "of tests/corpus.h: RECORDED_FOR_CORPUS = 0x%016llxull and RECORDED_INPUTS "
+                  "of %s = {0x%016llxull, 0x%016llxull}%s",
+                  predicate, static_cast<unsigned long long>(corpus),
+                  static_cast<unsigned long long>(recorded_for_corpus),
+                  static_cast<unsigned long long>(corpus), predicate,
+                  static_cast<unsigned long long>(found.cases),
+                  static_cast<unsigned long long>(found.compared),
+                  same ? " (the inputs of this predicate are the recorded ones)" : "");
+  } else {
+    std::snprintf(text, sizeof text,
+                  "%s: the inputs are not the recorded ones (cases %016llx, compared inputs "
+                  "%016llx; recorded %016llx and %016llx). Either the choices of the test "
+                  "depend on this build, which is a defect of the test, or the test or its "
+                  "cases were changed on purpose: then record the hashes of this run "
+                  "(RECORDED_INPUTS)",
+                  predicate, static_cast<unsigned long long>(found.cases),
+                  static_cast<unsigned long long>(found.compared),
+                  static_cast<unsigned long long>(recorded.cases),
+                  static_cast<unsigned long long>(recorded.compared));
+  }
+  return text;
+}
 
 // The four fixed calls whose sign include/shewchuk/predicates.h states in
 // words; each is +1.
@@ -870,7 +922,7 @@ class Driver {
   void anchors();
   void corpus();
   void constructed();
-  bool report(double seconds);
+  bool report(double corpus_seconds, double seconds);
 
  private:
   bool wanted(Pred pred) const { return options_.predicate < 0 || options_.predicate == pred; }
@@ -911,6 +963,13 @@ class Driver {
   Hash64 case_hash_[NUM_PREDS], compared_hash_[NUM_PREDS];
   // How often each permutation of the points was applied.
   long long permutation_uses_[NUM_PREDS][120] = {};
+  // The translations of the cases of a predicate, the zero families included.
+  struct Translations {
+    long long attempted = 0;  // times a translation was asked for
+    long long no_axis = 0;    // of those: the draw left out every axis, nothing to apply
+    long long not_found = 0;  // of those: no exact translation on the axes that were tried
+  };
+  Translations translations_[NUM_PREDS];
   // What decided the constructed cases themselves, per family.
   struct FamilyDeciders {
     std::string name;
@@ -1343,17 +1402,32 @@ Outcome Driver::exercise(Pred pred, const double* c, const Plan& plan, int zero_
         break;
       }
       case R_TRANSLATION: {
-        bool any = false;
+        // Each axis is left out one time in four, so that a case is also
+        // moved along one axis alone. When the draw leaves out every axis
+        // (one attempt in 16 in two dimensions, in 64 in three) there is
+        // nothing to apply, which says nothing about the case: counted
+        // apart from the attempts for which no exact translation was found
+        // on the axes that were tried.
+        bool tried = false, any = false;
         for (int a = 0; a < dim; a++) {
-          if (r.below(4) != 0) t.shift[a] = exact_shift(pred, c, a, r);
+          if (r.below(4) != 0) {
+            tried = true;
+            t.shift[a] = exact_shift(pred, c, a, r);
+          }
           any = any || t.shift[a] != 0.0;
         }
-        if (!any) {
-          // No exact translation was found for this case.
-          const int counted = zero_relation >= 0 ? zero_relation : R_TRANSLATION;
-          if (runs(counted)) tally(counted, pred).not_exact++;
-          return true;
+        const int counted = zero_relation >= 0 ? zero_relation : R_TRANSLATION;
+        if (runs(counted)) {
+          Translations& count = translations_[pred];
+          count.attempted++;
+          if (!tried) {
+            count.no_axis++;
+          } else if (!any) {
+            count.not_found++;
+            tally(counted, pred).not_exact++;
+          }
         }
+        if (!any) return true;
         break;
       }
       case R_COMPOSITE: {
@@ -1467,17 +1541,19 @@ void Driver::constructed() {
   });
 }
 
-bool Driver::report(double seconds) {
+bool Driver::report(double corpus_seconds, double seconds) {
   const bool is_library = subject_.has_deciders;
   std::vector<std::string> failures;
   auto fail = [&](const std::string& what) { failures.push_back(what); };
 
   std::printf("subject: %s (%s)\n", subject_.name, subject_.description);
   std::printf("corpus: %s, %ld cases per generator; %lld cases (%lld of them wide ones, with "
-              "fewer transformations), %lld calls compared, %.1f seconds\n\n",
+              "fewer transformations), %lld calls compared, %.1f seconds (the corpus %.1f, the "
+              "constructed cases %.1f)\n\n",
               options_.tier_name, options_.cases_per_generator,
               cases_[0] + cases_[1] + cases_[2] + cases_[3],
-              wide_cases_[0] + wide_cases_[1] + wide_cases_[2] + wide_cases_[3], calls_, seconds);
+              wide_cases_[0] + wide_cases_[1] + wide_cases_[2] + wide_cases_[3], calls_, seconds,
+              corpus_seconds, seconds - corpus_seconds);
   std::printf(
       "tested       comparisons of a returned sign with the sign the relation requires\n"
       "nonzero      of those, the required sign was +1 or -1\n"
@@ -1546,35 +1622,50 @@ bool Driver::report(double seconds) {
   }
 
   // The inputs must be the recorded ones: for the library, on the whole quick
-  // tier (every relation), and for the corpus the hashes were recorded for.
+  // tier (every relation). Hashes that were recorded for another corpus are
+  // a failure, not a comparison that is left out (recorded_inputs_failure()).
   const Tier* quick = find_tier("quick");
   const bool recorded_run = is_library && options_.relation < 0 && quick &&
                             options_.cases_per_generator == quick->cases_per_generator;
-  const bool recorded_corpus = quick && quick->corpus_hash == RECORDED_FOR_CORPUS;
   std::printf("\nHashes of the inputs%s:\n",
-              !recorded_run ? " (not compared: recorded for the library on the whole quick tier)"
-              : !recorded_corpus ? " (NOT COMPARED: the corpus of tests/corpus.h is not the one "
-                                   "they were recorded for; record them again)"
-                                 : " (must be the recorded ones)");
+              recorded_run ? " (must be the recorded ones)"
+                           : " (not compared: recorded for the library on the whole quick tier)");
   for (int p = 0; p < NUM_PREDS; p++) {
     if (!wanted(static_cast<Pred>(p))) continue;
-    const std::uint64_t cases = case_hash_[p].value(), compared = compared_hash_[p].value();
+    const InputHashes found = {case_hash_[p].value(), compared_hash_[p].value()};
     std::printf("    %-9s cases %016llx, compared inputs %016llx\n", PRED_NAME[p],
-                static_cast<unsigned long long>(cases), static_cast<unsigned long long>(compared));
-    if (recorded_run && recorded_corpus &&
-        (cases != RECORDED_INPUTS[p].cases || compared != RECORDED_INPUTS[p].compared)) {
-      char text[600];
-      std::snprintf(text, sizeof text,
-                    "%s: the inputs are not the recorded ones (cases %016llx, compared inputs "
-                    "%016llx; recorded %016llx and %016llx). Either the choices of the test "
-                    "depend on this build, which is a defect of the test, or the test or its "
-                    "cases were changed on purpose: then record the hashes of this run "
-                    "(RECORDED_INPUTS)",
-                    PRED_NAME[p], static_cast<unsigned long long>(cases),
-                    static_cast<unsigned long long>(compared),
-                    static_cast<unsigned long long>(RECORDED_INPUTS[p].cases),
-                    static_cast<unsigned long long>(RECORDED_INPUTS[p].compared));
-      fail(text);
+                static_cast<unsigned long long>(found.cases),
+                static_cast<unsigned long long>(found.compared));
+    if (!recorded_run) continue;
+    const std::string failure = recorded_inputs_failure(
+        PRED_NAME[p], quick->corpus_hash, RECORDED_FOR_CORPUS, found, RECORDED_INPUTS[p]);
+    if (!failure.empty()) fail(failure);
+  }
+
+  // The translations: what became of every attempt. Each one for which
+  // exact_shift() found an exact translation was applied and compared (one
+  // comparison of the translation relation, or of the zero family of the
+  // case): apply() checks every sum again, and the two must agree.
+  std::printf("\nTranslations, the zero families included: attempts; of them, every axis left "
+              "out by the draw (each axis one time in four: nothing to apply); no exact "
+              "translation found on the axes that were tried (the \"not exact\" of the table); "
+              "applied and compared\n");
+  for (int p = 0; p < NUM_PREDS; p++) {
+    const Pred pred = static_cast<Pred>(p);
+    const Translations& count = translations_[p];
+    if (count.attempted == 0) continue;
+    const long long found = count.attempted - count.no_axis - count.not_found;
+    long long compared = tally(R_TRANSLATION, pred).tested;
+    for (int kind = 0; kind < NUM_ZERO_KINDS; kind++) {
+      compared += tally(R_ZERO + kind, pred).made_by[R_TRANSLATION];
+    }
+    std::printf("    %-9s %lld attempts: %lld every axis left out, %lld none found, %lld "
+                "applied\n",
+                PRED_NAME[p], count.attempted, count.no_axis, count.not_found, compared);
+    if (found != compared) {
+      fail(std::string(PRED_NAME[p]) + ": exact_shift() found " + std::to_string(found) +
+           " exact translations and " + std::to_string(compared) +
+           " were applied and compared: the two checks of exactness disagree");
     }
   }
 
@@ -1621,8 +1712,25 @@ bool Driver::report(double seconds) {
         const Tally& t = tally(relation, static_cast<Pred>(p));
         if (t.tested == 0) continue;
         std::printf("%s, %s:\n", RELATION_NAME[relation], PRED_NAME[p]);
-        std::printf("    (the stage of the second call was asked for %lld of %lld comparisons)\n",
+        std::printf("    (the stage of the second call was asked for %lld of %lld comparisons",
                     t.stage_known, t.tested);
+        // Of those, the comparisons of two calls, and how many of them say
+        // nothing about what is behind the first filter (for orient2d: its
+        // first test), because it decided both calls.
+        long long two_calls = 0, both_first = 0;
+        for (int from = 0; from < NUM_DECIDERS; from++) {
+          if (from == DECIDER_NONE) continue;
+          for (int to = 0; to < NUM_DECIDERS; to++) two_calls += t.deciders[from][to];
+        }
+        for (const Decider from : FIRST_FILTER) {
+          for (const Decider to : FIRST_FILTER) both_first += t.deciders[from][to];
+        }
+        if (two_calls != 0) {
+          std::printf("; %lld of those are between two calls: the first filter decided both in "
+                      "%lld, different stages decided them in %lld",
+                      two_calls, both_first, t.other_decider);
+        }
+        std::printf(")\n");
         for (int from = 0; from < NUM_DECIDERS; from++) {
           bool any = false;
           for (int to = 0; to < NUM_DECIDERS; to++) {
@@ -1731,6 +1839,23 @@ bool self_test() {
   require(shewchuk_test_c_sign_not_finite() == NOT_FINITE && shewchuk::sign_not_finite == NOT_FINITE,
           "one value for 'not finite' in C and in C++");
 
+  // The recorded inputs: only the recorded hashes of the recorded corpus
+  // pass. For another corpus the comparison is not left out: it fails, and
+  // says which values to record.
+  const InputHashes recorded = {0x11, 0x22}, other_cases = {0x33, 0x22}, other_compared = {0x11, 0x33};
+  require(recorded_inputs_failure("p", 7, 7, recorded, recorded).empty(),
+          "the recorded inputs of the recorded corpus pass");
+  require(!recorded_inputs_failure("p", 7, 7, other_cases, recorded).empty() &&
+              !recorded_inputs_failure("p", 7, 7, other_compared, recorded).empty(),
+          "other cases, or other compared inputs, than the recorded ones are a failure");
+  require(!recorded_inputs_failure("p", 8, 7, recorded, recorded).empty() &&
+              !recorded_inputs_failure("p", 8, 7, other_cases, recorded).empty(),
+          "hashes recorded for another corpus are a failure, whatever the inputs of the run");
+  const std::string to_record = recorded_inputs_failure("p", 8, 7, other_cases, recorded);
+  require(to_record.find("RECORDED_FOR_CORPUS = 0x0000000000000008ull") != std::string::npos &&
+              to_record.find("{0x0000000000000033ull, 0x0000000000000022ull}") != std::string::npos,
+          "the failure for another corpus says which values to record");
+
   // for_each_case_of() streams what for_each_case() streams.
   std::vector<double> whole[NUM_PREDS], parts[NUM_PREDS];
   for_each_case(16, [&](const Generator& generator, const double* c) {
@@ -1820,9 +1945,7 @@ int main(int argc, char** argv) {
   driver.constructed();
   const double seconds =
       std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
-  std::printf("the corpus took %.1f seconds, the constructed cases %.1f\n", corpus_seconds,
-              seconds - corpus_seconds);
-  const bool ok = driver.report(seconds);
+  const bool ok = driver.report(corpus_seconds, seconds);
   std::printf("%s\n", ok ? "PASS" : "FAIL");
   return ok ? 0 : 1;
 }

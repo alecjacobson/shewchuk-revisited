@@ -749,6 +749,28 @@ shewchuk_add_test(negative_control.metamorphic_scale_1996
   --expect-violations)
 shewchuk_add_test(negative_control.metamorphic_negated
   test_metamorphic --cases-per-generator 300 --subject negated --expect-violations)
+# The cases and the choices of these tests come from deterministic streams,
+# and the recorded hashes of the inputs see two draws made in an order that
+# C++ leaves to the compiler only when two compilers choose differently. So
+# the sources are read for it (tools/check_draw_order.py): no statement of
+# them makes two draws from a stream whose order the language does not fix.
+# NEGATIVE CONTROL: the same check on snippets it must report, the two lines
+# that stood in these sources among them, and on snippets it must not. The
+# check reads text and builds nothing; without Python 3 the two tests are not
+# registered.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+  shewchuk_add_test(metamorphic.draw_order
+    "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check_draw_order.py"
+    "${CMAKE_CURRENT_SOURCE_DIR}/metamorphic_cases.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/metamorphic_cases.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/test_metamorphic.cpp")
+  shewchuk_add_test(negative_control.metamorphic_draw_order
+    "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check_draw_order.py" --self-test)
+else()
+  message(STATUS "Python 3 not found: metamorphic.draw_order and its negative control are "
+    "not registered")
+endif()
 if(SHEWCHUK_DEEP_TESTS)
   foreach(predicate orient2d orient3d incircle insphere)
     shewchuk_add_test(deep.library.metamorphic.${predicate}

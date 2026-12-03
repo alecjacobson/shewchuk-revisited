@@ -324,8 +324,12 @@ CaseFn integer_circle_side(Pred pred) {
       }
       default:  // anywhere within twice the radius
         for (int d = 0; d < dim; d++) {
-          offset[d] = r.range(-2 * sphere.reach, 2 * sphere.reach) * placement.multiple +
-                      r.range(-1, 1);
+          // Two statements: as the two operands of one sum the two draws
+          // would be made in an order that the compiler chooses
+          // (tools/check_draw_order.py reads these files for that).
+          const std::int64_t steps = r.range(-2 * sphere.reach, 2 * sphere.reach);
+          const std::int64_t unit = r.range(-1, 1);
+          offset[d] = steps * placement.multiple + unit;
         }
         break;
     }
