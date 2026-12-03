@@ -651,7 +651,7 @@ the `insphere` guard, the wide tier with 32 limbs).
 |---|---|---|
 | guard removed from the first filter of `orient3d`, `incircle`, `insphere` (1996 test, finite `det`) | **yes** | |
 | the coordinate test dropped from the guard of `orient3d` and `incircle` (floor kept, i.e. `D = 1`) | **yes** (spikes) | |
-| the test of the lifted coordinates dropped from the guard of `insphere` (floor kept, i.e. `D = 1`) | **no** in the quick tier; **yes** in the deep tier (the larger sample of the spikes) | in the quick tier, tests that were added later: a relation between two results of `insphere` is violated (`library.metamorphic.insphere`), and on a seed of the fuzz target the first filter is trusted beyond its error bound (`fuzz.seed_corpus`) |
+| the test of the lifted coordinates dropped from the guard of `insphere` (floor kept, i.e. `D = 1`) | **no** in the quick tier; **yes** in the deep tier (the larger sample of the spikes) | in the quick tier, tests that were added later: a relation between two results of `insphere` is violated (`library.metamorphic.insphere`), on three seeds of the fuzz target the first filter is trusted beyond its error bound (`fuzz.seed_corpus`), and the guard holds for lifted coordinates beyond the limit of the theorem (`library.filter_guard`, below) |
 | `orient3d`'s guard reads the x coordinates instead of z | **yes** (spikes) | |
 | `det` not required to be finite in the first filter | **yes** (NaN for finite input) | |
 | `orient2d`: window removed (any finite error bound) | **yes** | |
@@ -672,14 +672,15 @@ the `insphere` guard, the wide tier with 32 limbs).
 So the tests have teeth where a mechanism is missing or misdirected: every
 part of the guard and of the routing is needed for the suite to pass (the
 lift test of `insphere` for the deep tier of `library.input_domain` and, in
-the quick tier, for the two tests that were added later). They have none
+the quick tier, for three tests that were added later). They have none
 for the *values* of the thresholds. Guard floors more than 160 binary
 orders of magnitude lower than the proved ones, down to the smallest floor
 the bit arithmetic allows, still return the exact sign on every case
 tried; so do a window floor at 2^-1022, a window without a ceiling, and a
 domain without the margin for the error-bound constants. Those mutants fail
 only because the tests count how often each route is taken, or compare the
-route with their own copy of the constant, or require a seed for a route:
+route, or the guard itself, with their own copy of the constant, or require
+a seed for a route:
 that pins the constants, it does not justify them. And a count sees only
 what moves it far enough: the floor of the `insphere` guard lowered by 100
 moves no count of these tests below its threshold.

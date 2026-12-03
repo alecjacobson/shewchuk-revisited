@@ -465,6 +465,12 @@ when stage I declines, hence only inside the floating-point domain.
 |---|---|---|
 | A (A0 and A for `orient2d`), under its guard | The first filter's `det` is returned only if a guard on bit patterns holds. For `orient3d`, `incircle`, `insphere`: `det` is finite and the error bound is at least `2^-853 D`, `2^-852 D²`, `2^-683 D³`, with `D >= 1` a power of two that bounds the magnitudes of the coordinate differences that can amplify an underflowed value. For `orient2d`: `2^-600 <= errbound < 2^950`. Then `det`, `permanent` (`detsum`) and the error bound are bit for bit what arithmetic with an unbounded exponent range gives, and the 1996 claim for stage A applies. The same window covers stages B and C of `orient2d`. | [proofs/input-domain.md](proofs/input-domain.md), sections 3 and 4 |
 
+The floors and the powers of `D` are tied to their derivation by
+`static_assert`s. The code that applies the guard at run time is not
+evaluated by any of them; a test of that code on its own compares it with
+step 2 of Theorem 1, for every exponent an error bound can have
+(`library.filter_guard`, [testing.md](testing.md)).
+
 ### orient2d
 
 | Stage | Claim | Bound |
@@ -775,7 +781,10 @@ every non-finite call of the input-domain test, by `library.input_domain`.
   [proofs/input-domain.md](proofs/input-domain.md). The latter says which of
   its parts are proofs, which rest on a premise about the 1996 code that was
   established by reading it, and what the tests can and cannot show (a sign
-  test cannot validate a threshold: loosened guard floors pass every test).
+  test cannot validate a threshold: with a loosened guard floor every sign
+  the tests see is still exact, and the tests that fail are those that
+  restate the floor, count the calls per route or require a seed for a
+  route).
 - Established by test, on the corpus and on inputs constructed to need
   nearly all of each bound: at every evaluation of a first filter and of
   stages B and C of `orient2d`, the estimate is within what the error bound

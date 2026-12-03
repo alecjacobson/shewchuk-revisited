@@ -30,8 +30,8 @@ permissions:
 
 jobs:
   # The list is cut into as many parts as this matrix has entries. With 196
-  # mutants and the 97 tests of the quick tier a part of sixteen takes
-  # 16 to 33 minutes with clang: the unmutated tree is built and tested
+  # mutants and the 102 tests of the quick tier a part of sixteen takes
+  # 18 to 36 minutes with clang: the unmutated tree is built and tested
   # once per part (and once more with every static_assert disabled), a mutant
   # takes one to two minutes, and one that a static_assert stops about
   # twice that. (Twelve parts, which the list had when it was shorter and
