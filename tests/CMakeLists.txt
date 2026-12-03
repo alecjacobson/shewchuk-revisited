@@ -1096,3 +1096,9 @@ if(SHEWCHUK_DEEP_TESTS)
   shewchuk_add_test(deep.library.first_filter_forms test_first_filter_forms deep)
   set_tests_properties(deep.library.first_filter_forms PROPERTIES TIMEOUT 3600 LABELS deep)
 endif()
+
+# --- Source coverage of the shipped library: the tree the gate measures, the
+# list of what the quick tier does not execute, and the tests of the list and
+# of the script (tests/coverage/CMakeLists.txt). A block of its own, in a file
+# of its own.
+add_subdirectory(coverage)
