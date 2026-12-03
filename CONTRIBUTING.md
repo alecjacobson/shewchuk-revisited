@@ -21,6 +21,7 @@ the check can fail.
 | is meant to make something faster | [the benchmark rule](#the-benchmark-rule) |
 | rearranges code and changes no returned value | [refactoring only](#refactoring-only) |
 | changes the test generators, or is meant to change returned values | [the recorded hashes](#the-recorded-hashes) |
+| adds or changes a figure | [figures](#figures) |
 
 A change can be of several kinds; then each applies. `reference/predicates.c`
 is the pristine 1996 file and is never edited.
@@ -115,6 +116,20 @@ platform tested.
   needs its own justification.
 - A different hash on a new platform or compiler is a finding to report, not
   a number to update.
+
+## Figures
+
+A figure is two SVG files under `docs/img/`, `NAME-light.svg` and
+`NAME-dark.svg`, written by a tool from committed data and never edited by
+hand. Each of the two must be legible by itself on a page of any colour: it
+is drawn on an opaque surface of its own, its text has a contrast ratio of
+at least 4.5:1 against that surface and its marks at least 3:1. A page shows
+the figure through a `<picture>` element with a source for the dark and one
+for the light colour scheme. The test `bench.figures` checks all of this for
+every figure and every Markdown file
+([docs/benchmarking.md](docs/benchmarking.md#figures)). It cannot see a
+rendering: look at both files on a white and on a dark page before the pull
+request, and say in it what you looked at.
 
 ## Issues and pull requests
 
