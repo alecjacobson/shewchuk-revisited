@@ -62,11 +62,14 @@ level, on an Apple M4. "Near-degenerate" inputs are almost collinear,
 coplanar, cocircular or cospherical points, where the original falls back to
 its slow exact stages; "hardest cases" need its last stage.
 
+<p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/img/performance-dark.svg">
-  <img src="docs/img/performance-light.svg" width="840"
+  <source media="(prefers-color-scheme: light)" srcset="docs/img/performance-light.svg">
+  <img src="docs/img/performance-light.svg" width="872"
        alt="Bar chart: how many times faster this library is than the 1996 code, per predicate, workload and compiler. The numbers are tabulated in docs/benchmarking.md.">
 </picture>
+</p>
 
 Against other exact implementations (CGAL 6.2.1 `EPICK`, Geogram PCK,
 Indirect_Predicates, GeometricPredicates), measured the same way
