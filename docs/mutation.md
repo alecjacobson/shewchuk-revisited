@@ -675,10 +675,18 @@ stage, the thresholds at which it enters a tier and the dispatch that asks
 for them; the routing conditions; the carries, the sign handling and the
 conversion of the limb arithmetic; the wide tier's operations, the copies of
 its integers, and the labels and statistics of the checked build; stages B
-to D of `orient2d`, with the summation order of the stage-B estimate. It is
+to D of `orient2d`, with the summation order of the stage-B estimate; what a
+sign-returning function makes of the value of its predicate, and which
+predicate each calls. It is
 seeded with the mutants of
 [proofs/input-domain.md](proofs/input-domain.md), section 10, and of the
 pull requests #60, #71, #75, #76, #77 and #92, which were made by hand.
+
+The conversion of the sign-returning functions (`sign_of_result()`) is
+written in one way for clang and in another for GCC, and a run compiles one
+of them. The list has the mutants of clang's form, which the run of the
+table judges, and three of GCC's (`sign.gcc.*`), which that run cannot tell
+from the original: their notes say what a run with GCC made of them.
 
 What is not: stages B to D of `orient3d`, `incircle` and `insphere`, their
 constants (`o3derrboundB` and the like) and the expansion routines only they
