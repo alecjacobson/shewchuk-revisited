@@ -662,15 +662,17 @@ the `insphere` guard, the wide tier with 32 limbs).
 | wide tier replaced by tier 3 | **yes** | |
 | wide tier with 32 limbs in place of 33 | **yes**, or a crash before a test sees one | the mutant writes past its storage, so what it returns is not a property of the mutant: which tests see a wrong sign and which die depends on the build and has changed with the code around it ([mutation.md](../mutation.md)) |
 | floors of the guards of `orient3d` and `incircle` lowered by 100 (2^-953, 2^-952) | **no** | only a count: fewer than 100 "rechecked" calls of the predicate |
-| floor of the guard of `insphere` lowered by 100 (2^-783) | **no** | nothing in these two tests: 173 calls of `insphere` are still rechecked (339 with the true floor), and 100 are required. A test that was added later fails: two of the seeds of the fuzz target take another route (`fuzz.seed_corpus`) |
+| floor of the guard of `insphere` lowered by 100 (2^-783) | **no** | nothing in these two tests: 173 calls of `insphere` are still rechecked (339 with the true floor), and 100 are required. A test that was added later fails: seeds of the fuzz target take another route, and two of the routes that its corpus must reach have no seed then (`fuzz.seed_corpus`) |
 | floors lowered to 2^-1021, and to 2^-1022 | **no** | the same count |
 | `orient2d` window floor 2^-800, 2^-1000 or 2^-1022 instead of 2^-600 | **no** | the route check of `library.orient2d_first_test`, which restates the window; for the last two also a count |
 | `orient2d` window ceiling 2^1024 instead of 2^950 | **no** | the same route check |
 | floating-point domain: `d L >= -1074` instead of -914 (no margin for the error-bound constants) | **no** | the route check against the independent statement of the domain in `tests/width.h` |
 
 So the tests have teeth where a mechanism is missing or misdirected: every
-part of the guard and of the routing is needed for them to pass. They have
-none for the *values* of the thresholds. Guard floors more than 160 binary
+part of the guard and of the routing is needed for the suite to pass (the
+lift test of `insphere` for the deep tier of `library.input_domain` and, in
+the quick tier, for the two tests that were added later). They have none
+for the *values* of the thresholds. Guard floors more than 160 binary
 orders of magnitude lower than the proved ones, down to the smallest floor
 the bit arithmetic allows, still return the exact sign on every case
 tried; so do a window floor at 2^-1022, a window without a ceiling, and a
