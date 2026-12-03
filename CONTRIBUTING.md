@@ -22,6 +22,7 @@ the check can fail.
 | rearranges code and changes no returned value | [refactoring only](#refactoring-only) |
 | changes the test generators, or is meant to change returned values | [the recorded hashes](#the-recorded-hashes) |
 | moves a number of `tools/budgets.json`: the size of the library's code, a stack frame, what the header declares, an exported symbol | [the budgets](#the-budgets) |
+| adds or changes a figure | [figures](#figures) |
 
 A change can be of several kinds; then each applies. `reference/predicates.c`
 is the pristine 1996 file and is never edited.
@@ -148,6 +149,23 @@ change larger than its tolerance, in both directions.
   of `tools/budgets.json` is what the reviewer decides on.
 - A number that carries a note in that file ("not an accepted budget") is
   the state of the day, recorded so that it is seen. It is not a target.
+
+## Figures
+
+A figure is two SVG files under `docs/img/`, `NAME-light.svg` and
+`NAME-dark.svg`, written by a tool from committed data and never edited by
+hand. Each of the two must be legible by itself on a page of any colour: it
+is drawn on an opaque surface of its own, its text has a contrast ratio of
+at least 4.5:1 against that surface and its marks at least 3:1. A page shows
+the figure through a `<picture>` element with a source for the dark and one
+for the light colour scheme. The test `bench.figures` checks the surface,
+the two contrast ratios and the `<picture>` element, for every figure and
+every Markdown file; [docs/benchmarking.md](docs/benchmarking.md#figures)
+lists what it leaves unchecked. That a figure is what its tool writes is
+checked by a test of that tool (`bench.readme_chart`,
+`bench.comparator_table`): a new figure needs one of its own. No test sees a
+rendering: look at both files on a white and on a dark page before the pull
+request, and say in it what you looked at.
 
 ## Issues and pull requests
 
