@@ -4,9 +4,12 @@
     tools/fuzz_planted.py --work DIRECTORY [options] MUTANT...
     tools/fuzz_planted.py --table RESULT.json...
 
-MUTANT: ids of tools/mutants.json (shell wildcards allowed). For each one, a
-copy of the tree with the mutant applied is built as a fuzzing build
-(-DSHEWCHUK_BUILD_FUZZER=ON; docs/testing.md, "Fuzzing"), and then
+MUTANT: ids of tools/mutants.json or of tools/fuzz_planted.json (shell
+wildcards allowed). The second list holds defects that the first does not
+have: the error bounds of the filters behind the first one of orient3d,
+incircle and insphere. For each id, a copy of the tree with the defect
+applied is built as a fuzzing build (-DSHEWCHUK_BUILD_FUZZER=ON;
+docs/testing.md, "Fuzzing"), and then
 
   1. the checked-in seeds are replayed (fuzz_replay --seeds, which is what
      the test fuzz.seed_corpus runs): does the replay fail, on how many
@@ -24,13 +27,21 @@ per mutant, what the replay says, and for the fuzzer the number of runs that
 found the defect and the median of the seconds and of the executions they
 needed (a run that did not find it counts as longer than any that did).
 --shard I/N takes every N-th of the mutants named, from the I-th; --starts
-empty or --starts seeds leaves out the fuzzing runs of the other start;
---table prints the table of the records of several such runs and builds
-nothing.
+empty or --starts seeds leaves out the fuzzing runs of the other start, and
+--starts none all of them (the replay alone); --table prints the table of
+the records of several such runs and builds nothing.
+
+--require-violation makes it a check of the seed corpus: for every defect
+named, a seed must violate the property in the replay (that a required
+route has lost its seed is not enough), or the exit status is 1. --own-list
+names every defect of tools/fuzz_planted.json. The workflow runs both, with
+--starts none, on a pull request that changes the seeds.
 
 The working tree is never touched: the copy and the build are in the work
 directory, which must be a directory this script made, a new one or an
-empty one. Mutants that a static_assert stops are built with every
+empty one, and not the repository, a directory that contains it, or one
+inside it that git does not ignore (its files would be taken for files of
+the tree). Mutants that a static_assert stops are built with every
 static_assert disabled, as tools/mutation.py does, and marked so.
 
 The fuzzer reads its environment (tests/fuzz/fuzz_predicates.cpp):
@@ -41,8 +52,8 @@ Caps: --jobs (parallel compilations, default 4); one fuzzer process at a
 time, with -rss_limit_mb (--memory-limit-mb, default 1024) and at most
 --seconds (default 60) of fuzzing per run.
 
-Exit status: 0 done, 1 a build failed or the unmutated tree is not clean,
-2 usage.
+Exit status: 0 done; 1 a build failed, the unmutated tree is not clean, or
+(--require-violation) no seed violates the property for a defect; 2 usage.
 """
 import argparse
 import fnmatch
@@ -62,6 +73,7 @@ import mutation  # noqa: E402
 ROOT = os.path.dirname(HERE)
 MARKER = "made-by-fuzz_planted.py"
 SEEDS = os.path.join("tests", "fuzz", "corpus")
+PLANTED_FILE = os.path.join("tools", "fuzz_planted.json")
 UNMUTATED = "(unmutated)"
 
 
@@ -70,11 +82,59 @@ def fail(text, status=1):
     sys.exit(status)
 
 
-def claim(work):
-    """The work directory: one this script made, a new one or an empty one."""
-    work = os.path.realpath(work)
-    if mutation.contains(work, os.path.realpath(ROOT)):
-        fail(f"the work directory would contain the repository: {work}", 2)
+def load_planted(root=None):
+    """The defects that can be planted: the mutants of tools/mutants.json,
+    then the entries of tools/fuzz_planted.json, which have the form of a
+    mutant without a group. An id names one defect of the two lists."""
+    root = root or ROOT
+    planted = list(mutation.load_mutants(root)["mutants"])
+    with open(os.path.join(root, PLANTED_FILE), encoding="utf-8") as file:
+        data = json.load(file)
+    problems, seen = [], {mutant["id"] for mutant in planted}
+    for index, entry in enumerate(data.get("planted") or []):
+        name = entry.get("id", f"entry {index + 1}")
+        for key in ("id", "description", "edits"):
+            if not entry.get(key):
+                problems.append(f"{name}: no \"{key}\"")
+        for key in set(entry) - {"id", "description", "edits", "note"}:
+            problems.append(f"{name}: unknown key \"{key}\"")
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9._+-]*", str(entry.get("id", ""))):
+            problems.append(f"{name}: an id is made of letters, digits and . _ + -")
+        if name in seen:
+            problems.append(f"{name}: the id is used twice, here or in tools/mutants.json")
+        seen.add(name)
+        for number, edit in enumerate(entry.get("edits") or [], 1):
+            for key in ("file", "find", "replace"):
+                if not isinstance(edit.get(key), str) or (key != "replace" and not edit[key]):
+                    problems.append(f"{name}, edit {number}: no \"{key}\"")
+            for key in set(edit) - {"file", "find", "replace", "after", "before"}:
+                problems.append(f"{name}, edit {number}: unknown key \"{key}\"")
+            if edit.get("find") == edit.get("replace"):
+                problems.append(f"{name}, edit {number}: the replacement changes nothing")
+        planted.append(entry)
+    if problems:
+        fail(f"{PLANTED_FILE}:\n  " + "\n  ".join(problems))
+    return planted
+
+
+def claim(work, root=None):
+    """The work directory: one this script made, a new one or an empty one.
+    Not the repository, not a directory that contains it, and not one inside
+    it that git does not ignore: sync() copies every file that git tracks or
+    would track, and would take the copy and its builds for such files."""
+    work, root = os.path.realpath(work), os.path.realpath(root or ROOT)
+    if mutation.contains(work, root):
+        fail(f"the work directory may not be the repository or a directory that contains "
+             f"it: {work}", 2)
+    if mutation.contains(root, work):
+        inside = os.path.join(os.path.relpath(work, root), MARKER)
+        ignored = subprocess.run(["git", "-C", root, "check-ignore", "-q", "--", inside],
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode
+        if ignored != 0:
+            fail(f"the work directory is inside the repository and git does not ignore "
+                 f"it: {work}", 2)
+    if os.path.lexists(work) and (os.path.islink(work) or not os.path.isdir(work)):
+        fail(f"the work directory is not a directory: {work}", 2)
     if os.path.isdir(work) and os.listdir(work) and not os.path.isfile(os.path.join(work, MARKER)):
         fail(f"the work directory is not empty and this script did not make it: {work}", 2)
     os.makedirs(work, exist_ok=True)
@@ -310,8 +370,13 @@ def main():
     parser.add_argument("--out", default=None)
     parser.add_argument("--runs", type=int, default=3)
     parser.add_argument("--seconds", type=int, default=60)
-    parser.add_argument("--starts", default="empty,seeds", type=lambda text: text.split(","),
-                        help="where the fuzzing runs start: empty, seeds or both (the default)")
+    parser.add_argument("--starts", default="empty,seeds",
+                        help="where the fuzzing runs start: empty, seeds, both (the default: "
+                        "empty,seeds) or none (the replay of the seeds alone)")
+    parser.add_argument("--require-violation", action="store_true",
+                        help="exit with 1 unless a seed violates the property for every defect")
+    parser.add_argument("--own-list", action="store_true",
+                        help="also every defect of tools/fuzz_planted.json")
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--memory-limit-mb", type=int, default=1024)
     parser.add_argument("--sanitize", default="address,undefined")
@@ -336,14 +401,21 @@ def main():
         return
     if not options.work:
         fail("--work DIRECTORY is needed", 2)
+    options.starts = [] if options.starts == "none" else options.starts.split(",")
+    if any(start not in ("empty", "seeds") for start in options.starts):
+        fail("--starts takes empty, seeds, empty,seeds or none", 2)
 
-    mutants = mutation.load_mutants(ROOT)["mutants"]
+    mutants = load_planted()
     chosen = []
     for pattern in options.mutants:
         matching = [m for m in mutants if fnmatch.fnmatchcase(m["id"], pattern)]
         if not matching:
             fail(f"no mutant has an id like {pattern}", 2)
         chosen += [m for m in matching if m not in chosen]
+    if options.own_list:
+        # (A mutant of tools/mutants.json has a group; an entry of the other
+        # list may not have one.)
+        chosen += [m for m in mutants if "group" not in m and m not in chosen]
 
     if options.shard:
         match = re.fullmatch(r"(\d+)/(\d+)", options.shard)
@@ -416,6 +488,23 @@ def main():
     if not clean:
         fail("the unmutated tree is not clean: its replay fails or its fuzzing runs found "
              "something (see the first row)")
+    if options.require_violation:
+        unseen = unseen_by_the_seeds(records)
+        if unseen:
+            fail("no seed violates the property with: " + ", ".join(unseen))
+
+
+def unseen_by_the_seeds(records):
+    """The planted defects of `records` that no seed shows in the replay: it
+    passes, or it fails only because of what is required of the corpus as a
+    whole (a required route has no seed any more), or the defect was not
+    built. A seed shows a defect if it violates the property or a sanitizer
+    stops the replay on it."""
+    def shown(replay):
+        return replay["fails"] and (replay["violating"] > 0 or "Sanitizer" in replay["found"]
+                                    or "runtime error:" in replay["found"])
+    return [record["id"] for record in records
+            if record["id"] != UNMUTATED and not (record.get("replay") and shown(record["replay"]))]
 
 
 if __name__ == "__main__":

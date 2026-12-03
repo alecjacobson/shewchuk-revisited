@@ -58,8 +58,10 @@ struct Case {
 // subnormal range or would overflow (then it is the largest finite double of
 // that sign): the result is always some finite double, which is all that is
 // needed, because the oracle judges the call that comes out, whatever it is.
-// No edit but SPECIAL makes a coordinate non-finite, and no edit changes a
-// coordinate that is not finite, except by replacing it.
+// A coordinate that is not finite comes into a case through SPECIAL only (or
+// with the bit patterns of a RAW base). COPY_POINT, COPY_COORDINATE and
+// SWAP_POINTS can copy or move such a coordinate to another place, and
+// NEGATE_AXIS flips its sign; no other edit changes it.
 enum Operation {
   // The coordinate moved by `amount` representable doubles (units in the
   // last place, across zero and across binades).

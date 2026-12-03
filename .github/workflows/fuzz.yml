@@ -3,10 +3,21 @@ name: Fuzz
 # The fuzz target of tests/fuzz (docs/testing.md, "Fuzzing"): libFuzzer with
 # the exact oracle as the property, on hosted runners.
 #   * started by hand: `minutes` of fuzzing in every job;
-#   * on a pull request that changes the library, the fuzz target or this
-#     file: one minute in every job.
+#   * on a pull request that changes the library, what the fuzz target is
+#     built from, or this file: one minute in every job.
 # There is no schedule. A nightly or weekly run would be a `schedule:` entry
 # here; whether the repository should have one is its owner's decision.
+#
+# The seeds of the engine's random numbers (docs/testing.md, "On hosted
+# runners"). Every fuzzer process gets a seed of its own, made of a text, the
+# number of its job and its own number. The text is
+#   * started by hand: the id and the attempt of the run, so that no two runs
+#     make the same calls (with one fixed seed a second run of an unchanged
+#     target repeats the first, input for input, and adds nothing);
+#   * started by hand with the input `seed`: that text, which repeats the run
+#     that printed it;
+#   * on a pull request: the commit, so that a job that is run again repeats
+#     itself and every new commit is fuzzed with other calls.
 #
 # The jobs of this file are not part of the aggregate check of ci.yml (a job
 # can need jobs of its own workflow only). fuzz-planted.yml times the fuzzer
@@ -15,18 +26,39 @@ on:
   workflow_dispatch:
     inputs:
       minutes:
-        description: Minutes of fuzzing in every job (at most 120)
+        description: Minutes of fuzzing in every job (1 to 120)
         default: "30"
+      seed:
+        description: "Empty: seeds that no other run has had. Or the seed text that an earlier run printed, to repeat that run"
+        default: ""
       mutator:
         description: "The mutator: this target's structure-aware one, or the engine's own byte-level mutators (to compare with)"
         type: choice
         options: [custom, default]
         default: custom
   pull_request:
+    # The library, and what the fuzz target and its property are built from:
+    # the sources that the dependency files of a fuzzing build name
+    # (find build -name '*.o.d'), and the CMake files. A source that is added
+    # to the support library of the tests belongs in this list.
     paths:
       - "src/**"
       - "include/**"
       - "tests/fuzz/**"
+      - "tests/*.h"
+      - "tests/oracle.cpp"
+      - "tests/oracle_gmp.cpp"
+      - "tests/generators.cpp"
+      - "tests/implementations.cpp"
+      - "tests/delaunay.cpp"
+      - "tests/point_sets.cpp"
+      - "tests/predicate_tap.cpp"
+      - "tests/CMakeLists.txt"
+      - "tools/instrument_stages.cpp"
+      - "baseline/**"
+      - "reference/**"
+      - "cmake/**"
+      - "CMakeLists.txt"
       - ".github/workflows/fuzz.yml"
 
 # One run per branch and mutator: a run with the other mutator, to compare
@@ -48,7 +80,9 @@ jobs:
   fuzz:
     name: fuzz ${{ matrix.sanitize }}, from ${{ matrix.start }}
     runs-on: ubuntu-latest
-    # The fuzzing itself stops after `minutes`; this is for a job that hangs.
+    # The fuzzing itself stops after `minutes`, and the step that does it has
+    # a limit of its own, after which the steps behind it still run: this one
+    # is for a job that hangs elsewhere.
     timeout-minutes: 150
     strategy:
       fail-fast: false
@@ -59,10 +93,26 @@ jobs:
       MINUTES: ${{ inputs.minutes || '1' }}
       START: ${{ matrix.start }}
       JOB_INDEX: ${{ strategy.job-index }}
+      SEED_TEXT: ${{ inputs.seed || github.event.pull_request.head.sha || format('{0}.{1}', github.run_id, github.run_attempt) }}
       SHEWCHUK_FUZZ_MUTATOR: ${{ inputs.mutator || 'custom' }}
       ASAN_OPTIONS: quarantine_size_mb=16
       UBSAN_OPTIONS: print_stacktrace=1
     steps:
+      # Before anything is built: the number of minutes is a number, and one
+      # the limits of the job leave room for. (The text goes into shell
+      # arithmetic below, which must not be given anything else.)
+      - name: Check the inputs
+        run: |
+          case "$MINUTES" in
+            ''|0*|*[!0-9]*)
+              echo "::error::minutes must be a whole number from 1 to 120, not '$MINUTES'"
+              exit 1 ;;
+          esac
+          if [ "${#MINUTES}" -gt 3 ] || [ "$MINUTES" -gt 120 ]; then
+            echo "::error::minutes must be from 1 to 120, not $MINUTES"
+            exit 1
+          fi
+          echo "$MINUTES minutes per process; seed text: $SEED_TEXT"
       - uses: actions/checkout@v4
       - name: Configure
         run: >
@@ -78,6 +128,9 @@ jobs:
       - name: The checked-in seeds hold the property
         run: build/tests/fuzz/fuzz_replay --seeds tests/fuzz/corpus
       - name: Fuzz
+        # 120 minutes at most, and the time the processes need to end. A step
+        # that this stops has failed, and the steps below run.
+        timeout-minutes: 135
         run: |
           processes=$(nproc)
           seconds=$((MINUTES * 60))
@@ -88,9 +141,14 @@ jobs:
             mkdir -p "out/corpus-$i" "out/findings-$i"
             seeds=""
             if [ "$START" = seeds ]; then seeds=tests/fuzz/corpus; fi
+            # The seed of this process: a 32-bit checksum of the seed text,
+            # the job and the process (the engine takes 0 for "choose one").
+            seed=$(printf '%s' "$SEED_TEXT job $JOB_INDEX process $i" | cksum | cut -d ' ' -f 1)
+            if [ "$seed" = 0 ]; then seed=1; fi
+            echo "process $i: -seed=$seed"
             SHEWCHUK_FUZZ_ROUTES="out/routes-$i.txt" build/tests/fuzz/fuzz_predicates \
               "out/corpus-$i" $seeds "-max_total_time=$seconds" \
-              "-seed=$((1000 * (JOB_INDEX + 1) + i))" "-artifact_prefix=out/findings-$i/" \
+              "-seed=$seed" "-artifact_prefix=out/findings-$i/" \
               -print_final_stats=1 > "out/fuzz-$i.log" 2>&1 &
             pids="$pids $!"
           done
@@ -117,12 +175,15 @@ jobs:
         run: |
           {
             echo "### fuzz ${{ matrix.sanitize }}, from $START, $MINUTES minutes per process"
+            echo
+            echo "Seed text: \`$SEED_TEXT\`. To repeat this run, start the workflow by hand with it as the input \`seed\`."
             echo '```'
             total=0
             for log in out/fuzz-*.log; do
               runs=$(sed -n 's/^stat::number_of_executed_units: //p' "$log")
               rate=$(sed -n 's/^stat::average_exec_per_sec: *//p' "$log")
-              echo "$log: ${runs:-?} executions, ${rate:-?} per second; $(grep -a 'DONE\|Route table:' "$log" | tr '\n' ' ')"
+              seed=$(sed -n 's/^INFO: Seed: //p' "$log")
+              echo "$log: seed ${seed:-?}, ${runs:-?} executions, ${rate:-?} per second; $(grep -a 'DONE\|Route table:' "$log" | tr '\n' ' ')"
               total=$((total + ${runs:-0}))
             done
             echo "total: $total executions"

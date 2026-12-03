@@ -6,11 +6,13 @@
 //   cmake --build build-fuzz --target fuzz_predicates -j 4
 //   mkdir corpus
 //   build-fuzz/tests/fuzz/fuzz_predicates corpus tests/fuzz/corpus \
-//     -max_total_time=300 -rss_limit_mb=1024 -len_control=0
+//     -max_total_time=300 -rss_limit_mb=1024
 //
 // The first directory receives what the engine finds; the second, the
 // checked-in seeds, is only read. Without any directory the run starts from
-// nothing.
+// nothing. (No option about the length of the inputs is needed: for a target
+// with a custom mutator the engine does not start with short inputs, and its
+// limit of 4096 bytes holds every normal form from the first input on.)
 //
 // The input is a byte string that fuzz_case.h maps to a call; the property
 // is fuzz_property.h. A call that violates it is printed and the process
@@ -170,8 +172,11 @@ extern "C" std::size_t LLVMFuzzerCustomMutator(std::uint8_t* data, std::size_t s
   Case one = decode(data, size);
   mutate(one, random);
   if (normal_form_size(one.pred) <= max_size) return encode(one, data);
-  // The engine allows fewer bytes than the normal form has (it starts with
-  // short inputs): a generated base, and as many edits as fit.
+  // The engine allows fewer bytes than the normal form has: a generated
+  // base, and as many edits as fit. This happens only in a run that is given
+  // a -max_len below the largest normal form (121 bytes). By default the
+  // limit is 4096 bytes from the first input on: the engine's own growth of
+  // the length (-len_control) is off for a target with a custom mutator.
   if (max_size < GENERATOR_BASE_SIZE) return LLVMFuzzerMutate(data, size, max_size);
   const Pred pred = static_cast<Pred>(random.below(NUM_PREDS));
   const int family_index =

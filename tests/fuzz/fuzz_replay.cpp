@@ -45,7 +45,8 @@
 //     domain and the stages of 1996);
 //   * the seeds come close to the error bounds: for each recorded filter a
 //     seed needs at least the share of REQUIRED_SHARE of the filter's bound;
-//   * the corpus stays small: at most 200 files and 100 KB.
+//   * the corpus stays small: at most MAX_SEEDS files and MAX_SEED_BYTES
+//     bytes. The run prints how much of both is used.
 //
 // Exit status: 0 passed, 1 failed, 2 usage.
 #include <algorithm>
@@ -72,7 +73,12 @@ using namespace shewchuk_test;
 
 namespace {
 
-const std::size_t MAX_SEEDS = 200, MAX_SEED_BYTES = 100 * 1024;
+// How large the seed corpus may get before someone has to decide that it
+// may: a limit, not a target. The corpus is meant to stay at about 200 files
+// (one or two calls per route, and the findings); the limit leaves room for
+// findings, so that a call on which the fuzzer stopped can become a seed
+// without a change of this file.
+const std::size_t MAX_SEEDS = 256, MAX_SEED_BYTES = 100 * 1024;
 
 using Bytes = std::vector<std::uint8_t>;
 
@@ -451,13 +457,17 @@ int main(int argc, char** argv) {
   if (seeds) {
     CHECK(not_normal == 0);
     CHECK(duplicates == 0);
+    std::printf("the seed corpus: %zu of at most %zu files, %zu of at most %zu bytes\n",
+                files.size(), MAX_SEEDS, total_bytes, MAX_SEED_BYTES);
     if (files.size() > MAX_SEEDS || total_bytes > MAX_SEED_BYTES) {
-      std::printf("THE SEED CORPUS IS TOO LARGE: at most %zu files and %zu bytes\n", MAX_SEEDS,
-                  MAX_SEED_BYTES);
+      std::printf("THE SEED CORPUS IS TOO LARGE: at most %zu files and %zu bytes (MAX_SEEDS and "
+                  "MAX_SEED_BYTES of tests/fuzz/fuzz_replay.cpp)\n",
+                  MAX_SEEDS, MAX_SEED_BYTES);
     }
     CHECK(files.size() <= MAX_SEEDS);
     CHECK(total_bytes <= MAX_SEED_BYTES);
     CHECK(missing_routes(tally) == 0);
+    bool too_far = false;
     for (int p = 0; p < NUM_PREDS; p++) {
       for (int index = 0; index < NUM_RECORDED_FILTERS; index++) {
         if (tally.largest_needs[p][index] < REQUIRED_SHARE[p][index]) {
@@ -465,9 +475,20 @@ int main(int argc, char** argv) {
                       "needs %.6f\n",
                       REQUIRED_SHARE[p][index], PRED_NAME[p], "ABC"[index],
                       tally.largest_needs[p][index]);
+          too_far = true;
         }
         CHECK(tally.largest_needs[p][index] >= REQUIRED_SHARE[p][index]);
       }
+    }
+    if (too_far) {
+      // Each of these requirements rests on one seed, which was found for
+      // the filter as it computes now.
+      std::printf("(If no seed violates the property: either that filter's error bound has "
+                  "grown, or the filter computes its estimate in another way than when the "
+                  "seed `...-closest-to-the-bound-of-...` was found, and the seed no longer "
+                  "comes as close. Then the seed is replaced: fuzz again, take the new "
+                  "`closest-to-the-bound` file of `fuzz_replay --select`, and set "
+                  "REQUIRED_SHARE to what it reaches. docs/testing.md, \"The seed corpus\".)\n");
     }
   }
   return finish(seeds ? "the seed corpus holds the property and takes the routes required of it"

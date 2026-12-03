@@ -29,6 +29,20 @@ shewchuk_add_test(fuzz.seed_corpus fuzz_replay --seeds "${fuzz_seed_corpus}")
 shewchuk_add_test(negative_control.fuzz_property
   fuzz_replay --subject reference --expect-violations "${fuzz_seed_corpus}")
 
+# The script that plants defects and times the fuzzer on them
+# (tools/fuzz_planted.py): what it refuses as a work directory, that the
+# defects of its own list (tools/fuzz_planted.json) still apply to the source,
+# and what it counts as a seed that shows a defect. It builds nothing and runs
+# no fuzzer; that is the workflow "Fuzz, planted defects". The script needs
+# git and a POSIX system, and so does this test.
+find_package(Python3 COMPONENTS Interpreter)
+find_package(Git QUIET)
+if(Python3_FOUND AND Git_FOUND AND NOT WIN32)
+  add_test(NAME fuzz.planted_tool COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/test_fuzz_planted.py")
+  set_tests_properties(fuzz.planted_tool PROPERTIES TIMEOUT 120)
+endif()
+
 if(SHEWCHUK_BUILD_FUZZER)
   # The engine is libFuzzer, which comes with clang (not with Apple's).
   if(NOT CMAKE_CXX_COMPILER_ID STREQUAL "Clang" OR MSVC)
