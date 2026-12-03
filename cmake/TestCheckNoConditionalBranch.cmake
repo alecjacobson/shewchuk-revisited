@@ -1,4 +1,5 @@
 # cmake -DSCRIPT=<CheckNoConditionalBranch.cmake> -DFIXTURES=<directory>
+#       [-DWORK=<directory for the texts this script derives>]
 #       -P TestCheckNoConditionalBranch.cmake
 #
 # The control of CheckNoConditionalBranch.cmake: runs it on disassemblies
@@ -11,6 +12,11 @@
 # a call, on arm64 and on x86, as objdump and as dumpbin print them), and on
 # nothing else. No compiler and no disassembler runs here, so the control is
 # the same on every platform.
+#
+# Three texts are not a compiler's: this script derives them from a fixture
+# by one replacement each, where the question is what the check makes of a
+# text that differs from the compiler's in one instruction (the cases of the
+# stack protector's check, below).
 
 cmake_minimum_required(VERSION 3.20)
 
@@ -96,6 +102,67 @@ expect("MSVC, x64, the chain, the branch on the parity flag allowed: caught" 1
   "shewchuk_orient3d_sign (jbe jbe jne)"
   "-DDISASSEMBLY=${FIXTURES}/msvc-x64-chain.txt" "-DFUNCTIONS=shewchuk_orient3d_sign"
   -DARCH=AMD64 "-DALLOW=jp" ${release})
+
+# The check of the stack protector's guard, which stands between the
+# conversion and the return where GCC inlines a predicate with a protected
+# frame into its sign-returning function (the first filter of insphere, on
+# x86-64 and on 32-bit x86). It is not counted, and the script says how many
+# it left out. The branch on the parity flag in front of it is counted as
+# everywhere, and nothing else passes in its company: the same text with one
+# instruction changed is caught, where the comparison in front of the jne
+# reads another place than the guard, where another condition stands behind
+# the guard's comparison, and where the jne is not the next instruction.
+set(guard_note "checks of the stack protector's guard, which are not counted: 1")
+expect("GCC 15, x86-64, the check of the stack protector behind the conversion: passes" 0
+  "no conditional branch in the conversion of shewchuk_insphere_sign"
+  "-DDISASSEMBLY=${FIXTURES}/gcc-x86-64-stack-protector.txt" "-DFUNCTIONS=shewchuk_insphere_sign"
+  -DARCH=x86_64 "-DALLOW=jp" ${release})
+expect("GCC 15, x86-64, the check of the stack protector: said to be left out" 0 "${guard_note}"
+  "-DDISASSEMBLY=${FIXTURES}/gcc-x86-64-stack-protector.txt" "-DFUNCTIONS=shewchuk_insphere_sign"
+  -DARCH=x86_64 "-DALLOW=jp" ${release})
+expect("GCC 15, x86-64, the check of the stack protector, nothing allowed: the branch on the parity flag caught, and it alone" 1
+  "conditional branches in the conversion of shewchuk_insphere_sign (jp):"
+  "-DDISASSEMBLY=${FIXTURES}/gcc-x86-64-stack-protector.txt" "-DFUNCTIONS=shewchuk_insphere_sign"
+  -DARCH=x86_64 ${release})
+expect("GCC 15, 32-bit x86, the check of the stack protector behind the conversion: passes" 0
+  "no conditional branch in the conversion of shewchuk_insphere_sign"
+  "-DDISASSEMBLY=${FIXTURES}/gcc-i386-stack-protector.txt" "-DFUNCTIONS=shewchuk_insphere_sign"
+  -DARCH=i686 "-DALLOW=jp" ${release})
+expect("GCC 15, 32-bit x86, the check of the stack protector: said to be left out" 0 "${guard_note}"
+  "-DDISASSEMBLY=${FIXTURES}/gcc-i386-stack-protector.txt" "-DFUNCTIONS=shewchuk_insphere_sign"
+  -DARCH=i686 "-DALLOW=jp" ${release})
+if(NOT WORK)
+  set(WORK "${CMAKE_CURRENT_BINARY_DIR}")
+endif()
+file(MAKE_DIRECTORY "${WORK}")
+file(READ "${FIXTURES}/gcc-x86-64-stack-protector.txt" protected)
+# derive(<file> <text of the fixture> <its replacement>): the fixture with
+# that text, which must stand in it exactly once, replaced.
+function(derive name old new)
+  string(FIND "${protected}" "${old}" first)
+  string(FIND "${protected}" "${old}" last REVERSE)
+  if(first EQUAL -1 OR NOT first EQUAL last)
+    message(FATAL_ERROR "the fixture does not hold '${old}' exactly once: ${name} cannot be derived")
+  endif()
+  string(REPLACE "${old}" "${new}" derived "${protected}")
+  file(WRITE "${WORK}/${name}" "${derived}")
+endfunction()
+derive(not-the-guard.txt "sub    %fs:0x28,%rdx" "sub    0x28(%rsp),%rdx")
+derive(another-condition.txt "\tjne    4da7b <" "\tja     4da7b <")
+derive(not-the-next-instruction.txt "\n   4da42:\t75 37 "
+  "\n   4da41:\t90                   \tnop\n   4da42:\t75 37 ")
+expect("a jne behind a comparison that does not read the guard: caught" 1
+  "conditional branches in the conversion of shewchuk_insphere_sign (jne):"
+  "-DDISASSEMBLY=${WORK}/not-the-guard.txt" "-DFUNCTIONS=shewchuk_insphere_sign"
+  -DARCH=x86_64 "-DALLOW=jp" ${release})
+expect("another condition behind the comparison of the guard: caught" 1
+  "conditional branches in the conversion of shewchuk_insphere_sign (ja):"
+  "-DDISASSEMBLY=${WORK}/another-condition.txt" "-DFUNCTIONS=shewchuk_insphere_sign"
+  -DARCH=x86_64 "-DALLOW=jp" ${release})
+expect("a jne that is not the instruction behind the comparison of the guard: caught" 1
+  "conditional branches in the conversion of shewchuk_insphere_sign (jne):"
+  "-DDISASSEMBLY=${WORK}/not-the-next-instruction.txt" "-DFUNCTIONS=shewchuk_insphere_sign"
+  -DARCH=x86_64 "-DALLOW=jp" ${release})
 
 # What is not judged is reported as skipped, with what was found.
 expect("a compiler that is not judged: skipped, the branches named" 0

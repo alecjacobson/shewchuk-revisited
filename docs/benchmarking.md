@@ -2573,7 +2573,14 @@ conditional branch between a floating-point comparison and the return behind
 it, and none in front of a return that no comparison precedes). It judges
 where the form is known to have no branch on the sign: clang on every
 target and GCC from version 16 on arm64 must have no conditional branch
-there, GCC from version 15 on x86 none but the one on the parity flag. On
+there, GCC from version 15 on x86 none but the one on the parity flag. One
+conditional branch is never counted, because it is not on the sign: the
+check of the stack protector, a `jne` directly behind the instruction that
+compares the guard (`sub %fs:0x28`, on 32-bit x86 `%gs:0x14`), which is
+taken when the stack was overwritten. GCC 15 on x86 has it between the
+conversion and the return of `shewchuk_insphere_sign()` since it inlines
+the first filter of `insphere` there (the filter of issue #89, whose frame
+is protected); the script says how many such checks it left out. On
 every other leg (GCC 13 on arm64, MSVC, an unoptimized build) it prints what
 it found and reports itself as skipped, not as passed.
 `negative_control.sign_without_branch` runs the same script on
@@ -2581,7 +2588,12 @@ disassemblies whose verdict is known (`cmake/sign_branch_fixtures/`: what
 Apple clang 21, GCC 16, GCC 15 and MSVC 19 made of these functions with the
 conversion as it is and with the chain that it was), on every leg: the
 chain must be caught as each of them translated it, also where it is
-branches only behind the inlined predicate, and nothing else may be.
+branches only behind the inlined predicate, and nothing else may be. The
+check of the stack protector must pass as GCC 15 wrote it for x86-64 and
+for 32-bit x86, and the same text with one instruction changed must be
+caught: a `jne` behind a comparison that does not read the guard, another
+condition behind the comparison of the guard, a `jne` that is not the next
+instruction.
 `bench.tools_unit` (`tools/test_bench_tools.py`) feeds
 `tools/bench_rounds.py` made-up processes with known disturbances: the test
 across rounds must find exactly those, `--from-raw` must reproduce a file or

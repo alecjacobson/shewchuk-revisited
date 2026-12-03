@@ -51,6 +51,21 @@
 # one, on the parity flag (jp), which only a NaN takes and which is
 # therefore not a branch on the sign.
 #
+# The check of the stack protector is never counted. A function with a
+# protected frame compares the guard with its copy on the stack before it
+# returns and branches to the call of __stack_chk_fail if they differ: on
+# x86, `sub %fs:0x28,<register>` (32-bit: `%gs:0x14`; also with xor or cmp)
+# and `jne` as the next instruction. Where a compiler inlines a predicate
+# with such a frame into its sign-returning function, that pair stands
+# between the conversion and the return (GCC 15 on x86, with the first filter
+# of insphere). The branch is taken when the stack was overwritten and at no
+# other time: it is not a branch on the sign, and it is recognized only as
+# that pair, a `jne` directly behind an instruction that reads the guard. A
+# conditional branch behind any other instruction, and any other conditional
+# branch behind that one, is counted as before. (No such pair is known for
+# arm64 in the builds that are judged; one would be counted, and the check
+# would fail and print it.)
+#
 # Every function is printed, so that the log of a run shows what the
 # compiler made of it.
 #
@@ -81,6 +96,7 @@ if(ARCH MATCHES "^(aarch64|arm64|ARM64)$")
   set(jump_regex "^(b|br)$")
   set(call_regex "^(bl|blr)$")
   set(return_regex "^ret$")
+  set(guard_regex "")
   set(token_regex "[ \t](b\\.[a-z]+|bc\\.[a-z]+|cbz|cbnz|tbz|tbnz|fcmpe?|fccmpe?|b|br|bl|blr|ret)[ \t\n]")
 elseif(ARCH MATCHES "^(x86_64|AMD64|amd64|x64|i[3-6]86|x86|X86)$")
   set(branch_regex "^(j[a-z]+|loop[a-z]*)$")
@@ -88,7 +104,13 @@ elseif(ARCH MATCHES "^(x86_64|AMD64|amd64|x64|i[3-6]86|x86|X86)$")
   set(jump_regex "^jmp[a-z]?$")
   set(call_regex "^call[a-z]?$")
   set(return_regex "^ret[a-z]?$")
-  set(token_regex "[ \t](j[a-z]+|loop[a-z]*|v?u?comisd|v?cmp[a-z]*sd|call[a-z]?|ret[a-z]?)[ \t\n]")
+  # The check of the stack protector's guard, as one token: the instruction
+  # that compares the guard (the operand %fs:0x28, or %gs:0x14 on 32-bit
+  # x86), the bytes objdump may print on a line of their own behind it, and
+  # the jne of the next instruction.
+  set(guard_regex "^(sub|xor|cmp)[a-z]?[ \t]+%(fs:0x28|gs:0x14),")
+  set(guard_token "(sub|xor|cmp)[a-z]?[ \t]+%(fs:0x28|gs:0x14),[^\n]*\n([ \t]*[0-9a-f]+:[ \t]*([0-9a-f][0-9a-f] )+[ \t]*\n)?[^\n]*[ \t]jn[ez]")
+  set(token_regex "[ \t](${guard_token}|j[a-z]+|loop[a-z]*|v?u?comisd|v?cmp[a-z]*sd|call[a-z]?|ret[a-z]?)[ \t\n]")
 else()
   message(STATUS "SKIPPED: no branch patterns are defined for the architecture '${ARCH}'")
   return()
@@ -182,12 +204,17 @@ function(judge symbol text found_variable understood_variable)
   string(REGEX MATCHALL "${token_regex}" tokens " ${text}\n")
   set(returns 0)
   set(conversions 0)
+  set(guard_checks 0)     # checks of the stack protector's guard: not counted
   set(found "")
   set(in_conversion OFF)  # a floating-point comparison stands in this piece
   set(in_front "")        # the conditional branches of the piece in front of it
   set(behind "")          # and behind it
   foreach(token IN LISTS tokens)
     string(STRIP "${token}" mnemonic)
+    if(guard_regex AND mnemonic MATCHES "${guard_regex}")
+      math(EXPR guard_checks "${guard_checks} + 1")
+      continue()
+    endif()
     if(mnemonic MATCHES "${return_regex}")
       math(EXPR returns "${returns} + 1")
       if(in_conversion)
@@ -220,9 +247,13 @@ function(judge symbol text found_variable understood_variable)
   if(count EQUAL 0)
     set(kinds "none")
   endif()
+  set(guard_text "")
+  if(guard_checks GREATER 0)
+    set(guard_text "; checks of the stack protector's guard, which are not counted: ${guard_checks}")
+  endif()
   message(STATUS "${symbol}: ${returns} returns, ${conversions} of them behind a floating-point "
     "comparison; conditional branches between a comparison and its return, or in front of a "
-    "return without one: ${count} (${kinds})")
+    "return without one: ${count} (${kinds})${guard_text}")
   set(${found_variable} "${found}" PARENT_SCOPE)
   if(conversions EQUAL 0)
     set(${understood_variable} OFF PARENT_SCOPE)

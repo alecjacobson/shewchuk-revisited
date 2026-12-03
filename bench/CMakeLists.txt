@@ -336,6 +336,10 @@ endif()
 #   GCC from 16 on, arm64     no conditional branch
 #   GCC from 15 on, x86       none but the one on the parity flag (jp), which
 #                             only a NaN takes: not a branch on the sign
+# The check of the stack protector's guard (a jne behind the comparison of
+# the guard, in front of the return of a function with a protected frame) is
+# not counted with any compiler: GCC on x86 has it behind the conversion of
+# shewchuk_insphere_sign(), into which it inlines the first filter.
 # Not judged, and reported as skipped with what was found: GCC before 16 on
 # arm64 and before 15 on x86, which make branches on the sign or on zero of
 # the form they are given, as they did of the chain; and every other
@@ -394,6 +398,7 @@ endif()
 add_test(NAME negative_control.sign_without_branch COMMAND "${CMAKE_COMMAND}"
   "-DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/CheckNoConditionalBranch.cmake"
   "-DFIXTURES=${PROJECT_SOURCE_DIR}/cmake/sign_branch_fixtures"
+  "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/sign_branch_derived"
   -P "${PROJECT_SOURCE_DIR}/cmake/TestCheckNoConditionalBranch.cmake")
 set_tests_properties(negative_control.sign_without_branch PROPERTIES TIMEOUT 120)
 
