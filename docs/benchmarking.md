@@ -392,6 +392,12 @@ tools/placement_scan.py --build-dir build --where all --pads 0:64:4
 tools/placement_scan.py --build-dir build --no-run --pred all   # the addresses only
 ```
 
+Every placement is one more copy of `bench_predicates`, about 1 MB, in
+`placement-scan/` of the build directory (64 MB for the first command
+above). The copies stay there, because `tools/compare_revs.py --binary-a`
+can then measure one placement against another build;
+`--discard-binaries` deletes them when the scan is done.
+
 ### What was found
 
 On the Apple M4, with Apple clang 21, LLVM 22 and GCC 16 (issue #88). The
@@ -425,13 +431,13 @@ of it could move its rows by 20%.
   | 33 | 5.02 | 5.02 |
 
   So 16 instructions are one run or two, and 32 are two or three, depending
-  on the entry modulo 8, and 31 are two anywhere (15 and 16: only the first
-  run of a function can start in the middle of a pair). A function of 17 to
-  31 instructions is two runs at every entry, which is the case of the
-  first test. The model is for code that the front end limits: functions of
-  47 and of 48 instructions took 5.36 cycles, and 5.52 or 6.02, which no
-  count of runs gives (about ten instructions per cycle, the loop's
-  included).
+  on the entry modulo 8, and 31 are two anywhere (15 and 16: a full run
+  ends on a multiple of 8, so in straight-line code only the first can
+  start 4 bytes past one). A function of 17 to 31 instructions is two runs
+  at every entry, which is the case of the first test. The model is for
+  code that the front end limits: functions of 47 and of 48 instructions
+  took 5.36 cycles, and 5.52 or 6.02, which no count of runs gives (about
+  ten instructions per cycle, the loop's included).
 - **A 4 KiB boundary inside the test makes it three runs**, five cycles,
   unless it cuts the test into two parts of at most 16 instructions. With
   the entry moved in steps of one instruction (Apple clang; LLVM 22 emits
@@ -487,21 +493,21 @@ of it could move its rows by 20%.
 definition, GCC and clang). A 4 KiB boundary can then only stand a multiple
 of 64 bytes behind the entry, where a run ends anyway. An alignment of 32
 would not do: that is GCC's slow placement above. With the entry aligned,
-at 64 placements over a 4 KiB period per compiler (the fastest of three
-processes; the medians read up to 0.2 higher at single placements, at a
-load average of 7 to 10):
+at 33 placements over a 4 KiB period per compiler (32 with LLVM 22): 128
+bytes apart, and the one that puts a 4 KiB boundary inside the test, 64
+bytes behind the entry. Medians of four processes per placement:
 
 | | `uniform` | `stage_A0` | `stage_A` | `mix_easy` |
 |---|--:|--:|--:|--:|
-| Apple clang 21 | 4.10 to 4.12 | 4.11 to 4.17 | 4.11 to 4.14 | 5.38 to 5.47 |
-| LLVM 22 | 4.11 to 4.12 | 4.11 to 4.13 | 4.11 to 4.13 | 5.42 to 5.52 |
-| GCC 16 | 4.31 to 4.32 | 4.31 to 4.36 | 4.31 to 4.34 | 5.60 to 5.63 |
+| Apple clang 21 | 4.11 to 4.13 | 4.11 to 4.13 | 4.11 to 4.13 | 5.41 to 5.49 |
+| LLVM 22 | 4.11 to 4.13 | 4.11 to 4.13 | 4.11 to 4.15 | 5.44 to 5.49 |
+| GCC 16 | 4.31 to 4.33 | 4.31 to 4.34 | 4.31 to 4.33 | 5.61 to 5.63 |
 
-(These 64 placements were measured on a build in which the other seven
-public functions were aligned as well. With only this one aligned, 33 and
-32 placements of the two clangs, among them the one with a 4 KiB boundary
-inside the test, gave 4.11 to 4.13 on `uniform` and 4.11 to 4.14 on
-`stage_A0` and `stage_A`, the fastest of four processes.)
+The fastest process of every placement read 4.11 on `uniform` with the two
+clangs and 4.31 with GCC, and the placement with the boundary inside the
+test read 4.11 and 4.31 like the others. (An earlier scan of 64 placements
+per compiler, on a build in which the other seven public functions were
+aligned as well, read the same.)
 
 Only that function, for two reasons. The first filters of the other three
 predicates do not need it (above). And an aligned function in the middle of
@@ -522,20 +528,40 @@ filters and the `_sign` functions behind it move by that much. No
 instruction of the library changed (every function of its object was
 compared, with the three compilers).
 
-`shewchuk_orient2d_sign()` contains a copy of the test (the compilers
-inline it) and is not aligned. The harness does not measure the `_sign`
-functions, so its placements were not scanned.
+**What is promised** is one address: with GCC and clang, the out-of-line
+function `shewchuk_orient2d` starts on a multiple of 64. The attribute is
+in the source, so that holds for a consumer's flags (`-O0`, `-Os`,
+`-falign-functions=1`, `-ffunction-sections`, link-time optimization:
+`library.entry_alignment_lto`), and `library.entry_alignment` reads the
+addresses in a linked program. **What is not promised:**
 
-The attribute is in the source, so it holds for a consumer's flags (`-O0`,
-`-Os`, `-falign-functions=1`, `-ffunction-sections`, link-time
-optimization: `library.entry_alignment_lto`), and `library.entry_alignment`
-reads the addresses in a linked program. MSVC has no such attribute and
-nothing changes there. A build instrumented with clang's
-`-fsanitize=function` (part of `-fsanitize=undefined` in LLVM 22) has the
-entry 8 bytes behind the boundary, where the sanitizer puts a signature.
-Only the M4 was measured: whether another processor has such a rule is not
-known, and the hosted x86-64 measurements of this page were taken without
-the alignment.
+- **A copy of the test that is not that function.** A link-time optimizer
+  that sees the caller and the library together may inline the first test
+  into the caller. In a project that adds this one with
+  `add_subdirectory()` and sets `CMAKE_INTERPROCEDURAL_OPTIMIZATION=ON`,
+  Apple clang 21 and LLVM 22 (`-flto=thin`) did: a loop that counts the
+  positive results of `shewchuk_orient2d()` then has no call in it (32
+  instructions with the test inlined), while the function itself stands on
+  a 64-byte boundary and that loop never calls it. Where such a loop lies
+  is the caller's, and the alignment decides nothing about it. GCC 16
+  (`-flto=auto`) kept the call in the same program.
+- **`shewchuk_orient2d_sign()`**, which contains its own copy of the test
+  (the compilers inline it) and is not aligned. The harness does not
+  measure the `_sign` functions; a separate loop around it did, with the
+  4 KiB boundary 0 to 40 instructions behind its entry and at four places
+  far from it (Apple clang, the library without the alignment, uniform
+  input): 22.8 to 23.7 cycles per call, the highest with the boundary one
+  instruction behind the entry, while the value form in the same programs
+  took 4.15. With that compiler the function branches on the sign of the
+  result, which nothing can predict on random input; next to that, the
+  placement moves it by about 4%. Not a reason to align it.
+- **MSVC**, which has no such attribute: nothing changes there.
+- **A build instrumented with clang's `-fsanitize=function`** (part of
+  `-fsanitize=undefined` in LLVM 22): the entry lies 8 bytes behind the
+  boundary, where the sanitizer puts a signature.
+- **Other processors.** Only the M4 was measured: whether another one has
+  such a rule is not known, and the hosted x86-64 measurements of this page
+  were taken without the alignment.
 
 ### When a before/after measurement needs a scan
 
@@ -547,6 +573,35 @@ the alignment.
   on a 4-byte boundary with the two clangs and now starts 56 bytes later.)
   It does move everything behind the place where the library's code grew or
   shrank: see the last three points.
+- **With the two clangs the attribute also fixes where the library starts
+  in a 64-byte line**, and rows of the slow stages depend on that by 1% to
+  2%. The text of the library's object used to be aligned to 4 bytes, so a
+  link put it at one of 16 instruction slots; with one function aligned to
+  64 bytes, the text of the whole object is. The library of the revision
+  before the alignment, linked at each of the 16 slots (LLVM 22, three
+  processes each):
+  `orient2d/degenerate_lattice` takes 25.62 to 25.67 cycles where the
+  library starts on a multiple of 16 bytes, and 25.57 to 25.63, 25.46 to
+  25.50 and 25.39 to 25.42 where it starts 4, 8 and 12 bytes past one;
+  `orient2d/stage_Bx` 23.33 to 23.41 on a multiple of 8 and 23.28 to 23.30
+  otherwise; the `incircle` rows of the integer stage between 72.6 and
+  73.9 with no such order; `insphere` on degenerate input 223 to 225 at 14
+  slots and 227 to 229 at two. Apple clang shows the same order for
+  `orient2d/degenerate_lattice` (25.66 to 25.72 down to 25.41 to 25.56) and
+  73.0 to 74.4 for `incircle/degenerate_lattice`. A link used to draw one
+  of the slots; now every link has the first, which is a slow one for some
+  rows and a fast one for others (slow for `orient2d/degenerate_lattice`
+  with both compilers, near the top for `incircle` with LLVM 22, the
+  fastest for `incircle/degenerate_lattice` with Apple clang). A comparison
+  across the revision that brought the alignment therefore shows
+  differences that are no change of the code. Against the revision before
+  it as that happened to be linked, `orient2d/degenerate_lattice` reads
+  0.8% to 1.0% higher with both clangs, and the `incircle` rows of the
+  integer stage 0.4% to 0.9% higher with LLVM 22 and 0.4% to 1.1% lower
+  with Apple clang and with GCC. With the two clangs, whose library has the
+  same bytes with and without the attribute, the earlier library linked at
+  the new address shows these differences against itself as linked, and
+  none against the aligned library on any of the 50 rows.
 - **A change of the harness, or of anything linked in front of
   `bench/kernel.cpp`**, moves the timed loop. If the first-test rows of
   `orient2d` (`uniform`, `stage_A0`, `stage_A`, and with them `mix_easy`,
@@ -592,7 +647,19 @@ the alignment.
 - A scan must hold the machine as a measurement does. The tool marks cells
   whose processes disagree by more than 3% and prints, per workload, the
   range of the medians and of the fastest process of each placement. On a
-  busy machine trust the second.
+  busy machine trust the second, or scan with `--cell chunk-median`: a
+  process then counts with the median of its kept chunks instead of their
+  total, and a few disturbed chunks among the kept ones do not move a
+  median. With four threads spinning next to a scan of 17 placements of the
+  aligned library (Apple clang, three processes each), the totals read 4.11
+  to 4.35 on `uniform` and 4.11 to 4.58 on `stage_A`, with 22 of the 51
+  cells of the three first-test workloads marked, and the median chunks
+  read 4.11 at every placement on all three. For a workload whose calls
+  all take the same path (`uniform`, `stage_A0`, `stage_A`) the median
+  chunk is the total of a quiet machine. For a mixture it is another number
+  than the harness reports (rule 6 of the protocol: the chunks differ in
+  cost), good for comparing placements with each other and for nothing
+  else.
 
 ## The baseline
 
