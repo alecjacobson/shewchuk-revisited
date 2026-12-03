@@ -69,6 +69,8 @@ Tests of the library (`src/predicates.cpp`):
 | `library.orient2d_forced_stages` | every stage of `orient2d` on every case: stage D as the sole decider returns the oracle's sign; stages B, Bx and C, which the force-stage switch of the test-only build makes see every case, decide only with the oracle's sign and stay within what their error bounds allow, and the first test and stages B and C report "would decide" exactly if the estimate and the bound they recorded pass the comparison. Outside the floating-point domain, where no stage is entitled to decide, stage D alone is wrong on about half of the cases |
 | `library.orient2d_stage_b_estimate` | stage B of `orient2d` returns the double that the 1996 `orient2dadapt()` returns on inputs for which adding the four components of its expansion in the other order gives a different one. Only a forced stage B sees such inputs: behind a first test that did not certify, the expansion has at most two nonzero components, which the test also checks |
 | `library.input_domain` | **the exact sign for every finite input.** See below |
+| `library.filter_guard` | the guard of the first filter of `orient3d`, `incircle` and `insphere` at run time, on its own: `holds()` and `holds_for_squares()` of `src/filter_guard.h`, called directly, return what step 2 of Theorem 1 of [proofs/input-domain.md](proofs/input-domain.md) says the guard is. The statement is made on the exponents of the doubles, without the bit arithmetic of the header, and with the floors and the powers of D of the proof's table restated: the guard is never true for an error bound below the floor; never true with a coordinate at or beyond 2^(j - 1) or a lifted coordinate at or beyond 2^(2j - 1), which is all the theorem needs of the two functions; true wherever the header says it is, so that the guard is not stricter than the one that was derived; and the same whatever the position of a value among the arguments. For every exponent an error bound can have, each with four fractions, and for the smallest and the largest double of the eight binades around the limit: 5.4 million evaluations, and no call of a predicate. `third(q)` is floor(q / 3) for every q an exponent field can give, which the header asserts at compile time. No `static_assert` evaluates the two functions, and the tests that call the predicates have no input on which a limit that is one binade too high returns a wrong sign ([mutation.md](mutation.md)) |
+| `negative_control.filter_guard` | those checks ARE failed by five wrong guards, each made of the header's functions by handing them a wrong argument, and each by exactly the checks it is wrong about: a floor one binary order of magnitude lower is true below the floor and beyond the limit; a power of D one lower, and values halved before the guard sees them (a limit one binade too high), are true beyond the limit; a floor one higher, and values doubled (a limit one binade too low), refuse what the header's guard accepts |
 | `library.fp_environment.<mode>` | what the predicates do when the caller has changed the floating-point environment, one test per mode: `default`, `round_up`, `round_down`, `round_toward_zero`, `flush_to_zero`, `denormals_are_zero`, `flush_to_zero_and_denormals_are_zero`. The integer stage called alone is exact in every mode; the 1996 code is caught returning wrong signs under directed rounding; six fixed known-wrong calls are pinned, among them one per predicate that returns the opposite nonzero sign under flush-to-zero. A mode this test has no way to set on the platform is reported as skipped; a mode it sets and that does not show is a failure on x86, arm64 and MSVC for x86-64. See [below](#the-floating-point-environment) |
 | `library.fp_environment_function.<what>` | `shewchuk_fp_environment()`, the exported function that reports the floating-point environment of the calling thread, returns exactly the bits of the environment it is called in, and 0 before and after: one test per environment, set by the code of the test above. `default`; the six other modes of the test above; `traps` (each exception made to trap, and all of them); `alternate_handling` (arm64: `FPCR.FIZ`, `FPCR.AH`, `FPCR.NEP`); `combined` (a rounding mode, flush-to-zero and a trap at once); `register_rounding` (the rounding mode changed by one write to the control register, in the function that asks: on x86 `MXCSR` alone, without the x87 control word); `threads` (two threads in different environments at the same time). The function writes nothing (the thread's control and status registers are the same before and after each call, made once with every exception flag raised and once with none raised), and the environment is the default one again afterwards. An environment the test cannot set on the platform is reported as skipped; one it sets and that does not show is a failure where the way of setting it is known to work. See [below](#the-function-that-reports-the-environment) |
 | `library.fp_environment_function.portable` | the same for the code that the function is on a target whose control register the library cannot read (`src/fp_environment.cpp` compiled a second time, with `SHEWCHUK_FP_ENVIRONMENT_PORTABLE`): it never returns 0, always sets `SHEWCHUK_FP_UNKNOWN`, and sets the rounding bit where the rounding mode is not the default |
@@ -86,7 +88,7 @@ Tests of the library (`src/predicates.cpp`):
 | `negative_control.metamorphic_negated` | the library with every sign negated violates the four fixed calls whose sign the header states, and no relation between two calls: that is the limit of what such relations can see |
 | `metamorphic.draw_order` | no statement of the sources of those tests (`tests/metamorphic_cases.h`, `tests/metamorphic_cases.cpp`, `tests/test_metamorphic.cpp`) makes two draws from a random stream in an order that C++ leaves to the compiler: two operands of an operator, two arguments of a call. The recorded hashes see such a pair only where two compilers choose differently. `tools/check_draw_order.py` reads the text; registered where there is Python 3. See [Relations that need no oracle](#relations-that-need-no-oracle). (`tests.draw_order`, below, reads these three files too, among all the others) |
 | `negative_control.metamorphic_draw_order` | that check reports each of 39 snippets it must report (the two lines that stood in those sources among them, and the statements that stood in `tests/test_integer_stage.cpp`, `tests/test_input_domain.cpp`, `tests/search_filter_extremes.cpp` and `tests/fuzz/fuzz_case.cpp`), none of 35 whose order is fixed, most of them written in the sources, fails on 3 that it cannot read, and on four sets of files takes a name for a stream only where it is declared as one or in a file that includes the declaration, knows a function whose body draws by its name in another file, and knows the second stream class |
-| `tests.draw_order` | the same check for every C++ source of the tests and of the benchmarks: no statement of `tests/*.cpp`, `tests/*.h`, `tests/fuzz/` and `bench/` (the directories are read when the test runs, 77 files now) makes two draws from a random stream in an order that C++ leaves to the compiler. See [The order of random draws](#the-order-of-random-draws) |
+| `tests.draw_order` | the same check for every C++ source of the tests and of the benchmarks: no statement of `tests/*.cpp`, `tests/*.h`, `tests/fuzz/` and `bench/` (the directories are read when the test runs, 78 files now) makes two draws from a random stream in an order that C++ leaves to the compiler. See [The order of random draws](#the-order-of-random-draws) |
 | `negative_control.tests_draw_order` | that check, on the same files and two statements planted among them (two draws in two arguments of one call; one stream handed to both operands of a sum), reports those two statements and nothing else |
 | `library.symbols` | the library exports the four `shewchuk_` predicates, each in its two forms, `shewchuk_fp_environment`, and nothing else (9 symbols) |
 | `library.entry_alignment` | `shewchuk_orient2d()` starts on a 64-byte boundary in a linked program: the test reads the address the function has in its own process, for the shipped library and for the three test-only builds of the same source (four placements, because without the attribute a linker still puts one entry in 16 on such a boundary, one in 4 with GCC). Not exactness: where that entry lies decided whether a call takes four cycles or five ([benchmarking.md](benchmarking.md#link-placement)). Skipped where the compiler has no attribute that aligns a function (MSVC) and in a sanitizer build, which may put data of its own in front of a function's entry |
@@ -201,7 +203,9 @@ What it requires:
   of every family.
 
 What these tests cannot do is validate the guard's thresholds; see the
-mutation table in [proofs/input-domain.md](proofs/input-domain.md).
+mutation table in [proofs/input-domain.md](proofs/input-domain.md). That
+the code applies the thresholds as the proof states them is the subject of
+a test that makes no call of a predicate, `library.filter_guard`.
 
 ## The floating-point environment
 
@@ -1657,8 +1661,10 @@ on an exact tie (`cmp.orient2d.A.strict`, `.B.strict`, `.C.strict`,
 `cmp.filter.nonstrict`), and six that are wrong and not found:
 `const.ccwerrboundA.ulp`, `const.resulterrbound.half`,
 `bound.orient2d.C.no-result-term`, `const.splitter`, `guard.limit.one-binade`
-and `guard.limit.squares.one-binade`. Other tests kill the first four of
-those; the two guard limits are held by the proof alone.
+and `guard.limit.squares.one-binade`. Other tests kill all six. For the two
+guard limits that is a test which was added later and calls no predicate:
+`library.filter_guard` compares the guard itself with the statement of the
+proof. No input of a predicate that tells them from the true guard is known.
 
 ### The error bounds that have no record
 
@@ -1860,8 +1866,9 @@ what its mutator makes: the generator families and edits of them.
   tiers in `tests/width.h`, the window of `orient2d` in
   `tests/hooked_filters.h`), the fuzzer makes calls exactly at it, and a
   limit that is off by one is a route that is not allowed, within seconds.
-  The guards of the first filters of `orient3d`, `incircle` and `insphere`
-  have no such second statement. A guard that leaves out the size of the
+  For the guards of the first filters of `orient3d`, `incircle` and
+  `insphere` the property has no such second statement. A guard that leaves
+  out the size of the
   coordinates, or takes too small a power of it, lets an estimate through
   that is beyond its error bound, and the fuzzer finds such a call within
   ten seconds (also for `incircle` and `insphere`, where the quick tier has
@@ -1869,9 +1876,11 @@ what its mutator makes: the generator families and edits of them.
   that is too low by 100 binary orders of magnitude it does not find, and
   neither a limit for the coordinates that is one binade too generous: no
   call it made realizes the worst case of the derivation. The seeds notice
-  such a floor only in so far as a seed then takes another route. Those
-  constants are held by the proof
-  ([proofs/input-domain.md](proofs/input-domain.md), section 10).
+  such a floor only in so far as a seed then takes another route. The
+  values of those constants are held by the proof
+  ([proofs/input-domain.md](proofs/input-domain.md), section 10); that the
+  code applies them as the proof states is checked without a call of a
+  predicate, by `library.filter_guard`.
 - **The shipped object code.** The fuzzer runs builds of the library with
   sanitizers and coverage counters (one without sanitizers, still with the
   counters), on x86-64 Linux in the workflow. What it finds there the seeds

@@ -104,8 +104,16 @@ BEGIN, END = "<!-- mutation-table:begin -->", "<!-- mutation-table:end -->"
 # (WRONG_RESULT_MARKS). A record of version 2 lists such a test as failed
 # without a wrong result.
 HARNESS_VERSION = 3
-# Files that take no part in the build or in a test the harness runs: a
-# change to them leaves recorded results valid.
+# Files that take no part in the build of the library and of the tests: a
+# change to them leaves the recorded results of the mutants valid. A test
+# that the harness runs may still read one of them (ci.all_legs reads the
+# workflow under .github/, fuzz.planted_tool the list of mutants and this
+# file). No mutant of src/ changes what such a test says, but a change to
+# the file can make it fail on the unmutated tree, and it would then "kill"
+# every mutant that is judged afterwards. So the record that the unmutated
+# tree passes its tests is kept under a digest of every file of the tree,
+# these included (Scratch.load_state): after a change to any of them the
+# tests of the unmutated tree are run again before a mutant is judged.
 NOT_BUILT_PREFIXES = ("docs/", ".github/")
 NOT_BUILT_FILES = (MUTANTS_FILE, "tools/mutation.py", "tools/test_mutation.py")
 # The work directory: the file that says the harness made it, the file that
@@ -158,7 +166,9 @@ WRONG_RESULT_MARKS = (
     # relations left out fill at most four of the twelve: if any other
     # relation is violated, a line of it is printed. The lines are not
     # printed by the negative controls (--expect-violations).
-    (r"^VIOLATION of (?!interfaces,|not-finite,)[a-z/-]+, in ",
+    # (The name of a relation is read up to its comma, whatever characters a
+    # later relation has in its name.)
+    (r"^VIOLATION of (?!interfaces,|not-finite,)[^,\n]+, in ",
      (("tests/test_metamorphic.cpp",
        "VIOLATION of %s, in %s, case %lld of %s, after %lld calls: %s returned sign %d "),
       ("tests/test_metamorphic.cpp", "if (t.violations > 2 || reports_.size() >= 12) return;"),
@@ -178,11 +188,13 @@ WRONG_RESULT_MARKS = (
     # The property names the first of its checks that fails, and the checks
     # of the shipped library's sign come first. (The negative control of the
     # replay words its wrong signs differently: they are the 1996 code's.)
-    (r"^(?:\S+: )?PROPERTY VIOLATED: (?:"
+    # (The name of the seed's file may hold any character, and the line may
+    # end with a carriage return.)
+    (r"^(?:[^\n]*: )?PROPERTY VIOLATED: (?:"
      r"WRONG SIGN: the library's value does not have the exact sign|"
      r"WRONG SIGN from the build with the portable limb arithmetic|"
      r"the coordinates are finite and the library returns a value that is not|"
-     r"the sign-returning function does not return the exact sign)$",
+     r"the sign-returning function does not return the exact sign)\r?$",
      (("tests/fuzz/fuzz_property.cpp", 'std::fprintf(out, "PROPERTY VIOLATED: %s\\n'),
       ("tests/fuzz/fuzz_replay.cpp", 'std::printf("%s: ", path.filename().string().c_str());'),
       ("tests/fuzz/fuzz_property.cpp",
@@ -609,10 +621,11 @@ def takes_part_in_build(file):
                 file in NOT_BUILT_FILES)
 
 
-def tree_digest(root, files):
+def tree_digest(root, files, every_file=False):
+    """A digest of the files that take part in the build, or of every file."""
     digest = hashlib.sha256()
     for file in files:
-        if takes_part_in_build(file):
+        if every_file or takes_part_in_build(file):
             with open(os.path.join(root, file), "rb") as handle:
                 data = handle.read()
             digest.update(f"{file}\0{len(data)}\0".encode() + data)
@@ -655,6 +668,8 @@ class Scratch:
             raise UsageError(f"files of the tree lie in the work directory {self.work}: "
                              + ", ".join(inside[:3]))
         self.tree = tree_digest(self.root, self.files)
+        # What the tests of the unmutated tree were run on: every file.
+        self.whole_tree = tree_digest(self.root, self.files, every_file=True)
         os.makedirs(self.logs, exist_ok=True)
         self.ready = {}
 
@@ -789,19 +804,22 @@ class Scratch:
                 state = json.load(file)
         except (OSError, ValueError):
             return {}
-        same = state.get("tree") == self.tree and state.get("configuration") == self.configuration()
+        same = (state.get("tree") == self.tree and state.get("whole_tree") == self.whole_tree
+                and state.get("configuration") == self.configuration())
         return state if same else {}
 
     def save_state(self, state):
-        state.update(tree=self.tree, configuration=self.configuration())
+        state.update(tree=self.tree, whole_tree=self.whole_tree,
+                     configuration=self.configuration())
         with open(self.state_file + ".part", "w", encoding="utf-8") as file:
             json.dump(state, file, indent=1)
         os.replace(self.state_file + ".part", self.state_file)
 
     def prepare(self, kind):
         """Configures and builds the unmutated tree in the build directory of
-        that kind and requires every test to pass (once per tree and
-        configuration; a later run trusts the record). Returns the record:
+        that kind and requires every test to pass (once per state of the
+        tree, every file of it, and configuration; a later run trusts the
+        record). Returns the record:
         {"passed": [names, in ctest's order], "skipped": [...], "object": sha256}."""
         if kind in self.ready:
             return self.ready[kind]
@@ -1357,7 +1375,7 @@ def render(data, document):
         f"| &nbsp;&nbsp;of those, no wrong result seen, but a test crashed | {len(killed_crash)} |",
         "| &nbsp;&nbsp;of those, neither (another value, another route, a count, a seed that "
         "is required for a route, a restated constant, a filter beyond its error bound on a "
-        f"call whose sign is right, a check of the integer stage on its own) | "
+        f"call whose sign is right, a check of the guard or of the integer stage on its own) | "
         f"{len(killed) - len(killed_wrong) - len(killed_crash)} |",
         f"| not killed by any test | {len(alive)} |",
         f"| &nbsp;&nbsp;of those, stopped by a `static_assert` | {len(alive_stopped)} |",

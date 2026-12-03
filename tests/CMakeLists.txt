@@ -1076,3 +1076,29 @@ else()
   message(STATUS "Python 3 not found: tests.draw_order and its negative control are not "
     "registered")
 endif()
+
+# --- The guard of the first filter at run time (test_filter_guard.cpp) --------
+# holds() and holds_for_squares() of src/filter_guard.h turn the error bound
+# of a first filter into a limit for the coordinates. The static_asserts of
+# the header check the constants of the guard against their derivation; they
+# do not evaluate that code, and a test that calls the predicates sees a
+# wrong step in it only on an input that the suite does not have
+# (docs/mutation.md). The test calls the two functions directly, for every
+# exponent an error bound can have and for values on both sides of the limit,
+# and compares the verdict with step 2 of Theorem 1 of
+# docs/proofs/input-domain.md, stated on the exponents of the doubles. A
+# block of its own; it depends on nothing below it and builds no library.
+#   library.filter_guard            the guard holds only where the theorem
+#                                   needs it to (not below the floor, not
+#                                   with a value at or beyond the limit),
+#                                   and wherever the header says it does
+#   negative_control.filter_guard   those checks ARE failed by five wrong
+#                                   guards, made of the header's functions by
+#                                   handing them a wrong floor, a wrong power
+#                                   of D, or values that are halved or
+#                                   doubled: each by the checks it is wrong
+#                                   about, and by no other
+add_executable(test_filter_guard test_filter_guard.cpp)
+target_link_libraries(test_filter_guard PRIVATE shewchuk_test_support)
+shewchuk_add_test(library.filter_guard test_filter_guard)
+shewchuk_add_test(negative_control.filter_guard test_filter_guard --expect-violations)

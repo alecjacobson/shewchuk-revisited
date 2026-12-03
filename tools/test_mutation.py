@@ -166,6 +166,36 @@ class WorkDirectory(TemporaryTree):
         again.sync()
         self.assertEqual(self.files_of(again.source), self.tree)
 
+    def test_the_unmutated_tree_is_tested_again_after_a_change_to_any_file(self):
+        # The list of mutants and the pages take no part in the build, so the
+        # recorded results of the mutants stay valid when they change. But a
+        # test that the harness runs may read them (fuzz.planted_tool reads
+        # the list), and a change that makes it fail on the unmutated tree
+        # must not be read as a kill of every mutant: the record "the
+        # unmutated tree passes its tests" is not trusted any more.
+        work = os.path.join(self.temp, "work")
+        record = {"passed": ["a.test"], "skipped": [], "object": "0"}
+        first = self.scratch(work)
+        first.save_state({"normal": record})
+        first.lock.close()
+        same = self.scratch(work)
+        self.assertEqual(same.load_state().get("normal"), record)
+        same.lock.close()
+        for file in (mutation.MUTANTS_FILE, "docs/page.md", ".github/workflows/ci.yml"):
+            self.assertFalse(mutation.takes_part_in_build(file))
+            write(os.path.join(self.root, file), "changed\n")
+            changed = self.scratch(work)
+            self.assertEqual(changed.tree, first.tree, file)
+            self.assertEqual(changed.load_state(), {}, file)
+            changed.save_state({"normal": record})
+            self.assertEqual(changed.load_state().get("normal"), record)
+            changed.lock.close()
+        # A file that takes part in the build changes both digests.
+        write(os.path.join(self.root, "src", "a.h"), "int changed;\n")
+        rebuilt = self.scratch(work)
+        self.assertNotEqual(rebuilt.tree, first.tree)
+        self.assertEqual(rebuilt.load_state(), {})
+
     def test_one_run_at_a_time(self):
         work = os.path.join(self.temp, "work")
         first = self.scratch(work)
@@ -456,6 +486,17 @@ class Marks(unittest.TestCase):
         PROPERTY + "WRONG SIGN from the build with the portable limb arithmetic",
         # The fuzzer prints the same line without the name of a file.
         "PROPERTY VIOLATED: WRONG SIGN: the library's value does not have the exact sign",
+        # Lines that no test prints today and that would be wrong results
+        # all the same: a relation with a digit, an underscore or a capital
+        # in its name, a seed in a file with a space in its name, a line that
+        # ends with a carriage return.
+        "VIOLATION of scale_by_3, in the corpus, case 4 of orient2d, after 80 calls: the "
+        "value-returning function returned sign 1 (decided by A), the relation requires -1",
+        "VIOLATION of zero/Box2, in orient3d/zero, case 3 of orient3d, after 9 calls: the "
+        "sign-returning function returned sign 1 (decided by -), the relation requires 0",
+        "a seed of 2026: PROPERTY VIOLATED: WRONG SIGN: the library's value does not have the "
+        "exact sign",
+        SEED_LINE + "\r",
     )
     NOT_WRONG = (
         "3000 cases, 0 wrong signs",
@@ -471,6 +512,8 @@ class Marks(unittest.TestCase):
         "by A), the relation requires 1",
         "VIOLATION of not-finite, in the corpus, case 16 of orient2d, after 300 calls: the value "
         "is not a NaN returned sign 2 (decided by nf), the relation requires 2",
+        # A relation whose name only begins like the name of one that counts.
+        "VIOLATION of interfaces, in permutation, in the corpus, case 4 of orient2d",
         # What a metamorphic test requires of itself.
         "4 violations",
         "FAIL: 4 violations",
@@ -485,6 +528,8 @@ class Marks(unittest.TestCase):
         PROPERTY + "FILTER UNSOUND: an estimate the library may trust is further from the "
         "determinant than its error bound allows",
         PROPERTY + "ROUTE NOT ALLOWED for this input",
+        PROPERTY + "ROUTE NOT ALLOWED for this input\r",
+        "a seed of 2026: PROPERTY VIOLATED: ROUTE NOT ALLOWED for this input",
         PROPERTY + "the test-only build does not return the shipped library's value",
         PROPERTY + "the integer stage decided and the value is not exactly -1, 0 or +1 with the "
         "exact sign",
