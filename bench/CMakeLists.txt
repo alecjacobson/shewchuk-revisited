@@ -61,6 +61,37 @@ target_link_libraries(test_bench_kernel PRIVATE shewchuk_test_support)
 add_test(NAME bench.kernel COMMAND test_bench_kernel)
 set_tests_properties(bench.kernel PROPERTIES TIMEOUT 60)
 
+# --- The link placement scan (tools/placement_scan.py; docs/benchmarking.md,
+# "Link placement"). No timing is judged.
+#   bench.placement_scan_unit   the tool on made-up link commands and
+#                               addresses: nothing is linked or run;
+#   bench.placement_scan_smoke  the tool on this build: it finds the link
+#                               command of the harness, links three placements
+#                               of the library (0, 64 and 4096 bytes of
+#                               padding), checks that the padding stands where
+#                               it put it and the library behind it, and runs
+#                               each once at a tiny scale. The test then reads
+#                               the file the tool wrote and fails unless the
+#                               entry of orient2d lies somewhere else in each
+#                               placement (4096 bytes further in the third),
+#                               so a tool that scans nothing does not pass.
+# The tool is for linkers with a GCC-style command line that lay their input
+# out in the order of that line: not registered on Windows. The smoke test
+# needs the link command that a Makefile or Ninja generator leaves in the
+# build directory.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND AND NOT WIN32)
+  add_test(NAME bench.placement_scan_unit COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/test_placement_scan.py")
+  set_tests_properties(bench.placement_scan_unit PROPERTIES TIMEOUT 120)
+  if(NOT CMAKE_CONFIGURATION_TYPES AND CMAKE_GENERATOR MATCHES "Makefiles|Ninja")
+    add_test(NAME bench.placement_scan_smoke COMMAND "${Python3_EXECUTABLE}"
+      "${PROJECT_SOURCE_DIR}/tools/test_placement_scan.py" --smoke "${PROJECT_BINARY_DIR}"
+      "${CMAKE_CURRENT_BINARY_DIR}/placement_scan_smoke")
+    set_tests_properties(bench.placement_scan_smoke PROPERTIES TIMEOUT 600)
+  endif()
+endif()
+
 # --- The census of the Delaunay replay workloads (no timing)
 add_executable(delaunay_streams delaunay_streams.cpp delaunay_stream.cpp workloads.cpp)
 target_link_libraries(delaunay_streams PRIVATE shewchuk_test_support)

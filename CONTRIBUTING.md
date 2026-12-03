@@ -116,6 +116,10 @@ platform tested.
   needs its own justification.
 - A different hash on a new platform or compiler is a finding to report, not
   a number to update.
+- `tests/test_metamorphic.cpp` records hashes of its own inputs on the quick
+  tier, and the corpus hash they were recorded for. With another corpus
+  `library.metamorphic.<predicate>` fails and prints the values to record:
+  record them together with those of `tests/corpus.h`.
 
 ## Issues and pull requests
 

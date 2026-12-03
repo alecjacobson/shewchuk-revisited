@@ -184,6 +184,37 @@ int shewchuk_hooked_orient2d_pass_on = 0;
 #define SHEWCHUK_NOINLINE
 #endif
 
+// shewchuk_orient2d() starts on a 64-byte boundary, wherever the linker puts
+// this object. Without that, what a call costs depends on the link: the Apple
+// M4 takes in the instructions of a call in runs, one run per cycle. A run
+// is at most 16 consecutive instructions (64 bytes), or 15 if it starts 4
+// bytes past a multiple of 8, and it ends at a taken branch and at every
+// address that is a multiple of 4096. The first test of orient2d is 27 or
+// 28 instructions: two runs wherever it starts, and with the two of a
+// caller's loop that is the four cycles a call takes. A 4 KiB boundary
+// inside the test makes it three runs, and the call takes five cycles
+// instead of four, unless the boundary happens to cut it into two parts of
+// at most 16 instructions. Behind an entry on a 64-byte boundary a 4 KiB
+// boundary can only stand where a run ends anyway. Measured with
+// tools/placement_scan.py (docs/benchmarking.md, "Link placement");
+// tests/test_entry_alignment.cpp checks the address. Code placement only:
+// no instruction of any function changes.
+//
+// Only this function: the first filters of the other three predicates take
+// the same number of cycles wherever a 4 KiB boundary cuts them (measured),
+// and every function aligned in the middle of this object moves the code
+// behind it relative to the code in front of it, which changes what the slow
+// stages cost by a percent or two in either direction (measured as well).
+// The attribute places this function and nothing else: not the copy of the
+// test in shewchuk_orient2d_sign(), and not a copy that a link-time
+// optimizer inlines into a caller. MSVC has no such attribute; there the
+// entry stays where it is put.
+#if defined(__GNUC__) || defined(__clang__)
+#define SHEWCHUK_ALIGNED_ENTRY __attribute__((aligned(64)))
+#else
+#define SHEWCHUK_ALIGNED_ENTRY
+#endif
+
 namespace {
 
 using shewchuk::detail::ccwerrboundA;
@@ -911,6 +942,7 @@ SHEWCHUK_NOINLINE double orient2d_outside_window(const double *pa, const double 
  * likely one, so that the common path falls through to the return and the
  * rare paths branch away. A branch taken on the common path costs this
  * function about a cycle in five (docs/benchmarking.md). */
+SHEWCHUK_ALIGNED_ENTRY
 double shewchuk_orient2d(const double *pa, const double *pb, const double *pc)
 {
   double acx, acy, bcx, bcy;
