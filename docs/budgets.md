@@ -565,11 +565,13 @@ where a reviewer sees it. Nothing but `tools/budgets.py record` writes that
 file; no build and no test does.
 
 ```sh
-# the compilers at hand: any number of Release build directories
-python3 tools/budgets.py record build build-gcc
-
-# the compilers of the CI: every leg uploads what it measured
+# the compilers of the CI, which are the entries of the file: every leg
+# uploads what it measured
 python3 tools/budgets.py record --run <id of a CI run of the pull request>
+
+# a compiler at hand, from Release build directories (see below before
+# committing an entry that no leg has)
+python3 tools/budgets.py record build build-gcc
 ```
 
 `record` rewrites the entries it has a measurement for, keeps the others and
