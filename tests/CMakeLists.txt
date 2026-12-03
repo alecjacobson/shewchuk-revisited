@@ -543,6 +543,37 @@ if(CMAKE_NM AND NOT MSVC AND NOT SHEWCHUK_SANITIZE)
     -DPREFIX=shewchuk_ -DEXPECTED_COUNT=9 -P "${PROJECT_SOURCE_DIR}/cmake/CheckSymbolPrefix.cmake")
 endif()
 
+# --- shewchuk_orient2d() starts on a 64-byte boundary (test_entry_alignment.cpp;
+# src/predicates.cpp, SHEWCHUK_ALIGNED_ENTRY; docs/benchmarking.md, "Link
+# placement"). The test reads the addresses the function has in its own
+# program, in every build of the source that the program contains:
+#   library.entry_alignment      the shipped library and its three test-only
+#                                builds (hooked, expansion_only, portable);
+#   library.entry_alignment_lto  the copies of the library that test_lto_caller
+#                                uses (above), one of them what a consumer with
+#                                fast-math flags and link-time optimization
+#                                gets, linked into this program by a
+#                                link-time-optimized link.
+# Skipped where the compiler has no attribute that aligns a function (MSVC),
+# in a sanitizer build, and the second without link-time optimization.
+add_executable(test_entry_alignment test_entry_alignment.cpp)
+target_link_libraries(test_entry_alignment PRIVATE shewchuk_test_support)
+if(SHEWCHUK_SANITIZE)
+  target_compile_definitions(test_entry_alignment PRIVATE SHEWCHUK_TEST_SANITIZED=1)
+endif()
+if(lto_supported)
+  target_sources(test_entry_alignment PRIVATE $<TARGET_OBJECTS:shewchuk_predicates_lto_exact>)
+  target_compile_definitions(test_entry_alignment PRIVATE SHEWCHUK_HAVE_LTO_COPY=1)
+  if(TARGET shewchuk_predicates_lto_contracted)
+    target_sources(test_entry_alignment PRIVATE
+      $<TARGET_OBJECTS:shewchuk_predicates_lto_contracted>)
+    target_compile_definitions(test_entry_alignment PRIVATE SHEWCHUK_HAVE_LTO_COPY_CONTRACTED=1)
+  endif()
+  set_target_properties(test_entry_alignment PROPERTIES INTERPROCEDURAL_OPTIMIZATION ON)
+endif()
+shewchuk_add_test(library.entry_alignment test_entry_alignment shipped)
+shewchuk_add_test(library.entry_alignment_lto test_entry_alignment lto)
+
 # No fused multiply-add in the library's object code (cmake/CheckNoFma.cmake).
 set(disassembler_args "")
 if(MSVC)

@@ -1,0 +1,343 @@
+#!/usr/bin/env python3
+"""Tests of tools/placement_scan.py. Standard library only.
+
+    test_placement_scan.py                              ctest: bench.placement_scan_unit
+    test_placement_scan.py --smoke BUILD_DIR WORK_DIR   ctest: bench.placement_scan_smoke
+
+Without arguments nothing is linked or measured: the link commands, the
+addresses and the processes are made up. With --smoke the tool scans three
+placements of a real build, and the test reads what it wrote (class Smoke).
+"""
+import json
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+
+import benchlib
+import placement_scan
+
+LINK = ("/usr/bin/c++ -O3 -DNDEBUG -arch arm64 -Wl,-search_paths_first "
+        "CMakeFiles/bench_predicates.dir/bench_predicates.cpp.o "
+        "CMakeFiles/bench_predicates.dir/kernel.cpp.o -o bench_predicates "
+        "../tests/libshewchuk_test_support.a ../baseline/libshewchuk_ref.a "
+        "../src/libshewchuk_predicates.a ../tests/libshewchuk_predicates_hooked.a "
+        "/opt/lib/libgmp.dylib")
+
+
+def placement(pad, start, entry, length=None):
+    """A linked placement: where the padding starts, how long it is, where the entry lies."""
+    return {"pad": pad, "addresses": {
+        placement_scan.PADDING_MARKER: start,
+        placement_scan.PADDING_END_MARKER: start + (pad if length is None else length),
+        "shewchuk_orient2d": entry}}
+
+
+class Pads(unittest.TestCase):
+    def test_numbers_and_ranges(self):
+        self.assertEqual(placement_scan.parse_pads("0:128:64,4000,64"), [0, 64, 4000])
+        self.assertEqual(placement_scan.parse_pads("0x40"), [64])
+        self.assertEqual(len(placement_scan.parse_pads("0:4096:64")), 64)
+
+    def test_what_is_refused(self):
+        for text in ("", "a", "1:2", "0:64:0", "0:64:-4", "-4", "8:8:4"):
+            with self.assertRaises(benchlib.BenchError, msg=text):
+                placement_scan.parse_pads(text)
+
+
+class LinkCommand(unittest.TestCase):
+    def setUp(self):
+        self.tokens = LINK.split()
+
+    def command(self, where):
+        return placement_scan.placement_command(self.tokens, where, "/work/padding.o", "/work/out")
+
+    def test_the_padding_stands_in_front_of_the_library(self):
+        command = self.command("library")
+        at = command.index("/work/padding.o")
+        self.assertEqual(command[at + 1], "../src/libshewchuk_predicates.a")
+        self.assertEqual(command[at - 1], "../baseline/libshewchuk_ref.a")
+        self.assertEqual(command.count("/work/padding.o"), 1)
+
+    def test_the_padding_stands_in_front_of_everything(self):
+        command = self.command("all")
+        at = command.index("/work/padding.o")
+        self.assertEqual(command[at + 1], "CMakeFiles/bench_predicates.dir/bench_predicates.cpp.o")
+        self.assertFalse(any(placement_scan.is_object(token) for token in command[:at]))
+
+    def test_nothing_else_changes(self):
+        for where in ("library", "all"):
+            command = self.command(where)
+            self.assertEqual(command[command.index("-o") + 1], "/work/out")
+            # Every other token is there, as it was and in its order.
+            command.remove("/work/padding.o")
+            command[command.index("/work/out")] = "bench_predicates"
+            self.assertEqual(command, self.tokens)
+
+    def test_no_dependency_file_is_written(self):
+        # CMake 3.27 and newer, GNU-style linkers: the option, in both forms.
+        for option in (["-Xlinker", "--dependency-file=CMakeFiles/bench_predicates.dir/link.d"],
+                       ["-Wl,--dependency-file=CMakeFiles/bench_predicates.dir/link.d"],
+                       ["-Wl,--dependency-file=link.d,--gc-sections"]):
+            self.tokens = LINK.split()
+            self.tokens[2:2] = option
+            command = self.command("library")
+            self.assertFalse(any("dependency-file" in token for token in command), command)
+            self.assertNotIn("-Xlinker", command)
+            self.assertEqual("-Wl,--gc-sections" in command, "--gc-sections" in option[-1])
+            self.assertIn("-Wl,-search_paths_first", command)
+            self.assertEqual(command[command.index("/work/padding.o") + 1],
+                             "../src/libshewchuk_predicates.a")
+
+    def test_a_link_without_the_library_is_refused(self):
+        self.tokens = [token for token in self.tokens
+                       if not token.endswith("libshewchuk_predicates.a")]
+        with self.assertRaises(benchlib.BenchError):
+            self.command("library")
+        self.command("all")
+
+    def test_target_flags(self):
+        self.assertEqual(placement_scan.target_flags(self.tokens), ["-arch", "arm64"])
+        self.assertEqual(placement_scan.target_flags(
+            ["cc", "-m32", "-O2", "--target=aarch64-linux-gnu", "a.o", "-o", "b"]),
+            ["-m32", "--target=aarch64-linux-gnu"])
+
+    def test_the_link_command_of_a_makefile_build(self):
+        with tempfile.TemporaryDirectory() as build:
+            with self.assertRaises(benchlib.BenchError):
+                placement_scan.find_link_command(build)
+            directory = os.path.join(build, "bench", "CMakeFiles", "bench_predicates.dir")
+            os.makedirs(directory)
+            with open(os.path.join(directory, "link.txt"), "w") as file:
+                file.write(LINK + "\n")
+            tokens, where = placement_scan.find_link_command(build)
+            self.assertEqual(tokens, self.tokens)
+            self.assertEqual(where, os.path.join(build, "bench"))
+            # Objects named in a response file are found as well.
+            objects = [token for token in self.tokens if placement_scan.is_object(token)]
+            with open(os.path.join(build, "bench", "objects.rsp"), "w") as file:
+                file.write(" ".join(objects) + "\n")
+            with open(os.path.join(directory, "link.txt"), "w") as file:
+                file.write(LINK.replace(" ".join(objects), "@objects.rsp") + "\n")
+            self.assertEqual(placement_scan.find_link_command(build)[0], self.tokens)
+            # Two links, or none, of bench_predicates: refused.
+            with open(os.path.join(directory, "link.txt"), "a") as file:
+                file.write(LINK + "\n")
+            with self.assertRaises(benchlib.BenchError):
+                placement_scan.find_link_command(build)
+
+
+class Moved(unittest.TestCase):
+    """The tool's check that the padding stands in front of the code."""
+
+    def check(self, *placements):
+        placement_scan.check_moved(list(placements), ["shewchuk_orient2d"])
+
+    def test_code_behind_the_padding(self):
+        # Unaligned code follows the padding byte for byte; aligned code is
+        # rounded up, here to 64.
+        self.check(placement(0, 1000, 1500), placement(4, 1000, 1504), placement(4096, 1000, 5596))
+        self.check(placement(0, 1000, 1536), placement(4, 1000, 1536), placement(68, 1000, 1600))
+
+    def test_padding_that_moved_is_refused(self):
+        with self.assertRaises(benchlib.BenchError):
+            self.check(placement(0, 1000, 1500), placement(64, 1064, 1564))
+
+    def test_padding_of_another_size_is_refused(self):
+        # The padding was dropped: nothing moved, and nothing would be seen.
+        with self.assertRaises(benchlib.BenchError):
+            self.check(placement(0, 1000, 1500), placement(64, 1000, 1500, length=0))
+
+    def test_code_in_front_of_the_padding_is_refused(self):
+        with self.assertRaises(benchlib.BenchError):
+            self.check(placement(0, 1000, 500), placement(64, 1000, 500))
+
+    def test_code_that_did_not_follow_is_refused(self):
+        with self.assertRaises(benchlib.BenchError):
+            self.check(placement(0, 1000, 9000), placement(8192, 1000, 9200))
+
+
+class Cells(unittest.TestCase):
+    """What the table makes of the rounds of one placement and workload."""
+
+    @staticmethod
+    def rounds(*values, invalid=()):
+        return [{"value": value, "valid": index not in invalid, "chunks_kept": 64}
+                for index, value in enumerate(values)]
+
+    def test_median_and_fastest_round(self):
+        self.assertEqual(placement_scan.summarize(self.rounds(4.11, 4.13, 4.12)), (4.12, 4.11, ""))
+
+    def test_rounds_that_disagree_are_marked(self):
+        self.assertEqual(placement_scan.summarize(self.rounds(4.11, 4.12, 5.0)), (4.12, 4.11, "?"))
+
+    def test_an_invalid_round_is_left_out_and_marked(self):
+        # A round without a kept chunk reports 0 cycles: not a measurement.
+        self.assertEqual(placement_scan.summarize(self.rounds(4.11, 0.0, 4.13, invalid=(1,))),
+                         (4.12, 4.11, "!"))
+        self.assertEqual(placement_scan.summarize(self.rounds(0.0, 0.0, invalid=(0, 1))),
+                         (None, None, ""))
+
+    @staticmethod
+    def process(chunk_cycles, chunk_kept, calls=100):
+        """What the harness reports for one workload: the total over the kept chunks."""
+        kept = [count for count, ok in zip(chunk_cycles, chunk_kept) if ok]
+        return {"cycles": sum(kept) / (calls * len(kept)) if kept else 0.0, "real_time": 1.0,
+                "chunk_cycles": chunk_cycles, "chunk_ns": [1] * len(chunk_cycles),
+                "chunk_kept": chunk_kept, "chunk_calls": calls, "chunks_kept": len(kept),
+                "valid": len(kept) >= len(chunk_cycles) / 4}
+
+    def test_the_median_chunk_of_a_process(self):
+        # Five chunks of 100 calls: three undisturbed ones at 4.1 cycles per
+        # call, one disturbed one that the harness kept, one it did not keep.
+        sample = placement_scan.sample_of(
+            self.process([410, 410, 900, 410, 5000], [True, True, True, True, False]), "cycles")
+        self.assertAlmostEqual(sample["value"], 5.325)
+        self.assertAlmostEqual(sample["chunk_median"], 4.1)
+        self.assertEqual((sample["valid"], sample["chunks_kept"]), (True, 4))
+        # Without a kept chunk: nothing, as the total.
+        sample = placement_scan.sample_of(self.process([410, 410], [False, False]), "cycles")
+        self.assertEqual((sample["value"], sample["chunk_median"], sample["valid"]),
+                         (0.0, 0.0, False))
+        # Wall-clock: the nanoseconds.
+        sample = placement_scan.sample_of(self.process([410, 410], [True, True]), "ns")
+        self.assertEqual((sample["value"], sample["chunk_median"]), (1.0, 0.01))
+
+    def test_a_cell_of_median_chunks(self):
+        # Three processes, the second with a disturbed chunk among the kept ones:
+        # the totals disagree and are marked, the median chunks agree.
+        samples = [placement_scan.sample_of(self.process(chunks, [True] * 4), "cycles")
+                   for chunks in ([410, 411, 412, 413], [410, 900, 412, 411], [411, 411, 412, 412])]
+        median, fastest, mark = placement_scan.summarize(samples)
+        self.assertEqual(mark, "?")
+        self.assertAlmostEqual(median, 4.115)
+        median, fastest, mark = placement_scan.summarize(samples, "chunk_median")
+        self.assertEqual(mark, "")
+        self.assertAlmostEqual(median, 4.115)
+        self.assertAlmostEqual(fastest, 4.115)
+
+
+class Files(unittest.TestCase):
+    """What a scan leaves in its work directory, and what --discard-binaries deletes."""
+
+    def test_the_files_of_the_placements_are_counted_and_deleted(self):
+        with tempfile.TemporaryDirectory() as parent:
+            work = os.path.join(parent, "placement-scan")
+            os.makedirs(work)
+            for pad in (0, 64):
+                for path, size in zip(placement_scan.placement_files(work, pad), (1000, 10, 100)):
+                    with open(path, "wb") as file:
+                        file.write(b"\0" * size)
+            self.assertEqual(sorted(os.listdir(work)), [
+                "bench_predicates.pad0", "bench_predicates.pad64",
+                "padding_0.o", "padding_0.s", "padding_64.o", "padding_64.s"])
+            self.assertEqual(placement_scan.left_behind(work, [0, 64]), (6, 2220))
+            # A placement that was never linked counts nothing.
+            self.assertEqual(placement_scan.left_behind(work, [0, 128]), (3, 1110))
+            # Somebody else's file stays, and the directory with it.
+            other = os.path.join(work, "result.json")
+            with open(other, "w") as file:
+                file.write("{}\n")
+            placement_scan.discard(work, [0])
+            self.assertEqual(sorted(os.listdir(work)), [
+                "bench_predicates.pad64", "padding_64.o", "padding_64.s", "result.json"])
+            os.unlink(other)
+            # The last placement gone: the directory goes too.
+            placement_scan.discard(work, [0, 64])
+            self.assertFalse(os.path.exists(work))
+
+
+class Smoke(unittest.TestCase):
+    """The tool on a real build (ctest: bench.placement_scan_smoke). No timing is judged.
+
+        test_placement_scan.py --smoke BUILD_DIR WORK_DIR
+
+    The tool links three placements of the library of BUILD_DIR, with 0, 64
+    and 4096 bytes of padding, and runs each once at a tiny scale. The tool
+    has its own check that the padding moved the code (check_moved); this
+    test does not rely on it. It reads the addresses out of the file the
+    tool writes: a scan in which every row is the same placement must fail
+    here, whatever the tool says about itself.
+    """
+    build_dir = None  # set by --smoke
+    work_dir = None
+    PADS = [0, 64, 4096]
+
+    def scan(self, *options):
+        """Run the tool on PADS; return (exit status, what it printed, its JSON or None)."""
+        result_file = os.path.join(self.work_dir, "scan.json")
+        if os.path.exists(result_file):
+            os.unlink(result_file)
+        tool = os.path.join(os.path.dirname(os.path.abspath(__file__)), "placement_scan.py")
+        process = subprocess.run(
+            [sys.executable, tool, "--build-dir", self.build_dir,
+             "--pads", ",".join(str(pad) for pad in self.PADS), "--rounds", "1",
+             "--scale", "0.002", "--work-dir", os.path.join(self.work_dir, "placements"),
+             "--json", result_file, *options],
+            stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+        print(process.stdout, flush=True)
+        result = None
+        if os.path.exists(result_file):
+            with open(result_file) as file:
+                result = json.load(file)
+        return process.returncode, process.stdout, result
+
+    def test_three_placements_of_this_build(self):
+        os.makedirs(self.work_dir, exist_ok=True)
+        placements_dir = os.path.join(self.work_dir, "placements")
+        status, output, result = self.scan()
+        self.assertEqual(status, 0, "the scan failed")
+        self.assertIsNotNone(result, "the scan wrote no result file")
+
+        # --- Three placements, and the code somewhere else in each
+        placements = result["placements"]
+        self.assertEqual([placement["pad"] for placement in placements], self.PADS)
+        entries = [placement["addresses"]["shewchuk_orient2d"] for placement in placements]
+        print("entries of shewchuk_orient2d:", " ".join(f"{entry:#x}" for entry in entries))
+        self.assertLess(entries[0], entries[1],
+                        f"64 bytes of padding did not move shewchuk_orient2d ({entries[0]:#x} with "
+                        f"no padding, {entries[1]:#x} with 64 bytes): the scan scanned nothing")
+        self.assertLessEqual(entries[1] - entries[0], placement_scan.MAX_ALIGNMENT)
+        # 4096 is a multiple of every alignment the code can have, so the
+        # code moves by exactly that much.
+        self.assertEqual(entries[2] - entries[0], 4096,
+                         f"4096 bytes of padding moved shewchuk_orient2d by {entries[2] - entries[0]} "
+                         "bytes: the padding does not stand in front of the library")
+
+        # --- Every placement ran, once, on the default workloads
+        workloads = ["orient2d/" + name for name in ("uniform", "stage_A0", "stage_A", "mix_easy")]
+        for placement in placements:
+            self.assertEqual(sorted(placement["samples"]), sorted(workloads))
+            for name in workloads:
+                self.assertEqual(len(placement["samples"][name]), 1)
+                self.assertEqual(sorted(placement["samples"][name][0]),
+                                 ["chunk_median", "chunks_kept", "valid", "value"])
+        for pad in self.PADS:
+            self.assertRegex(output, rf"(?m)^\| {pad} \| ", f"no row of padding {pad} in the table")
+
+        # --- The binaries stay, and --discard-binaries deletes them
+        for pad in self.PADS:
+            for path in placement_scan.placement_files(placements_dir, pad):
+                self.assertTrue(os.path.isfile(path), path)
+        status, output, result = self.scan("--no-run", "--discard-binaries")
+        self.assertEqual(status, 0, "the scan with --no-run --discard-binaries failed")
+        self.assertEqual([placement["pad"] for placement in result["placements"]], self.PADS)
+        self.assertFalse(os.path.exists(placements_dir),
+                         "--discard-binaries left files in the work directory")
+
+
+def load_tests(loader, standard_tests, pattern):
+    """Without --smoke: everything but the smoke test, which needs a build."""
+    suite = unittest.TestSuite()
+    for case in (Pads, LinkCommand, Moved, Cells, Files):
+        suite.addTests(loader.loadTestsFromTestCase(case))
+    return suite
+
+
+if __name__ == "__main__":
+    if len(sys.argv) == 4 and sys.argv[1] == "--smoke":
+        Smoke.build_dir, Smoke.work_dir = (os.path.abspath(path) for path in sys.argv[2:])
+        unittest.main(argv=[sys.argv[0], "Smoke"])
+    else:
+        unittest.main()
