@@ -233,3 +233,13 @@ compiler says so. Only the test suite, run on that build, would.
   returns 0). It does report that start-up code
   (`library.fp_environment_function.fast_math_start_up`). See issue #4 and
   [exactness.md](exactness.md#the-check-shewchuk_fp_environment).
+
+## What the library costs a program
+
+<!-- budgets-consumer:begin -->
+| configuration | code of the library, bytes | stack below the deepest exported function, bytes | which |
+|---|--:|--:|---|
+| `apple-clang-21/darwin-arm64/baseline` | 151,696 | 233,584 | `shewchuk_insphere_sign` |
+| `clang-22/darwin-arm64/baseline` | 151,264 | 233,584 | `shewchuk_insphere_sign` |
+| `gcc-16/darwin-arm64/baseline` | 191,484 | 214,032 | `shewchuk_insphere_sign` |
+<!-- budgets-consumer:end -->

@@ -638,29 +638,34 @@ def return_address_bytes(family, arch):
 
 
 def deepest_chains(frames, edges, roots):
-    """{root: (bytes, [function, ...])}: the largest sum of frames on a path from root.
+    """({root: (bytes, [function, ...])}, [recursion]): the largest sum of frames on a path.
 
-    Raises Problem on a cycle (recursion): then no sum bounds the stack."""
-    best, on_path = {}, []
+    A root from which a cycle of calls can be reached has no chain: no sum
+    bounds the stack of a recursion. The cycle is reported instead."""
+    best = {}
 
-    def visit(name):
+    def visit(name, path):
         if name in best:
             return best[name]
-        if name in on_path:
-            cycle = on_path[on_path.index(name):] + [name]
-            raise Problem("recursion: " + " -> ".join(cycle))
-        on_path.append(name)
-        below = (0, [])
+        if name in path:
+            raise Problem("recursion: " + " -> ".join(path[path.index(name):] + (name,)))
+        below = None
         for target in sorted(edges.get(name, {})):
             if target in frames:
-                candidate = visit(target)
-                if candidate[0] > below[0]:
+                candidate = visit(target, path + (name,))
+                if below is None or candidate[0] > below[0]:
                     below = candidate
-        on_path.pop()
+        below = below or (0, [])
         best[name] = (frames[name] + below[0], [name] + below[1])
         return best[name]
 
-    return {root: visit(root) for root in roots}
+    chains, cycles = {}, []
+    for root in roots:
+        try:
+            chains[root] = visit(root, ())
+        except Problem as problem:
+            cycles.append(f"{problem}, reached from {root}: its chain has no bound")
+    return chains, cycles
 
 
 def analyze_frames(members, records, assembly, family):
@@ -742,11 +747,8 @@ def analyze_frames(members, records, assembly, family):
               "edges": sum(len(targets) for targets in edges.values()),
               "indirect_jumps": indirect_jumps, "external": external, "notes": notes,
               "all": {name: frames[name] for name in sorted(frames)}}
-    try:
-        chains = deepest_chains(frames, edges, exported)
-    except Problem as problem:
-        problems.append(str(problem))
-        chains = {}
+    chains, cycles = deepest_chains(frames, edges, exported)
+    problems.extend(cycles)
     largest = max(sorted(frames), key=lambda name: frames[name]) if frames else None
     result["largest"] = {"function": largest, "bytes": frames.get(largest, 0)}
     result["entry"] = {name: frames[name] for name in exported}
@@ -864,14 +866,15 @@ def declared_names(declaration):
             if rest and is_name(rest[0]):
                 names.append(rest[0])
                 rest = rest[1:]
-            if rest and isinstance(rest[0], list):
+            bodies = [at for at, part in enumerate(rest) if isinstance(part, list)]
+            if bodies:                # behind the tag: a base or an underlying type, the body
                 if item == "enum":
                     first = True
-                    for inner in rest[0]:
+                    for inner in rest[bodies[0]]:
                         if first and is_name(inner):
                             names.append(inner)
                         first = inner == ","
-                rest = rest[1:]
+                rest = rest[bodies[0] + 1:]
             items = rest
             break
     # What is left declares objects, functions or typedef names, separated by
@@ -1227,7 +1230,8 @@ def entry_of(budgets, measurement):
         entry["frames_from"] = frames["source"]
         entry["functions"] = frames["functions"]
         entry["largest_frame"] = frames["largest"]["function"]
-        entry["chains"] = {name: chain["path"] for name, chain in frames["chain"].items()}
+        deepest = max(sorted(frames["chain"]), key=lambda name: frames["chain"][name]["bytes"])
+        entry["deepest_chain"] = {"below": deepest, "frames": frames["chain"][deepest]["path"]}
     else:
         entry["frames_not_measured"] = frames.get("reason", "")
     return entry
@@ -1378,11 +1382,27 @@ def load_budgets(path=BUDGET_FILE):
     return budgets
 
 
+def compact_json(value, indent=0):
+    """JSON with one line for every list or dictionary of plain values that fits one."""
+    plain = json.dumps(value, ensure_ascii=False)
+    if not isinstance(value, (dict, list)) or not value:
+        return plain
+    if len(plain) + indent <= 100 and not any(isinstance(item, (dict, list)) for item in (
+            value.values() if isinstance(value, dict) else value)):
+        return plain
+    pad = " " * (indent + 1)
+    if isinstance(value, dict):
+        items = [f"{pad}{json.dumps(key, ensure_ascii=False)}: {compact_json(item, indent + 1)}"
+                 for key, item in value.items()]
+        return "{\n" + ",\n".join(items) + "\n" + " " * indent + "}"
+    items = [pad + compact_json(item, indent + 1) for item in value]
+    return "[\n" + ",\n".join(items) + "\n" + " " * indent + "]"
+
+
 def save_budgets(budgets, path=BUDGET_FILE):
     budgets["configurations"] = dict(sorted(budgets["configurations"].items()))
     with open(path, "w", encoding="utf-8", newline="\n") as file:
-        json.dump(budgets, file, indent=1, ensure_ascii=False)
-        file.write("\n")
+        file.write(compact_json(budgets) + "\n")
 
 
 def consistency_problems(budgets):
@@ -1535,9 +1555,94 @@ def command_report(options):
     return budgets_report.write(check=options.check)
 
 
+# --- Old revisions ---------------------------------------------------------------
+# The flags the project's Release configuration gives a GCC-style compiler,
+# for the library and for the pristine 1996 file (baseline/CMakeLists.txt).
+HISTORY_CXX_FLAGS = "-O3 -DNDEBUG -std=c++20 -fno-fast-math -ffp-contract=off"
+HISTORY_C_FLAGS = "-O3 -DNDEBUG -std=gnu99 -w -fno-fast-math -ffp-contract=off"
+PREDICATES = ["orient2d", "orient3d", "incircle", "insphere"]
+
+
+def compiler_identity(compiler):
+    """(family, version) of a GCC-style compiler, from what it says of itself."""
+    first = run_compiler([compiler, "--version"], ROOT).splitlines()[0]
+    version = re.search(r"(\d+\.\d+(?:\.\d+)?)", first.split(")")[-1] if "clang" not in first
+                        else first)
+    if not version:
+        raise Problem(f"cannot read a version in: {first}")
+    family = "apple-clang" if first.startswith("Apple clang") else \
+        "clang" if "clang" in first else "gcc"
+    return family, version.group(1)
+
+
+def measure_sources(work, sources, family):
+    """Code and frames of translation units compiled here: [(stem, command without -o)]."""
+    members, records, assembly = {}, {}, {}
+    for stem, command in sources:
+        compiled = os.path.join(work, stem + ".o")
+        options = ["-fstack-usage"] + (["-fcallgraph-info=su"] if family == "gcc" else [])
+        run_compiler(command + options + ["-c", "-o", compiled], work)
+        assembly[stem] = os.path.join(work, stem + ".s")
+        run_compiler(command + ["-S", "-o", assembly[stem]], work)
+        records[stem] = record_file(compiled, ".ci" if family == "gcc" else ".su")
+        with open(compiled, "rb") as file:
+            members[stem] = parse_object(file.read())
+    frames = analyze_frames(members, records, assembly, family)
+    code = {stem: section_sizes(parsed)["code"] for stem, parsed in sorted(members.items())}
+    code["total"] = sum(code.values())
+    return code, frames
+
+
 def command_history(options):
-    import budgets_history
-    return budgets_history.run(options)
+    """Measure the revisions named in tools/budgets.json with one compiler, and record them."""
+    import io
+    import tarfile
+    budgets = load_budgets()
+    history = budgets["history"]
+    family, version = compiler_identity(options.cxx)
+    work = os.path.abspath(options.work or tempfile.mkdtemp(prefix="budgets-history-"))
+    os.makedirs(work, exist_ok=True)
+    status = 0
+    for row in history["revisions"]:
+        tree = os.path.join(work, row["revision"] + ("-pristine" if row.get("pristine") else ""))
+        shutil.rmtree(tree, ignore_errors=True)
+        os.makedirs(tree)
+        paths = ["reference", "baseline"] if row.get("pristine") else ["src", "include"]
+        archive = subprocess.run(["git", "-C", ROOT, "archive", row["revision"], "--", *paths],
+                                 stdout=subprocess.PIPE, check=True).stdout
+        with tarfile.open(fileobj=io.BytesIO(archive)) as tar:
+            tar.extractall(tree)
+        if row.get("pristine"):
+            sources = [("predicates_1996", [
+                options.cc, *HISTORY_C_FLAGS.split(), "-DSHEWCHUK_REF_PREFIX=shewchuk_ref_",
+                "-I", os.path.join(tree, "reference"), "-I", os.path.join(tree, "baseline"),
+                os.path.join(tree, "baseline", "shewchuk_ref.c")])]
+        else:
+            sources = [(stem_of(path), [options.cxx, *HISTORY_CXX_FLAGS.split(), "-I",
+                                        os.path.join(tree, "include"), path])
+                       for path in sorted(glob.glob(os.path.join(tree, "src", "*.cpp")))]
+        code, frames = measure_sources(tree, sources, family)
+        prefix = row["prefix"]
+        row["measured"] = {
+            "code": code,
+            "largest": frames["largest"],
+            "entry": {name: frames["entry"].get(prefix + name) for name in PREDICATES},
+            "chain": {name: frames["chain"].get(prefix + name, {}).get("bytes")
+                      for name in PREDICATES},
+            "problems": frames["problems"]}
+        print(f"{row['revision']} {row['what']}: code {code['total']:,}, largest frame "
+              f"{frames['largest']['bytes']:,}")
+        for problem in frames["problems"]:
+            print("  finding: " + problem)
+    history["compiler"] = f"{FAMILY_NAMES[family]} {version}"
+    history["family"] = family
+    history["flags"] = HISTORY_CXX_FLAGS
+    save_budgets(budgets)
+    import budgets_report
+    budgets_report.write(check=False)
+    if not options.work:
+        shutil.rmtree(work, ignore_errors=True)
+    return status
 
 
 def parse_arguments(arguments=None):

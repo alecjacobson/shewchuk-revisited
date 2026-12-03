@@ -1,0 +1,346 @@
+{
+ "schema": 1,
+ "policy": {
+  "code": {"percent": 2, "at_least_bytes": 64},
+  "frame": {"percent": 2, "at_least_bytes": 16}
+ },
+ "notes": [
+  {
+   "mark": "#89",
+   "metric": "frame.entry.shewchuk_insphere",
+   "at_least": 100000,
+   "text": "Not an accepted budget: the state of today, recorded so that it is seen and cannot grow unnoticed. With clang the exact stage of 1996 is inlined into shewchuk_insphere(), which therefore sets up this frame on every call, also on the calls its first filter decides. Issue #89 puts that stage out of line; the pull request that does it records the new number and removes this note."
+  },
+  {
+   "mark": "#50",
+   "metric": "frame.largest",
+   "at_least": 100000,
+   "text": "The frame of the exact stage of insphere as the 1996 code has it (its expansions are local arrays). Recorded as the state of today: issue #50 is about these frames, and the experiment of issue #81 would delete the stage."
+  }
+ ],
+ "exported": [
+  "shewchuk_fp_environment",
+  "shewchuk_incircle",
+  "shewchuk_incircle_sign",
+  "shewchuk_insphere",
+  "shewchuk_insphere_sign",
+  "shewchuk_orient2d",
+  "shewchuk_orient2d_sign",
+  "shewchuk_orient3d",
+  "shewchuk_orient3d_sign"
+ ],
+ "header": {
+  "c": {
+   "lines": 15,
+   "bytes": 827,
+   "names": [
+    "shewchuk_fp_environment",
+    "shewchuk_incircle",
+    "shewchuk_incircle_sign",
+    "shewchuk_insphere",
+    "shewchuk_insphere_sign",
+    "shewchuk_orient2d",
+    "shewchuk_orient2d_sign",
+    "shewchuk_orient3d",
+    "shewchuk_orient3d_sign"
+   ],
+   "macros": [
+    "SHEWCHUK_FP_ROUNDING_NOT_NEAREST",
+    "SHEWCHUK_FP_SUBNORMALS_ARE_ZERO",
+    "SHEWCHUK_FP_TRAPS_ENABLED",
+    "SHEWCHUK_FP_UNKNOWN",
+    "SHEWCHUK_PREDICATES_H",
+    "SHEWCHUK_SIGN_NOT_FINITE"
+   ]
+  },
+  "cxx": {
+   "lines": 51,
+   "bytes": 2308,
+   "names": [
+    "shewchuk",
+    "shewchuk_fp_environment",
+    "shewchuk_incircle",
+    "shewchuk_incircle_sign",
+    "shewchuk_insphere",
+    "shewchuk_insphere_sign",
+    "shewchuk_orient2d",
+    "shewchuk_orient2d_sign",
+    "shewchuk_orient3d",
+    "shewchuk_orient3d_sign"
+   ],
+   "macros": [
+    "SHEWCHUK_FP_ROUNDING_NOT_NEAREST",
+    "SHEWCHUK_FP_SUBNORMALS_ARE_ZERO",
+    "SHEWCHUK_FP_TRAPS_ENABLED",
+    "SHEWCHUK_FP_UNKNOWN",
+    "SHEWCHUK_PREDICATES_H",
+    "SHEWCHUK_SIGN_NOT_FINITE"
+   ]
+  }
+ },
+ "configurations": {
+  "apple-clang-21/darwin-arm64/baseline": {
+   "compiler": "Apple clang 21.0.0, macOS arm64, baseline",
+   "version": "21.0.0.21000101",
+   "flags": "-O3 -DNDEBUG",
+   "metrics": {
+    "code.fp_environment": {"recorded": 76, "floor": 12, "budget": 140},
+    "code.predicates": {"recorded": 151620, "floor": 148587, "budget": 154653},
+    "code.total": {"recorded": 151696, "floor": 148662, "budget": 154730},
+    "frame.largest": {"recorded": 213952, "floor": 209672, "budget": 218232},
+    "frame.entry.shewchuk_fp_environment": {"recorded": 0, "floor": 0, "budget": 16},
+    "frame.entry.shewchuk_incircle": {"recorded": 0, "floor": 0, "budget": 16},
+    "frame.entry.shewchuk_incircle_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.entry.shewchuk_insphere": {"recorded": 213952, "floor": 209672, "budget": 218232},
+    "frame.entry.shewchuk_insphere_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.entry.shewchuk_orient2d": {"recorded": 0, "floor": 0, "budget": 16},
+    "frame.entry.shewchuk_orient2d_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.entry.shewchuk_orient3d": {"recorded": 0, "floor": 0, "budget": 16},
+    "frame.entry.shewchuk_orient3d_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.chain.shewchuk_fp_environment": {"recorded": 0, "floor": 0, "budget": 16},
+    "frame.chain.shewchuk_incircle": {"recorded": 26320, "floor": 25793, "budget": 26847},
+    "frame.chain.shewchuk_incircle_sign": {"recorded": 26336, "floor": 25809, "budget": 26863},
+    "frame.chain.shewchuk_insphere": {"recorded": 233568, "floor": 228896, "budget": 238240},
+    "frame.chain.shewchuk_insphere_sign": {"recorded": 233584, "floor": 228912, "budget": 238256},
+    "frame.chain.shewchuk_orient2d": {"recorded": 3504, "floor": 3433, "budget": 3575},
+    "frame.chain.shewchuk_orient2d_sign": {"recorded": 3520, "floor": 3449, "budget": 3591},
+    "frame.chain.shewchuk_orient3d": {"recorded": 7648, "floor": 7495, "budget": 7801},
+    "frame.chain.shewchuk_orient3d_sign": {"recorded": 7664, "floor": 7510, "budget": 7818}
+   },
+   "read_only_bytes": 16,
+   "exported_data": [],
+   "calls_out_of_the_library": ["__chkstk_darwin", "__stack_chk_fail", "__stack_chk_guard", "bzero"],
+   "frames_from": "clang's -fstack-usage on a second compilation of the same sources with the library's flags",
+   "functions": 63,
+   "largest_frame": "shewchuk_insphere",
+   "deepest_chain": {
+    "below": "shewchuk_insphere_sign",
+    "frames": [
+     ["shewchuk_insphere_sign", 16],
+     ["shewchuk_insphere", 213952],
+     ["_ZN12_GLOBAL__N_121insphere_guard_failedEPKdS1_S1_S1_S1_d", 32],
+     ["_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage8insphereEPKdS4_S4_S4_S4_NS2_7RequestE", 144],
+     ["_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage8insphereEPKdS4_S4_S4_S4_", 2080],
+     [
+      "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage22beyond_tier_3_insphereERKNS2_6ScaledILi15EEEii",
+      0
+     ],
+     [
+      "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage13wide_insphereERKNS2_6ScaledILi15EEE",
+      17296
+     ],
+     ["_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage9mul_limbsEPyPKyiS5_i", 64]
+    ]
+   }
+  },
+  "clang-22/darwin-arm64/baseline": {
+   "compiler": "clang 22.1.5, macOS arm64, baseline",
+   "version": "22.1.5",
+   "flags": "-O3 -DNDEBUG",
+   "metrics": {
+    "code.fp_environment": {"recorded": 72, "floor": 8, "budget": 136},
+    "code.predicates": {"recorded": 151192, "floor": 148168, "budget": 154216},
+    "code.total": {"recorded": 151264, "floor": 148238, "budget": 154290},
+    "frame.largest": {"recorded": 213952, "floor": 209672, "budget": 218232},
+    "frame.entry.shewchuk_fp_environment": {"recorded": 0, "floor": 0, "budget": 16},
+    "frame.entry.shewchuk_incircle": {"recorded": 0, "floor": 0, "budget": 16},
+    "frame.entry.shewchuk_incircle_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.entry.shewchuk_insphere": {"recorded": 213952, "floor": 209672, "budget": 218232},
+    "frame.entry.shewchuk_insphere_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.entry.shewchuk_orient2d": {"recorded": 0, "floor": 0, "budget": 16},
+    "frame.entry.shewchuk_orient2d_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.entry.shewchuk_orient3d": {"recorded": 0, "floor": 0, "budget": 16},
+    "frame.entry.shewchuk_orient3d_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.chain.shewchuk_fp_environment": {"recorded": 0, "floor": 0, "budget": 16},
+    "frame.chain.shewchuk_incircle": {"recorded": 26384, "floor": 25856, "budget": 26912},
+    "frame.chain.shewchuk_incircle_sign": {"recorded": 26400, "floor": 25872, "budget": 26928},
+    "frame.chain.shewchuk_insphere": {"recorded": 233568, "floor": 228896, "budget": 238240},
+    "frame.chain.shewchuk_insphere_sign": {"recorded": 233584, "floor": 228912, "budget": 238256},
+    "frame.chain.shewchuk_orient2d": {"recorded": 3504, "floor": 3433, "budget": 3575},
+    "frame.chain.shewchuk_orient2d_sign": {"recorded": 3520, "floor": 3449, "budget": 3591},
+    "frame.chain.shewchuk_orient3d": {"recorded": 7648, "floor": 7495, "budget": 7801},
+    "frame.chain.shewchuk_orient3d_sign": {"recorded": 7664, "floor": 7510, "budget": 7818}
+   },
+   "read_only_bytes": 16,
+   "exported_data": [],
+   "calls_out_of_the_library": ["__stack_chk_fail", "__stack_chk_guard", "bzero"],
+   "frames_from": "clang's -fstack-usage on a second compilation of the same sources with the library's flags",
+   "functions": 63,
+   "largest_frame": "shewchuk_insphere",
+   "deepest_chain": {
+    "below": "shewchuk_insphere_sign",
+    "frames": [
+     ["shewchuk_insphere_sign", 16],
+     ["shewchuk_insphere", 213952],
+     ["_ZN12_GLOBAL__N_121insphere_guard_failedEPKdS1_S1_S1_S1_d", 32],
+     ["_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage8insphereEPKdS4_S4_S4_S4_NS2_7RequestE", 144],
+     ["_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage8insphereEPKdS4_S4_S4_S4_", 2096],
+     [
+      "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage22beyond_tier_3_insphereERKNS2_6ScaledILi15EEEii",
+      0
+     ],
+     [
+      "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage13wide_insphereERKNS2_6ScaledILi15EEE",
+      17280
+     ],
+     ["_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage9mul_limbsEPyPKyiS5_i", 64]
+    ]
+   }
+  },
+  "gcc-16/darwin-arm64/baseline": {
+   "compiler": "GCC 16.2.0, macOS arm64, baseline",
+   "version": "16.2.0",
+   "flags": "-O3 -DNDEBUG",
+   "metrics": {
+    "code.fp_environment": {"recorded": 68, "floor": 4, "budget": 132},
+    "code.predicates": {"recorded": 191416, "floor": 187587, "budget": 195245},
+    "code.total": {"recorded": 191484, "floor": 187654, "budget": 195314},
+    "frame.largest": {"recorded": 213840, "floor": 209563, "budget": 218117},
+    "frame.entry.shewchuk_fp_environment": {"recorded": 0, "floor": 0, "budget": 16},
+    "frame.entry.shewchuk_incircle": {"recorded": 0, "floor": 0, "budget": 16},
+    "frame.entry.shewchuk_incircle_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.entry.shewchuk_insphere": {"recorded": 176, "floor": 160, "budget": 192},
+    "frame.entry.shewchuk_insphere_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.entry.shewchuk_orient2d": {"recorded": 0, "floor": 0, "budget": 16},
+    "frame.entry.shewchuk_orient2d_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.entry.shewchuk_orient3d": {"recorded": 0, "floor": 0, "budget": 16},
+    "frame.entry.shewchuk_orient3d_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.chain.shewchuk_fp_environment": {"recorded": 0, "floor": 0, "budget": 16},
+    "frame.chain.shewchuk_incircle": {"recorded": 26096, "floor": 25574, "budget": 26618},
+    "frame.chain.shewchuk_incircle_sign": {"recorded": 26112, "floor": 25589, "budget": 26635},
+    "frame.chain.shewchuk_insphere": {"recorded": 214016, "floor": 209735, "budget": 218297},
+    "frame.chain.shewchuk_insphere_sign": {"recorded": 214032, "floor": 209751, "budget": 218313},
+    "frame.chain.shewchuk_orient2d": {"recorded": 3584, "floor": 3512, "budget": 3656},
+    "frame.chain.shewchuk_orient2d_sign": {"recorded": 3600, "floor": 3528, "budget": 3672},
+    "frame.chain.shewchuk_orient3d": {"recorded": 8000, "floor": 7840, "budget": 8160},
+    "frame.chain.shewchuk_orient3d_sign": {"recorded": 8016, "floor": 7855, "budget": 8177}
+   },
+   "read_only_bytes": 40,
+   "exported_data": [],
+   "calls_out_of_the_library": ["memset"],
+   "frames_from": "GCC's -fcallgraph-info=su on a second compilation of the same sources with the library's flags",
+   "functions": 78,
+   "largest_frame": "_ZN12_GLOBAL__N_1L13insphereadaptEPKdS1_S1_S1_S1_d",
+   "deepest_chain": {
+    "below": "shewchuk_insphere_sign",
+    "frames": [
+     ["shewchuk_insphere_sign", 16],
+     ["shewchuk_insphere", 176],
+     ["_ZN12_GLOBAL__N_1L13insphereadaptEPKdS1_S1_S1_S1_d", 213840],
+     ["_ZN12_GLOBAL__N_1L24scale_expansion_zeroelimEiPKddPd", 0]
+    ]
+   }
+  }
+ },
+ "history": {
+  "revisions": [
+   {
+    "revision": "3ca9354",
+    "pristine": true,
+    "prefix": "shewchuk_ref_",
+    "what": "the 1996 file, all of it: the adaptive predicates, their fast, exact and slow forms, `exactinit()`, the helpers",
+    "measured": {
+     "code": {"predicates_1996": 68372, "total": 68372},
+     "largest": {"function": "shewchuk_ref_insphereslow", "bytes": 873168},
+     "entry": {"orient2d": 0, "orient3d": 0, "incircle": 0, "insphere": 80},
+     "chain": {"orient2d": 544, "orient3d": 4640, "incircle": 26128, "insphere": 214144},
+     "problems": []
+    }
+   },
+   {
+    "revision": "3ca9354",
+    "pull": 55,
+    "prefix": "shewchuk_",
+    "what": "the library: a port of the four adaptive predicates and of nothing else",
+    "measured": {
+     "code": {"predicates": 31052, "total": 31052},
+     "largest": {"function": "shewchuk_insphere", "bytes": 213952},
+     "entry": {"orient2d": 544, "orient3d": 4720, "incircle": 26256, "insphere": 213952},
+     "chain": {"orient2d": 544, "orient3d": 4720, "incircle": 26256, "insphere": 213952},
+     "problems": []
+    }
+   },
+   {
+    "revision": "a116dac",
+    "pull": 58,
+    "prefix": "shewchuk_",
+    "what": "first filters of `orient3d`, `incircle`, `insphere` as leaf code",
+    "measured": {
+     "code": {"predicates": 31524, "total": 31524},
+     "largest": {"function": "shewchuk_insphere", "bytes": 213904},
+     "entry": {"orient2d": 0, "orient3d": 0, "incircle": 32, "insphere": 213904},
+     "chain": {"orient2d": 576, "orient3d": 4640, "incircle": 26272, "insphere": 213904},
+     "problems": []
+    }
+   },
+   {
+    "revision": "761771f",
+    "pull": 60,
+    "prefix": "shewchuk_",
+    "what": "the exact integer stage: three tiers, up to 189 bits",
+    "measured": {
+     "code": {"predicates": 77368, "total": 77368},
+     "largest": {"function": "shewchuk_insphere", "bytes": 213952},
+     "entry": {"orient2d": 0, "orient3d": 0, "incircle": 0, "insphere": 213952},
+     "chain": {"orient2d": 816, "orient3d": 4688, "incircle": 26320, "insphere": 216800},
+     "problems": []
+    }
+   },
+   {
+    "revision": "bd678f6",
+    "pull": 71,
+    "prefix": "shewchuk_",
+    "what": "every finite input: guards, and a tier that holds any double",
+    "measured": {
+     "code": {"predicates": 134668, "total": 134668},
+     "largest": {"function": "shewchuk_insphere", "bytes": 213952},
+     "entry": {"orient2d": 0, "orient3d": 0, "incircle": 0, "insphere": 213952},
+     "chain": {"orient2d": 6544, "orient3d": 11040, "incircle": 26320, "insphere": 241552},
+     "problems": []
+    }
+   },
+   {
+    "revision": "30cc499",
+    "pull": 76,
+    "prefix": "shewchuk_",
+    "what": "integer tiers 4 and 5, up to 317 bits",
+    "measured": {
+     "code": {"predicates": 187280, "total": 187280},
+     "largest": {"function": "shewchuk_insphere", "bytes": 213952},
+     "entry": {"orient2d": 0, "orient3d": 0, "incircle": 0, "insphere": 213952},
+     "chain": {"orient2d": 6048, "orient3d": 11040, "incircle": 26320, "insphere": 241552},
+     "problems": []
+    }
+   },
+   {
+    "revision": "26a8eda",
+    "pull": 77,
+    "prefix": "shewchuk_",
+    "what": "the wide tier with as many limbs as the width needs",
+    "measured": {
+     "code": {"predicates": 156664, "total": 156664},
+     "largest": {"function": "shewchuk_insphere", "bytes": 213952},
+     "entry": {"orient2d": 0, "orient3d": 0, "incircle": 0, "insphere": 213952},
+     "chain": {"orient2d": 4656, "orient3d": 13104, "incircle": 26320, "insphere": 244032},
+     "problems": []
+    }
+   },
+   {
+    "revision": "d1db606",
+    "pull": 92,
+    "prefix": "shewchuk_",
+    "what": "integer stage: checked dispatch, no copies of half-written integers; with `shewchuk_fp_environment()` of #99",
+    "measured": {
+     "code": {"fp_environment": 76, "predicates": 151620, "total": 151696},
+     "largest": {"function": "shewchuk_insphere", "bytes": 213952},
+     "entry": {"orient2d": 0, "orient3d": 0, "incircle": 0, "insphere": 213952},
+     "chain": {"orient2d": 3504, "orient3d": 7648, "incircle": 26320, "insphere": 233568},
+     "problems": []
+    }
+   }
+  ],
+  "compiler": "Apple clang 21.0.0",
+  "family": "apple-clang",
+  "flags": "-O3 -DNDEBUG -std=c++20 -fno-fast-math -ffp-contract=off"
+ }
+}
