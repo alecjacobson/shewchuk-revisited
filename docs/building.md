@@ -210,7 +210,13 @@ compiler says so. Only the test suite, run on that build, would.
   arm64 the object has 1010 fused multiply-adds with GCC 16, 638 with Apple
   clang 21 and 623 with LLVM clang 22 (`clang++ -std=c++20 -O2`), and none
   with `-ffp-contract=off`. The same goes for the flags marked "not refused"
-  above.
+  above. What such a build returns also depends on which form of the first
+  filter of `insphere` its target has
+  ([exactness.md](exactness.md#differences-from-the-1996-code)): the two
+  forms are one function only with the project's options. Without them, at
+  `-O3`, the two-lane form of that filter has 12 two-lane fused
+  multiply-adds and the scalar form 29 scalar ones (Apple clang 21 and
+  GCC 16 for arm64, counted in the assembly), and none with them.
   `negative_control.lto_fast_math_caller` builds the library with
   `-ffp-contract=fast` on purpose and shows the value hashes catching it; for
   the 1996 code, `negative_control.fp_contract`,

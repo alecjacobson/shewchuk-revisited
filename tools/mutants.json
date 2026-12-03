@@ -2521,6 +2521,45 @@
       ]
     },
     {
+      "id": "forms.insphere.guard-lift-b",
+      "group": "forms",
+      "description": "`insphere` on pairs: the guard is given clift twice and blift never",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "blift = blift_clift[0];",
+          "replace": "blift = blift_clift[1];"
+        }
+      ]
+    },
+    {
+      "id": "forms.insphere.guard-lift-c",
+      "group": "forms",
+      "description": "`insphere` on pairs: the guard is given blift twice and clift never",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "clift = blift_clift[1];",
+          "replace": "clift = blift_clift[0];"
+        }
+      ]
+    },
+    {
+      "id": "forms.insphere.guard-lift-d",
+      "group": "forms",
+      "description": "`insphere` on pairs: the guard is given alift twice and dlift never",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "dlift = dlift_alift[0];",
+          "replace": "dlift = dlift_alift[1];"
+        }
+      ]
+    },
+    {
       "id": "forms.other-form-ignored",
       "group": "forms",
       "description": "the macro of the tests that selects the other form of the first filter selects the form the target has anyway",

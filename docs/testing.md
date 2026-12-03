@@ -147,7 +147,7 @@ A skipped test is reported as skipped, never as passed.
 ## The whole finite range
 
 `test_input_domain` compares the library's sign with the oracle's on inputs
-from everywhere outside the range of the 1996 paper, in six families:
+from everywhere outside the range of the 1996 paper, in seven families:
 
 | family | inputs |
 |---|---|
@@ -157,11 +157,33 @@ from everywhere outside the range of the 1996 paper, in six families:
 | spikes | small integers times powers of two from a list of exponents around the thresholds where products of 2 to 5 coordinates overflow or underflow, zeros of both signs: exact cancellation everywhere |
 | subnormal | every coordinate a subnormal number or zero |
 | full range | every coordinate with its own exponent from the whole format, repeated coordinates |
+| far point | `insphere`: four of the five points close together and one of `a`, `b`, `c`, `d` 2^230 to 2^420 times as far away along z, each of the four in turn; x and y so small that the product of an x and a y difference is rounded in the subnormal range |
 
 plus the insphere call for which the 1996 code was reported to return the
 opposite nonzero sign. In the quick tier one case of the slice in 48 is used
 per exponent (rotating); `deep.library.input_domain` uses six times as many
 and larger random families.
+
+The far-point family is there for one thing the others do not reach: the
+guard of the first filter of `insphere` learns the size of the coordinate
+differences from four lifted coordinates, one per point `a` to `d`, and a
+guard that does not get one of them is wrong only where that point alone is
+far away. In this family the rounding of the 2x2 minors decides the sign of
+the largest term of the determinant, the error bound knows nothing of it,
+and the first filter certifies wrong signs: the first filter of the 1996
+code, which computes the same estimate and bound, returns a wrong result on
+145 to 169 of the 2,000 quick-tier cases of each role. On about two in
+three of them the error bound is above the floor of the guard and above
+what the guard asks for differences as small as those of the three near
+points, so that only the lifted coordinate of the far point stops the
+filter: with that one
+coordinate withheld from the guard, each of the four in turn (the mutant
+`forms.insphere.guard-lift` for `a`, [mutation.md](mutation.md); the other
+three by hand), the library returns wrong signs on 109, 105, 108 and 111 of
+the 2,000 cases of that role, on none of another role and in no other
+family, and the test fails. Before this family only the comparison of the
+two forms of the filter noticed such a guard, as another route on 59 calls
+(`library.first_filter_forms`), and no test saw a wrong sign.
 
 What it requires:
 
@@ -184,6 +206,9 @@ What it requires:
   stages, a fast integer tier inside and outside the domain, the wide tier;
   and the guard must have stopped the first test at least 300 times where
   the 1996 code returned from its own;
+- **the far-point family**: with the far point in each of the four roles,
+  the first filter of the 1996 code returned a wrong result on at least 100
+  of the cases, so that the guard had wrong signs to stop in every role;
 - **the test-only build** returns the shipped library's value on every case;
 - **no exception flags**: at the corners of the floating-point domain, a call
   that a floating-point stage decides does not raise the underflow or the

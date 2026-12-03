@@ -414,7 +414,17 @@ Measured on the Apple M4 while the input-domain guard was designed
   clang paired a part of its 127 operations, and only as long as the
   adaptive stages were inlined behind it; with them out of line it paired
   nothing, and the filter took 33.4 cycles instead of 31.7. It is written
-  with pairs now as well ([From arguments to result](#from-arguments-to-result)).
+  with pairs now as well ([From arguments to result](#from-arguments-to-result)),
+  and what follows it is a function of its own. The instructions of the
+  filter then do not depend on how large that function is: with 64 more
+  stores and loads in `insphere_after_filter()` the three compilers emit
+  the same instructions for `shewchuk_insphere()`. They do depend on what
+  the filter hands over. With a function behind it that takes no
+  `permanent`, as it would be without the adaptive stages, the compilers
+  drop the argument and give the values of the filter other registers: the
+  same sequence of instructions but for one register move with the two
+  clangs, and but for two moves and the place of one addition with GCC
+  (read in the assembly; not timed).
 - **A stack frame in the first slow stage is a hazard.** With LLVM 22,
   `orient2d` on mixtures (`mix_grid`, `mix_surface`) took a different number
   of cycles in every process: 8.6 to 11.7 per call on `mix_grid` for one
@@ -587,18 +597,44 @@ average 2 to 12:
 The throughput of the filter is the same wherever the library lies: at 16
 placements over 1 KiB, 24.49 to 24.50 cycles on `uniform` with both clangs
 and 24.78 to 24.80 with GCC (`main`: 31.63 to 31.67, 31.81 to 31.94, 32.85
-to 32.86). Every `insphere` row of the standard suite is faster by the
-rule, the rows of the integer stage too (0.94 to 0.99: every call pays the
-filter first, and with clang no longer the frame of the adaptive stages).
-Three rows of other predicates moved without a change of their
-instructions, because the code behind the filters lies 144 bytes further
-on with the clangs: `orient3d/wide_exponents` with LLVM 22 (1.093: the
-1 KiB pattern of [Link placement](#link-placement); a scan of both builds
-reads 52.2 at twelve of sixteen placements and 56.6 to 57.1 at four, the
-unpadded link of `main` among the twelve and that of the branch among the
-four), and `incircle/mix_grid` and `mix_surface` with Apple clang (1.009 and
-1.005; with 48 bytes of padding behind `shewchuk_insphere()`, which puts
-the integer stage back at its place in a 64-byte line, 1.003 and 1.001).
+to 32.86). No `insphere` row of the standard suite is slower with any of
+the three compilers, and the four that the filter decides for the most
+part (`uniform`, `mix_easy`, `mix_grid`, `wide_exponents`) are faster by
+the rule with all three (0.75 to 0.95). The other eight are rows of the
+integer stage, where every call pays the filter first, and with clang no
+longer the frame of the adaptive stages. By the rule, which calls a ratio
+above 0.98 no difference: with Apple clang all eight are faster (0.92 to
+0.98); with LLVM 22 seven are (0.93 to 0.96), and `stage_D` reads 0.986
+(0.982 when the pull request was reviewed); with GCC, whose `main` had no
+such frame to lose, four are (0.979 to 0.980), and `near_degenerate`,
+`stage_B`, `stage_D` and `mix_surface` read 0.981 to 0.991 (in the review
+0.981, 0.990 and 0.986 for the first, third and fourth).
+
+Rows of other predicates moved without a change of their instructions,
+because the code behind the filters lies 144 bytes further on with the
+clangs:
+
+- `orient3d/wide_exponents` with LLVM 22 (1.093): the 1 KiB pattern of
+  [Link placement](#link-placement). A scan of both builds reads 52.2 at
+  twelve of sixteen placements and 56.6 to 57.1 at four, the unpadded link
+  of `main` among the twelve and that of the branch among the four.
+- `incircle/mix_grid` and `incircle/mix_surface` with both clangs, half a
+  percent to one percent: with Apple clang 1.009 [1.006, 1.011] and 1.005
+  [1.001, 1.012], which the rule calls slower; with LLVM 22 1.006 and
+  1.005 in the first measurement, 1.008 and 1.006 [1.002, 1.011] in the
+  review, and 1.007 [1.006, 1.008] and 1.006 [1.002, 1.009] in a third,
+  so that the second row is slower by the letter of the rule in one
+  measurement of three. It is not where the library as a whole lies: the
+  review's scans of both LLVM builds over 16 placements read `mix_grid`
+  20.33 to 20.40 for `main` (one cell 20.51) against 20.45 to 20.57, and
+  `mix_surface` 69.32 to 69.99 against 69.81 to 70.31. It is where the
+  code behind `shewchuk_insphere()` lies in its 64-byte lines: with 48
+  bytes of padding behind that function, which make the 144 bytes 192,
+  three lines, the two rows read 1.003 [1.001, 1.005] and 1.001 [0.998,
+  1.004] with Apple clang and 0.999 [0.997, 1.001] and 1.001 [0.999,
+  1.003] with LLVM 22 (12 rounds, load average 5). With GCC
+  `incircle/mix_surface` reads 1.004 and 1.006, the upper end below 1.01
+  both times.
 
 - **x86-64.** There is no machine to time it on; on hosted runners
   ([x86-64](#x86-64)) the library was timed against a build of itself with
@@ -614,7 +650,16 @@ the integer stage back at its place in a 64-byte line, 1.003 and 1.001).
   `near_degenerate` with clang for x86-64-v3 0.994 and 1.010. The same runs on
   arm64 (Neoverse-N2, CPU cycles): 1.39 with clang 21 and 1.27 and 1.28
   with GCC 15. So x86 with SSE2 has the two-lane form too. How long a call
-  takes from arguments to result there was not measured.
+  takes from arguments to result there was not measured. And the function
+  the filter decides in is not as bare there as on arm64, where a call that
+  the filter certifies sets up 32 bytes behind the certifying comparison
+  (clang; 16 with GCC 16) and any other call nothing. On x86-64 it sets up
+  64 or 80 bytes at its entry, on every call (GCC 15, clang 21): with clang
+  for three pairs that find none of the 16 vector registers free and for
+  the slot through which the guard reads a double (read in the assembly of
+  Apple clang 21 for x86-64 macOS). On 32-bit x86 it is 256 or 288 bytes
+  ([budgets.md](budgets.md#the-numbers-of-today), where the gate holds
+  these numbers).
 
 ## Link placement
 
@@ -1879,13 +1924,20 @@ between the two revisions, CPU cycles, Apple clang 21 / LLVM 22 / GCC 16
 (the intervals and the other rows are under
 [From arguments to result](#from-arguments-to-result)):
 
-| `delaunay3d_uniform` | before | after |
+| `delaunay3d_uniform` | the library before | the library after |
 |---|--:|--:|
 | `insphere`, replayed calls (throughput) | 31.8 / 31.9 / 32.9 | 24.6 / 24.6 / 24.9 |
 | `insphere`, each call waiting for the one before | 55.7 / 55.9 / 59.2 | 51.6 / 51.6 / 52.0 |
-| the 1996 code, the same | 53.9 / 54.1 / 76.2 | |
 | whole triangulation, per inserted point | 7,288 / 7,262 / 7,392 | 6,867 / 6,923 / 7,050 |
-| the 1996 code, the same (in the same rounds as the library after) | 7,276 / 7,266 / 7,888 | 6,919 / 6,890 / 7,102 |
+
+and the library after the change against the 1996 code, in comparisons of
+their own (other rounds than those above, which is why the library's
+numbers are not the same to the last digit):
+
+| `delaunay3d_uniform` | the 1996 code | the library after |
+|---|--:|--:|
+| `insphere`, each call waiting for the one before | 53.9 / 54.1 / 76.2 | 51.6 / 51.7 / 52.1 |
+| whole triangulation, per inserted point | 7,276 / 7,266 / 7,888 | 6,919 / 6,890 / 7,102 |
 
 So from its arguments to its result the library's `insphere` filter is now
 shorter than the 1996 code's with the clangs as well (0.96 times the

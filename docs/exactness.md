@@ -851,7 +851,13 @@ Same operations, arranged differently (no value changes):
   reproduce where it is the shipped one (`differential.library`,
   `differential.library_portable`). A NaN, which only an infinite
   intermediate produces and which no filter certifies, may differ in its
-  sign or payload between the forms.
+  sign or payload between the forms. All of this is for the library as the
+  project builds it. The argument rests on assumption 2: where a compiler
+  may contract, it contracts the two forms differently, each as it is
+  written (12 two-lane fused multiply-adds in the one, 29 scalar ones in
+  the other: [building.md](building.md#unsupported-and-nothing-detects-it)),
+  so a build without the project's flags is wrong in another way on a
+  target with the other form.
 - **The estimate before the bound.** In the first filters of `orient3d`,
   `incircle` and `insphere` a statement between the last operation of `det`
   and the first of `permanent` (`SHEWCHUK_ESTIMATE_COMES_FIRST`, an empty
