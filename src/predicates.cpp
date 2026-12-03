@@ -3085,15 +3085,32 @@ inline int sign_of_result(double value) noexcept
 // link placements, one 4 KiB period (5.01 to 5.05 cycles).
 // tests/test_entry_alignment.cpp checks the two alignments.
 //
-// Not with GCC, which emits these functions behind everything else, inlines
-// the first filters of orient3d and incircle into them, and was measured
-// with the functions where it puts them.
+// Not with GCC or any other compiler: there the four functions stand in the
+// order of the header and none is aligned. GCC emits them behind everything
+// else, so nothing depends on what they take up, and inlines the first
+// filters of orient3d and incircle into them; it was measured with the
+// functions where that order puts them. (In clang's order GCC's
+// shewchuk_incircle_sign() lies somewhere else, and a caller that branches
+// on its result read 1.05% slower than with the chain on one workload, where
+// it reads 0.8% slower in the header's order: the one difference is the
+// function's address.) So shewchuk_orient2d_sign() is defined in one of two
+// places, and its definition is written once, here:
 #if defined(__clang__)
 #define SHEWCHUK_ALIGNED_SIGN_CALL __attribute__((aligned(16)))
 #define SHEWCHUK_ALIGNED_SIGN_INLINED __attribute__((aligned(32)))
 #else
 #define SHEWCHUK_ALIGNED_SIGN_CALL
 #define SHEWCHUK_ALIGNED_SIGN_INLINED
+#endif
+#define SHEWCHUK_DEFINE_ORIENT2D_SIGN                                              \
+  SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_SIGN_INLINED                                  \
+  int shewchuk_orient2d_sign(const double *pa, const double *pb, const double *pc) \
+  {                                                                                \
+    return sign_of_result(shewchuk_orient2d(pa, pb, pc));                          \
+  }
+
+#if !defined(__clang__)
+SHEWCHUK_DEFINE_ORIENT2D_SIGN
 #endif
 
 SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_SIGN_CALL
@@ -3117,11 +3134,9 @@ int shewchuk_insphere_sign(const double *pa, const double *pb, const double *pc,
   return sign_of_result(shewchuk_insphere(pa, pb, pc, pd, pe));
 }
 
-SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_SIGN_INLINED
-int shewchuk_orient2d_sign(const double *pa, const double *pb, const double *pc)
-{
-  return sign_of_result(shewchuk_orient2d(pa, pb, pc));
-}
+#if defined(__clang__)
+SHEWCHUK_DEFINE_ORIENT2D_SIGN
+#endif
 #endif
 
 #ifdef SHEWCHUK_PREDICATES_TEST_HOOKS

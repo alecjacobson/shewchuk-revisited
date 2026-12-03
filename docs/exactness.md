@@ -372,8 +372,43 @@ clang inlines `shewchuk_orient2d` into the fast-math caller, GCC keeps every
 library function out of line, and in both cases the linked executable has no
 fused multiply-add in any code that came from the library.
 
+**That is true of the arithmetic and was not true of a comparison with a
+NaN.** What clang records per instruction is the permission to contract and
+to reassociate. That no value is a NaN it also records per function and per
+declaration: in a translation unit compiled with `-ffast-math`, Apple clang
+21 and LLVM 22 declare every function that returns a double as never
+returning a NaN or an infinity (`declare nofpclass(nan inf) double
+@shewchuk_orient3d(...)`, read in the LLVM IR of `tests/lto_caller.cpp`),
+the library's four among them. The value-returning functions return a NaN
+for a coordinate that is not finite, and the sign-returning ones test for
+it. With link-time optimization (`-flto=thin`), Apple clang 21 inlined
+`shewchuk_orient3d_sign()`, `shewchuk_incircle_sign()` and
+`shewchuk_insphere_sign()` of `main` into a caller compiled with
+`-O3 -ffast-math`, and in that copy the comparison that tells a NaN was
+gone (`fcmp d0, #0.0; csel w9, w9, wzr, mi; csel w0, w8, w9, gt`: a NaN
+gives 0). Through such a caller **42,813 of 57,500 calls with a NaN or
+infinite coordinate returned 0, "degenerate", and not
+`SHEWCHUK_SIGN_NOT_FINITE`**: every call of the three functions that were
+inlined, and none of `shewchuk_orient2d_sign()`, which was not. The signs
+for finite coordinates were exact in the same program (920,000 cases).
+LLVM 22 inlined the same three functions and kept the comparison; GCC 16
+compiles the inlined copy with the library's options. That was the
+conversion as a chain of comparisons, which it was until issue #107. With
+the conversion as it is now none of the three compilers dropped the
+comparison, also where it was inlined, but nothing in the source made
+them keep it. So the four sign-returning functions are now never inlined
+(`SHEWCHUK_NOINLINE` in `src/predicates.cpp`): the comparisons are compiled
+where they stand, in the predicates' translation unit, as
+[the contract](#the-two-return-value-contracts) assumes. A caller compiled
+with `-ffast-math` that calls the **value-returning** functions with
+coordinates that are not finite, in a link-time-optimized program, has
+promised its compiler that the NaN it gets back cannot exist: there the
+library can keep nothing.
+
 Tested by `library.lto_fast_math_caller`, with a negative control
-(see [testing.md](testing.md)). What is not covered: options that change code
+(see [testing.md](testing.md)): the corpus through both forms of the
+interface, and 57,500 calls of the sign-returning form with a NaN or an
+infinite coordinate. What is not covered: options that change code
 generation for the whole link regardless of how each translation unit was
 compiled (for example passing `-fp-contract=fast` to the LLVM back end
 through the linker), and compiling `src/predicates.cpp` outside the project's
@@ -748,7 +783,12 @@ conversion of the value (`sign_of_result()` in `src/predicates.cpp`): +1 if
 `value > 0`, -1 if `value < 0`, 0 if `value == 0`, and
 `SHEWCHUK_SIGN_NOT_FINITE` otherwise, that is, for a NaN. The comparisons
 are made inside the translation unit of the predicates (a caller compiled
-with `-ffinite-math-only` could not tell a NaN). That this is the contract
+with `-ffinite-math-only` could not tell a NaN), and they stay there when
+the program is link-time optimized: the four functions are never inlined
+into a caller, because a copy inlined into a caller compiled with
+`-ffast-math` lost the comparison that tells a NaN
+([Callers' flags and link-time optimization](#callers-flags-and-link-time-optimization)).
+That this is the contract
 above follows from [proofs/input-domain.md](proofs/input-domain.md),
 Theorem 4: the double-returning function returns a finite value with the
 exact sign for finite coordinates and a NaN otherwise, so the comparisons

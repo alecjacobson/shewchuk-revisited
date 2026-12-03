@@ -615,10 +615,16 @@ bytes for the three that call their predicate, a multiple of 32 for
   next to that the placement moved it by about 4%: not a reason to align
   it. It has no such branch any more and takes 5.01 cycles in the
   harness's summing loop
-  ([The sign-returning functions](#the-sign-returning-functions)), and
-  with clang it now starts on a 64-byte boundary, for the reason given
-  there. What a 4 KiB boundary inside it costs now was not measured again,
-  and with GCC it is still where the compiler puts it.
+  ([The sign-returning functions](#the-sign-returning-functions)). With
+  clang it now starts on a multiple of 32 bytes, for a reason given there
+  that has nothing to do with this one, and at 64 link placements over a
+  4 KiB period it took 5.01 to 5.05 cycles: its 36 instructions are three
+  runs, and a 4 KiB boundary a multiple of 8 instructions behind the entry
+  leaves them three. With GCC it is still where the compiler puts it, and
+  was not scanned. A link-time optimizer no longer inlines it into a
+  caller, as it may the value-returning function of the point above
+  (`SHEWCHUK_NOINLINE`, for
+  [another reason again](exactness.md#callers-flags-and-link-time-optimization)).
 - **MSVC**, which has no such attribute: nothing changes there.
 - **A build instrumented with clang's `-fsanitize=function`** (part of
   `-fsanitize=undefined` in LLVM 22): the entry lies 8 bytes behind the
