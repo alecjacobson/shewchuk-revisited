@@ -137,7 +137,7 @@ was recorded, a budget and a floor:
   bytes, and the external objects the archive defines (none, except one
   with MSVC, [below](#what-each-budget-is-for));
 - recursion, a call through a pointer, a function whose address is taken, a
-  frame that is not fixed (an `alloca`), a function without a record: each
+  frame without a bound (an `alloca`), a function without a record: each
   fails, because a chain would no longer be a bound.
 
 Budget and floor are the recorded value plus and minus the tolerance of the
@@ -151,7 +151,8 @@ What is not compared:
 - **Any build that is not Release, and any sanitizer build.** The test
   prints the numbers of that build, says that they are compared with
   nothing, and reports itself as skipped. (`-O2` and `-O0` builds have other
-  code and other frames, and nobody ships them.)
+  code and other frames. The budgets are those of the configuration that the
+  benchmarks measure and the README describes.)
 - **A Release build whose configuration has no entry**: a compiler nobody
   recorded. Skipped, with the numbers printed. If the environment variable
   `SHEWCHUK_BUDGETS_REQUIRED` is set, as it is for every job of the CI
@@ -264,6 +265,22 @@ The archive defines 9 external functions: `shewchuk_fp_environment`, `shewchuk_i
 It also defines the external object `_Avx2WmemEnabledWeakValue` in `msvc-19/windows-x86-64/baseline`, `msvc-19/windows-x86-64/avx2`, `msvc-19/windows-x86-64/baseline+fp-strict`.
 <!-- budgets-today:end -->
 
+What stood out when these numbers were first recorded (3 December 2026):
+
+- The frame of 214 KB in the entry of `shewchuk_insphere()` is there with
+  every clang, on every target, and with no GCC and not with MSVC, which
+  keep the exact stage out of line and set up 128 to 512 bytes.
+- The code for 32-bit x86 is more than twice the code for x86-64 of the
+  same compiler: 438 KB with clang and 707 KB with GCC. (The integer stage
+  computes with 64-bit limbs and 128-bit products, which a 32-bit target
+  assembles from 32-bit operations; whether that is all of the cause was
+  not examined.) Nobody decided that either.
+- GCC's code for x86-64 is 318 KB where its code for arm64 is about 190 KB
+  and clang's for x86-64 is 207 KB.
+- MSVC keeps `insphereexact()` a function of its own with a frame of
+  137 KB, where GCC and clang inline it into its caller and take 214 KB for
+  the two together.
+
 ## What each budget is for
 
 - **Code.** Speed is what the tiers of the integer stage are judged by, and
@@ -315,8 +332,9 @@ Measured with Apple clang 21.0.0 on the development machine (arm64 macOS), each 
 Three things in this table would each have been a failed test on the day
 they happened. The port (#55) was 31 KB, less than half of the 1996 file,
 and set up the frame of the whole adaptive stage in the entry of all four
-predicates. #58 made the first filters of three of them leaf code; the entry
-of `insphere` kept the 214 KB frame, and still has it. The integer stage
+predicates. After #58 three of the four entries set up no frame, or 32
+bytes; the entry of `insphere` kept its 214 KB, and still has them. The
+integer stage
 and the guards (#60, #71) brought the code to 135 KB, and tiers 4 and 5
 (#76) to 187 KB, before the wide tier (#77) took 31 KB back.
 
