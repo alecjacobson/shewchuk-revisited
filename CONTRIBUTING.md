@@ -21,11 +21,14 @@ the check can fail.
 | is meant to make something faster | [the benchmark rule](#the-benchmark-rule) |
 | rearranges code and changes no returned value | [refactoring only](#refactoring-only) |
 | changes the test generators, or is meant to change returned values | [the recorded hashes](#the-recorded-hashes) |
+| adds or changes code in `src/`, or removes a test | [the coverage list](#the-coverage-list) |
 | adds or changes a figure | [figures](#figures) |
 | moves a number of `tools/budgets.json`: the size of the library's code, a stack frame, what the header declares, an exported symbol | [the budgets](#the-budgets) |
 
-A change can be of several kinds; then each applies. `reference/predicates.c`
-is the pristine 1996 file and is never edited.
+A change can be of several kinds; then each applies. A change to the code of
+`src/` is usually of the coverage kind and of the budget kind at once:
+[both gates on one change](#both-gates-on-one-change) has the commands.
+`reference/predicates.c` is the pristine 1996 file and is never edited.
 
 ## The proof gate
 
@@ -132,6 +135,35 @@ platform tested.
   `library.metamorphic.<predicate>` fails and prints the values to record:
   record them together with those of `tests/corpus.h`.
 
+## The coverage list
+
+New code in `src/` comes with the test of the quick tier that executes it, or
+with an entry in `tests/coverage/uncovered.json` that says why no test does.
+The leg `linux clang coverage` of the CI measures which functions, lines and
+outcomes of conditions of the shipped library the quick tier does not
+execute, and fails unless they are exactly the items of that list
+([docs/testing.md](docs/testing.md#source-coverage)):
+
+- code that is not executed and not on the list fails it. That is new code
+  without a test, also a template that nothing instantiates, and a test
+  that was removed or changed and was the only one to reach something;
+- an entry of the list whose code is executed fails it: the entry goes;
+- an entry names its code by the text of the source, inside the function it
+  names. After an edit of a listed line or condition, or of the name of its
+  function (of its declaration, where the entry has a `"signature"`), the
+  entry names the new text; `coverage.list` checks that in every leg,
+  without a compiler.
+
+`python3 tools/coverage_gate.py run --build <coverage tree> --update` writes
+the list as the measurement has it, with a new entry for each new item. A new
+entry has no category and no reason, and the list is not valid until it has
+both: one of `compile-time`, `unreachable`, `other-platform`, `deep-tier`,
+`defensive`, `not-yet`, and a reason that a reader can check against the
+code. "Not reached yet" is a reason only together with what would reach it.
+The job's artifact has the same proposal, for a change made without clang.
+Executed is not tested: the list says what no test can have checked, and
+nothing about what the tests check of the rest.
+
 ## Figures
 
 A figure is two SVG files under `docs/img/`, `NAME-light.svg` and
@@ -170,6 +202,63 @@ change larger than its tolerance (2%), in both directions.
   the state of the day, recorded so that it is seen. It is not a target.
 - One table of the report is made from `bench/results`: a pull request that
   commits benchmark results runs `python3 tools/budgets.py report`.
+
+### Both gates on one change
+
+A pull request that adds, removes or edits code in `src/` usually moves a
+budget and the coverage list together. The two gates share no file and no
+number: the budgets are those of the Release legs; the leg `linux clang
+coverage` builds a library with counters, where `library.budgets` compares
+no number and reports itself as skipped; and the list names source text,
+not sizes. They meet in one place. The coverage gate runs the tests of its
+tree and fails if one of them fails, and the budget tests are among them.
+What `library.budgets` compares in every build it compares there too: the
+header and the exported functions. So a pull request that changes what the
+header declares or which functions are exported fails `library.budgets` in
+that leg as in every other, and the leg ends with `FAILED TESTS in the
+coverage tree` although the list may be right, until
+`record --accept-interface` has recorded the new interface. (The same holds
+for whatever else fails a budget test in every tree: a `tools/budgets.json`
+that `record` did not write, a report that is out of date.) A number that
+moved fails nothing there. So one CI run of the pull request shows what
+both need, and one commit can bring both:
+
+```sh
+# 1. Push, and wait for the run. Release legs whose numbers left their
+#    window fail in library.budgets; the leg "linux clang coverage" fails if
+#    the list has to follow, and also, with "FAILED TESTS in the coverage
+#    tree", if the header or the exported functions changed (library.budgets
+#    fails there as in every leg); coverage.list fails in every leg if the
+#    text of a listed line was edited.
+
+# 2. The budgets, from what the legs of that run measured:
+python3 tools/budgets.py record --run <id of the CI run>
+#    (--accept-interface if the header or the exported functions are meant
+#    to change). It rewrites tools/budgets.json, docs/budgets.md and the
+#    table of docs/building.md.
+
+# 3. The coverage list, if that leg says that the list has to follow (a leg
+#    that failed on library.budgets alone needs step 2 and not this one).
+#    With clang and its llvm-cov at hand, in a coverage tree:
+cmake -S . -B build-coverage -DSHEWCHUK_COVERAGE=ON -DSHEWCHUK_BUILD_BENCH=OFF \
+  -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+cmake --build build-coverage -j 4
+python3 tools/coverage_gate.py run --build build-coverage --update
+#    Without clang, instead of these three: the list as --update would write
+#    it is in the artifact of the failed leg.
+#      gh run download <id of the CI run> --name coverage --dir <a directory>
+#      cp <that directory>/coverage-result.proposed-list.json tests/coverage/uncovered.json
+#    Either way: add the test that reaches the new code, or write the
+#    category and the reason of each new entry.
+
+# 4. Before the next push:
+python3 tools/coverage_gate.py verify
+python3 tools/budgets.py report --check
+```
+
+The pull request then says which numbers moved and why, and which entries
+the list gained or lost. A change that is also of the first kind of the
+table needs the proof gate before any of this.
 
 ## Issues and pull requests
 
