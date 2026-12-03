@@ -34,6 +34,11 @@
       "title": "Integer stage: carries, signs and conversion"
     },
     {
+      "id": "var",
+      "title": "Integer stage: copies of a wide-tier integer, labels and statistics",
+      "text": "A wide-tier integer (`Var`) uses the first `n` limbs of its storage, and the rest is never written: nothing may read it, a copy included. The checked build labels every intermediate with its kind and records the largest value of each kind per tier. The shipped library copies no `Var` and has no labels, so most of these mutants leave its object code as it is."
+    },
+    {
       "id": "orient2d",
       "title": "orient2d behind its first test",
       "text": "Stages B, Bx, C and D of `orient2d` and the error-free transformations they are made of."
@@ -612,6 +617,32 @@
       "note": "Not a wrong library: a higher floor only sends more calls to the slower exact paths. It is in the list to show that the assertion pins the floor from both sides (`needed_floor(orient3d_filter()) == orient3d_guard.floor_exponent`). A test could notice only through time or a count of calls per route, and the counts of `library.input_domain` do not move enough."
     },
     {
+      "id": "guard.insphere.floor+100",
+      "group": "guard",
+      "description": "floor of the `insphere` guard raised by 100: 2^-583 (stricter than the proof needs; still exact)",
+      "from": "PR #92",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "insphere_guard = {-683, 3}",
+          "replace": "insphere_guard = {-583, 3}"
+        }
+      ]
+    },
+    {
+      "id": "guard.insphere.floor+30",
+      "group": "guard",
+      "description": "floor of the `insphere` guard raised by 30: 2^-653 (stricter than the proof needs; still exact)",
+      "from": "PR #92",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "insphere_guard = {-683, 3}",
+          "replace": "insphere_guard = {-653, 3}"
+        }
+      ]
+    },
+    {
       "id": "guard.incircle.power-1",
       "group": "guard",
       "description": "`incircle` guard: D in place of D²",
@@ -664,6 +695,18 @@
       "note": "As `guard.incircle.no-halving`, for `insphere`: `2^-683 D` where the proof needs `2^-683 D³` (D = 2^floor(q / 3)). Written in the constant, `guard.insphere.power-2`, a too small power of D is stopped by `sound()`. The quick tier does not see this one; the deep tier does, with wrong signs in the spikes family of `deep.library.input_domain`."
     },
     {
+      "id": "guard.insphere.fourth",
+      "group": "guard",
+      "description": "`insphere` guard: the exponent of D is floor(q / 4) in place of floor(q / 3) (stricter than the proof needs; still exact)",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "return g.power == 3 ? third(q) : g.power == 2 ? q >> 1 : q;",
+          "replace": "return g.power == 3 ? q >> 2 : g.power == 2 ? q >> 1 : q;"
+        }
+      ]
+    },
+    {
       "id": "guard.limit.one-binade",
       "group": "guard",
       "description": "guard of `orient3d` and `incircle`: the coordinates may be one binade larger than the proof allows",
@@ -688,6 +731,18 @@
         }
       ],
       "note": "As `guard.limit.one-binade`, for the lifted coordinates of `insphere`: below 2^(2j) where the proof needs 2^(2j-1) (Theorem 1, step 2, `holds_for_squares()`)."
+    },
+    {
+      "id": "guard.limit.squares.as-coordinates",
+      "group": "guard",
+      "description": "guard of `insphere`: the lifted coordinates are held to the limit of the coordinates, 2^(j - 1) in place of 2^(2j - 1) (stricter than the proof needs; still exact)",
+      "edits": [
+        {
+          "file": "src/filter_guard.h",
+          "find": "const bits64 limit = (1022 + 2 * difference_bound_exponent(g, e)) << 52;",
+          "replace": "const bits64 limit = (1022 + difference_bound_exponent(g, e)) << 52;"
+        }
+      ]
     },
     {
       "id": "guard.third",
@@ -957,8 +1012,8 @@
       "edits": [
         {
           "file": "src/integer_stage.h",
-          "find": "if (s.width <= Tier<1>::limit) {",
-          "replace": "if (s.width <= Tier<1>::limit + 1) {"
+          "find": "return W <= max_width(D);",
+          "replace": "return W <= max_width(D) + (D == 1 ? 1 : 0);"
         }
       ]
     },
@@ -969,8 +1024,8 @@
       "edits": [
         {
           "file": "src/integer_stage.h",
-          "find": "if (s.width <= Tier<2>::limit) {",
-          "replace": "if (s.width <= Tier<2>::limit + 1) {"
+          "find": "return W <= max_width(D);",
+          "replace": "return W <= max_width(D) + (D == 2 ? 1 : 0);"
         }
       ]
     },
@@ -981,8 +1036,8 @@
       "edits": [
         {
           "file": "src/integer_stage.h",
-          "find": "if (s.width <= Tier<3>::limit) {",
-          "replace": "if (s.width <= Tier<3>::limit + 1) {"
+          "find": "return W <= max_width(D);",
+          "replace": "return W <= max_width(D) + (D == 3 ? 1 : 0);"
         }
       ]
     },
@@ -994,8 +1049,8 @@
       "edits": [
         {
           "file": "src/integer_stage.h",
-          "find": "if (s.width <= Tier<4>::limit) {",
-          "replace": "if (s.width <= Tier<4>::limit + 1) {"
+          "find": "return W <= max_width(D);",
+          "replace": "return W <= max_width(D) + (D == 4 ? 1 : 0);"
         }
       ]
     },
@@ -1007,8 +1062,8 @@
       "edits": [
         {
           "file": "src/integer_stage.h",
-          "find": "if (s.width <= Tier<5>::limit) {",
-          "replace": "if (s.width <= Tier<5>::limit + 1) {"
+          "find": "return W <= max_width(D);",
+          "replace": "return W <= max_width(D) + (D == 5 ? 1 : 0);"
         }
       ]
     },
@@ -1020,8 +1075,8 @@
       "edits": [
         {
           "file": "src/integer_stage.h",
-          "find": "if (s.width <= Tier<4>::limit) {",
-          "replace": "if (s.width <= Tier<4>::limit + 8) {"
+          "find": "return W <= max_width(D);",
+          "replace": "return W <= max_width(D) + (D == 4 ? 8 : 0);"
         }
       ]
     },
@@ -1033,8 +1088,72 @@
       "edits": [
         {
           "file": "src/integer_stage.h",
-          "find": "if (s.width <= Tier<5>::limit) {",
-          "replace": "if (s.width <= Tier<5>::limit + 8) {"
+          "find": "return W <= max_width(D);",
+          "replace": "return W <= max_width(D) + (D == 5 ? 8 : 0);"
+        }
+      ]
+    },
+    {
+      "id": "tier.accepts.one-bit-more",
+      "group": "tiers",
+      "description": "`tier_accepts()`: every fast tier takes widths one bit beyond its limit",
+      "from": "PR #92",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "return W <= max_width(D);",
+          "replace": "return W <= max_width(D) + 1;"
+        }
+      ]
+    },
+    {
+      "id": "tier.accepts.four-bits-more",
+      "group": "tiers",
+      "description": "`tier_accepts()`: every fast tier takes widths four bits beyond its limit",
+      "from": "issue #66, PR #92",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "return W <= max_width(D);",
+          "replace": "return W <= max_width(D) + 4;"
+        }
+      ]
+    },
+    {
+      "id": "tier.accepts.one-bit-less",
+      "group": "tiers",
+      "description": "`tier_accepts()`: every fast tier stops one bit below its limit (exact, another route)",
+      "from": "PR #92",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "return W <= max_width(D);",
+          "replace": "return W <= max_width(D) - 1;"
+        }
+      ]
+    },
+    {
+      "id": "tier.dispatch.next-tier",
+      "group": "tiers",
+      "description": "the dispatch enters tier D on the threshold of tier D + 1",
+      "from": "PR #92",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "if (tier_accepts(D, s.width)) {",
+          "replace": "if (tier_accepts(D + 1, s.width)) {"
+        }
+      ]
+    },
+    {
+      "id": "tier.dispatch.width-minus-one",
+      "group": "tiers",
+      "description": "the dispatch asks `tier_accepts()` about the width minus one: every fast tier takes widths one bit beyond its limit",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "if (tier_accepts(D, s.width)) {",
+          "replace": "if (tier_accepts(D, s.width - 1)) {"
         }
       ]
     },
@@ -1046,8 +1165,8 @@
       "edits": [
         {
           "file": "src/integer_stage.h",
-          "find": "if (s.width <= Tier<4>::limit) {",
-          "replace": "if (s.width <= Tier<3>::limit + 32) {"
+          "find": "return W <= max_width(D);",
+          "replace": "return W <= (D == 4 ? max_width(3) + 32 : max_width(D));"
         }
       ]
     },
@@ -1058,8 +1177,8 @@
       "edits": [
         {
           "file": "src/integer_stage.h",
-          "find": "return Tier<2>::predicate(s);",
-          "replace": "return Tier<1>::predicate(s);"
+          "find": "return Run<D>::predicate(s);",
+          "replace": "return Run<D == 2 ? 1 : D>::predicate(s);"
         }
       ]
     },
@@ -1070,8 +1189,8 @@
       "edits": [
         {
           "file": "src/integer_stage.h",
-          "find": "return Tier<3>::predicate(s);",
-          "replace": "return Tier<2>::predicate(s);"
+          "find": "return Run<D>::predicate(s);",
+          "replace": "return Run<D == 3 ? 2 : D>::predicate(s);"
         }
       ]
     },
@@ -1083,8 +1202,8 @@
       "edits": [
         {
           "file": "src/integer_stage.h",
-          "find": "return OutOfLine<4>::predicate(s);",
-          "replace": "return OutOfLine<3>::predicate(s);"
+          "find": "return Run<D>::predicate(s);",
+          "replace": "return Run<D == 4 ? 3 : D>::predicate(s);"
         }
       ]
     },
@@ -1096,8 +1215,8 @@
       "edits": [
         {
           "file": "src/integer_stage.h",
-          "find": "return OutOfLine<5>::predicate(s);",
-          "replace": "return OutOfLine<4>::predicate(s);"
+          "find": "return Run<D>::predicate(s);",
+          "replace": "return Run<D == 5 ? 4 : D>::predicate(s);"
         }
       ]
     },
@@ -1109,8 +1228,8 @@
       "edits": [
         {
           "file": "src/integer_stage.h",
-          "find": "if (s.width <= Tier<5>::limit) {",
-          "replace": "if (false) {"
+          "find": "SHEWCHUK_INTEGER_STAGE_TIER(5, OutOfLine, predicate)",
+          "replace": "/* no tier 5 */"
         }
       ]
     },
@@ -1135,8 +1254,21 @@
       "edits": [
         {
           "file": "src/integer_stage.h",
-          "find": "} else if (s.width > max_width(num_tiers)) {",
-          "replace": "} else if (s.width > max_width(3)) {"
+          "find": "} else if (!tier_accepts(num_tiers, s.width)) {",
+          "replace": "} else if (!tier_accepts(3, s.width)) {"
+        }
+      ]
+    },
+    {
+      "id": "tier.always-exact.wide.tier-5",
+      "group": "tiers",
+      "description": "under `always_exact`, widths of tier 5 go to the wide tier (exact, another route)",
+      "from": "PR #92",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "} else if (!tier_accepts(num_tiers, s.width)) {",
+          "replace": "} else if (!tier_accepts(num_tiers - 1, s.width)) {"
         }
       ]
     },
@@ -1714,8 +1846,8 @@
       "edits": [
         {
           "file": "src/integer_stage.h",
-          "find": "r.n = a.n + b.n;",
-          "replace": "r.n = a.n + b.n - 1;"
+          "find": "Var<K + L> r(a.n + b.n);",
+          "replace": "Var<K + L> r(a.n + b.n - 1);"
         }
       ]
     },
@@ -1740,8 +1872,71 @@
       "edits": [
         {
           "file": "src/integer_stage.h",
-          "find": "for (int i = 0; i < a.n; i++) r.w[i] = sub_borrow(a.w[i], b.w[i], borrow);",
-          "replace": "for (int i = 0; i < a.n; i++) r.w[i] = sub_borrow(a.w[i], b.w[i], borrow), borrow *= (i + 2 < a.n);"
+          "find": "for (int i = 0; i < a.n; i++) r.w[i] = sub_borrow(a.w[i], b.w[i], carry);",
+          "replace": "for (int i = 0; i < a.n; i++) r.w[i] = sub_borrow(a.w[i], b.w[i], carry), carry *= (i + 2 < a.n);"
+        }
+      ]
+    },
+    {
+      "id": "wide.add.subtracts",
+      "group": "limbs",
+      "description": "wide tier: `add()` describes a difference",
+      "from": "PR #92",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "return {a, b, false};",
+          "replace": "return {a, b, true};"
+        }
+      ]
+    },
+    {
+      "id": "wide.sub.adds",
+      "group": "limbs",
+      "description": "wide tier: `sub()` describes a sum",
+      "from": "PR #92",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "return {a, b, true};",
+          "replace": "return {a, b, false};"
+        }
+      ]
+    },
+    {
+      "id": "wide.evaluate.ignores-subtract",
+      "group": "limbs",
+      "description": "wide tier: `evaluate()` adds whatever the operation says",
+      "from": "PR #92",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "if (operation.subtract) {",
+          "replace": "if (false) {"
+        }
+      ]
+    },
+    {
+      "id": "wide.sum.into-operand",
+      "group": "limbs",
+      "description": "wide tier: a sum or a difference is computed in the storage of its first operand (the result aliases an operand) and copied from there",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "Var<K> r(a.n);",
+          "replace": "Var<K>& r = const_cast<Var<K>&>(a);"
+        }
+      ]
+    },
+    {
+      "id": "wide.mul.reads-result",
+      "group": "limbs",
+      "description": "wide tier: a product reads its first factor from the storage of the result (the result aliases an operand)",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "mul_limbs(r.w, a.w, a.n, b.w, b.n);",
+          "replace": "mul_limbs(r.w, r.w, a.n, b.w, b.n);"
         }
       ]
     },
@@ -1841,6 +2036,19 @@
           "file": "src/integer_stage.h",
           "find": "minor3(W, product3(W, cez, da), false, product3(W, dez, ac), product3(W, aez, cd));",
           "replace": "minor3(W, product3(W, cez, da), true, product3(W, dez, ac), product3(W, aez, cd));"
+        }
+      ]
+    },
+    {
+      "id": "det.minor3.ignores-subtract",
+      "group": "limbs",
+      "description": "integer `insphere`: every 3x3 minor adds its second term",
+      "from": "PR #92",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "const Number<3> partial = is(MINOR3, W, subtract_q ? sub(p, q) : add(p, q));",
+          "replace": "const Number<3> partial = is(MINOR3, W, add(p, q));"
         }
       ]
     },
@@ -2034,6 +2242,172 @@
           "file": "src/predicates.cpp",
           "find": "y = b - bvirt\n",
           "replace": "y = bvirt - b\n"
+        }
+      ]
+    },
+    {
+      "id": "var.copy.all-storage",
+      "group": "var",
+      "description": "a copy of a `Var` copies all of its storage, the limbs that were never written included",
+      "from": "PR #92",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "for (int i = 0; i < n; i++) w[i] = other.w[i];",
+          "replace": "for (int i = 0; i < K * wide_tier; i++) w[i] = other.w[i];"
+        }
+      ],
+      "note": "Not a wrong result: the copy has the same `n` and the same limbs below `n`, so every value computed from it is the same. What is wrong is the read of limbs that were never written, which is undefined behaviour in C++20 (issue #66, item 2; [proofs/integer-stage.md](proofs/integer-stage.md), section 8), and a Release build has nothing that sees such a read. `test_unused_limbs_are_not_read()` of `integer_stage.unit` poisons those limbs in a build with AddressSanitizer, and there this mutant aborts the test with `use-after-poison` (run by hand with Apple clang 21; CI has such a build, the leg `linux clang asan+ubsan`). The table is that of a Release build without a sanitizer. The shipped library copies no `Var`, so its object code is the unmutated one."
+    },
+    {
+      "id": "var.copy.defaulted",
+      "group": "var",
+      "description": "the copy constructor of `Var` is the compiler's: a copy of the whole struct",
+      "from": "PR #92",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "SHEWCHUK_INTEGER_STAGE_INLINE Var(const Var& other) noexcept : n(other.n) {\n    for (int i = 0; i < n; i++) w[i] = other.w[i];\n  }",
+          "replace": "Var(const Var& other) noexcept = default;"
+        }
+      ],
+      "note": "As `var.copy.all-storage`: the compiler's copy of the struct reads every limb, written or not. In the build with AddressSanitizer `integer_stage.unit` aborts in the `memcpy` of that copy (run by hand); the Release build of the table cannot see it, and the object code of the library is the unmutated one."
+    },
+    {
+      "id": "var.copy.one-limb-short",
+      "group": "var",
+      "description": "a copy of a `Var` leaves out its highest limb",
+      "from": "PR #92",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "for (int i = 0; i < n; i++) w[i] = other.w[i];",
+          "replace": "for (int i = 0; i + 1 < n; i++) w[i] = other.w[i];"
+        }
+      ]
+    },
+    {
+      "id": "var.copy.n-minus-1",
+      "group": "var",
+      "description": "a copy of a `Var` has one limb fewer than the original",
+      "from": "PR #92",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": ": n(other.n) {",
+          "replace": ": n(other.n - 1) {"
+        }
+      ]
+    },
+    {
+      "id": "var.operand.copied",
+      "group": "var",
+      "description": "the description of a sum or a difference holds a copy of its second operand in place of a reference (correct, and a copy more)",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "const Var<K>& b;",
+          "replace": "const Var<K> b;"
+        }
+      ],
+      "note": "Not a wrong library: the copy constructor copies `n` and the limbs below `n`, which is well defined, and the sum or difference is computed from the copy. The mutant costs one copy of `n` limbs for every sum and difference of the wide tier, and nothing else. That the wide tier copies no `Var` is a statement about time and stack. Pull request #92 showed it with the object code and with a counter put into the copy constructor by hand; no test counts copies, so none can fail."
+    },
+    {
+      "id": "label.wide.limbs",
+      "group": "var",
+      "description": "checked build: the wide tier labels its values with the 33 limbs of its storage in place of the limbs in use",
+      "from": "PR #92",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "return D == wide_tier ? limbs_for_width(W) : D;",
+          "replace": "return D;"
+        }
+      ]
+    },
+    {
+      "id": "label.wide.sums-not-checked",
+      "group": "var",
+      "description": "checked build: the sums and differences of the wide tier are not checked",
+      "from": "PR #92",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "check_bounds(kind, D, W, value);",
+          "replace": "(void)kind, (void)D, (void)W;",
+          "after": "Var<K> value = evaluate(operation);",
+          "before": "Var<K + L> value = evaluate(operation);"
+        }
+      ]
+    },
+    {
+      "id": "label.wide.products-not-checked",
+      "group": "var",
+      "description": "checked build: the products of the wide tier are not checked",
+      "from": "PR #92",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "check_bounds(kind, D, W, value);",
+          "replace": "(void)kind, (void)D, (void)W;",
+          "after": "Var<K + L> value = evaluate(operation);"
+        }
+      ]
+    },
+    {
+      "id": "label.lift3-as-lift2",
+      "group": "var",
+      "description": "checked build: the sum of three squares is labelled as a sum of two (`LIFT2`)",
+      "from": "PR #92",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "return is(LIFT3, W, add(partial, product2(W, z, z)));",
+          "replace": "return is(LIFT2, W, add(partial, product2(W, z, z)));"
+        }
+      ]
+    },
+    {
+      "id": "check.wide.overflow-inverted",
+      "group": "var",
+      "description": "checked build: the overflow check of the wide tier applies the rule of a sum to a difference and the rule of a difference to a sum",
+      "from": "PR #92",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "SHEWCHUK_INTEGER_STAGE_CHECK((is_negative(a) == is_negative(b)) == operation.subtract ||",
+          "replace": "SHEWCHUK_INTEGER_STAGE_CHECK((is_negative(a) == is_negative(b)) != operation.subtract ||"
+        }
+      ]
+    },
+    {
+      "id": "stats.wide.fast-index",
+      "group": "var",
+      "description": "checked build: a run of the wide tier with five or fewer limbs is recorded as a run of the fast tier with that many",
+      "from": "issue #66, PR #92",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "if (bits > observed_bits[kind][wide_tier_statistics]) {",
+          "replace": "if (bits > observed_bits[kind][D <= num_tiers ? D : wide_tier_statistics]) {"
+        },
+        {
+          "file": "src/integer_stage.h",
+          "find": "observed_bits[kind][wide_tier_statistics] = bits;",
+          "replace": "observed_bits[kind][D <= num_tiers ? D : wide_tier_statistics] = bits;"
+        }
+      ]
+    },
+    {
+      "id": "stats.fast.not-recorded",
+      "group": "var",
+      "description": "checked build: the fast tiers record no statistics",
+      "from": "PR #92",
+      "edits": [
+        {
+          "file": "src/integer_stage.h",
+          "find": "if (D >= 1 && D <= num_tiers && bits > observed_bits[kind][D]) observed_bits[kind][D] = bits;",
+          "replace": "if (false) observed_bits[kind][D] = bits;"
         }
       ]
     }

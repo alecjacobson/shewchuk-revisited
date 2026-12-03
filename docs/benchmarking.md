@@ -265,6 +265,53 @@ compiler tried. Percent of calls decided by each stage:
 "Candidates per call" is how many inputs had to be drawn for each one kept by
 the stage filter.
 
+### The sliver
+
+One class of input is in none of the workloads above: near-degenerate cases
+whose coordinates span more than 317 bits, the widest the fast tiers of the
+integer stage hold. Such a call is decided by the adaptive stages of 1996 if
+its coordinates are inside the floating-point domain
+([proofs/input-domain.md](proofs/input-domain.md), section 5) and by the wide
+tier of the integer stage, which computes with as many limbs as the width
+needs, if they are not. The `sliver` workloads are a micro-benchmark of
+exactly that class. They are opt-in: a run measures them only when they are
+named with `--workload`, so the standard set, the result files and the charts
+are unaffected.
+
+| Workload | Definition |
+|---|---|
+| `sliver` | cases of the `wide_span` families of the corpus (two exponent bands at least 269 binades apart: exactly degenerate, every coordinate moved by up to 2 ulps, one coordinate moved by up to 2^51 ulps) that are at least 318 bits wide and that the first filter leaves open (for `orient2d`: that reach stage D). Inside the floating-point domain |
+| `sliver_B`, `sliver_Bx`, `sliver_C`, `sliver_D` | the `sliver` cases the reference decides in that stage (not `orient2d`, whose `sliver` is all stage D) |
+| `sliver_widest` | the same kind of case with the bands as far apart as the floating-point domain of each predicate allows (`widest_span` families, which are not part of the corpus) |
+| `sliver_shifted`, `sliver_widest_shifted` | the cases of `sliver` and of `sliver_widest` with every coordinate multiplied by 2^100: the same scaled integers and the same sign, outside the floating-point domain (the largest exponent is above 201) |
+
+```sh
+build/bench/bench_predicates --impl library \
+  --workload sliver,sliver_B,sliver_Bx,sliver_C,sliver_D,sliver_shifted,sliver_widest,sliver_widest_shifted
+tools/compare_revs.py REV_A REV_B --impl-a library --impl-b library --workload sliver,sliver_shifted
+```
+
+Stage shares in the reference and widths (`bench_predicates --manifest
+--workload ...`); a width of 318 to 381 bits is 6 limbs per coordinate
+difference in the wide tier, 382 to 445 is 7, 446 to 509 is 8, 574 to 637 is
+10 and 638 to 701 is 11:
+
+| predicate | workload | calls | candidates per call | B | Bx | C | D | width, bits |
+| --- | --- | --: | --: | --: | --: | --: | --: | --: |
+| orient2d | `sliver` | 32768 | 4.88 | 0.0 | 0.0 | 0.0 | 100.0 | 318 to 347 |
+| orient2d | `sliver_widest` | 32768 | 4.90 | 0.0 | 0.0 | 0.0 | 100.0 | 633 to 654 |
+| orient3d | `sliver` | 8192 | 1.13 | 7.5 | 22.5 | 37.1 | 32.9 | 320 to 347 |
+| orient3d | `sliver_widest` | 8192 | 1.13 | 7.0 | 22.9 | 35.4 | 34.8 | 479 to 501 |
+| incircle | `sliver` | 8192 | 1.60 | 8.4 | 35.3 | 31.3 | 25.0 | 318 to 344 |
+| incircle | `sliver_widest` | 8192 | 1.57 | 8.7 | 33.8 | 32.0 | 25.6 | 404 to 422 |
+| insphere | `sliver` | 4096 | 1.31 | 3.0 | 26.5 | 35.8 | 34.7 | 320 to 344 |
+| insphere | `sliver_widest` | 4096 | 1.32 | 3.3 | 26.7 | 35.7 | 34.4 | 358 to 376 |
+
+The shifted workloads draw the same cases as the workloads they are named
+after. The reference classifies each case before the shift (it is not exact
+outside the floating-point domain), and the checksum of a shifted workload is
+the reference's on the unshifted cases, which have the same signs.
+
 ## Comparing two revisions
 
 ```sh
@@ -1736,6 +1783,12 @@ comes from runs that did not check that their calls cannot overlap.
 `tools/compare_revs.py --suite delaunay` (with `--end-to-end` for whole
 triangulations) compares two revisions on these workloads the way it does on
 the synthetic ones.
+
+## Experiments
+
+[float-filter.md](float-filter.md) is the feasibility experiment of issue 91:
+sound first filters in binary32, which calls they certify, and what they
+cost in a batch next to the binary64 filter and the library's scalar call.
 
 ## Figures
 

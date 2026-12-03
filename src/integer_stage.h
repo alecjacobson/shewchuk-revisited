@@ -269,6 +269,33 @@ constexpr bool every_tier_holds_its_limit() noexcept {
 }
 static_assert(every_tier_holds_its_limit());
 
+// Whether tier D may be given coordinates of width W. The dispatch at the end
+// of this file enters a fast tier only behind this test, with the same D for
+// the test and for the tier (SHEWCHUK_INTEGER_STAGE_TIER), so the thresholds
+// of the dispatch are the ones checked here, for every fast tier and every
+// width there is: a tier that accepts a width holds every intermediate at
+// that width, and it accepts exactly the widths up to max_width(D). A
+// threshold that is off by one bit in either direction does not compile.
+SHEWCHUK_INTEGER_STAGE_INLINE constexpr bool tier_accepts(int D, int W) noexcept {
+  return W <= max_width(D);
+}
+constexpr bool dispatch_thresholds_are_right() noexcept {
+  for (int D = 1; D <= num_tiers; D++) {
+    for (int W = 0; W <= max_finite_width; W++) {
+      if (tier_accepts(D, W) != (W <= max_width(D))) return false;
+      if (tier_accepts(D, W) && !tier_holds_every_intermediate(D, W)) return false;
+      // The narrowest tier that accepts a width is the one the derivation
+      // names for it.
+      if (tier_accepts(D, W) && (D == 1 || !tier_accepts(D - 1, W)) && limbs_for_width(W) != D) {
+        return false;
+      }
+    }
+    if (!tier_accepts(D, max_width(D)) || tier_accepts(D, max_width(D) + 1)) return false;
+  }
+  return true;
+}
+static_assert(dispatch_thresholds_are_right());
+
 // ---------------------------------------------------------------------------
 // Test-only instrumentation
 // ---------------------------------------------------------------------------
@@ -286,10 +313,12 @@ inline int last_tier = 0;
 #ifdef SHEWCHUK_INTEGER_STAGE_CHECKED
 // Number of violated checks since the start of the process. Not thread-safe.
 inline long check_violations = 0;
-// Largest bit length of |value| seen so far, per kind and tier; the wide tier
-// is recorded at index num_tiers + 1.
+// Largest bit length of |value| seen so far, per kind and tier. Fast tier D
+// records at index D. The wide tier records at index wide_tier_statistics
+// with whatever number of limbs it works: a run of the wide tier with five
+// or fewer limbs is not a run of a fast tier and does not count as one.
+inline constexpr int wide_tier_statistics = num_tiers + 1;
 inline int observed_bits[NUM_KINDS][num_tiers + 2] = {};
-constexpr int tier_index(int D) noexcept { return D <= num_tiers ? D : num_tiers + 1; }
 #define SHEWCHUK_INTEGER_STAGE_CHECK(condition) ((condition) ? (void)0 : (void)++check_violations)
 #else
 #define SHEWCHUK_INTEGER_STAGE_CHECK(condition) ((void)0)
@@ -532,7 +561,9 @@ SHEWCHUK_INTEGER_STAGE_INLINE Int<N> bounded([[maybe_unused]] Kind kind, [[maybe
   SHEWCHUK_INTEGER_STAGE_CHECK(N == limbs_of(kind, D));
   SHEWCHUK_INTEGER_STAGE_CHECK(bits <= magnitude_bits(kind, W));
   SHEWCHUK_INTEGER_STAGE_CHECK(bits <= 64 * N - 1);
-  if (bits > observed_bits[kind][tier_index(D)]) observed_bits[kind][tier_index(D)] = bits;
+  // Integers of a fixed number of limbs are the fast tiers'.
+  SHEWCHUK_INTEGER_STAGE_CHECK(D >= 1 && D <= num_tiers);
+  if (D >= 1 && D <= num_tiers && bits > observed_bits[kind][D]) observed_bits[kind][D] = bits;
 #endif
   return value;
 }
@@ -545,11 +576,24 @@ SHEWCHUK_INTEGER_STAGE_INLINE Int<N> bounded([[maybe_unused]] Kind kind, [[maybe
 // value of K factors in a tier of D limbs per difference has n = K * D
 // limbs, as in the fixed tiers. The operations are those above with the
 // loops running to n.
+//
+// Only the limbs w[0 .. n-1] of a Var are ever written, so only they may be
+// read. A Var is therefore never copied as a whole: the copy a compiler
+// writes for a plain struct reads every limb, and reading one that was never
+// written is undefined behaviour. It is created with its number of limbs,
+// and copying it copies that number and those limbs.
 // ---------------------------------------------------------------------------
 template <int K>
 struct Var {
   int n;
   limb w[K * wide_tier];
+
+  // A value of `limbs` limbs, which the operation that creates it writes.
+  SHEWCHUK_INTEGER_STAGE_INLINE explicit Var(int limbs) noexcept : n(limbs) {}
+  SHEWCHUK_INTEGER_STAGE_INLINE Var(const Var& other) noexcept : n(other.n) {
+    for (int i = 0; i < n; i++) w[i] = other.w[i];
+  }
+  Var& operator=(const Var&) = delete;
 };
 
 template <int K>
@@ -557,28 +601,58 @@ SHEWCHUK_INTEGER_STAGE_INLINE bool is_negative(const Var<K>& a) noexcept {
   return (a.w[a.n - 1] >> 63) != 0;
 }
 
-// a + b modulo 2^(64 n); a and b have the same number of limbs.
+// A sum or a difference of two wide-tier integers that has not been computed
+// yet, and likewise a product: what add(), sub() and mul() return here. A
+// fixed-size integer is computed by its operation and handed on by value;
+// one of these is computed by evaluate(), or by bounded(), which is what the
+// determinants call, directly into the variable that receives it. That is
+// what keeps a Var from being copied, and it lets the determinants be written
+// once, for both kinds of integer. The references are to the operands: one
+// of these lives only inside the expression that created it.
 template <int K>
-SHEWCHUK_INTEGER_STAGE_INLINE Var<K> add(const Var<K>& a, const Var<K>& b) noexcept {
-  Var<K> r;
-  r.n = a.n;
-  limb carry = 0;
-  for (int i = 0; i < a.n; i++) r.w[i] = add_carry(a.w[i], b.w[i], carry);
-  SHEWCHUK_INTEGER_STAGE_CHECK(a.n == b.n);
-  SHEWCHUK_INTEGER_STAGE_CHECK(is_negative(a) != is_negative(b) ||
-                               is_negative(r) == is_negative(a));
-  return r;
+struct SumOrDifference {
+  const Var<K>& a;
+  const Var<K>& b;
+  bool subtract;
+};
+template <int K, int L>
+struct Product {
+  const Var<K>& a;
+  const Var<L>& b;
+};
+
+// a + b; a and b have the same number of limbs.
+template <int K>
+SHEWCHUK_INTEGER_STAGE_INLINE SumOrDifference<K> add(const Var<K>& a, const Var<K>& b) noexcept {
+  return {a, b, false};
+}
+// a - b; a and b have the same number of limbs.
+template <int K>
+SHEWCHUK_INTEGER_STAGE_INLINE SumOrDifference<K> sub(const Var<K>& a, const Var<K>& b) noexcept {
+  return {a, b, true};
+}
+// The exact product a * b.
+template <int K, int L>
+SHEWCHUK_INTEGER_STAGE_INLINE Product<K, L> mul(const Var<K>& a, const Var<L>& b) noexcept {
+  return {a, b};
 }
 
-// a - b modulo 2^(64 n); a and b have the same number of limbs.
+// a + b or a - b modulo 2^(64 n).
 template <int K>
-SHEWCHUK_INTEGER_STAGE_INLINE Var<K> sub(const Var<K>& a, const Var<K>& b) noexcept {
-  Var<K> r;
-  r.n = a.n;
-  limb borrow = 0;
-  for (int i = 0; i < a.n; i++) r.w[i] = sub_borrow(a.w[i], b.w[i], borrow);
+SHEWCHUK_INTEGER_STAGE_INLINE Var<K> evaluate(const SumOrDifference<K>& operation) noexcept {
+  const Var<K>& a = operation.a;
+  const Var<K>& b = operation.b;
+  Var<K> r(a.n);
+  limb carry = 0;
+  if (operation.subtract) {
+    for (int i = 0; i < a.n; i++) r.w[i] = sub_borrow(a.w[i], b.w[i], carry);
+  } else {
+    for (int i = 0; i < a.n; i++) r.w[i] = add_carry(a.w[i], b.w[i], carry);
+  }
   SHEWCHUK_INTEGER_STAGE_CHECK(a.n == b.n);
-  SHEWCHUK_INTEGER_STAGE_CHECK(is_negative(a) == is_negative(b) ||
+  // No overflow: a sum of two values of different sign and a difference of two
+  // of the same sign cannot overflow; otherwise the result has the sign of a.
+  SHEWCHUK_INTEGER_STAGE_CHECK((is_negative(a) == is_negative(b)) == operation.subtract ||
                                is_negative(r) == is_negative(a));
   return r;
 }
@@ -603,9 +677,10 @@ SHEWCHUK_INTEGER_STAGE_INLINE Var<K> sub(const Var<K>& a, const Var<K>& b) noexc
   for (int i = 0; i < n; i++) r[m + i] = sub_borrow(r[m + i], a[i] & b_negative, borrow);
 }
 template <int K, int L>
-SHEWCHUK_INTEGER_STAGE_INLINE Var<K + L> mul(const Var<K>& a, const Var<L>& b) noexcept {
-  Var<K + L> r;
-  r.n = a.n + b.n;
+SHEWCHUK_INTEGER_STAGE_INLINE Var<K + L> evaluate(const Product<K, L>& operation) noexcept {
+  const Var<K>& a = operation.a;
+  const Var<L>& b = operation.b;
+  Var<K + L> r(a.n + b.n);
   mul_limbs(r.w, a.w, a.n, b.w, b.n);
   return r;
 }
@@ -642,19 +717,40 @@ SHEWCHUK_INTEGER_STAGE_INLINE int sign(const Var<K>& a) noexcept {
 }
 #endif
 
-// bounded() for the wide tier; in addition, the value has the number of
-// limbs of its kind.
+// The same declaration for the wide tier; in addition, the value has the
+// number of limbs of its kind. It looks at the value where it is and returns
+// nothing: handing a Var on, as bounded() hands an Int on, would be a copy.
 template <int K>
-SHEWCHUK_INTEGER_STAGE_INLINE Var<K> bounded([[maybe_unused]] Kind kind, [[maybe_unused]] int D,
-                                             [[maybe_unused]] int W, const Var<K>& value) noexcept {
+SHEWCHUK_INTEGER_STAGE_INLINE void check_bounds([[maybe_unused]] Kind kind, [[maybe_unused]] int D,
+                                                [[maybe_unused]] int W,
+                                                [[maybe_unused]] const Var<K>& value) noexcept {
 #ifdef SHEWCHUK_INTEGER_STAGE_CHECKED
   const int bits = bit_length_of_magnitude(value.w, value.n);
   SHEWCHUK_INTEGER_STAGE_CHECK(value.n == limbs_of(kind, D));
   SHEWCHUK_INTEGER_STAGE_CHECK(value.n <= K * wide_tier);
   SHEWCHUK_INTEGER_STAGE_CHECK(bits <= magnitude_bits(kind, W));
   SHEWCHUK_INTEGER_STAGE_CHECK(bits <= 64 * value.n - 1);
-  if (bits > observed_bits[kind][tier_index(D)]) observed_bits[kind][tier_index(D)] = bits;
+  if (bits > observed_bits[kind][wide_tier_statistics]) {
+    observed_bits[kind][wide_tier_statistics] = bits;
+  }
 #endif
+}
+
+// bounded() for the wide tier: computes the operation into the value it
+// returns, which is the caller's variable (the compilers construct a returned
+// local in place), and declares it there.
+template <int K>
+SHEWCHUK_INTEGER_STAGE_INLINE Var<K> bounded(Kind kind, int D, int W,
+                                             const SumOrDifference<K>& operation) noexcept {
+  Var<K> value = evaluate(operation);
+  check_bounds(kind, D, W, value);
+  return value;
+}
+template <int K, int L>
+SHEWCHUK_INTEGER_STAGE_INLINE Var<K + L> bounded(Kind kind, int D, int W,
+                                                 const Product<K, L>& operation) noexcept {
+  Var<K + L> value = evaluate(operation);
+  check_bounds(kind, D, W, value);
   return value;
 }
 
@@ -800,14 +896,14 @@ SHEWCHUK_INTEGER_STAGE_INLINE Var<1> wide_coordinate(const Scaled<K>& s, int i) 
   SHEWCHUK_INTEGER_STAGE_CHECK(word + 1 < D || high_part == 0);
   // Negate if the coordinate is negative: (x XOR mask) - mask, mask = -1 or 0.
   const limb mask = s.negative[i];
-  Var<1> r;
-  r.n = D;
+  Var<1> r(D);
   limb borrow = 0;
   for (int k = 0; k < D; k++) {
     const limb magnitude = (k == word ? low_part : 0) | (k == word + 1 ? high_part : 0);
     r.w[k] = sub_borrow(magnitude ^ mask, mask, borrow);
   }
-  return bounded(COORDINATE, D, s.width, r);
+  check_bounds(COORDINATE, D, s.width, r);
+  return r;
 }
 
 // A or B, by a condition known at compile time.
@@ -826,8 +922,6 @@ struct Choose<false, A, B> {
 // ---------------------------------------------------------------------------
 template <int D>
 struct Tier {
-  static constexpr int limit = max_width(D);
-
   // A value with K factors: K * D limbs. The wide tier works with as many
   // limbs per difference as the width needs, limbs_for_width(W) <= D.
   template <int K>
@@ -836,8 +930,13 @@ struct Tier {
     return D == wide_tier ? limbs_for_width(W) : D;
   }
 
+  // Declares the kind of intermediate `value` is: the label the checked
+  // build verifies. In a fast tier `value` is the integer, handed on. In the
+  // wide tier it is the operation, and what comes back is its result (see
+  // SumOrDifference): no wide-tier integer is copied.
   template <class Value>
-  static SHEWCHUK_INTEGER_STAGE_INLINE Value is(Kind kind, int W, const Value& value) noexcept {
+  static SHEWCHUK_INTEGER_STAGE_INLINE auto is(Kind kind, int W, const Value& value) noexcept
+      -> decltype(bounded(kind, limbs(W), W, value)) {
     return bounded(kind, limbs(W), W, value);
   }
   // The exact product a * b. Tiers 1 and 2, which take the inputs met in
@@ -998,11 +1097,22 @@ SHEWCHUK_INTEGER_STAGE_INLINE void load_bits(const double* p, int count, limb* b
 // than those go to beyond_tier_3_<predicate>(), which has tiers 4 and 5, the
 // refusal and the wide tier. All coordinates zero (width 0) is decided by
 // tier 1. This is the code of the request `exact_or_floating_point`, the one
-// the predicates make on the path that matters for speed; its text up to the
-// last line is what it was when the stage had three tiers, on purpose: the
+// the predicates make on the path that matters for speed; up to its last
+// line it does what it did when the stage had three tiers, on purpose: the
 // machine code of the tiers that take the inputs met in practice is then
 // what it was (measured: with tiers 4 and 5 added here, tiers 1 to 3 of one
 // predicate or another got 1.5% to 7% slower with each of three compilers).
+//
+// One fast tier of the dispatch: if tier D accepts the width, it decides.
+// `Run` is Tier (the tier's code becomes part of the function) or OutOfLine
+// (a call). D is written once per tier, so the tier that runs is the one
+// whose threshold was tested, and the threshold is tier_accepts(), which the
+// static_asserts above tie to the derivation.
+#define SHEWCHUK_INTEGER_STAGE_TIER(D, Run, predicate)                          \
+  if (tier_accepts(D, s.width)) {                                               \
+    SHEWCHUK_INTEGER_STAGE_RECORD(s.width, D);                                  \
+    return Run<D>::predicate(s);                                                \
+  }
 #define SHEWCHUK_INTEGER_STAGE_DECIDE(predicate, count)                         \
   Scaled<count> s;                                                              \
   Extent extent;                                                                \
@@ -1010,32 +1120,17 @@ SHEWCHUK_INTEGER_STAGE_INLINE void load_bits(const double* p, int count, limb* b
     SHEWCHUK_INTEGER_STAGE_RECORD(-1, 0);                                       \
     return not_finite;                                                          \
   }                                                                             \
-  if (s.width <= Tier<1>::limit) {                                              \
-    SHEWCHUK_INTEGER_STAGE_RECORD(s.width, 1);                                  \
-    return Tier<1>::predicate(s);                                               \
-  }                                                                             \
-  if (s.width <= Tier<2>::limit) {                                              \
-    SHEWCHUK_INTEGER_STAGE_RECORD(s.width, 2);                                  \
-    return Tier<2>::predicate(s);                                               \
-  }                                                                             \
-  if (s.width <= Tier<3>::limit) {                                              \
-    SHEWCHUK_INTEGER_STAGE_RECORD(s.width, 3);                                  \
-    return Tier<3>::predicate(s);                                               \
-  }                                                                             \
+  SHEWCHUK_INTEGER_STAGE_TIER(1, Tier, predicate)                               \
+  SHEWCHUK_INTEGER_STAGE_TIER(2, Tier, predicate)                               \
+  SHEWCHUK_INTEGER_STAGE_TIER(3, Tier, predicate)                               \
   return beyond_tier_3_##predicate(s, extent.low, extent.high)
 
 // Coordinates wider than tier 3 holds: tier 4 or 5 by width; wider than
 // those, refused inside the floating-point domain and decided by the wide
 // tier outside.
 #define SHEWCHUK_INTEGER_STAGE_BEYOND_TIER_3(predicate, degree)                 \
-  if (s.width <= Tier<4>::limit) {                                              \
-    SHEWCHUK_INTEGER_STAGE_RECORD(s.width, 4);                                  \
-    return OutOfLine<4>::predicate(s);                                          \
-  }                                                                             \
-  if (s.width <= Tier<5>::limit) {                                              \
-    SHEWCHUK_INTEGER_STAGE_RECORD(s.width, 5);                                  \
-    return OutOfLine<5>::predicate(s);                                          \
-  }                                                                             \
+  SHEWCHUK_INTEGER_STAGE_TIER(4, OutOfLine, predicate)                          \
+  SHEWCHUK_INTEGER_STAGE_TIER(5, OutOfLine, predicate)                          \
   if (in_floating_point_domain(degree, low, high)) {                            \
     SHEWCHUK_INTEGER_STAGE_RECORD(s.width, 0);                                  \
     return refused;                                                             \
@@ -1065,7 +1160,7 @@ static_assert(num_tiers == 5, "the two macros above list the fast tiers explicit
         SHEWCHUK_INTEGER_STAGE_RECORD(s.width, 0);                              \
         return refused;                                                         \
       }                                                                         \
-    } else if (s.width > max_width(num_tiers)) {                                \
+    } else if (!tier_accepts(num_tiers, s.width)) {                             \
       SHEWCHUK_INTEGER_STAGE_RECORD(s.width, wide_tier);                        \
       return wide_##predicate(s);                                               \
     }                                                                           \
@@ -1202,6 +1297,7 @@ static_assert(num_tiers == 5, "the two macros above list the fast tiers explicit
 #undef SHEWCHUK_INTEGER_STAGE_OTHER_REQUESTS
 #undef SHEWCHUK_INTEGER_STAGE_BEYOND_TIER_3
 #undef SHEWCHUK_INTEGER_STAGE_DECIDE
+#undef SHEWCHUK_INTEGER_STAGE_TIER
 
 }  // namespace integer_stage
 }  // namespace

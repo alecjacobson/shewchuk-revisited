@@ -29,15 +29,15 @@ permissions:
   contents: read
 
 jobs:
-  # The list is cut into as many parts as this matrix has entries. With 156
-  # mutants and the 51 tests of the quick tier a part takes 19 to 29 minutes
-  # with clang. With GCC a part took 21 to 38 minutes when the tier had 32
-  # tests; it has not been run since and may need more parts. A part that
-  # runs out of its time budget of 45 minutes fails (exit status 3) instead
-  # of being cut off; the remedy is one more entry here. --time-limit
-  # is for one pass over one mutant (its build and its tests); a pass that
-  # hits it is an error of that mutant and fails the part, it is never a
-  # verdict.
+  # The list is cut into as many parts as this matrix has entries. With 184
+  # mutants and the 70 tests of the quick tier a part takes 20 to 34 minutes
+  # with clang. With GCC a part took 21 to 38 minutes when the list had 156
+  # mutants and the tier 32 tests; it has not been run since and may need
+  # more parts. A part that runs out of its time budget of 45 minutes fails
+  # (exit status 3) instead of being cut off; the remedy is one more entry
+  # here. --time-limit is for one pass over one mutant (its build and its
+  # tests); a pass that hits it is an error of that mutant and fails the
+  # part, it is never a verdict.
   mutants:
     name: mutants, part ${{ matrix.shard }}
     runs-on: ubuntu-latest

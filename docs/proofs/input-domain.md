@@ -500,22 +500,27 @@ the wide tier's determinants, as the compilers report them
 
 | wide tier of | GCC 16 `-O3` | Apple clang `-O3` | GCC 16 `-O0` | Apple clang `-O0` |
 |---|--:|--:|--:|--:|
-| `orient2d` | 3,360 | 3,920 | 10,944 | 12,384 |
-| `orient3d` | 7,424 | 12,016 | 35,440 | 39,104 |
-| `incircle` | 11,360 | 17,024 | 43,408 | 46,144 |
-| `insphere` | 21,360 | 27,760 | 116,512 | 127,040 |
+| `orient2d` | 2,768 | 2,768 | 9,360 | 9,120 |
+| `orient3d` | 6,592 | 6,560 | 28,000 | 27,648 |
+| `incircle` | 10,288 | 10,272 | 31,056 | 31,504 |
+| `insphere` | 17,264 | 17,296 | 78,896 | 84,800 |
 
-They are fixed: the code has no recursion and no array whose size depends on
-the input. Below each of them there is one frame of `mul_limbs`, at most 448
-bytes (its result is written to the caller's frame); above them the
-frames of the stage's entry functions (at most 2,100 bytes optimized) and of
-the predicate.
+(They were larger while every labelled intermediate was copied: at `-O3`,
+3,360 to 21,360 bytes with GCC, 10% to 24% more, and 3,920 to 27,760 with
+Apple clang, 42% to 83% more.) They are fixed: the code has no recursion and
+no array whose size depends on the input. Below each of them there is one
+frame of `mul_limbs` (its result is written to the caller's frame): 64 bytes
+optimized, and unoptimized 448 with GCC and 272 with Apple clang. Above them
+are the frames of the stage's entry functions and of the predicate. The
+largest frame of an entry function, optimized, is that of `insphere` with
+clang, 2,080 bytes (Apple clang) and 2,096 (LLVM 22), and that of `orient3d`
+with GCC, 1,184 bytes.
 
 Tiers 4 and 5 of the integer stage are functions of their own as well
 (`OutOfLine<D>`), for the same reason. Their frames are smaller than the
 wide tier's in every case, and they never run together with it: at most
 3,408 bytes optimized (GCC, `insphere`, tier 5; Apple clang: 2,592) and at
-most 31,792 unoptimized (Apple clang; GCC: 30,160). So they change none of
+most 32,224 unoptimized (Apple clang; GCC: 30,832). So they change none of
 the worst cases below.
 
 What that does to the library's worst-case stack use, which `insphere` sets:
@@ -526,15 +531,27 @@ the largest frame the library had before, and still has, holds the arrays of
   its own, which the wide tier never runs together with: the worst case stays
   at about 214 KB.
 - clang inlines it into `shewchuk_insphere()`, whose frame is therefore
-  214 KB on every call; the wide tier's 28 KB and the entry functions' 2 KB
-  come on top: about 244 KB, up from about 216 KB.
+  214 KB on every call; the wide tier's 17 KB and the entry functions' 2 KB
+  come on top: about 233 KB, up from about 216 KB without the wide tier.
 - Unoptimized, the deepest chain is still the exact stage (about 215 KB);
-  the wide tier's is about 132 KB.
+  the wide tier's is about 90 KB.
 
 These numbers are measurements of three compilers on one target, not a
 guarantee for every compiler; the wide tier's functions are never inlined
 into the fast tiers (`SHEWCHUK_INTEGER_STAGE_NOINLINE`), so its frames are
-paid only by calls that reach it.
+paid only by calls that reach it. To measure them, compile the library's
+translation unit with its flags and `-fstack-usage`, and read the `.su` file
+the compiler writes next to the object (`-O0` in place of `-O3 -DNDEBUG` for
+the unoptimized numbers):
+
+```sh
+c++ -std=c++20 -O3 -DNDEBUG -fno-fast-math -ffp-contract=off -Iinclude \
+    -fstack-usage -c src/predicates.cpp
+```
+
+The determinant of the wide tier is the function `Tier<33>::<predicate>`, or
+`wide_<predicate>` where the compiler made the first a part of the second
+(clang at `-O3`).
 
 The wide tier is slower per limb than the fast tiers: its loops have
 run-time bounds and the multiplication is the schoolbook one. What a call
@@ -544,7 +561,12 @@ range (integers of up to 10560 bits) about 0.8 µs (`orient2d`), 6.7 µs
 (`orient3d`), 10 µs (`incircle`) and 42 µs (`insphere`), where the
 tier computed with all 33 limbs before it chose their number: 1.6, 9.3, 17.6
 and 54 µs; with exponents from 2^210 to 2^800 (about 640 bits wide, ten or
-eleven limbs per difference) about 0.15, 0.9, 1.3 and 5 µs.
+eleven limbs per difference) about 0.15, 0.9, 1.3 and 5 µs. (Those were
+measured while every labelled intermediate was still copied; without the
+copies the wide tier takes up to 15% fewer cycles with clang and 14% to 33%
+fewer with GCC on the `sliver_shifted` workloads of
+[benchmarking.md](../benchmarking.md), which measure it in CPU cycles: about
+460, 2,000, 3,200 and 9,500 cycles per call with six limbs per difference.)
 
 It is reached only by inputs that are wider than 317 bits, outside the
 floating-point domain, and not decided by the first filter under its guard.

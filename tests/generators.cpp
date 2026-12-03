@@ -725,10 +725,94 @@ std::vector<Generator> build_generators() {
   return generators;
 }
 
+// ---------------------------------------------------------------------------
+// Widest span: the wide_span families at the edge of the floating-point domain
+// ---------------------------------------------------------------------------
+// Not part of the corpus (widest_span_generators() below). The same
+// near-degenerate configurations as the "wide_span" families, with the two
+// exponent bands as far apart as the library's floating-point domain allows
+// for each predicate (width.h: largest exponent at most 201, degree times the
+// exponent of the lowest set bit at least -914). A full significand of the
+// low band has its lowest bit 52 positions below its exponent and the
+// degenerate configurations shift some values by up to three binades, so the
+// low band stops 55 binades above the lowest admitted bit (-457, -304, -228,
+// -182) and the high band three below 201, with one binade to spare on each
+// side for the perturbations. The cases with values of both bands are then
+// about 632 to 654 bits wide (orient2d), 479 to 501 (orient3d), 399 to 422
+// (incircle) and 358 to 376 (insphere): the widest the domain admits are 659,
+// 506, 430 and 384.
+const Bands WIDEST_SPAN[NUM_PREDS] = {
+    {396, 401, 190, 197},  // orient2d
+    {243, 248, 190, 197},  // orient3d
+    {167, 172, 190, 197},  // incircle
+    {121, 126, 190, 197},  // insphere
+};
+
+// perturb_all() and perturb_one() without the lower limit of the corpus
+// (step_ulps() does not move a value below 2^-142): the low bands above are
+// below it. The values are far from zero and from the largest double.
+GeneratorFn perturb_all_unchecked(Pred pred, GeneratorFn base, int k) {
+  return [=](Rng& r, double* c) {
+    base(r, c);
+    for (int i = 0; i < NUM_COORDS[pred]; i++) {
+      const int steps = r.range(-k, k);
+      if (c[i] != 0.0) c[i] = step_ulps_unchecked(c[i], steps);
+    }
+  };
+}
+GeneratorFn perturb_one_unchecked(Pred pred, GeneratorFn base, int max_log) {
+  return [=](Rng& r, double* c) {
+    base(r, c);
+    const int i = static_cast<int>(r.below(NUM_COORDS[pred]));
+    std::int64_t steps = std::int64_t{1} << r.range(0, max_log);
+    steps += static_cast<std::int64_t>(r.below(static_cast<std::uint64_t>(steps)));
+    const bool up = r.coin();
+    if (c[i] != 0.0) c[i] = step_ulps_unchecked(c[i], up ? steps : -steps);
+  };
+}
+
+std::vector<Generator> build_widest_span_generators() {
+  std::vector<Generator> generators;
+  void (*const wide_span_box[NUM_PREDS])(Rng&, const Bands&, double*) = {
+      orient2d_wide_span_box, orient3d_wide_span_box, incircle_wide_span_box,
+      insphere_wide_span_box};
+  for (int index = 0; index < NUM_PREDS; index++) {
+    const Pred p = static_cast<Pred>(index);
+    const std::string prefix = std::string(PRED_NAME[p]) + "/";
+    const Bands& bands = WIDEST_SPAN[p];
+    const ValueStyle style = {0, false, &bands};
+    GeneratorFn exact;
+    switch (p) {
+      case ORIENT2D: exact = orient2d_degenerate(style); break;
+      case ORIENT3D: exact = orient3d_degenerate(style); break;
+      case INCIRCLE: exact = incircle_degenerate(style); break;
+      default: exact = insphere_degenerate(style); break;
+    }
+    const GeneratorFn degenerate = permute_points(p, exact);
+    const auto box_function = wide_span_box[p];
+    const GeneratorFn box = permute_points(
+        p, [box_function, &bands](Rng& r, double* c) { box_function(r, bands, c); });
+    auto add = [&](const char* family, GeneratorFn fn) {
+      generators.push_back({prefix + family, p, 1, std::move(fn)});
+    };
+    add("widest_span_degenerate", degenerate);
+    add("widest_span_degenerate_ulps", perturb_all_unchecked(p, degenerate, 2));
+    add("widest_span_degenerate_one_coordinate", perturb_one_unchecked(p, degenerate, 50));
+    add("widest_span_box", box);
+    add("widest_span_box_ulps", perturb_all_unchecked(p, box, 2));
+  }
+  return generators;
+}
+
 }  // namespace
 
 const std::vector<Generator>& all_generators() {
   static const std::vector<Generator> generators = build_generators();
+  return generators;
+}
+
+const std::vector<Generator>& widest_span_generators() {
+  static const std::vector<Generator> generators = build_widest_span_generators();
   return generators;
 }
 

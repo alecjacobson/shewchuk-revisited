@@ -743,6 +743,74 @@ shewchuk_add_test(negative_control.no_fma_vector
   ${disassembler_args} -DEXPECT_FMA_COUNT=6 -P "${PROJECT_SOURCE_DIR}/cmake/CheckNoFma.cmake")
 set_tests_properties(negative_control.no_fma_vector PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
 
+# --- Metamorphic and property tests (test_metamorphic.cpp) --------------------
+# Relations between results of the predicates that hold exactly and need no
+# oracle (docs/testing.md, "Relations that need no oracle"): permutations of
+# the points, exact transformations of the coordinates, inputs that are zero
+# by construction, one predicate against another, one interface against
+# another. On the corpus and on constructed cases from the whole format
+# (metamorphic_cases.cpp). The C interface is called from a C translation
+# unit (metamorphic_c_interface.c). This block depends on nothing below it.
+add_executable(test_metamorphic test_metamorphic.cpp metamorphic_cases.cpp
+  metamorphic_c_interface.c)
+target_link_libraries(test_metamorphic PRIVATE shewchuk_test_support)
+if(MSVC)
+  # The library's insphereexact() alone needs about 180 KB of stack.
+  target_link_options(test_metamorphic PRIVATE /STACK:8388608)
+endif()
+# One process per predicate, so that the four run side by side.
+foreach(predicate orient2d orient3d incircle insphere)
+  shewchuk_add_test(library.metamorphic.${predicate}
+    test_metamorphic quick --predicate ${predicate})
+endforeach()
+# NEGATIVE CONTROLS: the same test with another subject in place of the
+# library, on a part of the corpus.
+#   naive     the determinants by the Leibniz formula in double arithmetic:
+#             every relation must be violated, for every predicate;
+#   1996      the pristine 1996 code on the scale relation, which takes every
+#             case to the largest exponent and into the subnormal range: it
+#             must be violated for every predicate;
+#   negated   the library with every sign negated: the four anchors must be
+#             violated and nothing else, which is the limit of what relations
+#             between calls can see.
+shewchuk_add_test(negative_control.metamorphic
+  test_metamorphic --cases-per-generator 1000 --subject naive --expect-violations)
+shewchuk_add_test(negative_control.metamorphic_scale_1996
+  test_metamorphic --cases-per-generator 300 --subject reference --relation scale
+  --expect-violations)
+shewchuk_add_test(negative_control.metamorphic_negated
+  test_metamorphic --cases-per-generator 300 --subject negated --expect-violations)
+# The cases and the choices of these tests come from deterministic streams,
+# and the recorded hashes of the inputs see two draws made in an order that
+# C++ leaves to the compiler only when two compilers choose differently. So
+# the sources are read for it (tools/check_draw_order.py): no statement of
+# them makes two draws from a stream whose order the language does not fix.
+# NEGATIVE CONTROL: the same check on snippets it must report, the two lines
+# that stood in these sources among them, and on snippets it must not. The
+# check reads text and builds nothing; without Python 3 the two tests are not
+# registered.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+  shewchuk_add_test(metamorphic.draw_order
+    "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check_draw_order.py"
+    "${CMAKE_CURRENT_SOURCE_DIR}/metamorphic_cases.h"
+    "${CMAKE_CURRENT_SOURCE_DIR}/metamorphic_cases.cpp"
+    "${CMAKE_CURRENT_SOURCE_DIR}/test_metamorphic.cpp")
+  shewchuk_add_test(negative_control.metamorphic_draw_order
+    "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check_draw_order.py" --self-test)
+else()
+  message(STATUS "Python 3 not found: metamorphic.draw_order and its negative control are "
+    "not registered")
+endif()
+if(SHEWCHUK_DEEP_TESTS)
+  foreach(predicate orient2d orient3d incircle insphere)
+    shewchuk_add_test(deep.library.metamorphic.${predicate}
+      test_metamorphic deep --predicate ${predicate})
+    set_tests_properties(deep.library.metamorphic.${predicate}
+      PROPERTIES TIMEOUT 3600 LABELS deep)
+  endforeach()
+endif()
+
 # --- The aggregate job of the CI workflow (tools/check_ci_all_legs.sh) --------
 # all-legs, the job meant to be the one required status check, must need
 # every other job of .github/workflows/ci.yml. Its first step checks that; so
@@ -773,7 +841,12 @@ endif()
 #                                    a filter; prints the headroom
 #   test_orient2d_forced_stages      every stage of orient2d on every case
 #   test_orient2d_stage_b_estimate   the summation order of stage B's estimate
-foreach(name test_filter_soundness test_orient2d_forced_stages test_orient2d_stage_b_estimate)
+#   search_filter_extremes           not a test: the search that produced the
+#                                    constructed inputs of
+#                                    tests/filter_extremes.h, which are a
+#                                    fixed family of test_filter_soundness
+foreach(name test_filter_soundness test_orient2d_forced_stages test_orient2d_stage_b_estimate
+    search_filter_extremes)
   add_executable(${name} ${name}.cpp)
   target_link_libraries(${name} PRIVATE shewchuk_test_support)
   if(MSVC)
@@ -784,28 +857,59 @@ shewchuk_add_test(library.filter_soundness test_filter_soundness quick)
 shewchuk_add_test(library.orient2d_forced_stages test_orient2d_forced_stages quick)
 shewchuk_add_test(library.orient2d_stage_b_estimate test_orient2d_stage_b_estimate)
 
+# A short run of the search, so that the tool keeps working: from the
+# skeletons for one filter, and from the rows of the table for all of them.
+# It fails if a filter's claim does not hold on any input that the search
+# evaluates with the exact determinant (not only on the inputs it ends
+# with); negative_control.filter_extremes_search below shows that it can.
+shewchuk_add_test(library.filter_extremes_search
+  search_filter_extremes --filter orient2d.B --evaluations 20000 --restarts 2 --quiet)
+shewchuk_add_test(library.filter_extremes_refine
+  search_filter_extremes --refine --evaluations 2000 --restarts 1 --quiet)
+
 # NEGATIVE CONTROL of the soundness check: the library's test-only build once
-# more, with the leading factor 10 of the error bound of incircle's first
-# filter replaced by a smaller one, so that the bound is too small. The check
-# must fail for that filter, and for no other.
+# more, with the leading factor of the error-bound constant of every filter
+# that the test checks replaced by a smaller one, so that every bound is a
+# little too small. The test is run on the constructed inputs of
+# tests/filter_extremes.h and must fail for every one of the six filters
+# (and for the second evaluation of orient2d's first test).
 #
-# Why 3 and not, say, 6. On the quick corpus no evaluation of that filter
-# needs more than 0.44 of its error bound, so the check fails only for a
-# factor below 4.42. With 6 or 5 it passes, as every sign test does; with 4
-# one evaluation in 235000 fails it; with 3, 23 do, from two generator
-# families (and still not one returned sign is wrong). The corpus cannot
-# validate the constant any further than that (docs/testing.md has the table
-# for every filter).
+# The factors. A constructed input that needs the share s of its bound fails
+# the check as soon as the constant is smaller than s times the true one, so
+# the smallest loosening the suite detects is 1 - (the largest share among
+# the filter's rows). Each factor below is the true one times a number just
+# below that largest share (docs/testing.md has the shares): as close to
+# the true factor as the rows detect, at the number of digits written here.
+# Tried by hand: with the six factors of the last column the check fails
+# for no filter, and with one factor as here and the other five from the
+# last column it fails for that filter alone.
+#   constant        true  here            the rows need up to       too close
+#   ccwerrboundA    3     2.9999999       0.999999973 of the bound  2.99999995
+#   ccwerrboundB    2     1.999999999999  1 - 1e-15                 1.9999999999999996
+#   ccwerrboundC    9     7.24            0.805555504               7.25
+#   o3derrboundA    7     6.99992         0.999989475               6.99993
+#   iccerrboundA    10    9.97            0.997219976               9.98
+#   isperrboundA    16    14.9            0.931738132               14.91
+# One build for the six: a filter's rows do not depend on the constants of
+# the other filters, except that a row for stage B or C of orient2d has to
+# get past the first test, which these factors do not change.
 #
 # The symbols of the test-only build are renamed on the command line, for the
 # library and for the test that is compiled against it, so that this build can
 # be linked next to the real one. A symbol missing from the list is a
 # duplicate-symbol error at link time.
-set(loosened_incircle_factor 3.0)
 add_library(shewchuk_predicates_hooked_loosened STATIC "${PROJECT_SOURCE_DIR}/src/predicates.cpp")
 target_compile_definitions(shewchuk_predicates_hooked_loosened PRIVATE
-  SHEWCHUK_PREDICATES_TEST_HOOKS
-  SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDA=${loosened_incircle_factor})
+  SHEWCHUK_PREDICATES_TEST_HOOKS)
+# PUBLIC: the test prints the factors.
+target_compile_definitions(shewchuk_predicates_hooked_loosened PUBLIC
+  SHEWCHUK_PREDICATES_LOOSENED_BOUNDS
+  SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDA=2.9999999
+  SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDB=1.999999999999
+  SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDC=7.24
+  SHEWCHUK_PREDICATES_LOOSENED_O3DERRBOUNDA=6.99992
+  SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDA=9.97
+  SHEWCHUK_PREDICATES_LOOSENED_ISPERRBOUNDA=14.9)
 foreach(symbol orient2d orient3d incircle insphere
     orient2d_sign orient3d_sign incircle_sign insphere_sign
     last_stage last_path last_integer_tier
@@ -823,7 +927,22 @@ if(MSVC)
   target_link_options(test_filter_soundness_loosened PRIVATE /STACK:8388608)
 endif()
 shewchuk_add_test(negative_control.filter_soundness
-  test_filter_soundness_loosened quick --predicate incircle --expect-violation)
+  test_filter_soundness_loosened --expect-violation)
+
+# NEGATIVE CONTROL of the two short runs of the search above: the command
+# line of library.filter_extremes_refine with the search built against that
+# same library. The search must report that a filter's claim is violated,
+# and not only on the inputs it ends with: the control passes only if a
+# violation is counted on an input that is not the last one of its search.
+add_executable(search_filter_extremes_loosened search_filter_extremes.cpp)
+target_link_libraries(search_filter_extremes_loosened PRIVATE
+  shewchuk_predicates_hooked_loosened shewchuk_test_support)
+if(MSVC)
+  target_link_options(search_filter_extremes_loosened PRIVATE /STACK:8388608)
+endif()
+shewchuk_add_test(negative_control.filter_extremes_search
+  search_filter_extremes_loosened --expect-violation --refine --evaluations 2000 --restarts 1
+  --quiet)
 
 if(SHEWCHUK_DEEP_TESTS)
   # One process per predicate: each stays within a few minutes.
@@ -863,4 +982,57 @@ if(SHEWCHUK_DEEP_TESTS)
     differential --impl reference_contracted --tier deep --check-golden --expect-mismatch)
   set_tests_properties(deep.stages.coverage deep.differential.reference
     deep.negative_control.fp_contract PROPERTIES TIMEOUT 3600 LABELS deep)
+endif()
+
+# --- EXPERIMENT (issue 91): first filters in binary32 -------------------------
+# bench/float_filter.h and docs/float-filter.md. Nothing here is part of the
+# library. A block of its own: one executable, its tests, their negative
+# controls and their deep tier.
+#   float_filter.soundness.<predicate>   |estimate - determinant| <= error
+#                                        bound, compared exactly, at every
+#                                        evaluation of the binary32 filters, on
+#                                        the corpus, over the exponent range
+#                                        of binary32, on Delaunay call
+#                                        streams and on inputs directed at
+#                                        the terms of the bound; no certified
+#                                        sign is wrong
+#   float_filter.kernels                 the batch kernels return the verdicts
+#                                        of the scalar filters
+#   negative_control.float_filter.<c>    the same check IS failed, for every
+#                                        predicate, by filters with one
+#                                        constant too small
+# The quick tests also compare what they compute with the committed result
+# file that docs/float-filter.md is written from (--expect): every row of
+# every section, and what each control catches and where. A stale file, or a
+# platform that computes something else, fails them.
+set(float_filter_soundness_file
+  "${PROJECT_SOURCE_DIR}/bench/results/float-filter-soundness.json")
+add_executable(test_float_filter test_float_filter.cpp
+  "${PROJECT_SOURCE_DIR}/bench/float_filter_kernels.cpp")
+target_include_directories(test_float_filter PRIVATE "${PROJECT_SOURCE_DIR}/bench")
+target_link_libraries(test_float_filter PRIVATE shewchuk_test_support)
+if(MSVC)
+  target_link_options(test_float_filter PRIVATE /STACK:8388608)
+  # fopen() is fine here.
+  target_compile_definitions(test_float_filter PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+foreach(predicate orient2d orient3d incircle insphere)
+  shewchuk_add_test(float_filter.soundness.${predicate}
+    test_float_filter quick --predicate ${predicate}
+    --expect "${float_filter_soundness_file}")
+endforeach()
+shewchuk_add_test(float_filter.kernels test_float_filter kernels)
+foreach(control relative narrowing underflow)
+  shewchuk_add_test(negative_control.float_filter.${control}
+    test_float_filter quick --control ${control}
+    --expect "${float_filter_soundness_file}")
+endforeach()
+if(SHEWCHUK_DEEP_TESTS)
+  # One process per predicate: each stays within a few minutes.
+  foreach(predicate orient2d orient3d incircle insphere)
+    shewchuk_add_test(deep.float_filter.soundness.${predicate}
+      test_float_filter deep --predicate ${predicate})
+    set_tests_properties(deep.float_filter.soundness.${predicate}
+      PROPERTIES TIMEOUT 3600 LABELS deep)
+  endforeach()
 endif()
