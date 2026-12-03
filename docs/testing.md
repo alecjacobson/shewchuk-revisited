@@ -176,14 +176,14 @@ code, which computes the same estimate and bound, returns a wrong result on
 three of them the error bound is above the floor of the guard and above
 what the guard asks for differences as small as those of the three near
 points, so that only the lifted coordinate of the far point stops the
-filter: with that one
-coordinate withheld from the guard, each of the four in turn (the mutant
-`forms.insphere.guard-lift` for `a`, [mutation.md](mutation.md); the other
-three by hand), the library returns wrong signs on 109, 105, 108 and 111 of
-the 2,000 cases of that role, on none of another role and in no other
-family, and the test fails. Before this family only the comparison of the
-two forms of the filter noticed such a guard, as another route on 59 calls
-(`library.first_filter_forms`), and no test saw a wrong sign.
+filter: with that one coordinate withheld from the guard, each of the four
+in turn (the mutants `forms.insphere.guard-lift`, `-b`, `-c` and `-d` of
+[mutation.md](mutation.md)), the library returns wrong signs on 109, 105,
+108 and 111 of the 2,000 cases of that role, on none of another role and
+in no other family, and the test fails. Before this family only the
+comparison of the two forms of the filter noticed such a guard, as another
+route on 59 calls (`library.first_filter_forms`), and no test saw a wrong
+sign.
 
 What it requires:
 
@@ -709,8 +709,9 @@ of the family `scaled_vectors_one_ulp_off` violate `permutation`, `scale`
 and `mirror-and-swap` under it, in 4 of the 2.8 million comparisons of the
 `insphere` test: in both, one point has 2^-1074 on one axis and zero on the
 others (the coordinate moved to the adjacent double was a zero), next to
-coordinates near 2^188 or 2^248. No test with the oracle sees a wrong sign
-of that mutant in the quick tier. Under the version of this test that was
+coordinates near 2^188 or 2^248. No test with the oracle saw a wrong sign
+of that mutant in the quick tier then (`library.input_domain` does since it
+has its far-point family, [above](#the-whole-finite-range)). Under the version of this test that was
 measured first (commit f4f5c43) no relation was violated by it and the
 mutant survived: the kill depends on the stream of choices. All fifteen
 planted defects violate a relation, and all fifteen are also caught by at

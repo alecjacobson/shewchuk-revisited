@@ -627,8 +627,8 @@ budget, like the 214 KB of the exact stage of `insphere` (issue #50).
 `budgets.report` fails when a note applies to no recorded number any more,
 so the pull request that removes the frame removes the note. That is how
 the note on the 214 KB that `shewchuk_insphere()` itself set up with clang
-went: the pull request of issue #89 recorded 32 to 288 bytes there, and the
-test then asked for the note to be removed. A note is printed where the
+went: the pull request of issue #89 recorded 32 to 288 bytes there, and
+`record` then said that the note has to go. A note is printed where the
 number it belongs to is recorded, not where a build happens to measure such
 a number.
 

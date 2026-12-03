@@ -485,7 +485,7 @@
           "replace": "return (e >= floor_bits);"
         }
       ],
-      "note": "The guard of `insphere` is then `errbound >= 2^-683` whatever the size of the coordinates. Theorem 1 does not cover that: its step 2 needs `errbound >= 2^-683 D³` with D a bound on the differences ([proofs/input-domain.md](proofs/input-domain.md), section 3). The same mutant of `orient3d` and `incircle`, `guard.no-coordinate-test`, returns wrong results in `library.input_domain`; section 10 of the proof lists the two together as one mutant. For `insphere` the quick tier has no input on which an underflowed product is amplified by large differences past an error bound above the floor. The deep tier has: `deep.library.input_domain` finds wrong signs in its larger sample of the spikes family (coordinates near 2^-539 next to coordinates near 2^256). So this half of the guard is held by the proof and by the deep tier, not by the quick tier."
+      "note": "The guard of `insphere` is then `errbound >= 2^-683` whatever the size of the coordinates. Theorem 1 does not cover that: its step 2 needs `errbound >= 2^-683 D³` with D a bound on the differences ([proofs/input-domain.md](proofs/input-domain.md), section 3). The same mutant of `orient3d` and `incircle`, `guard.no-coordinate-test`, returns wrong results in `library.input_domain`; section 10 of the proof lists the two together as one mutant. For `insphere` the quick tier had no input on which an underflowed product is amplified by large differences past an error bound above the floor, until `library.input_domain` got its family with one point far away (issue #89). Before that only the deep tier had: `deep.library.input_domain` finds wrong signs in its larger sample of the spikes family (coordinates near 2^-539 next to coordinates near 2^256). So this half of the guard is held by the proof, and since that family by a sign test of the quick tier."
     },
     {
       "id": "guard.no-floor-test",
@@ -697,7 +697,7 @@
           "replace": "return q;"
         }
       ],
-      "note": "As `guard.incircle.no-halving`, for `insphere`: `2^-683 D` where the proof needs `2^-683 D³` (D = 2^floor(q / 3)). Written in the constant, `guard.insphere.power-2`, a too small power of D is stopped by `sound()`. The quick tier does not see this one; the deep tier does, with wrong signs in the spikes family of `deep.library.input_domain`."
+      "note": "As `guard.incircle.no-halving`, for `insphere`: `2^-683 D` where the proof needs `2^-683 D³` (D = 2^floor(q / 3)). Written in the constant, `guard.insphere.power-2`, a too small power of D is stopped by `sound()`. The quick tier saw no wrong sign of this one until `library.input_domain` got its family with one point far away (issue #89); the deep tier did, with wrong signs in the spikes family of `deep.library.input_domain`."
     },
     {
       "id": "guard.insphere.fourth",

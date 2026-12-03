@@ -1,9 +1,9 @@
 {
  "format": 2,
  "run": {
-  "commit": "73ac114bc265c7ce47548ed4deaba41853950276",
+  "commit": "515a7a01d61c7353c61e88a2f46be87b5933243b",
   "uncommitted_changes": false,
-  "tree": "925c5c020ebd9ebf297b13dc35ec9d0026e9066db9f9f1ba0e87813cd250e146",
+  "tree": "31fe0f1b1c982d3da24c80af7b4bc3edcb9cdf2e6bef0f40cf611ea6b15ed0e3",
   "compiler": "Clang 21.1.8",
   "system": "Linux x86_64",
   "build": "Release",
@@ -102,6 +102,9 @@
    "negative_control.float_filter.underflow",
    "library.first_filter_forms",
    "negative_control.first_filter_forms",
+   "negative_control.budgets",
+   "budgets.report",
+   "budgets.tool",
    "fuzz.seed_corpus",
    "negative_control.fuzz_property",
    "fuzz.planted_tool"
@@ -113,7 +116,7 @@
   ],
   "object_code_reproducible": true,
   "date": "2026-12-03",
-  "url": "https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47066159070"
+  "url": "https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47136559239"
  },
  "mutants": [
   {
@@ -1230,10 +1233,13 @@
     "build": "normal",
     "outcome": "killed",
     "failed": [
+     "library.input_domain",
      "library.metamorphic.insphere",
      "fuzz.seed_corpus"
     ],
-    "wrong_results": [],
+    "wrong_results": [
+     "library.input_domain"
+    ],
     "crashed": [],
     "timed_out": []
    }
@@ -1638,9 +1644,12 @@
     "build": "normal",
     "outcome": "killed",
     "failed": [
+     "library.input_domain",
      "fuzz.seed_corpus"
     ],
-    "wrong_results": [],
+    "wrong_results": [
+     "library.input_domain"
+    ],
     "crashed": [],
     "timed_out": []
    }
@@ -6557,9 +6566,77 @@
     "build": "normal",
     "outcome": "killed",
     "failed": [
+     "library.input_domain",
      "library.first_filter_forms"
     ],
-    "wrong_results": [],
+    "wrong_results": [
+     "library.input_domain"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "forms.insphere.guard-lift-b",
+   "group": "forms",
+   "description": "`insphere` on pairs: the guard is given clift twice and blift never",
+   "edits": "3d8ca01544310c3f",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.input_domain",
+     "library.first_filter_forms"
+    ],
+    "wrong_results": [
+     "library.input_domain"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "forms.insphere.guard-lift-c",
+   "group": "forms",
+   "description": "`insphere` on pairs: the guard is given blift twice and clift never",
+   "edits": "184578edc2f6b0b3",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.input_domain",
+     "library.first_filter_forms",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [
+     "library.input_domain"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "forms.insphere.guard-lift-d",
+   "group": "forms",
+   "description": "`insphere` on pairs: the guard is given alift twice and dlift never",
+   "edits": "cc34cdb248844120",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.input_domain",
+     "library.first_filter_forms",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [
+     "library.input_domain"
+    ],
     "crashed": [],
     "timed_out": []
    }
