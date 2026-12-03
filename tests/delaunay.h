@@ -62,6 +62,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "implementations.h"
@@ -90,9 +91,26 @@ std::vector<int> delaunay_insertion_order(const double* points, long count, int 
 // D = 2: triangles, orient2d and incircle. D = 3: tetrahedra, orient3d and
 // insphere (and three orient2d calls per candidate while it looks for the
 // first three points that are not collinear).
-template <int D>
+//
+// Predicates: the table the four predicates are taken from. An Implementation
+// (the default) returns doubles, of which only the sign is used. Another
+// table may return the sign itself as an int, as shewchuk_<name>_sign() does
+// (the benchmark harness has one, bench/sign_kernel.h): the triangulator
+// compares what it gets with zero and does nothing else with it, so both
+// build the same triangulation of finite points. (They differ for a
+// coordinate that is not finite, which no point set has: a NaN is neither
+// positive nor negative, SHEWCHUK_SIGN_NOT_FINITE is positive.) A table needs
+// the members the constructor and the four calls use: orient2d, orient3d,
+// incircle, insphere, name and same_signs_as_reference().
+//
+// The member functions are defined in delaunay_impl.h. delaunay.cpp
+// instantiates them for Implementation; a translation unit that wants another
+// table includes that header and instantiates them itself.
+template <int D, class Predicates = Implementation>
 class Delaunay {
  public:
+  // What a predicate returns: double, or int.
+  using Value = decltype(std::declval<const Predicates&>().orient2d(nullptr, nullptr, nullptr));
   static constexpr int K = D + 1;  // vertices of a simplex
   static constexpr int DEAD = -2;
 
@@ -111,7 +129,7 @@ class Delaunay {
   // `points` holds D coordinates per point and must outlive the object;
   // `order` lists the points to insert. `predicates` must return the signs
   // of the 1996 predicates (Implementation::same_signs_as_reference).
-  Delaunay(const Implementation& predicates, const double* points, std::vector<int> order);
+  Delaunay(const Predicates& predicates, const double* points, std::vector<int> order);
 
   // Inserts the next point of the order (the first call inserts the first
   // D + 1 affinely independent ones). Returns false if there was none left or
@@ -150,6 +168,9 @@ class Delaunay {
   }
 
  private:
+  static constexpr int NONE = -1;         // a neighbor slot not linked yet
+  static constexpr int DUPLICATE = -1;    // locate(): the point is an existing vertex
+  static constexpr int LOCATE_FAILED = -2;
   struct BoundaryFacet {
     int simplex, slot;
   };
@@ -161,12 +182,12 @@ class Delaunay {
   void insert(int vertex);
   int locate(const double* q);
   bool in_conflict(int simplex, const double* q);
-  double orient_facet(const Simplex& simplex, int i, const double* q);
-  double in_sphere(const Simplex& simplex, const double* q);
+  Value orient_facet(const Simplex& simplex, int i, const double* q);
+  Value in_sphere(const Simplex& simplex, const double* q);
   int allocate();
   void fail(const char* message);
 
-  const Implementation predicates_;
+  const Predicates predicates_;
   const double* points_;
   std::vector<int> order_;
   std::size_t next_ = 0;

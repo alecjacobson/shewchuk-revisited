@@ -259,6 +259,8 @@ def main():
           + f", flags `{(context_a['c_flags'] + ' ' + context_a['strict_fp_flags']).strip()}`  ")
     print(f"Metric: {metric_label} per call; {options.rounds} interleaved rounds of fresh processes, "
           f"{int(100 * CONFIDENCE)}% bootstrap interval of the median ratio  ")
+    if options.use != "sum":
+        print(f"Timed loop: `--use {options.use}` (what the loop does with a result)  ")
     load = "" if load_before is None else f", load average {load_before:.1f} to {load_after:.1f}"
     print(f"Machine: {context_a['cpu']} ({context_a['hardware_model']}), {context_a['os']}{load}")
     print()
@@ -307,7 +309,8 @@ def main():
         with open(options.json, "w") as file:
             json.dump({"a": {"label": label_a, "implementation": options.impl_a, "context": context_a},
                        "b": {"label": label_b, "implementation": options.impl_b, "context": context_b},
-                       "rounds": options.rounds, "metric": metric, "verdict": overall, "rows": rows,
+                       "rounds": options.rounds, "metric": metric, "use": options.use,
+                       "verdict": overall, "rows": rows,
                        "rule": {"faster_ratio": FASTER_RATIO, "faster_upper": FASTER_UPPER,
                                 "regression_upper": REGRESSION_UPPER, "confidence": CONFIDENCE},
                        "load_avg_1min": [load_before, load_after]}, file, indent=1)

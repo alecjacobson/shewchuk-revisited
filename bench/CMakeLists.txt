@@ -235,3 +235,68 @@ if(Python3_FOUND)
     "${PROJECT_SOURCE_DIR}/tools/float_filter_bench.py" --self-test)
   set_tests_properties(bench.float_filter_suite_selftest PROPERTIES TIMEOUT 60)
 endif()
+
+# --- The sign-returning interface (docs/benchmarking.md, "The sign-returning
+# functions"). A block of its own: the implementation `library_sign`
+# (shewchuk_<name>_sign()), the loops that use a sign as a number and that
+# branch on it (--use), for both forms of the interface, and whole
+# triangulations whose triangulator calls the sign-returning functions.
+# Nothing here is part of the standard suite: a run measures these loops only
+# when it is asked to.
+target_sources(bench_predicates PRIVATE sign_delaunay.cpp sign_implementation.cpp sign_kernel.cpp)
+
+# The contract of those loops, of `library_sign` and of the triangulator on
+# the sign-returning interface (no timing).
+add_executable(test_bench_sign_kernel
+  test_sign_kernel.cpp sign_delaunay.cpp sign_implementation.cpp sign_kernel.cpp)
+target_link_libraries(test_bench_sign_kernel PRIVATE shewchuk_test_support)
+if(MSVC)
+  target_link_options(test_bench_sign_kernel PRIVATE /STACK:8388608)
+endif()
+add_test(NAME bench.sign_kernel COMMAND test_bench_sign_kernel)
+set_tests_properties(bench.sign_kernel PROPERTIES TIMEOUT 120)
+
+# Smoke tests: every loop runs on every workload, and its sum of signs is the
+# reference's (a mismatch is exit status 1); the whole triangulations built
+# with the sign-returning functions are the recorded ones.
+add_test(NAME bench.sign_smoke COMMAND bench_predicates --smoke --impl library_sign
+  --out "${CMAKE_CURRENT_BINARY_DIR}/sign_smoke.json")
+add_test(NAME bench.sign_branch_smoke COMMAND bench_predicates --smoke --impl library_sign
+  --use branch --out "${CMAKE_CURRENT_BINARY_DIR}/sign_branch_smoke.json")
+add_test(NAME bench.value_branch_smoke COMMAND bench_predicates --smoke --impl library
+  --use branch --out "${CMAKE_CURRENT_BINARY_DIR}/value_branch_smoke.json")
+add_test(NAME bench.sign_delaunay_smoke COMMAND bench_predicates --suite delaunay --smoke
+  --impl library_sign --use branch --out "${CMAKE_CURRENT_BINARY_DIR}/sign_delaunay_smoke.json")
+add_test(NAME bench.sign_end_to_end_smoke COMMAND bench_predicates --suite delaunay
+  --end-to-end --smoke --impl library_sign
+  --out "${CMAKE_CURRENT_BINARY_DIR}/sign_end_to_end_smoke.json")
+set_tests_properties(bench.sign_smoke bench.sign_branch_smoke bench.value_branch_smoke
+  bench.sign_delaunay_smoke bench.sign_end_to_end_smoke PROPERTIES TIMEOUT 600)
+# What has no such loop is refused, not measured with another one.
+add_test(NAME bench.sign_latency_refused COMMAND bench_predicates --smoke --latency
+  --impl library_sign)
+add_test(NAME bench.branch_latency_refused COMMAND bench_predicates --smoke --latency
+  --impl library --use branch)
+set_tests_properties(bench.sign_latency_refused bench.branch_latency_refused PROPERTIES
+  PASS_REGULAR_EXPRESSION "--latency has no loop for --impl library_sign or for --use branch"
+  TIMEOUT 60)
+add_test(NAME bench.branch_end_to_end_refused COMMAND bench_predicates --suite delaunay
+  --end-to-end --smoke --impl library_sign --use branch)
+set_tests_properties(bench.branch_end_to_end_refused PROPERTIES
+  PASS_REGULAR_EXPRESSION "--use branch is a use of the timed loops: not with --end-to-end"
+  TIMEOUT 60)
+if(Python3_FOUND)
+  # The comparison tool passes --use on and compares the two forms.
+  add_test(NAME bench.sign_compare_smoke COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/compare_revs.py"
+    --binary-a "$<TARGET_FILE:bench_predicates>" --binary-b "$<TARGET_FILE:bench_predicates>"
+    --impl-a library --impl-b library_sign --use branch
+    --rounds 6 --scale 0.002 --pred orient2d,insphere --workload uniform,mix_grid
+    --json "${CMAKE_CURRENT_BINARY_DIR}/sign_compare_smoke.json")
+  set_tests_properties(bench.sign_compare_smoke PROPERTIES TIMEOUT 600)
+  # The option --use of the Python tools, on a made-up benchmark program that
+  # writes down how it was started: no benchmark runs.
+  add_test(NAME bench.use_option_unit COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/test_benchlib.py")
+  set_tests_properties(bench.use_option_unit PROPERTIES TIMEOUT 120)
+endif()
