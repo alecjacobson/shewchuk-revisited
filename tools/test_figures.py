@@ -10,14 +10,18 @@ viewers that ignore the sources of a <picture> element and show its <img>. So
 each file carries its own background. For every SVG under docs/img:
 
   - the first element drawn is an opaque rectangle that covers the whole
-    viewBox, its corners rounded by at most MAX_CORNER user units: the surface;
+    viewBox, its corners rounded by at most MAX_CORNER user units: the
+    surface. It is light in NAME-light.svg and dark in NAME-dark.svg, no
+    second rectangle covers it whole, and the image has the proportions of
+    its viewBox, so that no band of the page is left beside it;
   - all text has a WCAG contrast ratio of at least 4.5:1 against the surface;
   - every mark, which is everything else that is drawn (bars, legend
     swatches), has at least 3:1 against it;
   - nothing takes a colour from the page: no currentColor, no opacity below 1;
   - colours are written as #rrggbb, and the file has nothing this test cannot
-    evaluate (a style sheet, a gradient, an embedded image, a filter). Such a
-    file fails; it is not skipped.
+    evaluate (a style sheet, in the file or named by a processing
+    instruction, a gradient, an embedded image, a filter). Such a file
+    fails; it is not skipped.
 
 Exempt from the two contrast rules, by what they are and not by their colour:
 
@@ -31,17 +35,33 @@ these figures and is shown through a <picture> element with a <source> for
 the dark colour scheme, a <source> for the light one and an <img> with an alt
 text. A reference to one variant alone fails. Images at other addresses
 (http) are not checked, except that a NAME-light or NAME-dark file outside a
-<picture> fails wherever it is.
+<picture> fails wherever it is. The Markdown files are those git tracks; in
+a tree that is not a git work tree, or where git does not answer, those found
+in it (markdown_files).
 
 The contrast ratio is computed here from the sRGB values (WCAG 2: relative
-luminance). What this test cannot see is a rendering: text is measured
-against the surface, so text placed on top of a mark, labels that collide and
-text under a rounded corner pass. Look at the files. Standard library only;
-the made-up figures and pages at the end show that each rule can fail.
+luminance). Not checked, because a rule for it would refuse good figures or
+because only a rendering shows it:
+
+  - which light and which dark colour the surface has, and whether it has a
+    border and rounded corners;
+  - whether text keeps to the text inks: text in the colour of a series
+    passes where it has 4.5:1;
+  - whether a file is what its tool writes: the test of that tool does that
+    (bench.readme_chart, bench.comparator_table), not this one;
+  - what is on top of what. Text is measured against the surface, so text
+    placed on a mark passes, and so do labels that collide, text under a
+    rounded corner, and a path or a transformed shape that covers the surface;
+  - the size of text.
+
+Look at the files. Standard library only (and git, where there is one); the
+made-up figures and pages at the end show that each rule can fail.
 """
 import fnmatch
 import os
 import re
+import shutil
+import subprocess
 import tempfile
 import unittest
 import urllib.parse
@@ -114,16 +134,61 @@ def is_straight(tag, own):
         return False
 
 
+def local(element):
+    """The name of an SVG element without its namespace; other elements keep theirs."""
+    return element.tag[len(SVG):] if element.tag.startswith(SVG) else element.tag
+
+
+def first_drawn(root):
+    """The first child of an <svg> element that is drawn, or None: where the surface is."""
+    return next((child for child in root if local(child) not in NOT_DRAWN), None)
+
+
+def covers(own, half, view):
+    """Whether a <rect> with these properties, its stroke `half` wide around it, covers a viewBox.
+
+    KeyError or ValueError where x, y, width and height are not plain numbers.
+    """
+    left, top, width, height = view
+    x, y = float(own.get("x", "0")), float(own.get("y", "0"))
+    wide, high = float(own["width"]), float(own["height"])
+    slack = 1e-9
+    return (x - half <= left + slack and y - half <= top + slack
+            and x + wide + half >= left + width - slack
+            and y + high + half >= top + height - slack)
+
+
+class Report:
+    """What svg_report found in one SVG file."""
+
+    def __init__(self):
+        self.problems = []          # sentences: what keeps the file from being legible
+        self.about_surface = []     # those of them that are about the surface
+        self.surface = None         # the colour of the surface, "#rrggbb", where it has one
+        self.text = set()           # the colours of its text
+        self.marks = set()          # the colours of its marks
+        self.faint_text = set()     # the colours of text below TEXT_RATIO against the surface
+        self.faint_marks = set()    # the colours of marks below MARK_RATIO against it
+
+
 def svg_problems(text, name):
     """What keeps one SVG file from being legible on a page of any colour: a list of sentences."""
-    problems = []
+    return svg_report(text, name).problems
+
+
+def svg_report(text, name):
+    """The problems of one SVG file, its surface and the colours of its text and of its marks."""
+    report = Report()
+    problems = report.problems
     faint = {}      # text colour below TEXT_RATIO: the texts that have it
 
-    def problem(sentence):
+    def problem(sentence, about_surface=False):
         if f"{name}: {sentence}" not in problems:
             problems.append(f"{name}: {sentence}")
+            if about_surface:
+                report.about_surface.append(f"{name}: {sentence}")
 
-    def paint(value, what):
+    def paint(value, what, about_surface=False):
         """A paint as "#rrggbb", or None for "none"; anything else is a problem (and None)."""
         value = value.strip()
         if value == "none":
@@ -131,12 +196,13 @@ def svg_problems(text, name):
         if HEX.fullmatch(value):
             return value.lower()
         if value.lower() == "currentcolor":
-            problem(f"{what} is currentColor: it takes its colour from the page")
+            problem(f"{what} is currentColor: it takes its colour from the page", about_surface)
         else:
-            problem(f"{what} is {value!r}: this test evaluates colours written as #rrggbb")
+            problem(f"{what} is {value!r}: this test evaluates colours written as #rrggbb",
+                    about_surface)
         return None
 
-    def declared(tag, own):
+    def declared(tag, own, about_surface=False):
         """Report what an element declares that lets the page through or cannot be evaluated."""
         for key in OPACITIES:
             if key in own:
@@ -146,16 +212,18 @@ def svg_problems(text, name):
                 except ValueError:
                     opaque = False
                 if not opaque:
-                    problem(f"<{tag}> has {key} {own[key]!r}: what is behind it shows through")
+                    problem(f"<{tag}> has {key} {own[key]!r}: what is behind it shows through",
+                            about_surface)
         for key in NOT_EVALUATED:
             if key in own:
-                problem(f"<{tag}> has {key} {own[key]!r}: this test does not evaluate it")
+                problem(f"<{tag}> has {key} {own[key]!r}: this test does not evaluate it",
+                        about_surface)
 
     def below(colour, surface, ratio):
         return colour is not None and surface is not None and contrast(colour, surface) < ratio
 
-    def visit(element, inherited, surface):
-        tag = element.tag[len(SVG):] if element.tag.startswith(SVG) else element.tag
+    def visit(element, inherited, surface, moved):
+        tag = local(element)
         if tag in NOT_DRAWN:
             return
         if tag not in SHAPES and tag not in TEXT and tag != "g":
@@ -164,6 +232,7 @@ def svg_problems(text, name):
         own = properties(element)
         declared(tag, own)
         state = {**inherited, **{key: own[key] for key in INHERITED if key in own}}
+        moved = moved or "transform" in own
         if tag in TEXT:
             characters = (element.text or "") + "".join(child.tail or "" for child in element)
             characters = " ".join(characters.split())
@@ -176,90 +245,138 @@ def svg_problems(text, name):
                     problem(f"{what} has no fill")
                 if state["stroke"].strip() != "none":
                     problem(f"{what} has a stroke: this test does not evaluate outlined text")
+                if fill is not None:
+                    report.text.add(fill)
                 if below(fill, surface, TEXT_RATIO):
                     faint.setdefault(fill, []).append(shown)
         elif tag in SHAPES:
             stroke = paint(state["stroke"], f"the stroke of a <{tag}>")
             try:
-                thin = float(state["stroke-width"]) <= RULE_WIDTH
+                wide = float(state["stroke-width"])
             except ValueError:
                 problem(f"a <{tag}> has the stroke-width {state['stroke-width']!r}: not a number")
-                thin = False
-            if stroke is not None and thin and is_straight(tag, own):
+                wide = None
+            if (stroke is not None and wide is not None and wide <= RULE_WIDTH
+                    and is_straight(tag, own)):
                 return      # a grid line or an axis line: decoration, exempt
             # A <line> has no interior; the fill of every other shape is drawn (black if unset).
             fill = None if tag == "line" else paint(state["fill"], f"the fill of a <{tag}>")
             for colour, part in ((fill, "fill"), (stroke, "stroke")):
+                if colour is not None:
+                    report.marks.add(colour)
                 if below(colour, surface, MARK_RATIO):
+                    report.faint_marks.add(colour)
                     problem(f"a mark (<{tag}>, {part} {colour}) has "
                             f"{contrast(colour, surface):.2f}:1 against the surface {surface}: "
                             f"marks need {MARK_RATIO:g}:1")
+            # A filled rectangle over the whole viewBox is what text and marks are seen
+            # against, whatever the surface under it is. Only a <rect> as it is written is
+            # followed: not a path, and not a shape that a transform moves.
+            if tag == "rect" and fill is not None and not moved:
+                try:
+                    hides = covers(own, wide / 2 if stroke is not None and wide else 0.0, view)
+                except (KeyError, ValueError):
+                    hides = False
+                if hides:
+                    problem(f"a second <rect> (fill {fill}) covers the whole viewBox: it hides "
+                            "the surface, and text and marks are measured against the surface")
             return
         for child in element:
-            visit(child, state, surface)
+            visit(child, state, surface, moved)
 
     try:
         root = ElementTree.fromstring(text)
     except ElementTree.ParseError as error:
-        return [f"{name}: not well-formed XML ({error})"]
+        problem(f"not well-formed XML ({error})")
+        return report
     if root.tag != SVG + "svg":
-        return [f"{name}: the root element is not <svg> of the SVG namespace"]
+        problem("the root element is not <svg> of the SVG namespace")
+        return report
     try:
-        left, top, width, height = (float(value) for value in
-                                    root.get("viewBox", "").replace(",", " ").split())
+        view = left, top, width, height = tuple(
+            float(value) for value in root.get("viewBox", "").replace(",", " ").split())
     except ValueError:
-        return [f"{name}: no viewBox of four numbers"]
+        problem("no viewBox of four numbers")
+        return report
+    if not (width > 0 and height > 0):
+        problem(f"the viewBox ({left:g} {top:g} {width:g} {height:g}) has no area")
+        return report
+    # The parser drops processing instructions; one of them can name a style sheet.
+    instruction = re.search(r"<\?(?!xml\s)([^\s?>]*)", text)
+    if instruction:
+        problem(f"the processing instruction <?{instruction.group(1)} ...?> is not evaluated by "
+                "this test: a style sheet named there would repaint the figure")
     own = properties(root)
     declared("svg", own)
+    # The image and its viewBox: with other proportions a band on two sides is not drawn
+    # on, and the page shows there.
+    if "preserveAspectRatio" in own:
+        problem(f"<svg> has preserveAspectRatio {own['preserveAspectRatio']!r}: this test does "
+                "not evaluate it")
+    size = []
+    for key in ("width", "height"):
+        if key in own:
+            match = re.fullmatch(rf"\s*({NUMBER})(?:px)?\s*", own[key])
+            if match is None or not float(match.group(1)) > 0:
+                problem(f"the {key} of the image is {own[key]!r}: this test evaluates a "
+                        "positive number of pixels")
+            else:
+                size.append(float(match.group(1)))
+    if len(size) == 2 and abs(size[0] * height - size[1] * width) > 1e-6 * size[0] * height:
+        problem(f"the image is {size[0]:g} by {size[1]:g} and its viewBox {width:g} by "
+                f"{height:g}: the proportions differ, and the bands left over beside the "
+                "surface show the page")
     state = {"fill": "#000000", "stroke": "none", "stroke-width": "1"}
     state.update({key: own[key] for key in INHERITED if key in own})
 
     # The surface: the first element that is drawn.
-    drawn = [child for child in root if child.tag[len(SVG):] not in NOT_DRAWN]
+    first = first_drawn(root)
     surface = None
-    if not drawn or drawn[0].tag != SVG + "rect":
+    if first is None or first.tag != SVG + "rect":
+        first = None
         problem("no surface: the first element drawn must be an opaque <rect> that covers the "
-                "whole viewBox, or the figure depends on the colour of the page")
+                "whole viewBox, or the figure depends on the colour of the page", True)
     else:
-        own = properties(drawn[0])
-        declared("rect", own)
+        own = properties(first)
+        declared("rect", own, True)
         mine = {**state, **{key: own[key] for key in INHERITED if key in own}}
-        surface = paint(mine["fill"], "the fill of the surface")
+        surface = paint(mine["fill"], "the fill of the surface", True)
         if mine["fill"].strip() == "none":
-            problem("the surface (the first element drawn) has no fill")
-        border = paint(mine["stroke"], "the border of the surface")
+            problem("the surface (the first element drawn) has no fill", True)
+        border = paint(mine["stroke"], "the border of the surface", True)
         try:
             half = float(mine["stroke-width"]) / 2 if border is not None else 0.0
             if 2 * half > RULE_WIDTH:
                 problem(f"the border of the surface is {2 * half:g} wide, more than "
                         f"{RULE_WIDTH:g}: it is not the colour that text and marks are "
-                        "measured against")
-            x, y = float(own.get("x", "0")), float(own.get("y", "0"))
-            wide, high = float(own["width"]), float(own["height"])
+                        "measured against", True)
+            whole = covers(own, half, view)
             radius = max(float(own.get("rx", own.get("ry", "0"))),
                          float(own.get("ry", own.get("rx", "0"))))
         except (KeyError, ValueError):
-            problem("the surface needs x, y, width, height and rx as plain numbers")
+            problem("the surface needs x, y, width, height and rx as plain numbers", True)
         else:
             if "transform" in own:
-                problem("the surface has a transform: this test does not evaluate it")
-            slack = 1e-9
-            if (x - half > left + slack or y - half > top + slack
-                    or x + wide + half < left + width - slack
-                    or y + high + half < top + height - slack):
-                problem(f"the surface (x {x:g}, y {y:g}, {wide:g} by {high:g}) does not cover the "
-                        f"viewBox ({left:g} {top:g} {width:g} {height:g})")
+                problem("the surface has a transform: this test does not evaluate it", True)
+            if not whole:
+                problem(f"the surface (x {float(own.get('x', '0')):g}, "
+                        f"y {float(own.get('y', '0')):g}, {float(own['width']):g} by "
+                        f"{float(own['height']):g}) does not cover the "
+                        f"viewBox ({left:g} {top:g} {width:g} {height:g})", True)
             if radius > MAX_CORNER:
                 problem(f"the corners of the surface are rounded by {radius:g}, more than "
-                        f"{MAX_CORNER:g}: what is drawn there would lie on the page")
+                        f"{MAX_CORNER:g}: what is drawn there would lie on the page", True)
+    report.surface = surface
     # Everything else. A first <rect> was judged as the surface, whatever it is.
-    for child in drawn[1 if drawn and drawn[0].tag == SVG + "rect" else 0:]:
-        visit(child, state, surface)
+    for child in root:
+        if child is not first:
+            visit(child, state, surface, False)
     for colour, texts in faint.items():
+        report.faint_text.add(colour)
         others = f" and {len(texts) - 1} more" if len(texts) > 1 else ""
         problem(f'text in {colour} ("{texts[0]}"{others}) has {contrast(colour, surface):.2f}:1 '
                 f"against the surface {surface}: text needs {TEXT_RATIO:g}:1")
-    return problems
+    return report
 
 
 VARIANT = re.compile(r"(.+)-(light|dark)\.svg")
@@ -282,21 +399,59 @@ def figure_problems(root):
             problems.append(f"{name}: not NAME-light.svg or NAME-dark.svg. A figure is such a "
                             "pair of SVG files; this test cannot check anything else")
             continue
-        other = f"{match.group(1)}-{'dark' if match.group(2) == 'light' else 'light'}.svg"
+        variant = match.group(2)
+        other = f"{match.group(1)}-{'dark' if variant == 'light' else 'light'}.svg"
         if other not in names:
             problems.append(f"{name}: the other variant, {other}, is missing")
         with open(os.path.join(root, *name.split("/")), encoding="utf-8") as file:
-            problems += svg_problems(file.read(), name)
+            report = svg_report(file.read(), name)
+        problems += report.problems
+        # The two files of a figure are a light and a dark one: a surface is light where
+        # black has more contrast against it than white.
+        if report.surface is not None:
+            black, white = (contrast(report.surface, ink) for ink in ("#000000", "#ffffff"))
+            if (variant == "light") != (black > white):
+                found = "light" if black > white else "dark"
+                problems.append(
+                    f"{name}: its surface {report.surface} is {found} ({black:.1f}:1 against "
+                    f"black, {white:.1f}:1 against white): the {variant} variant needs a "
+                    f"{variant} surface")
     return problems, len(names)
+
+
+def tracked_files(root):
+    """The files of a tree that git tracks, as paths from its root, or None.
+
+    None where git cannot say: the tree is not the top of a git work tree (a
+    copy of the sources, the made-up trees of this test), git is not
+    installed, or it fails or does not answer in a minute.
+    """
+    if not os.path.exists(os.path.join(root, ".git")):
+        return None
+    try:
+        listed = subprocess.run(["git", "-C", root, "ls-files", "-z"], stdout=subprocess.PIPE,
+                                stderr=subprocess.DEVNULL, timeout=60)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if listed.returncode != 0:
+        return None
+    return [name for name in listed.stdout.decode("utf-8", "surrogateescape").split("\0") if name]
 
 
 def markdown_files(root):
     """The Markdown files of a tree, as paths from its root with forward slashes.
 
-    Not searched: build trees (a directory with a CMakeCache.txt), hidden
-    directories other than .github, and the top-level directories that the
-    .gitignore of the tree names (/out/, /build*/).
+    In a git work tree: those git tracks, so that a directory of somebody
+    else's files that lies in the tree is not read. A new page is read once
+    it is added (git add). Elsewhere (tracked_files says where) the tree is
+    searched, without its build trees (a directory with a CMakeCache.txt),
+    its hidden directories other than .github, and the top-level directories
+    that its .gitignore names (/out/, /build*/).
     """
+    tracked = tracked_files(root)
+    if tracked is not None:
+        return sorted(name for name in tracked if name.lower().endswith(".md")
+                      and os.path.isfile(os.path.join(root, *name.split("/"))))
     ignored = []
     try:
         with open(os.path.join(root, ".gitignore"), encoding="utf-8") as file:
@@ -331,21 +486,62 @@ def blank(match):
     return re.sub(r"[^\n]", " ", match.group(0))
 
 
+CODE_SPAN = re.compile(r"`+[^`\n]+`+")
+# The first line of a list item or of a footnote: an indented line under it belongs to it.
+ITEM = re.compile(r"\s*(?:[-*+]|\d{1,9}[.)])(?:\s|$)|\s{0,3}\[\^[^\]]+\]:")
+# The elements whose text a blank line does not end.
+LITERAL = re.compile(r"<(pre|script|style|textarea)\b", re.I)
+
+
 def rendered(text):
-    """A Markdown text without its comments, code blocks and code spans; line numbers stay."""
+    """A Markdown text without its comments, code blocks and code spans; line numbers stay.
+
+    An indented code block is taken out only where it certainly is one: lines
+    indented by four columns or more after a blank line, outside a list and a
+    footnote (an indented line there is a paragraph of the item) and outside
+    <pre>, <script>, <style> and <textarea>. Where that is in doubt the lines
+    stay, and an image in them counts as a reference.
+    """
     text = re.sub(r"<!--.*?-->", blank, text, flags=re.S)
     lines, fence = [], None
+    before = "blank"    # the line before: "blank", "code" (indented code) or "other"
+    listed = False      # inside a list or a footnote
+    literal = None      # the element of LITERAL that is open
     for line in text.split("\n"):
         marker = re.match(r" {0,3}(`{3,}|~{3,})", line)
         if fence is None and marker:
             fence = marker.group(1)
-            line = ""
+            line, before = "", "other"
         elif fence is not None:
             if marker and marker.group(1).startswith(fence) and not line.strip().strip(fence[0]):
                 fence = None
-            line = ""
+            line, before = "", "other"
+        elif not line.strip():
+            before = "blank"
+        elif literal is not None:
+            if re.search(rf"</{literal}\s*>", line, re.I):
+                literal = None
+            before = "other"
+        else:
+            spaces = line.expandtabs(4)
+            indent = len(spaces) - len(spaces.lstrip(" "))
+            if indent >= 4 and before != "other" and not listed:
+                line, before = "", "code"
+            else:
+                if ITEM.match(line):
+                    listed = True
+                elif before == "blank" and indent < 2:
+                    listed = False      # a paragraph at the margin ends the list
+                shown = CODE_SPAN.sub("", line)
+                opened = None
+                for opened in LITERAL.finditer(shown):
+                    pass
+                if opened and not re.search(rf"</{opened.group(1)}\s*>", shown[opened.end():],
+                                            re.I):
+                    literal = opened.group(1)
+                before = "other"
         lines.append(line)
-    return re.sub(r"`+[^`\n]+`+", blank, "\n".join(lines))
+    return CODE_SPAN.sub(blank, "\n".join(lines))
 
 
 def attributes(tag):
@@ -479,28 +675,56 @@ class Repository(unittest.TestCase):
         self.assertGreater(pictures, 0, "no <picture> element found: nothing was checked")
         if problems:
             self.fail("\n" + "\n".join(problems))
-        print(f"{pictures} <picture> elements in {len(pages)} Markdown files checked")
+        how = ("those git tracks" if tracked_files(ROOT) is not None
+               else "those found in the tree: git does not list it")
+        print(f"{pictures} <picture> elements in {len(pages)} Markdown files checked ({how})")
+
+    # The two controls below hold for every figure that keeps the rules, whatever it
+    # draws and however it writes its colours: they change the parsed file, not its text.
 
     def test_a_committed_figure_without_its_surface_fails(self):
-        """Each committed figure, with its first drawn element removed, is refused."""
-        ElementTree.register_namespace("", NAMESPACE)
+        """Refuse each committed figure when its surface is taken out.
+
+        What is drawn first then is not a surface: it is no <rect>, or one that
+        does not cover the viewBox (a <rect> that does would have been refused
+        in the figure as it is, as a second one).
+        """
         for name, text in self.committed().items():
             root = ElementTree.fromstring(text)
-            root.remove(next(child for child in root if child.tag[len(SVG):] not in NOT_DRAWN))
-            problems = svg_problems(ElementTree.tostring(root, encoding="unicode"), name)
-            self.assertTrue(any("no surface" in problem for problem in problems), (name, problems))
+            root.remove(first_drawn(root))
+            report = svg_report(ElementTree.tostring(root, encoding="unicode"), name)
+            self.assertTrue(report.about_surface,
+                            f"{name}: without its surface nothing is reported about the "
+                            f"surface. Reported: {report.problems}")
 
-    def test_a_committed_figure_on_the_other_surface_fails(self):
-        """Each committed figure, drawn on the surface of its other variant, has unreadable text."""
-        texts = self.committed()
-        surface = {name: re.search(r'<rect [^>]*fill="(#[0-9a-f]{6})"', text).group(1)
-                   for name, text in texts.items()}
-        for name, text in texts.items():
-            match = VARIANT.fullmatch(name)
-            other = f"{match.group(1)}-{'dark' if match.group(2) == 'light' else 'light'}.svg"
-            swapped = text.replace(f'fill="{surface[name]}"', f'fill="{surface[other]}"', 1)
-            problems = svg_problems(swapped, name)
-            self.assertTrue(any("text needs" in problem for problem in problems), (name, problems))
+    def test_a_committed_figure_on_a_surface_of_one_of_its_colours_fails(self):
+        """Refuse each committed figure when its surface has the colour of its text or of a mark."""
+        checked = 0
+        for name, text in self.committed().items():
+            own = svg_report(text, name)
+            for colours, faint in ((own.text, "faint_text"), (own.marks, "faint_marks")):
+                for colour in sorted(colours):
+                    report = svg_report(repainted(text, colour), name)
+                    self.assertEqual(report.surface, colour, name)
+                    self.assertIn(colour, getattr(report, faint),
+                                  f"{name}: on a surface in {colour}, which is the colour of "
+                                  f"some of its {faint[6:]}, that is not reported. Reported: "
+                                  f"{report.problems}")
+                    checked += 1
+        self.assertGreater(checked, 0, "the committed figures have no text and no marks: "
+                                       "nothing was checked")
+
+
+def repainted(text, colour):
+    """An SVG file with its surface, the first element drawn, filled with another colour."""
+    root = ElementTree.fromstring(text)
+    surface = first_drawn(root)
+    if "style" in surface.attrib:
+        surface.set("style", ";".join(
+            declaration for declaration in surface.get("style").split(";")
+            if declaration.partition(":")[0].strip() != "fill"))
+    surface.set("fill", colour)
+    return ElementTree.tostring(root, encoding="unicode")
 
 
 # --- The rules can fail: made-up figures and pages
@@ -585,6 +809,37 @@ class BrokenFigures(unittest.TestCase):
                      'x="4" y="4" width="192" height="92" rx="6" fill="#ffffff" '
                      'stroke="#d1d9e0" stroke-width="40"', "the border of the surface is 40 wide")
 
+    def test_a_second_rectangle_over_the_surface(self):
+        """Refuse a filled rectangle that covers the whole viewBox on top of the surface."""
+        cover = '<rect x="-16" y="-16" width="232" height="132" fill="#000000"/>'
+        # Black has 21:1 against the white surface: as a mark it passes, and the dark text
+        # that is then on black is measured against white.
+        self.refused(SURFACE + "\n", SURFACE + "\n" + cover + "\n",
+                     "a second <rect> (fill #000000) covers the whole viewBox")
+        self.refused(SURFACE + "\n", SURFACE + "\n<g>" + cover + "</g>\n", "a second <rect>")
+        # A frame and a rectangle over a part of the figure hide nothing.
+        self.assertEqual(self.problems(SURFACE + "\n", SURFACE + "\n" + cover.replace(
+            'fill="#000000"', 'fill="none" stroke="#257de0"') + "\n"), [])
+        self.assertEqual(self.problems(SURFACE + "\n", SURFACE + "\n" + cover.replace(
+            'width="232"', 'width="116"') + "\n"), [])
+        # Not followed: a rectangle that a transform moves there.
+        self.assertEqual(self.problems(SURFACE + "\n", SURFACE + "\n" + cover.replace(
+            'x="-16"', 'x="-516" transform="translate(500 0)"') + "\n"), [])
+
+    def test_an_image_with_other_proportions_than_its_viewbox(self):
+        """Refuse a width and a height that leave bands of the page beside the surface."""
+        size = ' width="232" height="132">'
+        self.refused(size, ' width="232" height="200">', "232 by 200", "232 by 132",
+                     "the proportions differ")
+        self.refused(size, ' width="100%" height="132">', "the width of the image is '100%'")
+        self.refused(size, ' width="232" height="0">', "the height of the image is '0'")
+        self.refused(size, size[:-1] + ' preserveAspectRatio="none">', "preserveAspectRatio")
+        self.refused('viewBox="-16 -16 232 132"', 'viewBox="-16 -16 232 0"', "has no area")
+        # The same proportions at another size, in pixels, and one of the two alone, pass.
+        for same in (' width="116" height="66">', ' width="464px" height="264px">',
+                     ' width="464">', ">"):
+            self.assertEqual(self.problems(size, same), [], same)
+
     def test_text_with_too_little_contrast(self):
         # 4.48:1 against white: just below.
         self.refused('fill="#666666">series', 'fill="#777777">series', '"series"', "4.48:1",
@@ -646,6 +901,15 @@ class BrokenFigures(unittest.TestCase):
                      "not evaluated")
         self.refused('<rect x="150"', '<rect filter="url(#blur)" x="150"', "filter")
         self.refused('rx="2" fill="#257de0"', 'rx="2" fill="url(#gradient)"', "#rrggbb")
+        # A style sheet outside the file, named by a processing instruction, which the
+        # parser drops. The XML declaration is none.
+        declaration = '<?xml version="1.0"?>\n'
+        self.assertEqual(svg_problems(declaration + GOOD, "made-up.svg"), [])
+        sheet = '<?xml-stylesheet type="text/css" href="style.css"?>\n'
+        for text in (sheet + GOOD, declaration + sheet + GOOD):
+            problems = svg_problems(text, "made-up.svg")
+            self.assertEqual(len(problems), 1, problems)
+            self.assertIn("the processing instruction <?xml-stylesheet", problems[0])
         without = GOOD.replace('viewBox="-16 -16 232 132" ', "")
         self.assertEqual(svg_problems(without, "made-up.svg"),
                          ["made-up.svg: no viewBox of four numbers"])
@@ -727,6 +991,83 @@ class BrokenPages(unittest.TestCase):
                 '<img src="docs/img/made-up-dark.svg">\n```\n\n'
                 "<!-- ![old](docs/img/made-up-dark.svg) -->\n")
         self.assertEqual(self.pages(page), [])
+
+    def test_an_indented_code_block_is_code_only_where_it_certainly_is_one(self):
+        """Take an indented line for code after a blank line at the margin, and nowhere else."""
+        alone = "    ![alone](docs/img/made-up-dark.svg)\n"
+        for page in (PICTURE + "\nAn example:\n\n" + alone + "\nText.\n",
+                     alone + "\n" + alone + "\n" + PICTURE,
+                     PICTURE + "\nAn example:\n\n\t![alone](docs/img/made-up-dark.svg)\n",
+                     PICTURE + "\n<!-- a comment -->\n" + alone,
+                     # After a paragraph at the margin the list is over.
+                     PICTURE + "\n- an item\n\nA paragraph.\n\n" + alone):
+            self.assertEqual(self.pages(page), [], page)
+        # A reference: the line continues a paragraph, ...
+        self.refused(PICTURE + "\nA paragraph\n" + alone, "README.md:8",
+                     "one variant of a figure, alone")
+        # ... it is a paragraph of a list item or of a footnote, ...
+        self.refused(PICTURE + "\n- an item\n\n" + alone, "README.md:9", "alone")
+        self.refused(PICTURE + "\n1. an item\n   and more of it\n\n" + alone, "README.md:10",
+                     "alone")
+        self.refused(PICTURE + "\nText.[^1]\n\n[^1]: A note.\n\n" + alone, "README.md:11",
+                     "alone")
+        # ... or an <img> in an element that a blank line does not end.
+        self.refused(PICTURE + '\n<pre>\n\n    <img src="docs/img/made-up-dark.svg" alt="alone">'
+                     "\n</pre>\n", "README.md:9", "alone")
+
+    def test_in_a_git_work_tree_the_pages_are_the_files_git_tracks(self):
+        """Read the pages git tracks, and not other files that lie in the tree."""
+        if shutil.which("git") is None:
+            self.skipTest("git is not installed")
+        directory = tempfile.mkdtemp(prefix="figures-test-")
+        self.addCleanup(shutil.rmtree, directory, True)
+        self.tree(directory, PICTURE)
+        os.makedirs(os.path.join(directory, "vendor", "lib"))
+        with open(os.path.join(directory, "vendor", "lib", "README.md"), "w",
+                  encoding="utf-8") as file:
+            file.write("# Somebody else's library\n\n![logo](logo.png)\n")
+
+        def git(*arguments):
+            done = subprocess.run(["git", "-C", directory, *arguments], stdout=subprocess.PIPE,
+                                  stderr=subprocess.STDOUT, text=True, timeout=60)
+            self.assertEqual(done.returncode, 0, done.stdout)
+
+        # Not a git work tree: the tree is searched, and the page of the library is read.
+        self.assertIsNone(tracked_files(directory))
+        self.assertEqual(markdown_files(directory), ["README.md", "vendor/lib/README.md"])
+        self.assertEqual(len(markdown_problems(directory)[0]), 1)
+        # A git work tree that does not track the library: its page is not read.
+        git("init", "-q")
+        git("add", "README.md", "docs")
+        self.assertEqual(markdown_files(directory), ["README.md"])
+        self.assertEqual(markdown_problems(directory)[0], [])
+        # Once git tracks the page it is read, and refused.
+        git("add", "vendor")
+        problems = markdown_problems(directory)[0]
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("vendor/lib/README.md:3: 'logo.png' is an image of the repository",
+                      problems[0])
+
+    def test_the_light_variant_is_light_and_the_dark_one_dark(self):
+        """Refuse a pair whose light file has a dark surface, or whose dark file a light one."""
+        with tempfile.TemporaryDirectory() as directory:
+            self.tree(directory, PICTURE)
+            light, dark = (os.path.join(directory, "docs", "img", f"made-up-{variant}.svg")
+                           for variant in ("light", "dark"))
+            self.assertEqual(figure_problems(directory)[0], [])
+            # The same dark figure twice.
+            shutil.copyfile(dark, light)
+            problems = figure_problems(directory)[0]
+            self.assertEqual(len(problems), 1, problems)
+            self.assertIn("docs/img/made-up-light.svg: its surface #0d1117 is dark", problems[0])
+            self.assertIn("the light variant needs a light surface", problems[0])
+            # The two exchanged.
+            with open(dark, "w", encoding="utf-8") as file:
+                file.write(GOOD)
+            problems = figure_problems(directory)[0]
+            self.assertEqual(len(problems), 2, problems)
+            self.assertIn("docs/img/made-up-dark.svg: its surface #ffffff is light", problems[0])
+            self.assertIn("the dark variant needs a dark surface", problems[0])
 
     def test_figure_files_come_in_pairs_of_svg(self):
         with tempfile.TemporaryDirectory() as directory:
