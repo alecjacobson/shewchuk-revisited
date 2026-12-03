@@ -1,9 +1,9 @@
 {
  "format": 2,
  "run": {
-  "commit": "937bd72ecbcbfc2cfe0a091480f705ae9d7a49f9",
+  "commit": "e5a36f57159486c5ae2bcee02517412102ce77fd",
   "uncommitted_changes": false,
-  "tree": "13cbe9f885ac3e3191f1317d97ccfd18d5aee92b326dd3249e0fd7b125db1ab5",
+  "tree": "a67d4a9af863348cf8058a3f346d82bb1e9716af0ea4f5a3b1c3b215f320d5da",
   "compiler": "Clang 21.1.8",
   "system": "Linux x86_64",
   "build": "Release",
@@ -64,6 +64,8 @@
    "library.fp_environment_function.lto_fast_math_caller_portable",
    "library.fp_environment_function.fast_math_start_up",
    "library.symbols",
+   "library.entry_alignment",
+   "library.entry_alignment_lto",
    "library.no_fma",
    "negative_control.no_fma",
    "library.refuses_fast_math",
@@ -72,12 +74,38 @@
    "negative_control.fast_math_without_fma",
    "negative_control.no_fma_call",
    "negative_control.no_fma_vector",
+   "library.metamorphic.orient2d",
+   "library.metamorphic.orient3d",
+   "library.metamorphic.incircle",
+   "library.metamorphic.insphere",
+   "negative_control.metamorphic",
+   "negative_control.metamorphic_scale_1996",
+   "negative_control.metamorphic_negated",
+   "metamorphic.draw_order",
+   "negative_control.metamorphic_draw_order",
    "ci.all_legs",
    "negative_control.ci_all_legs",
    "library.filter_soundness",
    "library.orient2d_forced_stages",
    "library.orient2d_stage_b_estimate",
-   "negative_control.filter_soundness"
+   "library.filter_extremes_search",
+   "library.filter_extremes_refine",
+   "negative_control.filter_soundness",
+   "negative_control.filter_extremes_search",
+   "float_filter.soundness.orient2d",
+   "float_filter.soundness.orient3d",
+   "float_filter.soundness.incircle",
+   "float_filter.soundness.insphere",
+   "float_filter.kernels",
+   "negative_control.float_filter.relative",
+   "negative_control.float_filter.narrowing",
+   "negative_control.float_filter.underflow",
+   "library.sign_of_result",
+   "negative_control.sign_of_result",
+   "library.sign_entry_alignment",
+   "fuzz.seed_corpus",
+   "negative_control.fuzz_property",
+   "fuzz.planted_tool"
   ],
   "skipped": [
    "negative_control.default_flags",
@@ -85,8 +113,8 @@
    "library.refuses_x87"
   ],
   "object_code_reproducible": true,
-  "date": "2026-12-02",
-  "url": "https://github.com/alecjacobson/shewchuk-revisited/actions/runs/46972052491"
+  "date": "2026-12-03",
+  "url": "https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47070156004"
  },
  "mutants": [
   {
@@ -101,7 +129,7 @@
       "expression": "ccwerrboundA == (3.0 + 16.0 * epsilon) * epsilon"
      }
     ],
-    "count": 1
+    "count": 2
    },
    "object_changed": true,
    "tests": {
@@ -116,9 +144,13 @@
      "differential.library_hooked",
      "differential.library_portable",
      "library.lto_fast_math_caller",
+     "library.metamorphic.orient2d",
      "library.filter_soundness",
      "library.orient2d_forced_stages",
-     "library.orient2d_stage_b_estimate"
+     "library.orient2d_stage_b_estimate",
+     "library.filter_extremes_refine",
+     "float_filter.soundness.orient2d",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "differential.library_expansion_only",
@@ -151,6 +183,7 @@
     "outcome": "killed",
     "failed": [
      "library.constants",
+     "library.filter_soundness",
      "library.orient2d_stage_b_estimate"
     ],
     "wrong_results": [],
@@ -170,7 +203,7 @@
       "expression": "ccwerrboundB == (2.0 + 12.0 * epsilon) * epsilon"
      }
     ],
-    "count": 1
+    "count": 2
    },
    "object_changed": true,
    "tests": {
@@ -184,8 +217,12 @@
      "differential.library_hooked",
      "differential.library_portable",
      "library.lto_fast_math_caller",
+     "library.metamorphic.orient2d",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "library.filter_extremes_search",
+     "library.filter_extremes_refine",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "differential.library_expansion_only",
@@ -210,7 +247,7 @@
       "expression": "ccwerrboundC == (9.0 + 64.0 * epsilon) * epsilon * epsilon"
      }
     ],
-    "count": 1
+    "count": 2
    },
    "object_changed": true,
    "tests": {
@@ -223,7 +260,10 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
-     "library.lto_fast_math_caller"
+     "library.lto_fast_math_caller",
+     "library.filter_soundness",
+     "library.filter_extremes_refine",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -270,7 +310,7 @@
       "expression": "o3derrboundA == (7.0 + 56.0 * epsilon) * epsilon"
      }
     ],
-    "count": 1
+    "count": 2
    },
    "object_changed": true,
    "tests": {
@@ -283,7 +323,11 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
-     "library.lto_fast_math_caller"
+     "library.lto_fast_math_caller",
+     "library.filter_soundness",
+     "library.filter_extremes_refine",
+     "float_filter.soundness.orient3d",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -302,7 +346,7 @@
       "expression": "iccerrboundA == (10.0 + 96.0 * epsilon) * epsilon"
      }
     ],
-    "count": 1
+    "count": 2
    },
    "object_changed": true,
    "tests": {
@@ -315,7 +359,11 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
-     "library.lto_fast_math_caller"
+     "library.lto_fast_math_caller",
+     "library.filter_soundness",
+     "library.filter_extremes_refine",
+     "float_filter.soundness.incircle",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -334,7 +382,7 @@
       "expression": "iccerrboundA == (10.0 + 96.0 * epsilon) * epsilon"
      }
     ],
-    "count": 1
+    "count": 2
    },
    "object_changed": true,
    "tests": {
@@ -347,7 +395,11 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
-     "library.lto_fast_math_caller"
+     "library.lto_fast_math_caller",
+     "library.filter_soundness",
+     "library.filter_extremes_refine",
+     "float_filter.soundness.incircle",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -366,7 +418,7 @@
       "expression": "isperrboundA == (16.0 + 224.0 * epsilon) * epsilon"
      }
     ],
-    "count": 1
+    "count": 2
    },
    "object_changed": true,
    "tests": {
@@ -379,7 +431,11 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
-     "library.lto_fast_math_caller"
+     "library.lto_fast_math_caller",
+     "library.filter_soundness",
+     "library.filter_extremes_refine",
+     "float_filter.soundness.insphere",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -430,9 +486,14 @@
      "differential.library_hooked",
      "differential.library_portable",
      "library.lto_fast_math_caller",
+     "library.metamorphic.orient2d",
      "library.filter_soundness",
      "library.orient2d_forced_stages",
-     "library.orient2d_stage_b_estimate"
+     "library.orient2d_stage_b_estimate",
+     "library.filter_extremes_refine",
+     "negative_control.filter_soundness",
+     "float_filter.soundness.orient2d",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "differential.library_expansion_only",
@@ -465,9 +526,15 @@
      "differential.library_portable",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
+     "library.metamorphic.orient2d",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
      "library.orient2d_forced_stages",
-     "library.orient2d_stage_b_estimate"
+     "library.orient2d_stage_b_estimate",
+     "library.filter_extremes_refine",
+     "negative_control.filter_soundness",
+     "float_filter.soundness.orient2d",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -498,8 +565,12 @@
      "differential.library_hooked",
      "differential.library_portable",
      "library.lto_fast_math_caller",
+     "library.metamorphic.orient2d",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "library.filter_extremes_search",
+     "library.filter_extremes_refine",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "differential.library_expansion_only",
@@ -529,7 +600,10 @@
      "differential.library_hooked",
      "differential.library_portable",
      "library.lto_fast_math_caller",
-     "library.orient2d_forced_stages"
+     "library.filter_soundness",
+     "library.orient2d_forced_stages",
+     "library.filter_extremes_refine",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -570,7 +644,11 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
-     "library.lto_fast_math_caller"
+     "library.lto_fast_math_caller",
+     "library.filter_soundness",
+     "library.filter_extremes_refine",
+     "float_filter.soundness.orient3d",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -597,7 +675,15 @@
      "delaunay.triangulators",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
-     "library.filter_soundness"
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "library.filter_extremes_refine",
+     "float_filter.soundness.orient3d",
+     "float_filter.soundness.insphere",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -627,7 +713,11 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
-     "library.lto_fast_math_caller"
+     "library.lto_fast_math_caller",
+     "library.filter_soundness",
+     "library.filter_extremes_refine",
+     "float_filter.soundness.incircle",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -654,7 +744,13 @@
      "delaunay.triangulators",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
-     "library.filter_soundness"
+     "library.metamorphic.incircle",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "library.filter_extremes_refine",
+     "float_filter.soundness.orient2d",
+     "float_filter.soundness.incircle",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -684,7 +780,11 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
-     "library.lto_fast_math_caller"
+     "library.lto_fast_math_caller",
+     "library.filter_soundness",
+     "library.filter_extremes_refine",
+     "float_filter.soundness.insphere",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -711,7 +811,14 @@
      "delaunay.triangulators",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
-     "library.filter_soundness"
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "library.filter_extremes_refine",
+     "float_filter.soundness.orient3d",
+     "float_filter.soundness.insphere",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -734,8 +841,10 @@
    "object_changed": true,
    "tests": {
     "build": "normal",
-    "outcome": "survives",
-    "failed": [],
+    "outcome": "killed",
+    "failed": [
+     "library.filter_soundness"
+    ],
     "wrong_results": [],
     "crashed": [],
     "timed_out": []
@@ -761,9 +870,15 @@
      "delaunay.triangulators",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
+     "library.metamorphic.orient2d",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
      "library.orient2d_forced_stages",
-     "library.orient2d_stage_b_estimate"
+     "library.orient2d_stage_b_estimate",
+     "negative_control.filter_soundness",
+     "float_filter.soundness.orient2d",
+     "float_filter.soundness.incircle",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -785,8 +900,11 @@
    "object_changed": true,
    "tests": {
     "build": "normal",
-    "outcome": "survives",
-    "failed": [],
+    "outcome": "killed",
+    "failed": [
+     "library.filter_soundness",
+     "library.orient2d_forced_stages"
+    ],
     "wrong_results": [],
     "crashed": [],
     "timed_out": []
@@ -811,8 +929,14 @@
      "delaunay.triangulators",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
+     "library.metamorphic.orient2d",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "negative_control.filter_soundness",
+     "float_filter.soundness.orient2d",
+     "float_filter.soundness.incircle",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -834,8 +958,11 @@
    "object_changed": true,
    "tests": {
     "build": "normal",
-    "outcome": "survives",
-    "failed": [],
+    "outcome": "killed",
+    "failed": [
+     "library.filter_soundness",
+     "library.orient2d_forced_stages"
+    ],
     "wrong_results": [],
     "crashed": [],
     "timed_out": []
@@ -860,8 +987,12 @@
      "differential.library_portable",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
+     "library.metamorphic.orient2d",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "negative_control.filter_soundness",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -894,8 +1025,13 @@
      "differential.library_portable",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
+     "library.metamorphic.orient2d",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "float_filter.soundness.orient2d",
+     "float_filter.soundness.incircle",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -924,7 +1060,11 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
-     "library.lto_fast_math_caller"
+     "library.lto_fast_math_caller",
+     "library.filter_soundness",
+     "float_filter.soundness.orient3d",
+     "float_filter.soundness.incircle",
+     "float_filter.soundness.insphere"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -943,7 +1083,13 @@
     "outcome": "killed",
     "failed": [
      "library.input_domain",
-     "library.filter_soundness"
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain"
@@ -971,7 +1117,19 @@
      "delaunay.triangulators",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
-     "library.filter_soundness"
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "negative_control.filter_soundness",
+     "float_filter.soundness.orient2d",
+     "float_filter.soundness.orient3d",
+     "float_filter.soundness.incircle",
+     "float_filter.soundness.insphere",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -997,7 +1155,12 @@
     "failed": [
      "library.input_domain",
      "library.fp_environment.default",
-     "library.filter_soundness"
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain"
@@ -1018,7 +1181,11 @@
     "outcome": "killed",
     "failed": [
      "library.input_domain",
-     "library.filter_soundness"
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain"
@@ -1038,7 +1205,10 @@
     "build": "normal",
     "outcome": "killed",
     "failed": [
-     "library.input_domain"
+     "library.input_domain",
+     "library.metamorphic.orient3d",
+     "negative_control.metamorphic_negated",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain"
@@ -1056,8 +1226,11 @@
    "object_changed": true,
    "tests": {
     "build": "normal",
-    "outcome": "survives",
-    "failed": [],
+    "outcome": "killed",
+    "failed": [
+     "library.metamorphic.insphere",
+     "fuzz.seed_corpus"
+    ],
     "wrong_results": [],
     "crashed": [],
     "timed_out": []
@@ -1076,7 +1249,12 @@
     "failed": [
      "library.input_domain",
      "library.fp_environment.default",
-     "library.filter_soundness"
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain"
@@ -1097,7 +1275,11 @@
     "outcome": "killed",
     "failed": [
      "library.input_domain",
-     "library.filter_soundness"
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain"
@@ -1117,7 +1299,10 @@
     "build": "normal",
     "outcome": "killed",
     "failed": [
-     "library.input_domain"
+     "library.input_domain",
+     "library.metamorphic.orient3d",
+     "negative_control.metamorphic_negated",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain"
@@ -1145,7 +1330,8 @@
     "build": "static_asserts_off",
     "outcome": "killed",
     "failed": [
-     "library.input_domain"
+     "library.input_domain",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -1171,7 +1357,8 @@
     "build": "static_asserts_off",
     "outcome": "killed",
     "failed": [
-     "library.input_domain"
+     "library.input_domain",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -1197,7 +1384,8 @@
     "build": "static_asserts_off",
     "outcome": "killed",
     "failed": [
-     "library.input_domain"
+     "library.input_domain",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -1223,7 +1411,8 @@
     "build": "static_asserts_off",
     "outcome": "killed",
     "failed": [
-     "library.input_domain"
+     "library.input_domain",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -1247,8 +1436,10 @@
    "object_changed": true,
    "tests": {
     "build": "static_asserts_off",
-    "outcome": "survives",
-    "failed": [],
+    "outcome": "killed",
+    "failed": [
+     "fuzz.seed_corpus"
+    ],
     "wrong_results": [],
     "crashed": [],
     "timed_out": []
@@ -1273,7 +1464,8 @@
     "build": "static_asserts_off",
     "outcome": "killed",
     "failed": [
-     "library.input_domain"
+     "library.input_domain",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -1379,8 +1571,10 @@
    "object_changed": true,
    "tests": {
     "build": "static_asserts_off",
-    "outcome": "survives",
-    "failed": [],
+    "outcome": "killed",
+    "failed": [
+     "fuzz.seed_corpus"
+    ],
     "wrong_results": [],
     "crashed": [],
     "timed_out": []
@@ -1403,8 +1597,10 @@
    "object_changed": true,
    "tests": {
     "build": "static_asserts_off",
-    "outcome": "survives",
-    "failed": [],
+    "outcome": "killed",
+    "failed": [
+     "fuzz.seed_corpus"
+    ],
     "wrong_results": [],
     "crashed": [],
     "timed_out": []
@@ -1419,8 +1615,10 @@
    "object_changed": true,
    "tests": {
     "build": "normal",
-    "outcome": "survives",
-    "failed": [],
+    "outcome": "killed",
+    "failed": [
+     "fuzz.seed_corpus"
+    ],
     "wrong_results": [],
     "crashed": [],
     "timed_out": []
@@ -1435,8 +1633,10 @@
    "object_changed": true,
    "tests": {
     "build": "normal",
-    "outcome": "survives",
-    "failed": [],
+    "outcome": "killed",
+    "failed": [
+     "fuzz.seed_corpus"
+    ],
     "wrong_results": [],
     "crashed": [],
     "timed_out": []
@@ -1607,7 +1807,9 @@
     "outcome": "killed",
     "failed": [
      "library.orient2d_first_test",
-     "library.filter_soundness"
+     "library.filter_soundness",
+     "negative_control.filter_soundness",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -1635,7 +1837,9 @@
     "failed": [
      "library.orient2d_first_test",
      "library.input_domain",
-     "library.filter_soundness"
+     "library.filter_soundness",
+     "negative_control.filter_soundness",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -1663,7 +1867,9 @@
     "failed": [
      "library.orient2d_first_test",
      "library.input_domain",
-     "library.filter_soundness"
+     "library.filter_soundness",
+     "negative_control.filter_soundness",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -1690,7 +1896,8 @@
     "outcome": "killed",
     "failed": [
      "library.orient2d_first_test",
-     "library.filter_soundness"
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -1713,8 +1920,13 @@
      "library.fp_environment.default",
      "library.fp_environment.round_down",
      "library.fp_environment.round_toward_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.incircle",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "negative_control.filter_soundness",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -1745,7 +1957,13 @@
      "library.fp_environment.default",
      "library.fp_environment.round_down",
      "library.fp_environment.round_toward_zero",
-     "library.filter_soundness"
+     "library.metamorphic.orient2d",
+     "library.metamorphic.incircle",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "negative_control.filter_soundness",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -1776,8 +1994,14 @@
      "library.fp_environment.default",
      "library.fp_environment.round_down",
      "library.fp_environment.round_toward_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.incircle",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "negative_control.filter_soundness",
+     "float_filter.soundness.orient2d",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -1815,8 +2039,14 @@
      "library.fp_environment.default",
      "library.fp_environment.round_down",
      "library.fp_environment.round_toward_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -1850,7 +2080,8 @@
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -1881,8 +2112,10 @@
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
+     "library.metamorphic.insphere",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain"
@@ -1915,8 +2148,12 @@
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain"
@@ -1950,8 +2187,14 @@
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -1986,7 +2229,8 @@
      "integer_stage.checked",
      "integer_stage.checked_portable",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -2010,8 +2254,14 @@
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -2037,7 +2287,8 @@
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -2061,7 +2312,8 @@
      "integer_stage.checked",
      "integer_stage.checked_portable",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -2097,7 +2349,8 @@
      "integer_stage.checked",
      "integer_stage.checked_portable",
      "integer_stage.widths",
-     "library.lto_fast_math_caller"
+     "library.lto_fast_math_caller",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -2127,7 +2380,8 @@
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
-     "integer_stage.checked_portable"
+     "integer_stage.checked_portable",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -2157,7 +2411,8 @@
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
-     "integer_stage.checked_portable"
+     "integer_stage.checked_portable",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -2187,7 +2442,8 @@
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
-     "integer_stage.checked_portable"
+     "integer_stage.checked_portable",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -2217,7 +2473,8 @@
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
-     "integer_stage.checked_portable"
+     "integer_stage.checked_portable",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -2252,7 +2509,8 @@
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
-     "library.lto_fast_math_caller"
+     "library.lto_fast_math_caller",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -2294,8 +2552,14 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -2344,8 +2608,14 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -2386,7 +2656,8 @@
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
-     "library.lto_fast_math_caller"
+     "library.lto_fast_math_caller",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -2429,8 +2700,14 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -2471,7 +2748,8 @@
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
-     "library.lto_fast_math_caller"
+     "library.lto_fast_math_caller",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -2508,8 +2786,18 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "float_filter.soundness.orient2d",
+     "float_filter.soundness.orient3d",
+     "float_filter.soundness.incircle",
+     "float_filter.soundness.insphere",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -2543,7 +2831,8 @@
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
-     "library.lto_fast_math_caller"
+     "library.lto_fast_math_caller",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -2573,7 +2862,8 @@
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
-     "integer_stage.checked_portable"
+     "integer_stage.checked_portable",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -2608,8 +2898,18 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "float_filter.soundness.orient2d",
+     "float_filter.soundness.orient3d",
+     "float_filter.soundness.incircle",
+     "float_filter.soundness.insphere",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -2649,8 +2949,14 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -2690,8 +2996,14 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -2732,8 +3044,14 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -2774,7 +3092,8 @@
      "library.fp_environment.round_toward_zero",
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
-     "library.fp_environment.flush_to_zero_and_denormals_are_zero"
+     "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -2808,7 +3127,12 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
-     "library.filter_soundness"
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -2888,7 +3212,13 @@
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
-     "integer_stage.widths"
+     "integer_stage.widths",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -2925,8 +3255,15 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -2959,7 +3296,8 @@
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
-     "integer_stage.widths"
+     "integer_stage.widths",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -2991,7 +3329,13 @@
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
-     "integer_stage.widths"
+     "integer_stage.widths",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -3059,7 +3403,14 @@
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
-     "integer_stage.checked_portable"
+     "integer_stage.checked_portable",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -3111,8 +3462,14 @@
      "integer_stage.checked_portable",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -3142,7 +3499,8 @@
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
-     "library.lto_fast_math_caller"
+     "library.lto_fast_math_caller",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -3177,7 +3535,11 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
-     "library.orient2d_forced_stages"
+     "library.filter_soundness",
+     "library.orient2d_forced_stages",
+     "negative_control.filter_soundness",
+     "float_filter.soundness.insphere",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -3200,7 +3562,11 @@
      "library.fp_environment.default",
      "library.fp_environment.round_down",
      "library.fp_environment.round_toward_zero",
-     "library.filter_soundness"
+     "library.metamorphic.orient2d",
+     "library.metamorphic.incircle",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -3222,7 +3588,10 @@
     "outcome": "killed",
     "failed": [
      "library.orient2d_first_test",
-     "library.input_domain"
+     "library.input_domain",
+     "library.metamorphic.orient2d",
+     "negative_control.metamorphic_negated",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -3260,7 +3629,10 @@
     "outcome": "killed",
     "failed": [
      "library.input_domain",
-     "library.orient2d_forced_stages"
+     "library.filter_soundness",
+     "library.orient2d_forced_stages",
+     "negative_control.filter_soundness",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -3291,8 +3663,11 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -3318,8 +3693,13 @@
     "failed": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.incircle",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "negative_control.filter_soundness",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -3340,7 +3720,10 @@
     "build": "normal",
     "outcome": "killed",
     "failed": [
-     "library.input_domain"
+     "library.input_domain",
+     "library.metamorphic.orient2d",
+     "negative_control.metamorphic_negated",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain"
@@ -3372,8 +3755,11 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -3404,8 +3790,11 @@
      "differential.library_portable",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
+     "library.metamorphic.orient2d",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -3444,7 +3833,18 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
-     "library.filter_soundness"
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "float_filter.soundness.orient2d",
+     "float_filter.soundness.orient3d",
+     "float_filter.soundness.incircle",
+     "float_filter.soundness.insphere",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -3482,8 +3882,19 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "float_filter.soundness.orient2d",
+     "float_filter.soundness.orient3d",
+     "float_filter.soundness.incircle",
+     "float_filter.soundness.insphere",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -3522,8 +3933,19 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "float_filter.soundness.orient2d",
+     "float_filter.soundness.orient3d",
+     "float_filter.soundness.incircle",
+     "float_filter.soundness.insphere",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -3562,8 +3984,19 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "float_filter.soundness.orient2d",
+     "float_filter.soundness.orient3d",
+     "float_filter.soundness.incircle",
+     "float_filter.soundness.insphere",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -3590,7 +4023,8 @@
      "differential.library_portable",
      "delaunay.triangulators",
      "integer_stage.portable",
-     "integer_stage.checked_portable"
+     "integer_stage.checked_portable",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "differential.library_portable"
@@ -3613,7 +4047,8 @@
      "differential.library_portable",
      "delaunay.triangulators",
      "integer_stage.portable",
-     "integer_stage.checked_portable"
+     "integer_stage.checked_portable",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "differential.library_portable"
@@ -3636,7 +4071,8 @@
      "differential.library_portable",
      "delaunay.triangulators",
      "integer_stage.portable",
-     "integer_stage.checked_portable"
+     "integer_stage.checked_portable",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "differential.library_portable"
@@ -3659,7 +4095,8 @@
      "differential.library_portable",
      "delaunay.triangulators",
      "integer_stage.portable",
-     "integer_stage.checked_portable"
+     "integer_stage.checked_portable",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "differential.library_portable"
@@ -3682,7 +4119,8 @@
      "differential.library_portable",
      "delaunay.triangulators",
      "integer_stage.portable",
-     "integer_stage.checked_portable"
+     "integer_stage.checked_portable",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "differential.library_portable"
@@ -3720,8 +4158,19 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "float_filter.soundness.orient2d",
+     "float_filter.soundness.orient3d",
+     "float_filter.soundness.incircle",
+     "float_filter.soundness.insphere",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -3764,8 +4213,19 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "float_filter.soundness.orient2d",
+     "float_filter.soundness.orient3d",
+     "float_filter.soundness.incircle",
+     "float_filter.soundness.insphere",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -3808,8 +4268,19 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "float_filter.soundness.orient2d",
+     "float_filter.soundness.orient3d",
+     "float_filter.soundness.incircle",
+     "float_filter.soundness.insphere",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -3852,8 +4323,19 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "float_filter.soundness.orient2d",
+     "float_filter.soundness.orient3d",
+     "float_filter.soundness.incircle",
+     "float_filter.soundness.insphere",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -3896,8 +4378,16 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "float_filter.soundness.orient3d",
+     "float_filter.soundness.insphere",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -3941,8 +4431,19 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "float_filter.soundness.orient2d",
+     "float_filter.soundness.orient3d",
+     "float_filter.soundness.incircle",
+     "float_filter.soundness.insphere",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -3985,8 +4486,19 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "float_filter.soundness.orient2d",
+     "float_filter.soundness.orient3d",
+     "float_filter.soundness.incircle",
+     "float_filter.soundness.insphere",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -4027,8 +4539,16 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "float_filter.soundness.orient3d",
+     "float_filter.soundness.insphere",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -4070,8 +4590,19 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "float_filter.soundness.orient2d",
+     "float_filter.soundness.orient3d",
+     "float_filter.soundness.incircle",
+     "float_filter.soundness.insphere",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -4115,8 +4646,15 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "float_filter.soundness.insphere",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -4146,8 +4684,14 @@
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain"
@@ -4177,7 +4721,9 @@
      "integer_stage.checked",
      "integer_stage.checked_portable",
      "library.lto_fast_math_caller",
-     "library.orient2d_forced_stages"
+     "library.filter_soundness",
+     "library.orient2d_forced_stages",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -4208,8 +4754,15 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -4243,8 +4796,15 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -4278,8 +4838,14 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -4313,7 +4879,14 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
-     "library.filter_soundness"
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -4346,7 +4919,13 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
-     "library.filter_soundness"
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain"
@@ -4379,8 +4958,15 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -4413,7 +4999,14 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
-     "library.filter_soundness"
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain"
@@ -4446,8 +5039,15 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -4481,8 +5081,15 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -4537,8 +5144,15 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -4572,8 +5186,15 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -4607,8 +5228,14 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -4642,8 +5269,15 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -4681,8 +5315,13 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.incircle",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -4726,8 +5365,19 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "float_filter.soundness.orient2d",
+     "float_filter.soundness.orient3d",
+     "float_filter.soundness.incircle",
+     "float_filter.soundness.insphere",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -4769,7 +5419,15 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
-     "library.filter_soundness"
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "float_filter.soundness.orient3d",
+     "float_filter.soundness.insphere",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -4810,7 +5468,13 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
-     "library.filter_soundness"
+     "library.metamorphic.incircle",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "float_filter.soundness.orient2d",
+     "float_filter.soundness.incircle",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -4851,7 +5515,14 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
-     "library.filter_soundness"
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "float_filter.soundness.orient3d",
+     "float_filter.soundness.insphere",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -4892,7 +5563,14 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
-     "library.filter_soundness"
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "float_filter.soundness.orient3d",
+     "float_filter.soundness.insphere",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -4933,7 +5611,13 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
-     "library.filter_soundness"
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "float_filter.soundness.orient3d",
+     "float_filter.soundness.insphere",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -4984,9 +5668,17 @@
      "delaunay.triangulators",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.incircle",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
      "library.orient2d_forced_stages",
-     "library.orient2d_stage_b_estimate"
+     "library.orient2d_stage_b_estimate",
+     "library.filter_extremes_search",
+     "library.filter_extremes_refine",
+     "float_filter.soundness.orient2d",
+     "float_filter.soundness.incircle",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -5020,9 +5712,16 @@
      "delaunay.triangulators",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
+     "library.metamorphic.orient2d",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
      "library.orient2d_forced_stages",
-     "library.orient2d_stage_b_estimate"
+     "library.orient2d_stage_b_estimate",
+     "library.filter_extremes_search",
+     "library.filter_extremes_refine",
+     "float_filter.soundness.orient2d",
+     "float_filter.soundness.incircle",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.orient2d_first_test",
@@ -5055,8 +5754,16 @@
      "delaunay.triangulators",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.incircle",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "library.filter_extremes_refine",
+     "negative_control.filter_soundness",
+     "float_filter.soundness.orient2d",
+     "float_filter.soundness.incircle",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -5088,8 +5795,14 @@
      "delaunay.triangulators",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
+     "library.metamorphic.orient2d",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "library.filter_extremes_refine",
+     "float_filter.soundness.orient2d",
+     "float_filter.soundness.incircle",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -5139,8 +5852,14 @@
      "delaunay.triangulators",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
+     "library.metamorphic.orient2d",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "library.filter_extremes_refine",
+     "float_filter.soundness.orient2d",
+     "float_filter.soundness.incircle",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -5165,7 +5884,8 @@
     "build": "normal",
     "outcome": "killed",
     "failed": [
-     "differential.library_portable"
+     "differential.library_portable",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "differential.library_portable"
@@ -5192,8 +5912,11 @@
      "differential.library_portable",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
+     "library.metamorphic.orient2d",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -5225,8 +5948,11 @@
      "differential.library_portable",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
+     "library.metamorphic.orient2d",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -5256,8 +5982,11 @@
      "differential.library_hooked",
      "differential.library_portable",
      "library.lto_fast_math_caller",
+     "library.metamorphic.orient2d",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
-     "library.orient2d_forced_stages"
+     "library.orient2d_forced_stages",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "differential.library_expansion_only",
@@ -5290,9 +6019,15 @@
      "delaunay.triangulators",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
      "library.orient2d_forced_stages",
-     "library.orient2d_stage_b_estimate"
+     "library.orient2d_stage_b_estimate",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -5326,9 +6061,16 @@
      "delaunay.triangulators",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
      "library.orient2d_forced_stages",
-     "library.orient2d_stage_b_estimate"
+     "library.orient2d_stage_b_estimate",
+     "library.filter_extremes_refine",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -5363,7 +6105,13 @@
      "delaunay.triangulators",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
-     "library.filter_soundness"
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [
      "library.input_domain",
@@ -5594,6 +6342,367 @@
     "failed": [
      "integer_stage.checked",
      "integer_stage.checked_portable"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "sign.nan-as-zero",
+   "group": "sign",
+   "description": "clang's form: the selection of `SHEWCHUK_SIGN_NOT_FINITE` dropped, a NaN gives 0",
+   "edits": "50255167c05860a0",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.api",
+     "library.api_c",
+     "library.input_domain",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "sign.not-finite-inverted",
+   "group": "sign",
+   "description": "clang's form: a positive value gives `SHEWCHUK_SIGN_NOT_FINITE` and a NaN gives +1",
+   "edits": "7fba469089866c98",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.api",
+     "library.api_c",
+     "library.input_domain",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "sign.arms-exchanged",
+   "group": "sign",
+   "description": "clang's form: the two arms of the selection exchanged",
+   "edits": "e0441db9826b33e3",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.api",
+     "library.api_c",
+     "library.input_domain",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "sign.split.strict",
+   "group": "sign",
+   "description": "clang's form: `value < 0.0` in place of `value <= 0.0` in the selection, a zero gives `SHEWCHUK_SIGN_NOT_FINITE`",
+   "edits": "55ffcfcb00106244",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.api",
+     "library.api_c",
+     "library.input_domain",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "sign.split.direction",
+   "group": "sign",
+   "description": "clang's form: `value >= 0.0` in place of `value <= 0.0` in the selection, a positive value gives 0 and a negative one `SHEWCHUK_SIGN_NOT_FINITE`",
+   "edits": "01cc71f30297af8d",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.api",
+     "library.api_c",
+     "library.input_domain",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "sign.zero-is-negative",
+   "group": "sign",
+   "description": "clang's form: `value <= 0.0` in place of `value < 0.0`, a zero gives -1",
+   "edits": "69046f9e15fdd5a6",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.api",
+     "library.api_c",
+     "library.input_domain",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "sign.negative.sign-bit",
+   "group": "sign",
+   "description": "clang's form: the sign bit in place of `value < 0.0`, -0.0 gives -1",
+   "edits": "29cb36845b37c430",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.input_domain",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "negative_control.metamorphic_negated",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "sign.negative.dropped",
+   "group": "sign",
+   "description": "clang's form: a negative value gives 0",
+   "edits": "08934444475c6949",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.api",
+     "library.api_c",
+     "library.input_domain",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "sign.opposite",
+   "group": "sign",
+   "description": "clang's form: +1 for a negative value and -1 for a positive one",
+   "edits": "808fae7418253909",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.api",
+     "library.api_c",
+     "library.input_domain",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "sign.gcc.nan-as-zero",
+   "group": "sign",
+   "description": "GCC's form: the selection of `SHEWCHUK_SIGN_NOT_FINITE` dropped, a NaN gives 0",
+   "edits": "b45a7f72a0055be6",
+   "compile": null,
+   "object_changed": false,
+   "tests": {
+    "build": "normal",
+    "outcome": "survives",
+    "failed": [],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "sign.gcc.zero-is-negative",
+   "group": "sign",
+   "description": "GCC's form: `value <= 0.0` in place of `value < 0.0`, a zero gives -1",
+   "edits": "1067315ff3e4648c",
+   "compile": null,
+   "object_changed": false,
+   "tests": {
+    "build": "normal",
+    "outcome": "survives",
+    "failed": [],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "sign.gcc.opposite",
+   "group": "sign",
+   "description": "GCC's form: the two comparisons with zero exchanged, every nonzero value gets the opposite sign",
+   "edits": "38ebc471b3750896",
+   "compile": null,
+   "object_changed": false,
+   "tests": {
+    "build": "normal",
+    "outcome": "survives",
+    "failed": [],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "sign.orient2d.swapped",
+   "group": "sign",
+   "description": "`shewchuk_orient2d_sign()` hands its predicate two points exchanged",
+   "edits": "24feb49e67d492a7",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.api",
+     "library.api_c",
+     "library.input_domain",
+     "library.metamorphic.orient2d",
+     "negative_control.metamorphic_negated",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "sign.orient3d.calls-incircle",
+   "group": "sign",
+   "description": "`shewchuk_orient3d_sign()` calls `incircle`, which takes the same arguments",
+   "edits": "0a83812aff6efcd2",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.api",
+     "library.api_c",
+     "library.input_domain",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "negative_control.metamorphic_negated",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "sign.insphere.comparison",
+   "group": "sign",
+   "description": "`shewchuk_insphere_sign()` returns the comparison `value > 0` in place of the sign: 1 or 0",
+   "edits": "fc9d3c1b10505c78",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.api",
+     "library.input_domain",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.sign_of_result",
+     "fuzz.seed_corpus"
     ],
     "wrong_results": [],
     "crashed": [],
