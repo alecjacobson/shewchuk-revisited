@@ -916,3 +916,9 @@ Not arithmetic:
   the library's object is byte for byte the one without the attribute, and
   with GCC 16 every function has the instructions it has without it. The
   reason is speed ([benchmarking.md](benchmarking.md#link-placement)).
+- With clang the four `shewchuk_<name>_sign()` start on a 64-byte boundary
+  as well (`SHEWCHUK_ALIGNED_SIGN_ENTRY`). Again where code lies and not
+  what it is: every function has the instructions it has without the
+  attribute (compared with Apple clang 21 and LLVM 22, for arm64 and for
+  x86-64). The reason is speed
+  ([benchmarking.md](benchmarking.md#the-sign-returning-functions)).

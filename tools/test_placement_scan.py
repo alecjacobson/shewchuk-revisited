@@ -364,7 +364,7 @@ class Smoke(unittest.TestCase):
 def load_tests(loader, standard_tests, pattern):
     """Without --smoke: everything but the smoke test, which needs a build."""
     suite = unittest.TestSuite()
-    for case in (Pads, LinkCommand, Moved, Cells, Files):
+    for case in (Pads, LinkCommand, Arguments, Moved, Cells, Files):
         suite.addTests(loader.loadTestsFromTestCase(case))
     return suite
 

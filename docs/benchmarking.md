@@ -586,7 +586,10 @@ function `shewchuk_orient2d` starts on a multiple of 64. The attribute is
 in the source, so that holds for a consumer's flags (`-O0`, `-Os`,
 `-falign-functions=1`, `-ffunction-sections`, link-time optimization:
 `library.entry_alignment_lto`), and `library.entry_alignment` reads the
-addresses in a linked program. **What is not promised:**
+addresses in a linked program. With clang the four `shewchuk_<name>_sign()`
+start on a multiple of 64 as well, for a reason of their own
+([The sign-returning functions](#the-sign-returning-functions);
+`library.sign_entry_alignment`). **What is not promised:**
 
 - **A copy of the test that is not that function.** A link-time optimizer
   that sees the caller and the library together may inline the first test
@@ -599,15 +602,21 @@ addresses in a linked program. **What is not promised:**
   is the caller's, and the alignment decides nothing about it. GCC 16
   (`-flto=auto`) kept the call in the same program.
 - **`shewchuk_orient2d_sign()`**, which contains its own copy of the test
-  (the compilers inline it) and is not aligned. The harness does not
-  measure the `_sign` functions; a separate loop around it did, with the
-  4 KiB boundary 0 to 40 instructions behind its entry and at four places
-  far from it (Apple clang, the library without the alignment, uniform
-  input): 22.8 to 23.7 cycles per call, the highest with the boundary one
-  instruction behind the entry, while the value form in the same programs
-  took 4.15. With that compiler the function branches on the sign of the
-  result, which nothing can predict on random input; next to that, the
-  placement moves it by about 4%. Not a reason to align it.
+  (the compilers inline it). When this section was written it was not
+  aligned and the harness did not measure the `_sign` functions; a separate
+  loop around it did, with the 4 KiB boundary 0 to 40 instructions behind
+  its entry and at four places far from it (Apple clang, the library
+  without the alignment, uniform input): 22.8 to 23.7 cycles per call, the
+  highest with the boundary one instruction behind the entry, while the
+  value form in the same programs took 4.15. The function then branched on
+  the sign of the result, which nothing can predict on random input, and
+  next to that the placement moved it by about 4%: not a reason to align
+  it. It has no such branch any more and takes 5.01 cycles in the
+  harness's summing loop
+  ([The sign-returning functions](#the-sign-returning-functions)), and
+  with clang it now starts on a 64-byte boundary, for the reason given
+  there. What a 4 KiB boundary inside it costs now was not measured again,
+  and with GCC it is still where the compiler puts it.
 - **MSVC**, which has no such attribute: nothing changes there.
 - **A build instrumented with clang's `-fsanitize=function`** (part of
   `-fsanitize=undefined` in LLVM 22): the entry lies 8 bytes behind the
@@ -1788,6 +1797,258 @@ comes from runs that did not check that their calls cannot overlap.
 `tools/compare_revs.py --suite delaunay` (with `--end-to-end` for whole
 triangulations) compares two revisions on these workloads the way it does on
 the synthetic ones.
+
+## The sign-returning functions
+
+`shewchuk_<name>_sign()` is the predicate followed by a conversion of its
+value to an int (`sign_of_result()` in `src/predicates.cpp`). What that
+conversion costs depends on what the caller does with the int, so the
+harness measures the four functions, as the implementation `library_sign`,
+in three ways. None of them is part of the standard suite: a run measures
+them only when it is asked to, and the committed result files have none.
+
+1. **The sign as a number** (`--impl library_sign`). The timed loop adds up
+   the ints the functions return, with no comparison of its own. The loop of
+   the standard suite does the same for the value-returning functions: it
+   takes the sign of each double with two comparisons and no branch.
+2. **A caller that branches on the sign** (`--use branch`). The loop appends
+   the number of a call with a positive result to one list and of a call with
+   a negative result to another, and does nothing for a zero. The two sides
+   store to different memory, so the compilers keep the branch (read in the
+   object code of the three compilers: `cmp w0, #1; b.ge`, `tbz w0, #31`
+   with the two clangs, `cmp w0, #0; b.gt; b.eq` with GCC). With
+   `--impl library_sign` the branch is on the returned int; with any other
+   implementation (`--impl library --use branch`) it is on `value > 0.0`,
+   which is what a caller of the value-returning function writes.
+3. **Whole triangulations** (`--suite delaunay --end-to-end --impl
+   library_sign`). The triangulator of [Realistic call
+   streams](#realistic-call-streams) takes its predicates from the
+   sign-returning functions and compares the ints with zero where it
+   compares doubles with zero otherwise (`bench/sign_delaunay.h`; the same
+   source, instantiated for another table of functions).
+
+```sh
+build/bench/bench_predicates --impl library_sign --workload uniform,mix_grid
+build/bench/bench_predicates --impl library_sign --use branch --workload uniform,mix_grid
+build/bench/bench_predicates --impl library --use branch --workload uniform,mix_grid
+build/bench/bench_predicates --impl library_sign --suite delaunay --end-to-end
+tools/compare_revs.py REV_A REV_B --impl-a library_sign --impl-b library_sign --use branch
+```
+
+In every loop the sum of the signs is compared with the 1996 code's, as in
+the standard suite, and a triangulation with the recorded one. `--latency`
+has no such loop and is refused with `library_sign` and with `--use branch`.
+
+### What the conversion cost, and what it costs
+
+Until issue #107 the conversion was a chain, `if (value > 0.0) return 1;
+if (value < 0.0) return -1; ...`, and the compilers made conditional branches
+on the sign of the result of it: GCC 16 in all four functions, Apple clang
+21 and LLVM 22 in `shewchuk_orient2d_sign()`, into which they inline the
+predicate (in the other three they call the predicate and select). On
+random input that branch is a coin toss. CPU cycles per call on the Apple
+M4, before and after the conversion was rewritten (the same harness with
+the library of the commit before the change and with the library as it is
+now; `tools/compare_revs.py`, 12 rounds; the ratio in parentheses):
+
+| compiler | predicate | workload | value form, summed | sign form, summed: before → after | sign form, branched on: before → after |
+|---|---|---|--:|--:|--:|
+| Apple clang 21 | `orient2d` | `uniform` | 4.11 | 22.84 → **5.01** (0.22x) | 23.54 → 23.55 (1.001x) |
+| Apple clang 21 | `orient2d` | `mix_grid` | 8.57 | 25.40 → **9.00** (0.35x) | 26.03 → 25.89 (0.995x) |
+| Apple clang 21 | `orient3d` | `uniform` | 11.04 | 12.04 → **12.03** (1.00x) | 32.75 → 32.25 (0.985x) |
+| Apple clang 21 | `orient3d` | `mix_grid` | 21.41 | 21.81 → **21.79** (1.00x) | 40.61 → 40.09 (0.987x) |
+| Apple clang 21 | `incircle` | `uniform` | 11.86 | 12.46 → **12.07** (0.97x) | 33.32 → 32.94 (0.988x) |
+| Apple clang 21 | `incircle` | `mix_grid` | 20.31 | 20.69 → **20.57** (0.99x) | 39.92 → 39.44 (0.988x) |
+| Apple clang 21 | `insphere` | `uniform` | 31.70 | 32.05 → **32.07** (1.00x) | 55.41 → 54.91 (0.991x) |
+| Apple clang 21 | `insphere` | `mix_grid` | 51.30 | 52.08 → **51.54** (0.99x) | 72.31 → 71.57 (0.990x) |
+| LLVM 22 | `orient2d` | `uniform` | 4.11 | 22.84 → **5.01** (0.22x) | 23.54 → 23.40 (0.994x) |
+| LLVM 22 | `orient2d` | `mix_grid` | 8.57 | 25.38 → **9.00** (0.35x) | 25.96 → 25.77 (0.993x) |
+| LLVM 22 | `orient3d` | `uniform` | 11.03 | 11.13 → **11.12** (1.00x) | 32.64 → 32.26 (0.988x) |
+| LLVM 22 | `orient3d` | `mix_grid` | 21.55 | 21.99 → **22.02** (1.00x) | 41.00 → 40.63 (0.991x) |
+| LLVM 22 | `incircle` | `uniform` | 11.86 | 12.07 → **12.07** (1.00x) | 33.15 → 32.93 (0.993x) |
+| LLVM 22 | `incircle` | `mix_grid` | 20.31 | 20.57 → **20.57** (1.00x) | 39.77 → 39.44 (0.992x) |
+| LLVM 22 | `insphere` | `uniform` | 31.93 | 31.93 → **31.83** (1.00x) | 54.50 → 54.11 (0.993x) |
+| LLVM 22 | `insphere` | `mix_grid` | 51.40 | 51.69 → **51.48** (1.00x) | 71.90 → 71.53 (0.994x) |
+| GCC 16 | `orient2d` | `uniform` | 4.31 | 22.79 → **4.26** (0.19x) | 23.56 → 23.13 (0.982x) |
+| GCC 16 | `orient2d` | `mix_grid` | 8.98 | 25.29 → **8.88** (0.35x) | 25.96 → 25.56 (0.984x) |
+| GCC 16 | `orient3d` | `uniform` | 11.03 | 32.76 → **11.32** (0.35x) | 32.95 → 32.76 (0.994x) |
+| GCC 16 | `orient3d` | `mix_grid` | 21.33 | 40.77 → **21.90** (0.54x) | 41.16 → 41.05 (0.998x) |
+| GCC 16 | `incircle` | `uniform` | 12.12 | 33.84 → **12.86** (0.38x) | 33.85 → 34.06 (1.006x) |
+| GCC 16 | `incircle` | `mix_grid` | 21.55 | 41.03 → **22.09** (0.54x) | 41.04 → 41.36 (1.008x) |
+| GCC 16 | `insphere` | `uniform` | 32.87 | 55.65 → **32.89** (0.59x) | 55.71 → 55.17 (0.990x) |
+| GCC 16 | `insphere` | `mix_grid` | 51.90 | 73.19 → **52.03** (0.71x) | 73.29 → 72.76 (0.993x) |
+
+"Value form, summed" is the standard suite's number for
+`shewchuk_<name>()`, for comparison.
+
+- **In the summing loop the branch was most of the call.**
+  `shewchuk_orient2d_sign()` took 22.84 cycles on `uniform` with Apple
+  clang where the predicate takes 4.11, and takes 5.01 now: 17.83 cycles
+  per call, about three quarters of the call, were mispredictions. With
+  GCC, which had the branch in all four functions, the four take 22.79,
+  32.76, 33.84 and 55.65 cycles before and 4.26, 11.32, 12.86 and 32.89
+  after. The sign-returning form is now within about a cycle of the
+  value-returning one in this loop; what is left is the conversion and,
+  where the compiler does not inline the predicate into it, a second call.
+- **A caller that branches paid for one misprediction, not for two.** In
+  the branching loop the sign-returning functions with the branch inside
+  took 23.54 cycles (`orient2d`, `uniform`, Apple clang) where
+  the value-returning function, on whose double the caller branches itself,
+  takes 22.00: a cycle and a half more, not the
+  17.83 of a second misprediction. The branch in the library
+  and the branch of the caller are the same decision, and the processor
+  mispredicts it once.
+- **So a conversion without a branch gains nothing for such a caller, and
+  can lose.** The caller's branch cannot be resolved before the int is
+  there, and every operation between the comparison and the int delays it.
+  Three ways of writing the function without a branch were measured in the
+  branching loop against the chain (Apple clang, each as the compiler laid
+  it out; `orient2d` is the function whose chain had the branch, the other
+  three already selected):
+
+  | the conversion as | from the comparison to the int | `orient2d`, `uniform` | the other three, `uniform` |
+  |---|---|--:|--:|
+  | arithmetic on three comparisons: `positive - negative + 2 * (!(value <= 0) - positive)` | three conditional sets, a subtraction, an addition with a shift | +6.6% | +1.1% to +2.5% |
+  | three selections in a row, the last wins (`sign = value == 0 ? 0 : 2; sign = value < 0 ? -1 : sign; ...`) | three conditional selects, each on the one before | +2.0% | -0.2% to -0.1% |
+  | one selection between two values that are ready together (`value <= 0 ? -(value < 0) : 2 - (value > 0)`) | two conditional selects | +0.1% | -1.6% to -0.8% |
+
+  With the int two conditional selects behind the comparison the branching
+  loop costs what it cost with the branch in the library. That is the form
+  the library has, and each compiler needs another source for it: of the
+  second row's source GCC 16 makes two conditional selects
+  (`csetm; cset; csinc`) where clang makes three in a row, and of the third
+  row's source GCC makes a branch. `sign_of_result()` is therefore written
+  three ways, for clang, for GCC and for every other compiler (the comment
+  there; [exactness.md](exactness.md#the-two-return-value-contracts) shows
+  that the three are one function).
+- **Where a ten-instruction function lies decides what it costs.** clang
+  does not inline `orient3d`, `incircle` and `insphere` into their
+  sign-returning functions: each of the three is ten instructions around a
+  call of the predicate. The shorter conversion moved them, and LLVM 22
+  then had `shewchuk_orient3d_sign()` 52 bytes past a 64-byte boundary,
+  which makes its call the last instruction of a 64-byte line. The same ten
+  instructions at four places (LLVM 22, `uniform`, three fresh processes
+  each; the 12-round comparison of the second row with the first gave
+  1.2423 [1.2407, 1.2432] in the summing loop and 1.0249 in the branching
+  one):
+
+  | `shewchuk_orient3d_sign()` | starts | summing loop | branching loop |
+  |---|---|--:|--:|
+  | before the change, with the chain | 16 bytes past a 64-byte boundary | 11.13 | 32.67 |
+  | the new conversion, where the compiler puts it | 52 bytes past: the call ends the line | **13.86** | **33.44** |
+  | the same, aligned to 8 bytes | 56 bytes past | 11.12 | 32.27 |
+  | the same, aligned to 16 bytes | on a boundary | 11.12 | 32.26 |
+  | the same, aligned to 64 bytes | on a boundary | 11.12 | 32.26 |
+
+  With clang the four functions therefore start on a 64-byte boundary
+  (`SHEWCHUK_ALIGNED_SIGN_ENTRY` in `src/predicates.cpp`;
+  `library.sign_entry_alignment` reads the addresses), as
+  `shewchuk_orient2d()` does for [a reason of its own](#link-placement):
+  the library's object is aligned to 64 bytes, so without the attribute the
+  place of each of them in its line is decided by the size of the code in
+  front of it, and any change there can put a call at the end of a line
+  again. The table at the top is of the aligned library. Apple clang's
+  copy of the same ten instructions lay 36 bytes past a boundary before
+  the change and 8 bytes past one after it, without the alignment, and
+  cost the same at both (12.04 and 12.03). GCC, which inlines the first
+  filters of `orient3d` and `incircle` into the sign-returning functions,
+  was measured with the functions where it puts them and has no such
+  attribute here: what its `shewchuk_insphere_sign()`, which is a call of
+  the predicate and the conversion as well, costs at other places was not
+  measured.
+- **Whole triangulations.** CPU cycles per inserted point with the
+  triangulator on the sign-returning functions, before and after:
+
+| compiler | triangulation | sign form: before → after | ratio, 95% interval |
+|---|---|--:|--:|
+| Apple clang 21 | `delaunay2d_uniform` | 1,252 → 1,241 | 0.9889 [0.9863, 1.0048] |
+| Apple clang 21 | `delaunay2d_grid` | 1,186 → 1,178 | 0.9962 [0.9928, 0.9982] |
+| Apple clang 21 | `delaunay3d_uniform` | 7,393 → 7,373 | 0.9960 [0.9910, 1.0031] |
+| Apple clang 21 | `delaunay3d_grid` | 7,369 → 7,364 | 1.0000 [0.9959, 1.0126] |
+| LLVM 22 | `delaunay2d_uniform` | 1,213 → 1,211 | 0.9946 [0.9905, 1.0038] |
+| LLVM 22 | `delaunay2d_grid` | 1,161 → 1,158 | 0.9986 [0.9935, 1.0002] |
+| LLVM 22 | `delaunay3d_uniform` | 7,383 → 7,360 | 0.9975 [0.9916, 1.0014] |
+| LLVM 22 | `delaunay3d_grid` | 7,465 → 7,448 | 0.9989 [0.9902, 1.0030] |
+| GCC 16 | `delaunay2d_uniform` | 1,333 → 1,329 | 0.9933 [0.9759, 1.0013] |
+| GCC 16 | `delaunay2d_grid` | 1,253 → 1,249 | 0.9967 [0.9945, 1.0010] |
+| GCC 16 | `delaunay3d_uniform` | 7,459 → 7,469 | 1.0038 [0.9992, 1.0091] |
+| GCC 16 | `delaunay3d_grid` | 7,582 → 7,599 | 0.9997 [0.9971, 1.0033] |
+
+  No triangulation is slower with any compiler. Two rows were measured
+  twice: GCC's `delaunay3d_uniform` read 1.0074 [1.0006, 1.0253] in a
+  first run (slower by the rule, with a wide interval) and 1.0038 [0.9992,
+  1.0091] in the second, which the table shows; Apple clang's
+  `delaunay3d_grid` was inconclusive in the run of the table and read
+  0.9937 [0.9914, 1.0013] measured alone.
+
+  A triangulator branches on every result, and it does a little better
+  with the value-returning functions: with Apple clang the same
+  triangulations took 4.2% (`delaunay2d_uniform`, 1.0417 [1.0350, 1.0607])
+  and 0.7% (`delaunay3d_uniform`, 1.0074 [1.0014, 1.0126]) more cycles per
+  point on the sign-returning functions than on the value-returning ones
+  (the library as it is now, one program, 12 rounds).
+- **The standard suite** calls none of the four functions, and every
+  function it does call has the instructions it had (compared function by
+  function with the three compilers). What changes for it is where the
+  code behind the four functions lies in the object: with Apple clang it
+  starts 52 bytes further on than before, with LLVM 22 84 bytes, and with
+  GCC where it was. The suite before and after, 8 rounds:
+
+  | compiler | no difference | slower | inconclusive |
+  |---|--:|---|---|
+  | GCC 16 | 50 of 50 | none | none |
+  | Apple clang 21 | 45 | `orient3d/near_degenerate` 1.0078 [1.0036, 1.0110]; `orient3d/stage_C` 1.0074 [1.0034, 1.0122] | `orient2d/mix_grid` 0.9992 [0.9840, 1.0152]; `orient2d/mix_surface` 0.9997 [0.9829, 1.0128]; `incircle/stage_B` 1.0072 [0.9990, 1.0106] |
+  | LLVM 22 | 45 | `incircle/stage_B` 1.0076 [1.0044, 1.0107]; `incircle/stage_Bx` 1.0118 [1.0087, 1.0127]; `incircle/stage_C` 1.0089 [1.0080, 1.0144] | `orient2d/mix_grid` 1.0006 [0.9978, 1.0173]; `orient2d/mix_surface` 1.0033 [0.9831, 1.0156] |
+
+  The five slower rows are rows of the slow stages of one predicate per
+  compiler, 0.7% to 1.2%: what [a change of the library's
+  length](#when-a-beforeafter-measurement-needs-a-scan) does to such rows
+  without any instruction of theirs changing. The same five rows with the
+  new conversion and without the alignment, where the same code starts 52
+  (Apple clang) and 40 (LLVM 22) bytes in front of where it was, showed no
+  difference (0.9961 to 1.0006, 8 rounds). So the alignment of the four
+  functions is paid for with where the slow stages of `orient3d` (Apple
+  clang) and of `incircle` (LLVM 22) happen to lie now; no scan over
+  placements was made of these rows. The two `orient2d` mixtures have a
+  ratio within 0.4% of 1 and an interval 2% to 3% wide with both clangs
+  (GCC's is 1% wide at most): the rounds of these two rows disagree with
+  each other by that much, with either library.
+
+### What a caller can expect
+
+- **Use the sign as a number** (count, index a table, multiply, compare
+  later): the sign-returning function costs about what the value-returning
+  one does. Before, it could cost five times as much on unpredictable signs.
+- **Branch on the sign right away**: either form works. The value-returning
+  one lets the processor resolve the branch a few cycles earlier
+  (22.00 against 23.55 cycles per call for
+  `orient2d` on random input, where the misprediction itself is most of
+  both), and it reports a NaN or infinite coordinate as a NaN, which neither
+  `> 0` nor `< 0` holds for. The sign-returning one says
+  `SHEWCHUK_SIGN_NOT_FINITE`, which code that tests `> 0` takes for
+  positive.
+- **Which compilers.** The numbers are those of the Apple M4 with the three
+  compilers of this page. What other compilers make of the conversion alone
+  (compiled by Compiler Explorer's builds of them with the project's flags;
+  the CI reads the object code of every leg with `bench.sign_without_branch`
+  and judges it where the form is known to have no branch):
+
+  | compiler | target | conditional branches in the conversion |
+  |---|---|---|
+  | clang 18.1, 21.1; Apple clang 21; LLVM 22 | arm64, x86-64, 32-bit x86 | none |
+  | GCC 16.2 | arm64 | none |
+  | GCC 13.3, 15.2 | arm64 | two, on zero and on the sign: as with the chain |
+  | GCC 13.3 to 16.2 | x86-64, 32-bit x86 | one on the parity flag, which only a NaN takes (13.3: and one on zero); none on the sign |
+  | MSVC 19 | x64 | the chain, unchanged: two on the sign, two on zero |
+
+  No x86-64 machine and no MSVC build was timed: for those the table says
+  what the object code is, not what it costs.
+- **MSVC and negated comparisons.** The arithmetic form of the table above
+  was compiled wrongly by MSVC with `/fp:precise`: `!(value <= 0.0)` became
+  `value > 0.0`, the term for a NaN vanished, and the functions returned 0
+  for a NaN or infinite coordinate. The tests caught it on the CI
+  (`library.api`, `library.sign_of_result`) and the form was dropped; it is
+  why MSVC keeps the chain.
 
 ## Experiments
 
