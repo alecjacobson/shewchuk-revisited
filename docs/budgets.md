@@ -10,10 +10,11 @@ recorded numbers, per compiler, on every pull request.
 
 It exists because two things happened that nobody decided. The library's
 code grew from 31 KB to 152 KB (Apple clang), tier by tier. And with clang,
-`shewchuk_insphere()` has set up a stack frame of 214 KB on every call since
-the first commit of the library, also on the calls its first filter decides,
-because the exact stage of 1996 is inlined into it; that was found by
-accident, while something else was measured (issue #89). Both are in the
+`shewchuk_insphere()` set up a stack frame of 214 KB on every call, also on
+the calls its first filter decides, from the first commit of the library
+until the pull request of issue #89, because the exact stage of 1996 was
+inlined into it; that was found by accident, while something else was
+measured. Both are in the
 table under [How the numbers got here](#how-the-numbers-got-here). A gate
 does not say that a number is too large. It makes the day a number moves
 visible, as a failed test and then as a diff of one file.
@@ -266,102 +267,101 @@ Code, in bytes of the executable sections, and the largest frame of any function
 
 | configuration | recorded with | `predicates` | `fp_environment` | together | largest frame | in | called outside the library |
 |---|---|--:|--:|--:|--:|---|---|
-| `clang-18/linux-arm64/baseline` | clang 18.1.3 | 166,528 | 72 | 166,600 | 214,160 [#50] | `shewchuk_insphere` | `memset` |
-| `gcc-13/linux-arm64/baseline` | GCC 13.3.0 | 189,416 | 68 | 189,484 | 213,872 [#50] | `insphereadapt` | `__stack_chk_fail`, `__stack_chk_guard`, `memset` |
-| `clang-21/linux-x86-32/baseline` | clang 21.1.8 | 438,129 | 64 | 438,193 | 214,080 [#50] | `shewchuk_insphere` | `memset` |
-| `gcc-15/linux-x86-32/baseline` | GCC 15.2.0 | 706,559 | 102 | 706,661 | 213,808 [#50] | `insphereadapt` | `__stack_chk_fail_local` |
-| `clang-21/linux-x86-64/baseline` | clang 21.1.8 | 207,321 | 60 | 207,381 | 214,032 [#50] | `shewchuk_insphere` | `memset` |
-| `gcc-15/linux-x86-64/baseline` | GCC 15.2.0 | 317,824 | 113 | 317,937 | 213,744 [#50] | `insphereadapt` | `__stack_chk_fail` |
-| `clang-21/linux-x86-64/avx2+fma` | clang 21.1.8 | 224,859 | 60 | 224,919 | 214,032 [#50] | `shewchuk_insphere` | `memset` |
-| `gcc-15/linux-x86-64/avx2+fma` | GCC 15.2.0 | 321,088 | 113 | 321,201 | 213,792 [#50] | `insphereadapt` | `__stack_chk_fail` |
-| `apple-clang-21/darwin-arm64/baseline` | Apple clang 21.0.0 | 151,620 | 76 | 151,696 | 213,952 [#50] | `shewchuk_insphere` | `__chkstk_darwin`, `__stack_chk_fail`, `__stack_chk_guard`, `bzero` |
-| `msvc-19.52/windows-x86-64/baseline` | MSVC 19.52.37029 | 302,282 | 155 | 302,437 | 137,488 [#50] | `insphereexact` | `__chkstk`, `__security_check_cookie`, `__security_cookie`, `memcpy`, `memset` |
-| `msvc-19.52/windows-x86-64/avx2` | MSVC 19.52.37029 | 308,851 | 156 | 309,007 | 137,472 [#50] | `insphereexact` | `__chkstk`, `__security_check_cookie`, `__security_cookie`, `memcpy`, `memset` |
-| `msvc-19.52/windows-x86-64/baseline+fp-strict` | MSVC 19.52.37029 | 304,425 | 155 | 304,580 | 137,360 [#50] | `insphereexact` | `__chkstk`, `__security_check_cookie`, `__security_cookie`, `fabs`, `memcpy`, `memset` |
+| `clang-18/linux-arm64/baseline` | clang 18.1.3 | 166,684 | 72 | 166,756 | 214,016 [#50] | `insphere_after_filter` | `memset` |
+| `gcc-13/linux-arm64/baseline` | GCC 13.3.0 | 189,256 | 68 | 189,324 | 213,872 [#50] | `insphereadapt` | `__stack_chk_fail`, `__stack_chk_guard`, `memset` |
+| `clang-21/linux-x86-32/baseline` | clang 21.1.8 | 438,225 | 64 | 438,289 | 214,000 [#50] | `insphere_after_filter` | `memset` |
+| `gcc-15/linux-x86-32/baseline` | GCC 15.2.0 | 707,303 | 102 | 707,405 | 213,808 [#50] | `insphereadapt` | `__stack_chk_fail_local` |
+| `clang-21/linux-x86-64/baseline` | clang 21.1.8 | 206,937 | 60 | 206,997 | 213,920 [#50] | `insphere_after_filter` | `memset` |
+| `gcc-15/linux-x86-64/baseline` | GCC 15.2.0 | 318,160 | 113 | 318,273 | 213,744 [#50] | `insphereadapt` | `__stack_chk_fail` |
+| `clang-21/linux-x86-64/avx2+fma` | clang 21.1.8 | 225,003 | 60 | 225,063 | 213,872 [#50] | `insphere_after_filter` | `memset` |
+| `gcc-15/linux-x86-64/avx2+fma` | GCC 15.2.0 | 321,310 | 113 | 321,423 | 213,792 [#50] | `insphereadapt` | `__stack_chk_fail` |
+| `apple-clang-21/darwin-arm64/baseline` | Apple clang 21.0.0 | 151,764 | 76 | 151,840 | 213,840 [#50] | `insphere_after_filter` | `__chkstk_darwin`, `__stack_chk_fail`, `__stack_chk_guard`, `bzero` |
+| `msvc-19.52/windows-x86-64/baseline` | MSVC 19.52.37029 | 302,209 | 155 | 302,364 | 137,488 [#50] | `insphereexact` | `__chkstk`, `__security_check_cookie`, `__security_cookie`, `memcpy`, `memset` |
+| `msvc-19.52/windows-x86-64/avx2` | MSVC 19.52.37029 | 308,778 | 156 | 308,934 | 137,472 [#50] | `insphereexact` | `__chkstk`, `__security_check_cookie`, `__security_cookie`, `memcpy`, `memset` |
+| `msvc-19.52/windows-x86-64/baseline+fp-strict` | MSVC 19.52.37029 | 304,373 | 155 | 304,528 | 137,360 [#50] | `insphereexact` | `__chkstk`, `__security_check_cookie`, `__security_cookie`, `fabs`, `memcpy`, `memset` |
 
 The frame each exported function sets up itself, in bytes: what every call pays, whatever decides it.
 
 | configuration | `fp_environment` | `incircle` | `incircle_sign` | `insphere` | `insphere_sign` | `orient2d` | `orient2d_sign` | `orient3d` | `orient3d_sign` |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| `clang-18/linux-arm64/baseline` | 0 | 0 | 16 | 214,160 [#89] | 16 | 0 | 16 | 0 | 16 |
-| `gcc-13/linux-arm64/baseline` | 0 | 0 | 16 | 160 | 16 | 0 | 16 | 0 | 16 |
-| `clang-21/linux-x86-32/baseline` | 12 | 112 | 32 | 214,080 [#89] | 48 | 80 | 48 | 80 | 32 |
-| `gcc-15/linux-x86-32/baseline` | 32 | 96 | 96 | 288 | 64 | 64 | 64 | 96 | 96 |
-| `clang-21/linux-x86-64/baseline` | 8 | 56 | 16 | 214,032 [#89] | 16 | 8 | 16 | 32 | 16 |
-| `gcc-15/linux-x86-64/baseline` | 32 | 56 | 80 | 128 | 16 | 8 | 16 | 24 | 32 |
-| `clang-21/linux-x86-64/avx2+fma` | 8 | 56 | 16 | 214,032 [#89] | 16 | 8 | 16 | 24 | 16 |
-| `gcc-15/linux-x86-64/avx2+fma` | 32 | 56 | 80 | 128 | 16 | 8 | 16 | 24 | 32 |
-| `apple-clang-21/darwin-arm64/baseline` | 0 | 0 | 16 | 213,952 [#89] | 16 | 0 | 16 | 0 | 16 |
-| `msvc-19.52/windows-x86-64/baseline` | 8 | 224 | 48 | 448 | 64 | 80 | 96 | 224 | 48 |
-| `msvc-19.52/windows-x86-64/avx2` | 8 | 240 | 48 | 512 | 64 | 80 | 112 | 256 | 48 |
+| `clang-18/linux-arm64/baseline` | 0 | 0 | 16 | 32 | 16 | 0 | 16 | 0 | 16 |
+| `gcc-13/linux-arm64/baseline` | 0 | 0 | 16 | 32 | 16 | 0 | 16 | 0 | 16 |
+| `clang-21/linux-x86-32/baseline` | 12 | 112 | 32 | 288 | 48 | 80 | 48 | 80 | 32 |
+| `gcc-15/linux-x86-32/baseline` | 32 | 96 | 96 | 256 | 272 | 64 | 64 | 96 | 96 |
+| `clang-21/linux-x86-64/baseline` | 8 | 56 | 16 | 80 | 16 | 8 | 16 | 32 | 16 |
+| `gcc-15/linux-x86-64/baseline` | 32 | 56 | 80 | 64 | 64 | 8 | 16 | 24 | 32 |
+| `clang-21/linux-x86-64/avx2+fma` | 8 | 56 | 16 | 64 | 16 | 8 | 16 | 24 | 16 |
+| `gcc-15/linux-x86-64/avx2+fma` | 32 | 56 | 80 | 64 | 64 | 8 | 16 | 24 | 32 |
+| `apple-clang-21/darwin-arm64/baseline` | 0 | 0 | 16 | 32 | 16 | 0 | 16 | 0 | 16 |
+| `msvc-19.52/windows-x86-64/baseline` | 8 | 224 | 48 | 432 | 64 | 80 | 96 | 224 | 48 |
+| `msvc-19.52/windows-x86-64/avx2` | 8 | 240 | 48 | 496 | 64 | 80 | 112 | 256 | 48 |
 | `msvc-19.52/windows-x86-64/baseline+fp-strict` | 8 | 256 | 48 | 368 | 64 | 160 | 160 | 256 | 48 |
 
 The deepest chain of frames below each exported function, its own frame included, in bytes: an upper bound on the stack the library itself needs for a call. Where the ABI has a red zone (x86-64 outside Windows) its 128 bytes are included.
 
 | configuration | `fp_environment` | `incircle` | `incircle_sign` | `insphere` | `insphere_sign` | `orient2d` | `orient2d_sign` | `orient3d` | `orient3d_sign` |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| `clang-18/linux-arm64/baseline` | 0 | 26,096 | 26,112 | 233,840 | 233,856 | 3,568 | 3,584 | 8,016 | 8,032 |
-| `gcc-13/linux-arm64/baseline` | 0 | 26,048 | 26,064 | 214,032 | 214,048 | 3,632 | 3,648 | 8,032 | 8,048 |
-| `clang-21/linux-x86-32/baseline` | 12 | 26,560 | 26,592 | 235,268 | 235,316 | 4,596 | 4,564 | 8,948 | 8,980 |
-| `gcc-15/linux-x86-32/baseline` | 32 | 26,324 | 26,324 | 214,148 | 214,212 | 4,864 | 4,864 | 10,432 | 10,432 |
-| `clang-21/linux-x86-64/baseline` | 136 | 26,552 | 26,568 | 233,824 | 233,840 | 3,912 | 3,920 | 8,072 | 8,088 |
-| `gcc-15/linux-x86-64/baseline` | 160 | 26,320 | 26,344 | 214,040 | 214,056 | 4,248 | 4,256 | 8,800 | 8,808 |
-| `clang-21/linux-x86-64/avx2+fma` | 136 | 26,552 | 26,568 | 233,960 | 233,976 | 3,912 | 3,920 | 8,096 | 8,112 |
-| `gcc-15/linux-x86-64/avx2+fma` | 160 | 26,384 | 26,408 | 214,088 | 214,104 | 4,392 | 4,400 | 8,912 | 8,920 |
-| `apple-clang-21/darwin-arm64/baseline` | 0 | 26,320 | 26,336 | 233,568 | 233,584 | 3,504 | 3,520 | 7,648 | 7,664 |
-| `msvc-19.52/windows-x86-64/baseline` | 8 | 22,128 | 22,176 | 164,240 | 164,304 | 4,208 | 4,224 | 8,192 | 8,240 |
-| `msvc-19.52/windows-x86-64/avx2` | 8 | 22,176 | 22,224 | 164,240 | 164,304 | 4,160 | 4,192 | 8,224 | 8,272 |
-| `msvc-19.52/windows-x86-64/baseline+fp-strict` | 8 | 22,240 | 22,288 | 164,032 | 164,096 | 4,256 | 4,256 | 8,224 | 8,272 |
+| `clang-18/linux-arm64/baseline` | 0 | 26,096 | 26,112 | 233,568 | 233,584 | 3,568 | 3,584 | 8,016 | 8,032 |
+| `gcc-13/linux-arm64/baseline` | 0 | 26,048 | 26,064 | 213,968 | 213,984 | 3,632 | 3,648 | 8,032 | 8,048 |
+| `clang-21/linux-x86-32/baseline` | 12 | 26,560 | 26,592 | 235,300 | 235,348 | 4,596 | 4,564 | 8,948 | 8,980 |
+| `gcc-15/linux-x86-32/baseline` | 32 | 26,324 | 26,324 | 214,180 | 214,196 | 4,864 | 4,864 | 10,432 | 10,432 |
+| `clang-21/linux-x86-64/baseline` | 136 | 26,552 | 26,568 | 233,720 | 233,736 | 3,912 | 3,920 | 8,072 | 8,088 |
+| `gcc-15/linux-x86-64/baseline` | 160 | 26,320 | 26,344 | 214,040 | 214,040 | 4,248 | 4,256 | 8,800 | 8,808 |
+| `clang-21/linux-x86-64/avx2+fma` | 136 | 26,552 | 26,568 | 233,768 | 233,784 | 3,912 | 3,920 | 8,096 | 8,112 |
+| `gcc-15/linux-x86-64/avx2+fma` | 160 | 26,384 | 26,408 | 214,088 | 214,088 | 4,392 | 4,400 | 8,912 | 8,920 |
+| `apple-clang-21/darwin-arm64/baseline` | 0 | 26,320 | 26,336 | 233,312 | 233,328 | 3,504 | 3,520 | 7,648 | 7,664 |
+| `msvc-19.52/windows-x86-64/baseline` | 8 | 22,128 | 22,176 | 164,320 | 164,384 | 4,208 | 4,224 | 8,192 | 8,240 |
+| `msvc-19.52/windows-x86-64/avx2` | 8 | 22,176 | 22,224 | 164,320 | 164,384 | 4,160 | 4,192 | 8,224 | 8,272 |
+| `msvc-19.52/windows-x86-64/baseline+fp-strict` | 8 | 22,240 | 22,288 | 164,128 | 164,192 | 4,256 | 4,256 | 8,224 | 8,272 |
 
 The 16 largest frames of each configuration by rank, in bytes, whichever functions have them. The gate holds each rank, so a frame that appears or grows anywhere in the library moves a number, also where no deepest chain passes.
 
 | configuration | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| `clang-18/linux-arm64/baseline` | 214,160 [#50] | 26,016 | 17,296 | 10,272 | 6,560 | 4,640 | 3,056 | 2,752 | 2,464 | 2,160 | 1,408 | 1,376 | 1,328 | 1,296 | 1,120 | 1,008 |
+| `clang-18/linux-arm64/baseline` | 214,016 [#50] | 26,016 | 17,296 | 10,272 | 6,560 | 4,640 | 3,056 | 2,752 | 2,464 | 2,160 | 1,408 | 1,376 | 1,328 | 1,296 | 1,120 | 1,008 |
 | `gcc-13/linux-arm64/baseline` | 213,872 [#50] | 25,984 | 17,408 | 10,320 | 6,624 | 4,480 | 3,440 | 2,768 | 2,752 | 1,824 | 1,760 | 1,328 | 1,184 | 1,184 | 1,024 | 944 |
-| `clang-21/linux-x86-32/baseline` | 214,080 [#50] | 26,320 | 17,184 | 10,240 | 6,560 | 4,704 | 3,760 | 2,800 | 2,656 | 2,448 | 2,112 | 1,920 | 1,168 | 1,168 | 1,072 | 1,040 |
+| `clang-21/linux-x86-32/baseline` | 214,000 [#50] | 26,320 | 17,184 | 10,240 | 6,560 | 4,704 | 3,760 | 2,800 | 2,656 | 2,448 | 2,112 | 1,920 | 1,168 | 1,168 | 1,072 | 1,040 |
 | `gcc-15/linux-x86-32/baseline` | 213,808 [#50] | 26,112 | 17,376 | 10,368 | 6,752 | 5,952 | 4,608 | 4,240 | 3,488 | 3,216 | 3,088 | 2,880 | 2,576 | 2,416 | 2,272 | 1,824 |
-| `clang-21/linux-x86-64/baseline` | 214,032 [#50] | 26,288 | 17,296 | 10,288 | 6,624 | 4,656 | 2,816 | 2,592 | 2,224 | 2,064 | 1,152 | 1,152 | 1,072 | 960 | 896 | 864 |
+| `clang-21/linux-x86-64/baseline` | 213,920 [#50] | 26,288 | 17,296 | 10,288 | 6,624 | 4,656 | 2,816 | 2,592 | 2,224 | 2,064 | 1,152 | 1,152 | 1,072 | 960 | 896 | 864 |
 | `gcc-15/linux-x86-64/baseline` | 213,744 [#50] | 26,048 | 17,488 | 10,464 | 6,736 | 4,496 | 3,776 | 2,928 | 2,928 | 2,160 | 2,048 | 1,840 | 1,632 | 1,536 | 1,456 | 1,312 |
-| `clang-21/linux-x86-64/avx2+fma` | 214,032 [#50] | 26,288 | 17,312 | 10,304 | 6,640 | 4,736 | 2,832 | 2,592 | 2,304 | 2,064 | 1,168 | 1,136 | 1,072 | 960 | 904 | 864 |
+| `clang-21/linux-x86-64/avx2+fma` | 213,872 [#50] | 26,288 | 17,312 | 10,304 | 6,640 | 4,736 | 2,832 | 2,592 | 2,304 | 2,064 | 1,168 | 1,136 | 1,072 | 960 | 904 | 864 |
 | `gcc-15/linux-x86-64/avx2+fma` | 213,792 [#50] | 26,112 | 17,504 | 10,496 | 6,752 | 4,576 | 3,872 | 2,976 | 2,944 | 2,176 | 2,080 | 1,888 | 1,696 | 1,568 | 1,472 | 1,312 |
-| `apple-clang-21/darwin-arm64/baseline` | 213,952 [#50] | 26,240 | 17,296 | 10,272 | 6,560 | 4,624 | 2,768 | 2,592 | 2,080 | 2,080 | 1,232 | 1,072 | 992 | 960 | 944 | 768 |
+| `apple-clang-21/darwin-arm64/baseline` | 213,840 [#50] | 26,240 | 17,296 | 10,272 | 6,560 | 4,624 | 2,768 | 2,592 | 2,080 | 2,080 | 1,232 | 1,072 | 992 | 960 | 944 | 768 |
 | `msvc-19.52/windows-x86-64/baseline` | 137,488 [#50] | 26,192 | 21,696 | 19,008 | 10,992 | 6,704 | 4,320 | 2,912 | 2,640 | 2,240 | 1,712 | 1,632 | 1,376 | 1,168 | 1,136 | 1,120 |
 | `msvc-19.52/windows-x86-64/avx2` | 137,472 [#50] | 26,128 | 21,712 | 19,040 | 10,976 | 6,704 | 4,256 | 2,960 | 2,912 | 2,208 | 1,712 | 1,616 | 1,392 | 1,232 | 1,168 | 1,136 |
 | `msvc-19.52/windows-x86-64/baseline+fp-strict` | 137,360 [#50] | 26,192 | 21,776 | 19,008 | 10,992 | 6,704 | 4,128 | 2,912 | 2,640 | 2,240 | 1,712 | 1,632 | 1,376 | 1,168 | 1,136 | 1,120 |
 
 The functions that have them, in that order:
 
-- `clang-18/linux-arm64/baseline`: `shewchuk_insphere`, `incircleadapt`, `integer_stage::wide_insphere`, `integer_stage::wide_incircle`, `integer_stage::wide_orient3d`, `orient3dadapt`, `integer_stage::Tier<5>::insphere`, `integer_stage::wide_orient2d`, `integer_stage::Tier<4>::insphere`, `integer_stage::insphere`, `integer_stage::OutOfLine<5>::orient3d`, `integer_stage::incircle`, `integer_stage::orient3d`, `integer_stage::OutOfLine<5>::incircle`, `integer_stage::OutOfLine<4>::orient3d`, `integer_stage::OutOfLine<4>::incircle`
+- `clang-18/linux-arm64/baseline`: `insphere_after_filter`, `incircleadapt`, `integer_stage::wide_insphere`, `integer_stage::wide_incircle`, `integer_stage::wide_orient3d`, `orient3dadapt`, `integer_stage::Tier<5>::insphere`, `integer_stage::wide_orient2d`, `integer_stage::Tier<4>::insphere`, `integer_stage::insphere`, `integer_stage::OutOfLine<5>::orient3d`, `integer_stage::incircle`, `integer_stage::orient3d`, `integer_stage::OutOfLine<5>::incircle`, `integer_stage::OutOfLine<4>::orient3d`, `integer_stage::OutOfLine<4>::incircle`
 - `gcc-13/linux-arm64/baseline`: `insphereadapt`, `incircleadapt`, `integer_stage::Tier<33>::insphere`, `integer_stage::Tier<33>::incircle`, `integer_stage::Tier<33>::orient3d`, `orient3dadapt`, `integer_stage::Tier<5>::insphere`, `integer_stage::Tier<4>::insphere`, `integer_stage::Tier<33>::orient2d`, `integer_stage::Tier<5>::incircle`, `integer_stage::Tier<3>::insphere`, `integer_stage::Tier<4>::incircle`, `integer_stage::Tier<5>::orient3d`, `integer_stage::orient3d`, `integer_stage::Tier<3>::incircle`, `integer_stage::Tier<2>::insphere`
-- `clang-21/linux-x86-32/baseline`: `shewchuk_insphere`, `incircleadapt`, `integer_stage::wide_insphere`, `integer_stage::wide_incircle`, `integer_stage::wide_orient3d`, `orient3dadapt`, `integer_stage::insphere`, `integer_stage::wide_orient2d`, `integer_stage::Tier<5>::insphere`, `integer_stage::incircle`, `integer_stage::Tier<4>::insphere`, `integer_stage::orient3d`, `integer_stage::Tier<2>::insphere`, `integer_stage::OutOfLine<5>::incircle`, `integer_stage::OutOfLine<5>::orient3d`, `integer_stage::orient2d`
+- `clang-21/linux-x86-32/baseline`: `insphere_after_filter`, `incircleadapt`, `integer_stage::wide_insphere`, `integer_stage::wide_incircle`, `integer_stage::wide_orient3d`, `orient3dadapt`, `integer_stage::insphere`, `integer_stage::wide_orient2d`, `integer_stage::Tier<5>::insphere`, `integer_stage::incircle`, `integer_stage::Tier<4>::insphere`, `integer_stage::orient3d`, `integer_stage::Tier<2>::insphere`, `integer_stage::OutOfLine<5>::incircle`, `integer_stage::OutOfLine<5>::orient3d`, `integer_stage::orient2d`
 - `gcc-15/linux-x86-32/baseline`: `insphereadapt`, `incircleadapt`, `integer_stage::Tier<33>::insphere`, `integer_stage::Tier<33>::incircle`, `integer_stage::Tier<33>::orient3d`, `integer_stage::Tier<2>::insphere`, `orient3dadapt`, `integer_stage::Tier<5>::insphere`, `integer_stage::Tier<4>::insphere`, `integer_stage::orient3d`, `integer_stage::insphere`, `integer_stage::Tier<33>::orient2d`, `integer_stage::incircle`, `integer_stage::Tier<5>::incircle`, `integer_stage::Tier<3>::insphere`, `integer_stage::Tier<4>::incircle`
-- `clang-21/linux-x86-64/baseline`: `shewchuk_insphere`, `incircleadapt`, `integer_stage::wide_insphere`, `integer_stage::wide_incircle`, `integer_stage::wide_orient3d`, `orient3dadapt`, `integer_stage::wide_orient2d`, `integer_stage::Tier<5>::insphere`, `integer_stage::insphere`, `integer_stage::Tier<4>::insphere`, `integer_stage::incircle`, `integer_stage::orient3d`, `integer_stage::OutOfLine<5>::incircle`, `integer_stage::OutOfLine<5>::orient3d`, `integer_stage::Tier<2>::insphere`, `integer_stage::OutOfLine<4>::incircle`
+- `clang-21/linux-x86-64/baseline`: `insphere_after_filter`, `incircleadapt`, `integer_stage::wide_insphere`, `integer_stage::wide_incircle`, `integer_stage::wide_orient3d`, `orient3dadapt`, `integer_stage::wide_orient2d`, `integer_stage::Tier<5>::insphere`, `integer_stage::insphere`, `integer_stage::Tier<4>::insphere`, `integer_stage::incircle`, `integer_stage::orient3d`, `integer_stage::OutOfLine<5>::incircle`, `integer_stage::OutOfLine<5>::orient3d`, `integer_stage::Tier<2>::insphere`, `integer_stage::OutOfLine<4>::incircle`
 - `gcc-15/linux-x86-64/baseline`: `insphereadapt`, `incircleadapt`, `integer_stage::Tier<33>::insphere`, `integer_stage::Tier<33>::incircle`, `integer_stage::Tier<33>::orient3d`, `orient3dadapt`, `integer_stage::Tier<5>::insphere`, `integer_stage::Tier<33>::orient2d`, `integer_stage::Tier<4>::insphere`, `integer_stage::Tier<3>::insphere`, `integer_stage::Tier<5>::incircle`, `integer_stage::Tier<2>::insphere`, `integer_stage::orient3d`, `integer_stage::Tier<4>::incircle`, `integer_stage::Tier<5>::orient3d`, `integer_stage::insphere`
-- `clang-21/linux-x86-64/avx2+fma`: `shewchuk_insphere`, `incircleadapt`, `integer_stage::wide_insphere`, `integer_stage::wide_incircle`, `integer_stage::wide_orient3d`, `orient3dadapt`, `integer_stage::wide_orient2d`, `integer_stage::Tier<5>::insphere`, `integer_stage::insphere`, `integer_stage::Tier<4>::insphere`, `integer_stage::orient3d`, `integer_stage::incircle`, `integer_stage::OutOfLine<5>::incircle`, `integer_stage::OutOfLine<5>::orient3d`, `integer_stage::Tier<2>::insphere`, `integer_stage::OutOfLine<4>::incircle`
+- `clang-21/linux-x86-64/avx2+fma`: `insphere_after_filter`, `incircleadapt`, `integer_stage::wide_insphere`, `integer_stage::wide_incircle`, `integer_stage::wide_orient3d`, `orient3dadapt`, `integer_stage::wide_orient2d`, `integer_stage::Tier<5>::insphere`, `integer_stage::insphere`, `integer_stage::Tier<4>::insphere`, `integer_stage::orient3d`, `integer_stage::incircle`, `integer_stage::OutOfLine<5>::incircle`, `integer_stage::OutOfLine<5>::orient3d`, `integer_stage::Tier<2>::insphere`, `integer_stage::OutOfLine<4>::incircle`
 - `gcc-15/linux-x86-64/avx2+fma`: `insphereadapt`, `incircleadapt`, `integer_stage::Tier<33>::insphere`, `integer_stage::Tier<33>::incircle`, `integer_stage::Tier<33>::orient3d`, `orient3dadapt`, `integer_stage::Tier<5>::insphere`, `integer_stage::Tier<4>::insphere`, `integer_stage::Tier<33>::orient2d`, `integer_stage::Tier<3>::insphere`, `integer_stage::Tier<5>::incircle`, `integer_stage::Tier<2>::insphere`, `integer_stage::orient3d`, `integer_stage::Tier<4>::incircle`, `integer_stage::Tier<5>::orient3d`, `integer_stage::insphere`
-- `apple-clang-21/darwin-arm64/baseline`: `shewchuk_insphere`, `incircleadapt`, `integer_stage::wide_insphere`, `integer_stage::wide_incircle`, `integer_stage::wide_orient3d`, `orient3dadapt`, `integer_stage::wide_orient2d`, `integer_stage::Tier<5>::insphere`, `integer_stage::Tier<4>::insphere`, `integer_stage::insphere`, `integer_stage::OutOfLine<5>::incircle`, `integer_stage::incircle`, `integer_stage::OutOfLine<4>::incircle`, `integer_stage::orient3d`, `integer_stage::OutOfLine<5>::orient3d`, `integer_stage::Tier<2>::insphere`
+- `apple-clang-21/darwin-arm64/baseline`: `insphere_after_filter`, `incircleadapt`, `integer_stage::wide_insphere`, `integer_stage::wide_incircle`, `integer_stage::wide_orient3d`, `orient3dadapt`, `integer_stage::wide_orient2d`, `integer_stage::Tier<5>::insphere`, `integer_stage::Tier<4>::insphere`, `integer_stage::insphere`, `integer_stage::OutOfLine<5>::incircle`, `integer_stage::incircle`, `integer_stage::OutOfLine<4>::incircle`, `integer_stage::orient3d`, `integer_stage::OutOfLine<5>::orient3d`, `integer_stage::Tier<2>::insphere`
 - `msvc-19.52/windows-x86-64/baseline`: `insphereexact`, `insphereadapt`, `incircleadapt`, `insphere`, `incircle`, `orient3d`, `orient3dadapt`, `orient2d`, `insphere`, `insphere`, `lift3`, `insphere`, `incircle`, `minor2`, `incircle`, `insphere`
 - `msvc-19.52/windows-x86-64/avx2`: `insphereexact`, `insphereadapt`, `incircleadapt`, `insphere`, `incircle`, `orient3d`, `orient3dadapt`, `insphere`, `orient2d`, `insphere`, `lift3`, `insphere`, `incircle`, `orient3d`, `minor2`, `insphere`
 - `msvc-19.52/windows-x86-64/baseline+fp-strict`: `insphereexact`, `insphereadapt`, `incircleadapt`, `insphere`, `incircle`, `orient3d`, `orient3dadapt`, `orient2d`, `insphere`, `insphere`, `lift3`, `insphere`, `incircle`, `minor2`, `incircle`, `insphere`
 
-- **[#89]** Not an accepted budget: the state of today, recorded so that it is seen and cannot grow unnoticed. With clang the exact stage of 1996 is inlined into shewchuk_insphere(), which therefore sets up this frame on every call, also on the calls its first filter decides. Issue #89 puts that stage out of line; the pull request that does it records the new number and removes this note.
 - **[#50]** The frame of the exact stage of insphere as the 1996 code has it (its expansions are local arrays). Recorded as the state of today: issue #50 is about these frames, and the experiment of issue #81 would delete the stage.
 
 The deepest chain of each configuration, frame by frame:
 
-- `clang-18/linux-arm64/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 214,160 → `insphere_guard_failed` 32 → `integer_stage::insphere` 128 → `integer_stage::insphere` 2,160 → `integer_stage::beyond_tier_3_insphere` 0 → `integer_stage::wide_insphere` 17,296 → `integer_stage::mul_limbs` 64; together 233,856
-- `gcc-13/linux-arm64/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 160 → `insphereadapt` 213,872 → `scale_expansion_zeroelim` 0; together 214,048
-- `clang-21/linux-x86-32/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 48 → `shewchuk_insphere` 214,080 → `insphere_guard_failed` 16 → `integer_stage::insphere` 160 → `integer_stage::insphere` 3,760 → `integer_stage::beyond_tier_3_insphere` 4 → `integer_stage::wide_insphere` 17,184 → `integer_stage::mul_limbs` 64; together 235,316
-- `gcc-15/linux-x86-32/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 64 → `shewchuk_insphere` 288 → `insphereadapt` 213,808 → `scale_expansion_zeroelim` 48 → `__x86.get_pc_thunk.di` 4; together 214,212
-- `clang-21/linux-x86-64/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 214,032 → `insphere_guard_failed` 16 → `integer_stage::insphere` 56 → `integer_stage::insphere` 2,224 → `integer_stage::beyond_tier_3_insphere` 8 → `integer_stage::wide_insphere` 17,296 → `integer_stage::mul_limbs` 64, and the red zone 128; together 233,840
-- `gcc-15/linux-x86-64/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 128 → `insphereadapt` 213,744 → `fast_expansion_sum_zeroelim` 40, and the red zone 128; together 214,056
-- `clang-21/linux-x86-64/avx2+fma`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 214,032 → `insphere_guard_failed` 16 → `integer_stage::insphere` 80 → `integer_stage::insphere` 2,304 → `integer_stage::beyond_tier_3_insphere` 8 → `integer_stage::wide_insphere` 17,312 → `integer_stage::mul_limbs` 80, and the red zone 128; together 233,976
-- `gcc-15/linux-x86-64/avx2+fma`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 128 → `insphereadapt` 213,792 → `fast_expansion_sum_zeroelim` 40, and the red zone 128; together 214,104
-- `apple-clang-21/darwin-arm64/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 213,952 → `insphere_guard_failed` 32 → `integer_stage::insphere` 144 → `integer_stage::insphere` 2,080 → `integer_stage::beyond_tier_3_insphere` 0 → `integer_stage::wide_insphere` 17,296 → `integer_stage::mul_limbs` 64; together 233,584
-- `msvc-19.52/windows-x86-64/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 64 → `shewchuk_insphere` 448 → `insphereadapt` 26,192 → `insphereexact` 137,488 → `scale_expansion_zeroelim` 112; together 164,304
-- `msvc-19.52/windows-x86-64/avx2`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 64 → `shewchuk_insphere` 512 → `insphereadapt` 26,128 → `insphereexact` 137,472 → `scale_expansion_zeroelim` 128; together 164,304
-- `msvc-19.52/windows-x86-64/baseline+fp-strict`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 64 → `shewchuk_insphere` 368 → `insphereadapt` 26,192 → `insphereexact` 137,360 → `scale_expansion_zeroelim` 112; together 164,096
+- `clang-18/linux-arm64/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 32 → `insphere_after_filter` 214,016 → `integer_stage::insphere` 2,160 → `integer_stage::beyond_tier_3_insphere` 0 → `integer_stage::wide_insphere` 17,296 → `integer_stage::mul_limbs` 64; together 233,584
+- `gcc-13/linux-arm64/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 32 → `insphere_after_filter` 64 → `insphereadapt` 213,872 → `scale_expansion_zeroelim` 0; together 213,984
+- `clang-21/linux-x86-32/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 48 → `shewchuk_insphere` 288 → `insphere_after_filter` 214,000 → `integer_stage::insphere` 3,760 → `integer_stage::beyond_tier_3_insphere` 4 → `integer_stage::wide_insphere` 17,184 → `integer_stage::mul_limbs` 64; together 235,348
+- `gcc-15/linux-x86-32/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 272 → `insphere_after_filter` 64 → `insphereadapt` 213,808 → `scale_expansion_zeroelim` 48 → `__x86.get_pc_thunk.di` 4; together 214,196
+- `clang-21/linux-x86-64/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 80 → `insphere_after_filter` 213,920 → `integer_stage::insphere` 2,224 → `integer_stage::beyond_tier_3_insphere` 8 → `integer_stage::wide_insphere` 17,296 → `integer_stage::mul_limbs` 64, and the red zone 128; together 233,736
+- `gcc-15/linux-x86-64/baseline`, below `shewchuk_insphere`: `shewchuk_insphere` 64 → `insphere_after_filter` 64 → `insphereadapt` 213,744 → `fast_expansion_sum_zeroelim` 40, and the red zone 128; together 214,040
+- `clang-21/linux-x86-64/avx2+fma`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 64 → `insphere_after_filter` 213,872 → `integer_stage::insphere` 2,304 → `integer_stage::beyond_tier_3_insphere` 8 → `integer_stage::wide_insphere` 17,312 → `integer_stage::mul_limbs` 80, and the red zone 128; together 233,784
+- `gcc-15/linux-x86-64/avx2+fma`, below `shewchuk_insphere`: `shewchuk_insphere` 64 → `insphere_after_filter` 64 → `insphereadapt` 213,792 → `fast_expansion_sum_zeroelim` 40, and the red zone 128; together 214,088
+- `apple-clang-21/darwin-arm64/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 32 → `insphere_after_filter` 213,840 → `integer_stage::insphere` 2,080 → `integer_stage::beyond_tier_3_insphere` 0 → `integer_stage::wide_insphere` 17,296 → `integer_stage::mul_limbs` 64; together 233,328
+- `msvc-19.52/windows-x86-64/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 64 → `shewchuk_insphere` 432 → `insphere_after_filter` 96 → `insphereadapt` 26,192 → `insphereexact` 137,488 → `scale_expansion_zeroelim` 112; together 164,384
+- `msvc-19.52/windows-x86-64/avx2`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 64 → `shewchuk_insphere` 496 → `insphere_after_filter` 96 → `insphereadapt` 26,128 → `insphereexact` 137,472 → `scale_expansion_zeroelim` 128; together 164,384
+- `msvc-19.52/windows-x86-64/baseline+fp-strict`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 64 → `shewchuk_insphere` 368 → `insphere_after_filter` 96 → `insphereadapt` 26,192 → `insphereexact` 137,360 → `scale_expansion_zeroelim` 112; together 164,192
 
 A translation unit that includes only `<shewchuk/predicates.h>` is, after preprocessing, 15 lines and 827 bytes as C and 51 lines and 2,308 bytes as C++ (lines that are not empty; runs of white space counted as one space). In the global namespace it declares 9 names, the exported functions: `shewchuk_fp_environment`, `shewchuk_incircle`, `shewchuk_incircle_sign`, `shewchuk_insphere`, `shewchuk_insphere_sign`, `shewchuk_orient2d`, `shewchuk_orient2d_sign`, `shewchuk_orient3d`, `shewchuk_orient3d_sign`; as C++ also `shewchuk`. It defines 6 macros: `SHEWCHUK_FP_ROUNDING_NOT_NEAREST`, `SHEWCHUK_FP_SUBNORMALS_ARE_ZERO`, `SHEWCHUK_FP_TRAPS_ENABLED`, `SHEWCHUK_FP_UNKNOWN`, `SHEWCHUK_PREDICATES_H`, `SHEWCHUK_SIGN_NOT_FINITE`.
 
@@ -371,9 +371,26 @@ It also defines the external object `_Avx2WmemEnabledWeakValue` in `msvc-19.52/w
 
 What stood out when these numbers were first recorded (3 December 2026):
 
-- The frame of 214 KB in the entry of `shewchuk_insphere()` is there with
+- The frame of 214 KB in the entry of `shewchuk_insphere()` was there with
   every clang, on every target, and with no GCC and not with MSVC, which
-  keep the exact stage out of line and set up 128 to 512 bytes.
+  kept the exact stage out of line and set up 128 to 512 bytes. It is gone
+  since the pull request of issue #89, which recorded the tables above:
+  what follows the first filter is a function of its own with every
+  compiler (`insphere_after_filter()`), and the entry sets up 32 bytes on
+  arm64, 64 or 80 on x86-64 (with MSVC 368 to 496, where it set up 368 to
+  512) and 256 or 288 on 32-bit x86. On x86-64 that frame is values of the filter that
+  find no register (with clang three pairs of 16 bytes and the slot through
+  which the guard reads a double, read in the assembly: there are 16 vector
+  registers, where arm64 has 32); what the frames on 32-bit x86, which has
+  8, consist of was not read. With GCC on x86 the same pull request moved
+  one number up:
+  `shewchuk_insphere_sign()` contains the filter itself now (GCC inlines
+  it there, as it already did for the other three predicates: the chain
+  below each `_sign` function is shorter than its own frame plus the chain
+  below the function it would call) and sets up 64 bytes on x86-64 where
+  it set up 16 and called a function with 128, and 272 on 32-bit x86 where
+  it set up 64 and called one with 288. The chain below it is 16 bytes
+  shorter on both.
 - The code for 32-bit x86 is more than twice the code for x86-64 of the
   same compiler: 438 KB with clang and 707 KB with GCC. (The integer stage
   computes with 64-bit limbs and 128-bit products, which a 32-bit target
@@ -442,14 +459,15 @@ Measured with Apple clang 21.0.0 on the development machine (arm64 macOS), each 
 | `30cc499` (#76) | integer tiers 4 and 5, up to 317 bits | 187,280 | 213,952 | `shewchuk_insphere` | 0 | 6,048 | 0 | 11,040 | 0 | 26,320 | 213,952 | 241,552 |
 | `26a8eda` (#77) | the wide tier with as many limbs as the width needs | 156,664 | 213,952 | `shewchuk_insphere` | 0 | 4,656 | 0 | 13,104 | 0 | 26,320 | 213,952 | 244,032 |
 | `d1db606` (#92) | integer stage: checked dispatch, no copies of half-written integers; with `shewchuk_fp_environment()` of #99 | 151,696 | 213,952 | `shewchuk_insphere` | 0 | 3,504 | 0 | 7,648 | 0 | 26,320 | 213,952 | 233,568 |
-| this tree | what `apple-clang-21/darwin-arm64/baseline` records above | 151,696 | 213,952 | `shewchuk_insphere` | 0 | 3,504 | 0 | 7,648 | 0 | 26,320 | 213,952 | 233,568 |
+| this tree | what `apple-clang-21/darwin-arm64/baseline` records above | 151,840 | 213,840 | `insphere_after_filter` | 0 | 3,504 | 0 | 7,648 | 0 | 26,320 | 32 | 233,312 |
 <!-- budgets-history:end -->
 
 Three things in this table would each have been a failed test on the day
 they happened. The port (#55) was 31 KB, less than half of the 1996 file,
 and set up the frame of the whole adaptive stage in the entry of all four
 predicates. After #58 three of the four entries set up no frame, or 32
-bytes; the entry of `insphere` kept its 214 KB, and still has them. The
+bytes; the entry of `insphere` kept its 214 KB until the pull request of
+issue #89 (the last row: 32 bytes). The
 integer stage
 and the guards (#60, #71) brought the code to 135 KB, and tiers 4 and 5
 (#76) to 187 KB, before the wide tier (#77) took 31 KB back.
@@ -519,8 +537,10 @@ What it shows, and what the gate makes of it:
   toolset of the image is then a configuration without an entry, with the
   message above. How much a toolset moves the numbers is not known.
 - **Another compiler** is another library: GCC's code for x86-64 is half as
-  large again as clang's, and the frame `shewchuk_insphere()` sets up is
-  214 KB with every clang from 16 to 22 and 128 to 288 bytes with every GCC.
+  large again as clang's, and the frame `shewchuk_insphere()` set up at
+  the revision of the experiment was 214 KB with every clang from 16 to 22
+  and 128 to 288 bytes with every GCC. (Since the pull request of issue #89
+  the two are alike there: the tables of today.)
 
 ## The most expensive call that was measured
 
@@ -603,9 +623,12 @@ the first version of this page and were removed for that reason; there the
 test reports itself as skipped and prints its numbers.
 
 A note in the file (`notes`) marks a recorded number that is not an accepted
-budget, like the 214 KB of `shewchuk_insphere()` with clang. `budgets.report`
-fails when a note applies to no recorded number any more, so the pull
-request that removes the frame removes the note. A note is printed where the
+budget, like the 214 KB of the exact stage of `insphere` (issue #50).
+`budgets.report` fails when a note applies to no recorded number any more,
+so the pull request that removes the frame removes the note. That is how
+the note on the 214 KB that `shewchuk_insphere()` itself set up with clang
+went: the pull request of issue #89 recorded 32 to 288 bytes there, and the
+test then asked for the note to be removed. A note is printed where the
 number it belongs to is recorded, not where a build happens to measure such
 a number.
 
