@@ -36,7 +36,9 @@
 //     every coordinate is below 2^-100 in magnitude, so that the error bound
 //     can be below the guard's floor (2^-683); or the coordinates span more than
 //     253 bits (the wide_span and span_tier_5 families), so that the guard's
-//     bound on the differences, cubed, can exceed the error bound;
+//     bound on the differences, cubed, can exceed the error bound. Within
+//     each of the two kinds the recheck must stay the exception
+//     (MAX_RECHECKED_... below);
 //   * the wide tier of the integer stage decides none.
 //
 // Also checks that the stage-recording build returns exactly the values of
@@ -67,6 +69,15 @@ const long MIN_COUNT = 200;
 // produce. Each must still decide at least this share of its predicate's
 // cases, and MIN_COUNT cases.
 const double MIN_FALL_THROUGH_SHARE = 0.005;
+// insphere cases whose first filter certifies while its guard does not hold
+// are "rechecked": the filter's value is returned after the domain check,
+// which costs time and nothing else. On the corpus that is confined to two
+// classes of case (see the top), and within each it must stay the exception:
+// at most one in 4 of the tiny cases the reference decides in its first
+// filter, and at most one in 100 of the very wide ones. Measured: 10.7% and
+// 0.22% in the quick tier, 10.9% and 0.29% in the deep tier.
+const long MAX_RECHECKED_TINY_DIVISOR = 4;
+const long MAX_RECHECKED_VERY_WIDE_DIVISOR = 100;
 
 bool stage_exists(int pred, int stage) { return stage != STAGE_A0 || pred == ORIENT2D; }
 
@@ -99,7 +110,10 @@ int main(int argc, char** argv) {
   long totals[NUM_PREDS][NUM_LIBRARY_STAGES] = {};
   long cases[NUM_PREDS] = {};
   long unrecorded = 0, value_differences = 0, stage_differences = 0;
-  long path_differences = 0, zero_product_cases = 0, rechecked_cases = 0;
+  long path_differences = 0, zero_product_cases = 0;
+  // insphere cases the reference decides in its first filter, by the class
+  // that may be rechecked, and how many of each were.
+  long tiny_cases = 0, very_wide_cases = 0, rechecked_tiny = 0, rechecked_very_wide = 0;
 
   std::printf("Share of cases decided by each stage of the %s, in percent (tier %s)\n", subject,
               tier->name);
@@ -137,10 +151,19 @@ int main(int argc, char** argv) {
           expected_path = staged_value == 0.0;
           zero_product_cases++;
         }
-        if (generator.pred == INSPHERE && path == SHEWCHUK_PATH_RECHECKED) {
-          expected_path = extent_of(c, NUM_COORDS[INSPHERE]).highest <= -100 ||
-                          width_of(c, NUM_COORDS[INSPHERE]) > 253;
-          rechecked_cases++;
+        if (generator.pred == INSPHERE) {
+          // The two classes of insphere case that may be rechecked.
+          const bool tiny = extent_of(c, NUM_COORDS[INSPHERE]).highest <= -100;
+          const bool very_wide = width_of(c, NUM_COORDS[INSPHERE]) > 253;
+          const bool rechecked = path == SHEWCHUK_PATH_RECHECKED;
+          if (tiny) {
+            tiny_cases++;
+            rechecked_tiny += rechecked;
+          } else if (very_wide) {
+            very_wide_cases++;
+            rechecked_very_wide += rechecked;
+          }
+          if (rechecked) expected_path = tiny || very_wide;
         }
       } else if (generator.pred == ORIENT2D) {
         expected_path = path == SHEWCHUK_PATH_LEAF;
@@ -236,11 +259,18 @@ int main(int argc, char** argv) {
   CHECK(stage_differences == 0);
   if (library) {
     std::printf("%ld cases took a path the input-domain guard must not send a corpus case on "
-                "(%ld orient2d cases with two zero products left by their own branch; %ld tiny "
-                "or very wide insphere cases were rechecked)\n",
-                path_differences, zero_product_cases, rechecked_cases);
-    // The recheck must stay the rare exception it is on in-range input.
-    CHECK(rechecked_cases * 1000 < cases[INSPHERE]);
+                "(%ld orient2d cases with two zero products left by their own branch; of the "
+                "insphere cases the reference decides in its first filter, %ld of the %ld tiny "
+                "ones and %ld of the %ld very wide ones were rechecked)\n",
+                path_differences, zero_product_cases, rechecked_tiny, tiny_cases,
+                rechecked_very_wide, very_wide_cases);
+    // The recheck must stay the exception it is on in-range input, also
+    // within the two classes it is confined to. Each class is its own
+    // denominator, so the limits do not move when generator families that
+    // have nothing to do with it are added or resized.
+    CHECK(tiny_cases >= MIN_COUNT && very_wide_cases >= MIN_COUNT);
+    CHECK(rechecked_tiny * MAX_RECHECKED_TINY_DIVISOR <= tiny_cases);
+    CHECK(rechecked_very_wide * MAX_RECHECKED_VERY_WIDE_DIVISOR <= very_wide_cases);
   }
   CHECK(path_differences == 0);
   return finish("stage coverage");

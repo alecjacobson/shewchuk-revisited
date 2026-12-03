@@ -1,9 +1,9 @@
 {
  "format": 2,
  "run": {
-  "commit": "dee1dc778e0518b6abb24ff863515b2486835312",
+  "commit": "937bd72ecbcbfc2cfe0a091480f705ae9d7a49f9",
   "uncommitted_changes": false,
-  "tree": "0f737b19af086b6c5a8a0d2be7f47489184c018a5a950cb65d4ab6784374f2da",
+  "tree": "13cbe9f885ac3e3191f1317d97ccfd18d5aee92b326dd3249e0fd7b125db1ab5",
   "compiler": "Clang 21.1.8",
   "system": "Linux x86_64",
   "build": "Release",
@@ -30,6 +30,7 @@
    "differential.library_hooked",
    "differential.library_portable",
    "comparator.gmp_rational",
+   "delaunay.triangulators",
    "integer_stage.unit",
    "integer_stage.portable",
    "integer_stage.checked",
@@ -44,6 +45,24 @@
    "library.fp_environment.flush_to_zero",
    "library.fp_environment.denormals_are_zero",
    "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+   "library.fp_environment_function.default",
+   "library.fp_environment_function.round_up",
+   "library.fp_environment_function.round_down",
+   "library.fp_environment_function.round_toward_zero",
+   "library.fp_environment_function.flush_to_zero",
+   "library.fp_environment_function.denormals_are_zero",
+   "library.fp_environment_function.flush_to_zero_and_denormals_are_zero",
+   "library.fp_environment_function.traps",
+   "library.fp_environment_function.combined",
+   "library.fp_environment_function.register_rounding",
+   "library.fp_environment_function.threads",
+   "library.fp_environment_function.portable",
+   "negative_control.fp_environment_function",
+   "negative_control.fp_environment_function_clears_flags",
+   "negative_control.fp_environment_function_raises_flags",
+   "library.fp_environment_function.lto_fast_math_caller",
+   "library.fp_environment_function.lto_fast_math_caller_portable",
+   "library.fp_environment_function.fast_math_start_up",
    "library.symbols",
    "library.no_fma",
    "negative_control.no_fma",
@@ -62,11 +81,12 @@
   ],
   "skipped": [
    "negative_control.default_flags",
+   "library.fp_environment_function.alternate_handling",
    "library.refuses_x87"
   ],
   "object_code_reproducible": true,
   "date": "2026-12-02",
-  "url": "https://github.com/alecjacobson/shewchuk-revisited/actions/runs/46832016688"
+  "url": "https://github.com/alecjacobson/shewchuk-revisited/actions/runs/46972052491"
  },
  "mutants": [
   {
@@ -574,6 +594,7 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
+     "delaunay.triangulators",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
      "library.filter_soundness"
@@ -630,6 +651,7 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
+     "delaunay.triangulators",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
      "library.filter_soundness"
@@ -686,6 +708,7 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
+     "delaunay.triangulators",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
      "library.filter_soundness"
@@ -735,6 +758,7 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
+     "delaunay.triangulators",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
      "library.filter_soundness",
@@ -784,6 +808,7 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
+     "delaunay.triangulators",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
      "library.filter_soundness",
@@ -943,6 +968,7 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
+     "delaunay.triangulators",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
      "library.filter_soundness"
@@ -1279,6 +1305,64 @@
    }
   },
   {
+   "id": "guard.insphere.floor+100",
+   "group": "guard",
+   "description": "floor of the `insphere` guard raised by 100: 2^-583 (stricter than the proof needs; still exact)",
+   "edits": "6e0d7545cbe39244",
+   "compile": {
+    "asserts": [
+     {
+      "file": "src/filter_guard.h",
+      "expression": "needed_floor(insphere_filter()) == insphere_guard.floor_exponent"
+     }
+    ],
+    "count": 1
+   },
+   "object_changed": true,
+   "tests": {
+    "build": "static_asserts_off",
+    "outcome": "killed",
+    "failed": [
+     "library.stages",
+     "library.fp_environment.flush_to_zero",
+     "library.fp_environment.denormals_are_zero",
+     "library.fp_environment.flush_to_zero_and_denormals_are_zero"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "guard.insphere.floor+30",
+   "group": "guard",
+   "description": "floor of the `insphere` guard raised by 30: 2^-653 (stricter than the proof needs; still exact)",
+   "edits": "96677a2af7809513",
+   "compile": {
+    "asserts": [
+     {
+      "file": "src/filter_guard.h",
+      "expression": "needed_floor(insphere_filter()) == insphere_guard.floor_exponent"
+     }
+    ],
+    "count": 1
+   },
+   "object_changed": true,
+   "tests": {
+    "build": "static_asserts_off",
+    "outcome": "killed",
+    "failed": [
+     "library.stages",
+     "library.fp_environment.flush_to_zero",
+     "library.fp_environment.denormals_are_zero",
+     "library.fp_environment.flush_to_zero_and_denormals_are_zero"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
    "id": "guard.incircle.power-1",
    "group": "guard",
    "description": "`incircle` guard: D in place of D²",
@@ -1359,6 +1443,26 @@
    }
   },
   {
+   "id": "guard.insphere.fourth",
+   "group": "guard",
+   "description": "`insphere` guard: the exponent of D is floor(q / 4) in place of floor(q / 3) (stricter than the proof needs; still exact)",
+   "edits": "d00acceecbb4f2b6",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.fp_environment.flush_to_zero",
+     "library.fp_environment.denormals_are_zero",
+     "library.fp_environment.flush_to_zero_and_denormals_are_zero"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
    "id": "guard.limit.one-binade",
    "group": "guard",
    "description": "guard of `orient3d` and `incircle`: the coordinates may be one binade larger than the proof allows",
@@ -1385,6 +1489,27 @@
     "build": "normal",
     "outcome": "survives",
     "failed": [],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "guard.limit.squares.as-coordinates",
+   "group": "guard",
+   "description": "guard of `insphere`: the lifted coordinates are held to the limit of the coordinates, 2^(j - 1) in place of 2^(2j - 1) (stricter than the proof needs; still exact)",
+   "edits": "e62c86d5eabc6ced",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.stages",
+     "library.fp_environment.flush_to_zero",
+     "library.fp_environment.denormals_are_zero",
+     "library.fp_environment.flush_to_zero_and_denormals_are_zero"
+    ],
     "wrong_results": [],
     "crashed": [],
     "timed_out": []
@@ -1955,7 +2080,7 @@
       "expression": "tier_holds_every_intermediate(1, max_width(1))"
      }
     ],
-    "count": 9
+    "count": 10
    },
    "object_changed": true,
    "tests": {
@@ -1983,11 +2108,19 @@
    "id": "tier.1.one-bit-more",
    "group": "tiers",
    "description": "tier 1 takes widths one bit beyond its limit",
-   "edits": "42d62521c2d1f671",
-   "compile": null,
+   "edits": "999864ca3d7b064c",
+   "compile": {
+    "asserts": [
+     {
+      "file": "src/integer_stage.h",
+      "expression": "dispatch_thresholds_are_right()"
+     }
+    ],
+    "count": 1
+   },
    "object_changed": true,
    "tests": {
-    "build": "normal",
+    "build": "static_asserts_off",
     "outcome": "killed",
     "failed": [
      "library.input_domain",
@@ -2005,11 +2138,19 @@
    "id": "tier.2.one-bit-more",
    "group": "tiers",
    "description": "tier 2 takes widths one bit beyond its limit",
-   "edits": "0078c2a97406e3c8",
-   "compile": null,
+   "edits": "275439c497003198",
+   "compile": {
+    "asserts": [
+     {
+      "file": "src/integer_stage.h",
+      "expression": "dispatch_thresholds_are_right()"
+     }
+    ],
+    "count": 1
+   },
    "object_changed": true,
    "tests": {
-    "build": "normal",
+    "build": "static_asserts_off",
     "outcome": "killed",
     "failed": [
      "library.input_domain",
@@ -2027,11 +2168,19 @@
    "id": "tier.3.one-bit-more",
    "group": "tiers",
    "description": "tier 3 takes widths one bit beyond its limit",
-   "edits": "4020d4ae3e128701",
-   "compile": null,
+   "edits": "62ead8a39a3ca3cd",
+   "compile": {
+    "asserts": [
+     {
+      "file": "src/integer_stage.h",
+      "expression": "dispatch_thresholds_are_right()"
+     }
+    ],
+    "count": 1
+   },
    "object_changed": true,
    "tests": {
-    "build": "normal",
+    "build": "static_asserts_off",
     "outcome": "killed",
     "failed": [
      "library.input_domain",
@@ -2049,11 +2198,19 @@
    "id": "tier.4.one-bit-more",
    "group": "tiers",
    "description": "tier 4 takes widths one bit beyond its limit",
-   "edits": "965698e42e13afeb",
-   "compile": null,
+   "edits": "7d01792cd3a2852a",
+   "compile": {
+    "asserts": [
+     {
+      "file": "src/integer_stage.h",
+      "expression": "dispatch_thresholds_are_right()"
+     }
+    ],
+    "count": 1
+   },
    "object_changed": true,
    "tests": {
-    "build": "normal",
+    "build": "static_asserts_off",
     "outcome": "killed",
     "failed": [
      "library.input_domain",
@@ -2071,11 +2228,19 @@
    "id": "tier.5.one-bit-more",
    "group": "tiers",
    "description": "tier 5 takes widths one bit beyond its limit",
-   "edits": "611fbef31a14d864",
-   "compile": null,
+   "edits": "856efe9e49a5511b",
+   "compile": {
+    "asserts": [
+     {
+      "file": "src/integer_stage.h",
+      "expression": "dispatch_thresholds_are_right()"
+     }
+    ],
+    "count": 1
+   },
    "object_changed": true,
    "tests": {
-    "build": "normal",
+    "build": "static_asserts_off",
     "outcome": "killed",
     "failed": [
      "library.stages",
@@ -2098,11 +2263,19 @@
    "id": "tier.4.eight-bits-more",
    "group": "tiers",
    "description": "tier 4 takes widths eight bits beyond its limit",
-   "edits": "7f0ee55d428b7cd1",
-   "compile": null,
+   "edits": "eaa867e3771ce5fd",
+   "compile": {
+    "asserts": [
+     {
+      "file": "src/integer_stage.h",
+      "expression": "dispatch_thresholds_are_right()"
+     }
+    ],
+    "count": 1
+   },
    "object_changed": true,
    "tests": {
-    "build": "normal",
+    "build": "static_asserts_off",
     "outcome": "killed",
     "failed": [
      "library.input_domain",
@@ -2139,11 +2312,19 @@
    "id": "tier.5.eight-bits-more",
    "group": "tiers",
    "description": "tier 5 takes widths eight bits beyond its limit",
-   "edits": "dc13c59773219217",
-   "compile": null,
+   "edits": "53de7cbae59c6359",
+   "compile": {
+    "asserts": [
+     {
+      "file": "src/integer_stage.h",
+      "expression": "dispatch_thresholds_are_right()"
+     }
+    ],
+    "count": 1
+   },
    "object_changed": true,
    "tests": {
-    "build": "normal",
+    "build": "static_asserts_off",
     "outcome": "killed",
     "failed": [
      "library.stages",
@@ -2178,21 +2359,34 @@
    }
   },
   {
-   "id": "tier.4.stops-early",
+   "id": "tier.accepts.one-bit-more",
    "group": "tiers",
-   "description": "tier 4 stops 32 bits above the limit of tier 3; tier 5 takes the rest (exact, another route)",
-   "edits": "f27b8f301471221c",
-   "compile": null,
+   "description": "`tier_accepts()`: every fast tier takes widths one bit beyond its limit",
+   "edits": "0ad21b551c6f8a79",
+   "compile": {
+    "asserts": [
+     {
+      "file": "src/integer_stage.h",
+      "expression": "dispatch_thresholds_are_right()"
+     }
+    ],
+    "count": 1
+   },
    "object_changed": true,
    "tests": {
-    "build": "normal",
+    "build": "static_asserts_off",
     "outcome": "killed",
     "failed": [
+     "library.stages",
      "library.input_domain",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
-     "integer_stage.checked_portable"
+     "integer_stage.checked_portable",
+     "library.lto_fast_math_caller"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -2200,16 +2394,25 @@
    }
   },
   {
-   "id": "tier.2.runs-tier-1",
+   "id": "tier.accepts.four-bits-more",
    "group": "tiers",
-   "description": "tier 2 computes with one limb per difference",
-   "edits": "98394974eec6043a",
-   "compile": null,
+   "description": "`tier_accepts()`: every fast tier takes widths four bits beyond its limit",
+   "edits": "cc1de54d9e261819",
+   "compile": {
+    "asserts": [
+     {
+      "file": "src/integer_stage.h",
+      "expression": "dispatch_thresholds_are_right()"
+     }
+    ],
+    "count": 1
+   },
    "object_changed": true,
    "tests": {
-    "build": "normal",
+    "build": "static_asserts_off",
     "outcome": "killed",
     "failed": [
+     "library.stages",
      "library.input_domain",
      "differential.library",
      "differential.library_hooked",
@@ -2241,10 +2444,189 @@
    }
   },
   {
+   "id": "tier.accepts.one-bit-less",
+   "group": "tiers",
+   "description": "`tier_accepts()`: every fast tier stops one bit below its limit (exact, another route)",
+   "edits": "0bfac68781c695b7",
+   "compile": {
+    "asserts": [
+     {
+      "file": "src/integer_stage.h",
+      "expression": "dispatch_thresholds_are_right()"
+     }
+    ],
+    "count": 1
+   },
+   "object_changed": true,
+   "tests": {
+    "build": "static_asserts_off",
+    "outcome": "killed",
+    "failed": [
+     "library.stages",
+     "library.input_domain",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "integer_stage.unit",
+     "integer_stage.portable",
+     "integer_stage.checked",
+     "integer_stage.checked_portable",
+     "library.lto_fast_math_caller"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "tier.dispatch.next-tier",
+   "group": "tiers",
+   "description": "the dispatch enters tier D on the threshold of tier D + 1",
+   "edits": "f71463c566a43fa3",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.stages",
+     "library.orient2d_first_test",
+     "library.input_domain",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "delaunay.triangulators",
+     "integer_stage.unit",
+     "integer_stage.portable",
+     "integer_stage.checked",
+     "integer_stage.checked_portable",
+     "library.lto_fast_math_caller",
+     "library.fp_environment.default",
+     "library.fp_environment.round_up",
+     "library.fp_environment.round_down",
+     "library.fp_environment.round_toward_zero",
+     "library.fp_environment.flush_to_zero",
+     "library.fp_environment.denormals_are_zero",
+     "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.filter_soundness",
+     "library.orient2d_forced_stages"
+    ],
+    "wrong_results": [
+     "library.orient2d_first_test",
+     "library.input_domain",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "tier.dispatch.width-minus-one",
+   "group": "tiers",
+   "description": "the dispatch asks `tier_accepts()` about the width minus one: every fast tier takes widths one bit beyond its limit",
+   "edits": "0c1bbac2be5a0463",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.stages",
+     "library.input_domain",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "integer_stage.unit",
+     "integer_stage.portable",
+     "integer_stage.checked",
+     "integer_stage.checked_portable",
+     "library.lto_fast_math_caller"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "tier.4.stops-early",
+   "group": "tiers",
+   "description": "tier 4 stops 32 bits above the limit of tier 3; tier 5 takes the rest (exact, another route)",
+   "edits": "0556d2da787ebf25",
+   "compile": {
+    "asserts": [
+     {
+      "file": "src/integer_stage.h",
+      "expression": "dispatch_thresholds_are_right()"
+     }
+    ],
+    "count": 1
+   },
+   "object_changed": true,
+   "tests": {
+    "build": "static_asserts_off",
+    "outcome": "killed",
+    "failed": [
+     "library.input_domain",
+     "integer_stage.unit",
+     "integer_stage.portable",
+     "integer_stage.checked",
+     "integer_stage.checked_portable"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "tier.2.runs-tier-1",
+   "group": "tiers",
+   "description": "tier 2 computes with one limb per difference",
+   "edits": "f9fad763a2a8c43b",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.input_domain",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "delaunay.triangulators",
+     "integer_stage.unit",
+     "integer_stage.portable",
+     "integer_stage.checked",
+     "integer_stage.checked_portable",
+     "library.lto_fast_math_caller",
+     "library.fp_environment.default",
+     "library.fp_environment.round_up",
+     "library.fp_environment.round_down",
+     "library.fp_environment.round_toward_zero",
+     "library.fp_environment.flush_to_zero",
+     "library.fp_environment.denormals_are_zero",
+     "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.filter_soundness",
+     "library.orient2d_forced_stages"
+    ],
+    "wrong_results": [
+     "library.input_domain",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
    "id": "tier.3.runs-tier-2",
    "group": "tiers",
    "description": "tier 3 computes with two limbs per difference",
-   "edits": "2838b637e30f6307",
+   "edits": "a97bdcaced468e82",
    "compile": null,
    "object_changed": true,
    "tests": {
@@ -2285,7 +2667,7 @@
    "id": "tier.4.runs-tier-3",
    "group": "tiers",
    "description": "tier 4 computes with three limbs per difference",
-   "edits": "075425ed1ace4fa0",
+   "edits": "c95980be8f78a2bc",
    "compile": null,
    "object_changed": true,
    "tests": {
@@ -2326,7 +2708,7 @@
    "id": "tier.5.runs-tier-4",
    "group": "tiers",
    "description": "tier 5 computes with four limbs per difference",
-   "edits": "3be66d654fbc19a1",
+   "edits": "d0bbd99e28be6574",
    "compile": null,
    "object_changed": true,
    "tests": {
@@ -2369,7 +2751,7 @@
    "id": "tier.5.dropped",
    "group": "tiers",
    "description": "tier 5 dropped: its widths are refused or go to the wide tier (exact, another route)",
-   "edits": "61d82dfab61e93a3",
+   "edits": "0fc56fdd7729f41f",
    "compile": null,
    "object_changed": true,
    "tests": {
@@ -2443,7 +2825,28 @@
    "id": "tier.always-exact.wide",
    "group": "tiers",
    "description": "under `always_exact`, widths of tiers 4 and 5 go to the wide tier (exact, another route)",
-   "edits": "a7c39084cc999782",
+   "edits": "e6356e5dd1169566",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "integer_stage.unit",
+     "integer_stage.portable",
+     "integer_stage.checked",
+     "integer_stage.checked_portable"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "tier.always-exact.wide.tier-5",
+   "group": "tiers",
+   "description": "under `always_exact`, widths of tier 5 go to the wide tier (exact, another route)",
+   "edits": "e4d871f9e5b85960",
    "compile": null,
    "object_changed": true,
    "tests": {
@@ -2487,12 +2890,11 @@
      "integer_stage.checked_portable",
      "integer_stage.widths"
     ],
-    "wrong_results": [],
-    "crashed": [
+    "wrong_results": [
      "library.orient2d_first_test",
-     "library.input_domain",
-     "integer_stage.unit",
-     "integer_stage.portable",
+     "library.input_domain"
+    ],
+    "crashed": [
      "integer_stage.checked",
      "integer_stage.checked_portable"
     ],
@@ -2546,7 +2948,7 @@
       "expression": "limbs_for_width_is_right()"
      }
     ],
-    "count": 2
+    "count": 3
    },
    "object_changed": true,
    "tests": {
@@ -2576,7 +2978,7 @@
       "expression": "limbs_for_width_is_right()"
      }
     ],
-    "count": 2
+    "count": 3
    },
    "object_changed": true,
    "tests": {
@@ -2591,12 +2993,11 @@
      "integer_stage.checked_portable",
      "integer_stage.widths"
     ],
-    "wrong_results": [],
-    "crashed": [
+    "wrong_results": [
      "library.orient2d_first_test",
-     "library.input_domain",
-     "integer_stage.unit",
-     "integer_stage.portable",
+     "library.input_domain"
+    ],
+    "crashed": [
      "integer_stage.checked",
      "integer_stage.checked_portable"
     ],
@@ -3032,6 +3433,7 @@
      "library.input_domain",
      "differential.library",
      "differential.library_hooked",
+     "delaunay.triangulators",
      "integer_stage.unit",
      "integer_stage.checked",
      "library.lto_fast_math_caller",
@@ -3069,6 +3471,7 @@
      "library.input_domain",
      "differential.library",
      "differential.library_hooked",
+     "delaunay.triangulators",
      "integer_stage.unit",
      "integer_stage.checked",
      "library.lto_fast_math_caller",
@@ -3108,6 +3511,7 @@
      "library.input_domain",
      "differential.library",
      "differential.library_hooked",
+     "delaunay.triangulators",
      "integer_stage.unit",
      "integer_stage.checked",
      "library.lto_fast_math_caller",
@@ -3147,6 +3551,7 @@
      "library.input_domain",
      "differential.library",
      "differential.library_hooked",
+     "delaunay.triangulators",
      "integer_stage.unit",
      "integer_stage.checked",
      "library.lto_fast_math_caller",
@@ -3183,6 +3588,7 @@
     "outcome": "killed",
     "failed": [
      "differential.library_portable",
+     "delaunay.triangulators",
      "integer_stage.portable",
      "integer_stage.checked_portable"
     ],
@@ -3205,6 +3611,7 @@
     "outcome": "killed",
     "failed": [
      "differential.library_portable",
+     "delaunay.triangulators",
      "integer_stage.portable",
      "integer_stage.checked_portable"
     ],
@@ -3227,6 +3634,7 @@
     "outcome": "killed",
     "failed": [
      "differential.library_portable",
+     "delaunay.triangulators",
      "integer_stage.portable",
      "integer_stage.checked_portable"
     ],
@@ -3249,6 +3657,7 @@
     "outcome": "killed",
     "failed": [
      "differential.library_portable",
+     "delaunay.triangulators",
      "integer_stage.portable",
      "integer_stage.checked_portable"
     ],
@@ -3271,6 +3680,7 @@
     "outcome": "killed",
     "failed": [
      "differential.library_portable",
+     "delaunay.triangulators",
      "integer_stage.portable",
      "integer_stage.checked_portable"
     ],
@@ -3297,6 +3707,7 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
+     "delaunay.triangulators",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
@@ -3340,6 +3751,7 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
+     "delaunay.triangulators",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
@@ -3383,6 +3795,7 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
+     "delaunay.triangulators",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
@@ -3426,6 +3839,7 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
+     "delaunay.triangulators",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
@@ -3469,6 +3883,7 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
+     "delaunay.triangulators",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
@@ -3513,6 +3928,7 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
+     "delaunay.triangulators",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
@@ -3556,6 +3972,7 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
+     "delaunay.triangulators",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
@@ -3640,6 +4057,7 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
+     "delaunay.triangulators",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
@@ -3684,6 +4102,7 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
+     "delaunay.triangulators",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
@@ -3874,7 +4293,7 @@
    "id": "wide.mul.limb-count",
    "group": "limbs",
    "description": "wide tier: a product reports one limb fewer than it has",
-   "edits": "a34660eae6716a7e",
+   "edits": "f8401758e38690a8",
    "compile": null,
    "object_changed": true,
    "tests": {
@@ -3940,7 +4359,165 @@
    "id": "wide.sub.top-borrow",
    "group": "limbs",
    "description": "wide tier: the borrow from the highest limb of a difference is dropped",
-   "edits": "6d6bc3f0495034fd",
+   "edits": "90d5ecb128c07c31",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.orient2d_first_test",
+     "library.input_domain",
+     "integer_stage.unit",
+     "integer_stage.portable",
+     "integer_stage.checked",
+     "integer_stage.checked_portable",
+     "library.fp_environment.default",
+     "library.fp_environment.round_up",
+     "library.fp_environment.round_down",
+     "library.fp_environment.round_toward_zero",
+     "library.fp_environment.flush_to_zero",
+     "library.fp_environment.denormals_are_zero",
+     "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.filter_soundness",
+     "library.orient2d_forced_stages"
+    ],
+    "wrong_results": [
+     "library.orient2d_first_test",
+     "library.input_domain"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "wide.add.subtracts",
+   "group": "limbs",
+   "description": "wide tier: `add()` describes a difference",
+   "edits": "d6b75be14d1a31e5",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.input_domain",
+     "integer_stage.unit",
+     "integer_stage.portable",
+     "integer_stage.checked",
+     "integer_stage.checked_portable",
+     "library.fp_environment.default",
+     "library.fp_environment.round_up",
+     "library.fp_environment.round_down",
+     "library.fp_environment.round_toward_zero",
+     "library.fp_environment.flush_to_zero",
+     "library.fp_environment.denormals_are_zero",
+     "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.filter_soundness"
+    ],
+    "wrong_results": [
+     "library.input_domain"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "wide.sub.adds",
+   "group": "limbs",
+   "description": "wide tier: `sub()` describes a sum",
+   "edits": "9f46ec4176c20d01",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.orient2d_first_test",
+     "library.input_domain",
+     "integer_stage.unit",
+     "integer_stage.portable",
+     "integer_stage.checked",
+     "integer_stage.checked_portable",
+     "library.fp_environment.default",
+     "library.fp_environment.round_up",
+     "library.fp_environment.round_down",
+     "library.fp_environment.round_toward_zero",
+     "library.fp_environment.flush_to_zero",
+     "library.fp_environment.denormals_are_zero",
+     "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.filter_soundness",
+     "library.orient2d_forced_stages"
+    ],
+    "wrong_results": [
+     "library.orient2d_first_test",
+     "library.input_domain"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "wide.evaluate.ignores-subtract",
+   "group": "limbs",
+   "description": "wide tier: `evaluate()` adds whatever the operation says",
+   "edits": "c5d1cf3edbf636fc",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.orient2d_first_test",
+     "library.input_domain",
+     "integer_stage.unit",
+     "integer_stage.portable",
+     "integer_stage.checked",
+     "integer_stage.checked_portable",
+     "library.fp_environment.default",
+     "library.fp_environment.round_up",
+     "library.fp_environment.round_down",
+     "library.fp_environment.round_toward_zero",
+     "library.fp_environment.flush_to_zero",
+     "library.fp_environment.denormals_are_zero",
+     "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.filter_soundness",
+     "library.orient2d_forced_stages"
+    ],
+    "wrong_results": [
+     "library.orient2d_first_test",
+     "library.input_domain"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "wide.sum.into-operand",
+   "group": "limbs",
+   "description": "wide tier: a sum or a difference is computed in the storage of its first operand (the result aliases an operand) and copied from there",
+   "edits": "fcf6432d124d9e0f",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "integer_stage.unit",
+     "integer_stage.portable",
+     "integer_stage.checked",
+     "integer_stage.checked_portable"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "wide.mul.reads-result",
+   "group": "limbs",
+   "description": "wide tier: a product reads its first factor from the storage of the result (the result aliases an operand)",
+   "edits": "0e524f539fbca11b",
    "compile": null,
    "object_changed": true,
    "tests": {
@@ -4136,6 +4713,7 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
+     "delaunay.triangulators",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
@@ -4178,6 +4756,7 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
+     "delaunay.triangulators",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
@@ -4218,6 +4797,7 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
+     "delaunay.triangulators",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
@@ -4258,6 +4838,48 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
+     "delaunay.triangulators",
+     "integer_stage.unit",
+     "integer_stage.portable",
+     "integer_stage.checked",
+     "integer_stage.checked_portable",
+     "library.lto_fast_math_caller",
+     "library.fp_environment.default",
+     "library.fp_environment.round_up",
+     "library.fp_environment.round_down",
+     "library.fp_environment.round_toward_zero",
+     "library.fp_environment.flush_to_zero",
+     "library.fp_environment.denormals_are_zero",
+     "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.filter_soundness"
+    ],
+    "wrong_results": [
+     "library.input_domain",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "det.minor3.ignores-subtract",
+   "group": "limbs",
+   "description": "integer `insphere`: every 3x3 minor adds its second term",
+   "edits": "3b1f1512556e27e9",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.input_domain",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "delaunay.triangulators",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
@@ -4298,6 +4920,7 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
+     "delaunay.triangulators",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
@@ -4358,6 +4981,7 @@
      "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
+     "delaunay.triangulators",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
      "library.filter_soundness",
@@ -4393,6 +5017,7 @@
      "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
+     "delaunay.triangulators",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
      "library.filter_soundness",
@@ -4427,6 +5052,7 @@
      "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
+     "delaunay.triangulators",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
      "library.filter_soundness",
@@ -4459,6 +5085,7 @@
      "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
+     "delaunay.triangulators",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
      "library.filter_soundness",
@@ -4509,6 +5136,7 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
+     "delaunay.triangulators",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
      "library.filter_soundness",
@@ -4659,6 +5287,7 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
+     "delaunay.triangulators",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
      "library.filter_soundness",
@@ -4694,6 +5323,7 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
+     "delaunay.triangulators",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
      "library.filter_soundness",
@@ -4730,6 +5360,7 @@
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
+     "delaunay.triangulators",
      "library.lto_fast_math_caller",
      "library.fp_environment.default",
      "library.filter_soundness"
@@ -4742,6 +5373,229 @@
      "differential.library_portable",
      "library.lto_fast_math_caller"
     ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "var.copy.all-storage",
+   "group": "var",
+   "description": "a copy of a `Var` copies all of its storage, the limbs that were never written included",
+   "edits": "f4f0ba28634eff10",
+   "compile": null,
+   "object_changed": false,
+   "tests": {
+    "build": "normal",
+    "outcome": "survives",
+    "failed": [],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "var.copy.defaulted",
+   "group": "var",
+   "description": "the copy constructor of `Var` is the compiler's: a copy of the whole struct",
+   "edits": "1072a26f95fc1711",
+   "compile": null,
+   "object_changed": false,
+   "tests": {
+    "build": "normal",
+    "outcome": "survives",
+    "failed": [],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "var.copy.one-limb-short",
+   "group": "var",
+   "description": "a copy of a `Var` leaves out its highest limb",
+   "edits": "54fcc6e4978b7c9c",
+   "compile": null,
+   "object_changed": false,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "integer_stage.unit",
+     "integer_stage.portable",
+     "integer_stage.checked",
+     "integer_stage.checked_portable"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "var.copy.n-minus-1",
+   "group": "var",
+   "description": "a copy of a `Var` has one limb fewer than the original",
+   "edits": "8533ddf79f2cf281",
+   "compile": null,
+   "object_changed": false,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "integer_stage.unit",
+     "integer_stage.portable",
+     "integer_stage.checked",
+     "integer_stage.checked_portable"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "var.operand.copied",
+   "group": "var",
+   "description": "the description of a sum or a difference holds a copy of its second operand in place of a reference (correct, and a copy more)",
+   "edits": "5acab9d800289a23",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "survives",
+    "failed": [],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "label.wide.limbs",
+   "group": "var",
+   "description": "checked build: the wide tier labels its values with the 33 limbs of its storage in place of the limbs in use",
+   "edits": "fa4f54b4205486e4",
+   "compile": null,
+   "object_changed": false,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "integer_stage.checked",
+     "integer_stage.checked_portable"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "label.wide.sums-not-checked",
+   "group": "var",
+   "description": "checked build: the sums and differences of the wide tier are not checked",
+   "edits": "49ce9910b5c0f619",
+   "compile": null,
+   "object_changed": false,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "integer_stage.checked",
+     "integer_stage.checked_portable"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "label.wide.products-not-checked",
+   "group": "var",
+   "description": "checked build: the products of the wide tier are not checked",
+   "edits": "27a0b95b7b94759c",
+   "compile": null,
+   "object_changed": false,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "integer_stage.checked",
+     "integer_stage.checked_portable"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "label.lift3-as-lift2",
+   "group": "var",
+   "description": "checked build: the sum of three squares is labelled as a sum of two (`LIFT2`)",
+   "edits": "efa21ee0996abe8e",
+   "compile": null,
+   "object_changed": false,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "integer_stage.checked",
+     "integer_stage.checked_portable"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "check.wide.overflow-inverted",
+   "group": "var",
+   "description": "checked build: the overflow check of the wide tier applies the rule of a sum to a difference and the rule of a difference to a sum",
+   "edits": "28a12861cb85f929",
+   "compile": null,
+   "object_changed": false,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "integer_stage.checked",
+     "integer_stage.checked_portable"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "stats.wide.fast-index",
+   "group": "var",
+   "description": "checked build: a run of the wide tier with five or fewer limbs is recorded as a run of the fast tier with that many",
+   "edits": "6581722cf359f75d",
+   "compile": null,
+   "object_changed": false,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "integer_stage.checked",
+     "integer_stage.checked_portable"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "stats.fast.not-recorded",
+   "group": "var",
+   "description": "checked build: the fast tiers record no statistics",
+   "edits": "079590604d08807e",
+   "compile": null,
+   "object_changed": false,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "integer_stage.checked",
+     "integer_stage.checked_portable"
+    ],
+    "wrong_results": [],
     "crashed": [],
     "timed_out": []
    }

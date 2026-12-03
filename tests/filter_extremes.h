@@ -1,0 +1,230 @@
+// Inputs that drive each floating-point filter to its error bound, and inputs
+// on which an estimate equals its bound: two fixed families of
+// test_filter_soundness.cpp.
+//
+// On the corpus no evaluation of a filter needs more than 0.32 to 0.97 of
+// its error bound (docs/testing.md), so the soundness test could not tell an
+// error-bound constant from one that is a good deal smaller. On the rows of
+// FILTER_EXTREMES the rounding errors of the estimate are about as large as
+// they can be and add up. The test requires that every row still needs at
+// least the share recorded with it, and no more than the whole bound; its
+// negative control, a build with constants that are a little too small,
+// must fail on them.
+//
+// WHERE THE ROWS COME FROM. From search_filter_extremes.cpp, whose comment
+// says how such inputs are constructed and searched for. The comment above
+// each group of rows is the command line that printed them (the tool is
+// built with the tests; every run is one process of less than five minutes
+// on the machine the table was made on). The search is deterministic, so
+// the same command line prints the same rows again. Three rows are not the
+// output of that tool, and their comments say so: the first, which the
+// review of pull request #87 constructed by hand and which was the first to
+// show that the corpus was far from the bounds; and one row each for
+// incircle and insphere that the review of the pull request which added
+// this table found with a search of its own, started from the tool's rows
+// (it needs more of the bound than they do: the tool's rows are what one
+// search reached, not the most there is to reach).
+//
+// A row records the share that was measured, rounded down in the seventh
+// decimal place.
+#pragma once
+
+#include "predicate_ids.h"
+#include "stages.h"
+
+namespace shewchuk_test {
+
+// What a row is an extreme of. `share` is, by kind:
+//   EXTREME_NEEDS       the share of its bound that the evaluation needs
+//                       (FilterError::needed): the claim the test checks.
+//                       The filter may certify, with room to spare
+//   EXTREME_UNDECIDED   |estimate - determinant| / bound of an evaluation on
+//                       which the filter does not certify: one whose sign
+//                       the constant decides
+//   EXTREME_WRONG_SIGN  |estimate| / bound of an estimate that has the sign
+//                       the determinant does not have (or is not zero where
+//                       the determinant is); the filter does not certify.
+//                       With a constant smaller by more than this share the
+//                       library returns a wrong sign on the input
+enum ExtremeKind { EXTREME_NEEDS = 0, EXTREME_UNDECIDED = 1, EXTREME_WRONG_SIGN = 2 };
+inline constexpr int NUM_EXTREME_KINDS = 3;
+
+struct FilterExtreme {
+  Pred pred;
+  int stage;  // STAGE_A, STAGE_B or STAGE_C: the filter the row is aimed at
+  ExtremeKind kind;
+  double share;
+  double coords[MAX_COORDS];
+};
+
+inline constexpr FilterExtreme FILTER_EXTREMES[] = {
+    // Constructed by hand in the review of pull request #87: every rounding
+    // of the first test maximal and aligned, the estimate exactly 0, the
+    // determinant positive.
+    {ORIENT2D, STAGE_A, EXTREME_UNDECIDED, 0.9999992,
+     {0x1.0000004000004p+0, -0x1.0000004p+0, -0x1.0000002000001p+0, 0x1.0000001fffffep+0,
+      -0x1.ffffep-54, -0x1.ffffep-54}},
+    // search_filter_extremes --refine --filter orient2d.A --objective undecided --evaluations 2000 --restarts 1
+    // (--refine with --restarts 1 starts from the first row of the kind in
+    // this table, which is the row above and has to stay the first for the
+    // command line to print this row again. It needs 0.99999997 of the bound,
+    // more than any other row for this filter.)
+    {ORIENT2D, STAGE_A, EXTREME_UNDECIDED, 0.9999998,
+     {0x1.0000004000004p+0, -0x1.0000003ffffffp+0, -0x1.0000002000001p+0, 0x1.0000001fffffep+0,
+      -0x1.ffffff7ffffe9p-54, -0x1.ffffff7ffffe8p-54}},
+    // search_filter_extremes --filter orient2d.A --seed 1 --evaluations 6000000
+    {ORIENT2D, STAGE_A, EXTREME_NEEDS, 0.9999995,
+     {0x1.0000029f6de47p+0, -0x1.6cee175a2801bp-26, -0x1.672b922c8b9d5p-28, 0x1.000002a218a8cp+0,
+      0x1p-53, 0x1.0000000000002p-53}},
+    {ORIENT2D, STAGE_A, EXTREME_UNDECIDED, 0.9999993,
+     {0x1.00000a73e6b3dp+0, 0x1.00000a85526e8p+0, 0x1.00000144b0c3p+0, 0x1.000001561c7d7p+0,
+      0x1p-53, 0x1p-53}},
+    {ORIENT2D, STAGE_A, EXTREME_WRONG_SIGN, 0.6666665,
+     {0x1.fffc489390a2bp-1, 0x1.0000002f68342p+0, 0x1.0000002ee1963p+0, 0x1.0001dc17f6333p+0,
+      0x1.d726ab0e783f8p-31, 0x1p-53}},
+    // search_filter_extremes --filter orient2d.B --seed 1 --evaluations 6000000
+    {ORIENT2D, STAGE_B, EXTREME_NEEDS, 0.9999998,
+     {0x1.0000000000001p+0, -0x1p+0, -0x1.0000000000003p+0, 0x1.0000000000001p+0,
+      -0x1p-53, 0x1.ffffffffffffep-54}},
+    {ORIENT2D, STAGE_B, EXTREME_UNDECIDED, 0.9999998,
+     {0x1.0000000000001p+0, -0x1.0000000000002p+0, -0x1.0000000000001p+0, 0x1.0000000000001p+0,
+      0x1.fffffffffffffp-54, 0x1.fffffffffffffp-54}},
+    {ORIENT2D, STAGE_B, EXTREME_WRONG_SIGN, 0.9999998,
+     {0x1.000000139d28cp+0, -0x1.000000e47203ep+0, -0x1p+0, 0x1.000000d0d4db3p+0,
+      0x1.fffffff9da392p-54, 0x1.ffffffd991522p-54}},
+    // search_filter_extremes --filter orient2d.C --seed 1 --evaluations 6000000
+    {ORIENT2D, STAGE_C, EXTREME_NEEDS, 0.8055554,
+     {0x1.000000589ac35p+0, -0x1.000000589ac34p+0, -0x1.00000080e11c2p+0, 0x1.00000080e11c1p+0,
+      -0x1.ffffff01bf259p-54, -0x1.fffffffffffffp-54}},
+    {ORIENT2D, STAGE_C, EXTREME_UNDECIDED, 0.3999998,
+     {0x1.0000000000194p+0, -0x1.00000000001b7p+0, -0x1.000000000017dp+0, 0x1.000000000019ep+0,
+      -0x1.fffffffffffffp-54, -0x1.ffffffffff9afp-54}},
+    {ORIENT2D, STAGE_C, EXTREME_WRONG_SIGN, 0.1111090,
+     {0x1.0000000000001p+0, -0x1.0000df155ec63p+0, -0x1.0000000000002p+0, 0x1.0000df155ec62p+0,
+      -0x1.00000000092e3p-53, -0x1.ffffffffeda39p-54}},
+    // search_filter_extremes --filter orient3d.A --objective needs --seed 1 --evaluations 12000000
+    {ORIENT3D, STAGE_A, EXTREME_NEEDS, 0.9999893,
+     {0x1.0003f97eb9863p+0, 0x1.000004dfbf4ccp+0, 0x1.fc71dda3e63afp-37, 0x1.032784e315ef8p-6,
+      -0x1.000188c1ec28ep+0, -0x1.000009acfd5dp+0, 0x1.00008c1fe140ap+0, 0x1.fcb776d177fddp-68,
+      -0x1.00016da14e62p-25, 0x1p-53, 0x1.fffffffffffc6p-54, 0x1.000094f5b8001p-53}},
+    // search_filter_extremes --filter orient3d.A --objective undecided --seed 1 --evaluations 12000000
+    {ORIENT3D, STAGE_A, EXTREME_UNDECIDED, 0.9285706,
+     {0x1.5c493cc9e8b8ap-28, -0x1.00000d6427fbdp+0, -0x1.0000052832f24p+0, 0x1.0000016f678d2p+0,
+      0x1.0000054cedadbp+0, -0x1.a01d1ef0643efp-26, 0x1.000007b7a97bfp+0, -0x1.0dc1367cdae29p-30,
+      -0x1.000003afb4751p+0, 0x1p-53, 0x1.0000000000001p-53, 0x1p-53}},
+    // search_filter_extremes --filter orient3d.A --objective wrong_sign --seed 1 --evaluations 12000000
+    {ORIENT3D, STAGE_A, EXTREME_WRONG_SIGN, 0.7142743,
+     {-0x1.000333994ae7cp+0, -0x1.4bd1b6553c76fp-50, -0x1.0000d267e3d43p+0, 0x1.0000456eabfefp+0,
+      -0x1.fffb8a743e4cbp-1, 0x1.22463f17bc174p-52, 0x1.eef430989ae02p-114, 0x1.ffffe3995c5b1p-1,
+      0x1.000010d7107c4p+0, 0x1.1a38c7eae2cb5p-53, 0x1.90ea52b4cf1f7p-54, 0x1.e22837d676d67p-54}},
+    // search_filter_extremes --filter incircle.A --objective needs --seed 1 --evaluations 16000000
+    {INCIRCLE, STAGE_A, EXTREME_NEEDS, 0.9606497,
+     {0x1.000fffb3e88b2p+0, 0x1.e75c2bce4caecp-25, 0x1.000ff1d3dc19fp-20, 0x1.b6fd948ce3b45p-42,
+      -0x1.2aa92bcc77a3p-32, 0x1.000f80b3ffcp+0, 0x1.00065p-53, 0x1.00000081a5c01p-53}},
+    // search_filter_extremes --filter incircle.A --objective needs --seed 3 --evaluations 16000000
+    {INCIRCLE, STAGE_A, EXTREME_NEEDS, 0.9962507,
+     {0x1.00100500c701dp+0, 0x1.fed2fc6722dcdp-11, 0x1.0010001bee0b9p-20, 0x1.500db49037fffp-70,
+      0x1.ff97f56eda3acp-21, 0x1.0010044ad31afp+0, 0x1.00065p-53, 0x1.00001b04e6272p-53}},
+    // Not from the tool: found by the review of the pull request that added
+    // this table, by hill climbing with moves of its own from the row above.
+    {INCIRCLE, STAGE_A, EXTREME_NEEDS, 0.9972199,
+     {0x1.00100500c581bp+0, 0x1.fed2fc6722dbap-11, 0x1.0010001bee0cp-20, 0x1.50460a07e02eep-70,
+      0x1.ff984588a35a8p-21, 0x1.0010044ad31aep+0, 0x1.0005300007ad9p-53, 0x1.00009ae514727p-53}},
+    // search_filter_extremes --filter incircle.A --objective undecided --seed 1 --evaluations 24000000
+    {INCIRCLE, STAGE_A, EXTREME_UNDECIDED, 0.6978715,
+     {-0x1.001006392084ep-40, 0x1.001500a067f6ap+0, -0x1.001007e0781d2p-40, -0x1.0010077b16c8fp+0,
+      -0x1.0013061e5c23p+0, 0x1.0010039e3a06dp+20, 0x1.00000111bdp-53, 0x1.000f9p-33}},
+    // search_filter_extremes --filter incircle.A --objective wrong_sign --seed 1 --evaluations 24000000
+    {INCIRCLE, STAGE_A, EXTREME_WRONG_SIGN, 0.5994204,
+     {0x1.fffe431953bp-41, 0x1.0011082145af8p+0, 0x1.000de36ee0e91p-40, -0x1.000e84a9952a1p+0,
+      0x1.000ff9af40bd4p+0, 0x1.001081fa3c968p+20, -0x1.ffffbc723e283p-54, 0x1.ff916p-34}},
+    // search_filter_extremes --filter insphere.A --objective needs --seed 1 --evaluations 12000000
+    {INSPHERE, STAGE_A, EXTREME_NEEDS, 0.8665899,
+     {-0x1.03566c3e237aap-20, 0x1.f2eb996880696p-32, 0x1.001002ffb997dp+0, 0x1.0010075fff386p-20,
+      0x1.265408b18b20dp-51, 0x1.fc887f4396f55p-53, -0x1.1c8c3b1c5184ap-22, 0x1.001000803633p+0,
+      -0x1.06a59a48ae0ecp-22, 0x1.000fafdef9fa2p+0, -0x1.00bd0de0a20f7p-75, -0x1.694f9cd832086p-27,
+      0x1.0000900000001p-53, 0x1.000c36828a0eep-53, 0x1.0000001ff0232p-53}},
+    // search_filter_extremes --filter insphere.A --objective needs --seed 3 --evaluations 10000000
+    {INSPHERE, STAGE_A, EXTREME_NEEDS, 0.8904493,
+     {-0x1.0004c9ea81fb4p+2, -0x1.0000072be6849p+0, 0x1.fff8e3788159cp-12, 0x1.000006afefe4cp+10,
+      -0x1.f8399c66cc8b8p-11, -0x1.3dd3d2d0e3977p-16, 0x1.000031fc3c21dp+0, 0x1.15fab2aead0d8p-55,
+      0x1.1f3591b7bbc1ep-27, -0x1.00000354b5676p+0, -0x1.ec23922313e46p-36, 0x1.000004411310cp+0,
+      0x1.fc7ffffffffffp-44, -0x1.cf9f543e7affcp-49, 0x1.60fe3f06ap-45}},
+    // Not from the tool: found by the review of the pull request that added
+    // this table, by hill climbing with moves of its own from the row above.
+    {INSPHERE, STAGE_A, EXTREME_NEEDS, 0.9317381,
+     {-0x1.0004c9ea6f10ep+2, -0x1.0000072be4e0dp+0, 0x1.fffb81605a3dap-12, 0x1.010006b69f7b2p+10,
+      -0x1.f838e46d8c65ap-11, -0x1.3989a335b8de5p-16, 0x1.000031fc48707p+0, 0x1.049defab63e2p-55,
+      0x1.1f0387b57f7bdp-27, -0x1.00000358ee136p+0, -0x1.ec211056ad611p-36, 0x1.000004411256ep+0,
+      0x1.fe7fffd7f48fcp-44, -0x1.cfe4c74a2b6fbp-49, 0x1.60ffff30657dcp-45}},
+    // search_filter_extremes --filter insphere.A --objective undecided --seed 1 --evaluations 12000000
+    {INSPHERE, STAGE_A, EXTREME_UNDECIDED, 0.5965546,
+     {0x1.fc100b2220a24p+29, 0x1.ef9721ac39b23p-47, -0x1.041002f7bd1ccp+15, -0x1.fded91b9c9981p-1,
+      0x1.203a0f9b4cefcp-22, -0x1.a9b7ef87e30bbp-30, -0x1.00100607ffca9p+0, 0x1.000f033f3bba3p-30,
+      -0x1.30c0e5a3bf744p-22, -0x1.001006ffff3fp+30, 0x1.000ff876e4bp+15, -0x1.881e0c112db51p-23,
+      0x1.ffffffd4p-24, 0x1.fffffffd90001p-39, 0x1.ffffffeff03p-39}},
+    // search_filter_extremes --filter insphere.A --objective wrong_sign --seed 1 --evaluations 12000000
+    {INSPHERE, STAGE_A, EXTREME_WRONG_SIGN, 0.4015236,
+     {0x1.f80e7bfea4cccp+29, 0x1.b86df886be3c3p-24, 0x1.056a449f028bp+15, 0x1.fc10038b6b914p-1,
+      0x1.4a5e91a158806p-22, 0x1.0401fec511eap-30, 0x1.04100f1fffffcp+0, 0x1.fc1006400fe52p-31,
+      0x1.72b9949e9b499p-22, 0x1.040ff13e7269cp+30, 0x1.fc1005d018f76p+14, -0x1.dbd033eba70ebp+4,
+      0x1.fffffff7a0989p-24, 0x1.00000012031f7p-38, 0x1.ffffffe635a5fp-39}},
+    // search_filter_extremes --filter insphere.A --objective wrong_sign --seed 2 --evaluations 12000000
+    {INSPHERE, STAGE_A, EXTREME_WRONG_SIGN, 0.4305822,
+     {0x1.e49f24ae514d9p+33, 0x1.f04f1d21dd8b9p-44, 0x1.0c2c99e0049bbp+44, 0x1.f422a592b3c32p-1,
+      0x1.ed38d722d860ep-24, -0x1.c49690892370fp-27, 0x1.0bec513707874p+0, 0x1.2301ca9e38f6fp-49,
+      0x1.970d58eecec91p-22, -0x1.0bf6bb0e0d63fp+30, 0x1.4d0751fc49107p+14, 0x1.9b830473b0589p+2,
+      -0x1.e17bef147f15cp-9, 0x1.f04f5d6649374p-44, 0x1.fffa72dc3df97p-37}},
+};
+
+// Inputs on which the estimate of a filter EQUALS its error bound, bit for
+// bit: the filters of orient2d compare with >= and decide such a call, the
+// first filters of orient3d, incircle and insphere compare with > and do
+// not. Nothing else in the suite is such a tie, so nothing else can tell >=
+// from >. One tie for every comparison that has a record (the test requires
+// that): the three predicates behind orient2d call the same function,
+// guard::filter_certifies, but each from its own line, and a tie for one
+// of them says nothing about a `>=` written at another. Made by hand:
+//   orient2d A   b - c = (1, 1) and c = 0, so that the two products are ax
+//                and ay, 4 units in the last place apart, with a sum S for
+//                which ccwerrboundA * S rounds to 2^-51
+//   orient2d B   the same with the products 1 - 2^-51 and 1 - 2^-50, whose
+//                sum S has ccwerrboundB * S = 2^-51 (rounded); the first
+//                test does not certify
+//   orient2d C   the rounded differences are +-1, the two products are
+//                equal, and the tails t = 2^-103 and s (c = (-t, -s)) add
+//                up to 2 (s + t) = ccwerrboundC * 2 exactly
+//   orient3d A   one term, adz (bdx cdy - cdx bdy) with adz = cdy = bdy = 1,
+//                products 8 units in the last place apart whose sum P has
+//                o3derrboundA * P = 2^-50 (rounded)
+//   incircle A   a = (1, 0), b = (0, y), c = (x, 0), d = 0, with x = 1 + 10
+//                units in the last place. The lift of a is 1 and that of c
+//                is x^2, so the estimate is fl(x^2 y) - fl(x y) and the
+//                permanent is the sum of the two; y is chosen so that
+//                iccerrboundA * permanent rounds to that difference, 2^-48
+//   insphere A   the same in three dimensions: a = (1, 0, 0), b = (0, y, 0),
+//                c = (0, 0, 1), d = (x, 0, 0), e = 0, with x = 1 + 16 units
+//                in the last place; estimate and bound are 1.25 * 2^-48
+// (The two last were constructed by the review of the pull request that
+// added the ties, which found that the test passed with a `>=` in incircle
+// or in insphere.)
+struct FilterTie {
+  Pred pred;
+  int stage;
+  double coords[MAX_COORDS];
+};
+
+inline constexpr FilterTie FILTER_TIES[] = {
+    {ORIENT2D, STAGE_A, {0x1.5555555555554p-1, 0x1.555555555555p-1, 1.0, 1.0, 0.0, 0.0}},
+    {ORIENT2D, STAGE_B, {0x1.ffffffffffffcp-1, 0x1.ffffffffffff8p-1, 1.0, 1.0, 0.0, 0.0}},
+    {ORIENT2D, STAGE_C, {1.0, -1.0, -1.0, 1.0, -0x1p-103, -0x1.000000000002p-106}},
+    {ORIENT3D, STAGE_A,
+     {0.0, 0.0, 1.0, 0x1.2492492492492p-1, 1.0, 0.0, 0x1.249249249248ap-1, 1.0, 0.0, 0.0, 0.0,
+      0.0}},
+    {INCIRCLE, STAGE_A, {1.0, 0.0, 0.0, 0x1.999999999997ap+0, 0x1.000000000000ap+0, 0.0, 0.0, 0.0}},
+    {INSPHERE, STAGE_A,
+     {1.0, 0.0, 0.0, 0.0, 0x1.3ffffffffffd9p+0, 0.0, 0.0, 0.0, 1.0, 0x1.000000000001p+0, 0.0, 0.0,
+      0.0, 0.0, 0.0}},
+};
+
+}  // namespace shewchuk_test

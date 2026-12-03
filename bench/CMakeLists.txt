@@ -61,6 +61,37 @@ target_link_libraries(test_bench_kernel PRIVATE shewchuk_test_support)
 add_test(NAME bench.kernel COMMAND test_bench_kernel)
 set_tests_properties(bench.kernel PROPERTIES TIMEOUT 60)
 
+# --- The link placement scan (tools/placement_scan.py; docs/benchmarking.md,
+# "Link placement"). No timing is judged.
+#   bench.placement_scan_unit   the tool on made-up link commands and
+#                               addresses: nothing is linked or run;
+#   bench.placement_scan_smoke  the tool on this build: it finds the link
+#                               command of the harness, links three placements
+#                               of the library (0, 64 and 4096 bytes of
+#                               padding), checks that the padding stands where
+#                               it put it and the library behind it, and runs
+#                               each once at a tiny scale. The test then reads
+#                               the file the tool wrote and fails unless the
+#                               entry of orient2d lies somewhere else in each
+#                               placement (4096 bytes further in the third),
+#                               so a tool that scans nothing does not pass.
+# The tool is for linkers with a GCC-style command line that lay their input
+# out in the order of that line: not registered on Windows. The smoke test
+# needs the link command that a Makefile or Ninja generator leaves in the
+# build directory.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND AND NOT WIN32)
+  add_test(NAME bench.placement_scan_unit COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/test_placement_scan.py")
+  set_tests_properties(bench.placement_scan_unit PROPERTIES TIMEOUT 120)
+  if(NOT CMAKE_CONFIGURATION_TYPES AND CMAKE_GENERATOR MATCHES "Makefiles|Ninja")
+    add_test(NAME bench.placement_scan_smoke COMMAND "${Python3_EXECUTABLE}"
+      "${PROJECT_SOURCE_DIR}/tools/test_placement_scan.py" --smoke "${PROJECT_BINARY_DIR}"
+      "${CMAKE_CURRENT_BINARY_DIR}/placement_scan_smoke")
+    set_tests_properties(bench.placement_scan_smoke PROPERTIES TIMEOUT 600)
+  endif()
+endif()
+
 # --- The census of the Delaunay replay workloads (no timing)
 add_executable(delaunay_streams delaunay_streams.cpp delaunay_stream.cpp workloads.cpp)
 target_link_libraries(delaunay_streams PRIVATE shewchuk_test_support)
@@ -145,4 +176,62 @@ if(Python3_FOUND)
 else()
   message(STATUS "Python 3 not found: the bench.*_smoke tests of the Python tools and the "
     "checks of the generated tables are not registered")
+endif()
+
+# --- EXPERIMENT (issue 91): first filters in binary32 -------------------------
+# float_filter.h, docs/float-filter.md. Nothing here is part of the library. A
+# block of its own: the census (counts, no timing), the timing of the batch
+# kernels, their smoke tests, and the check of the page's generated tables.
+add_executable(float_filter_census float_filter_census.cpp delaunay_stream.cpp workloads.cpp)
+target_link_libraries(float_filter_census PRIVATE shewchuk_test_support)
+if(MSVC)
+  target_link_options(float_filter_census PRIVATE /STACK:8388608)
+  target_compile_definitions(float_filter_census PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+# The census on small inputs: fails if a filter certifies a sign that is not
+# the library's, or the library's is not the exact oracle's.
+add_test(NAME bench.float_filter_census_smoke COMMAND float_filter_census --scale 0.002
+  --oracle-every 1 --out "${CMAKE_CURRENT_BINARY_DIR}/float_filter_census_smoke.json")
+set_tests_properties(bench.float_filter_census_smoke PROPERTIES TIMEOUT 600)
+
+# The timing of the batch kernels against the library's scalar call. The
+# smoke test runs it at a small scale, with a rotation of the kernels over
+# the chunks, also on streams whose calls the filters often cannot certify: it
+# fails if a kernel certifies a sign that is not the exact one, or a
+# pipeline's sum of signs is wrong.
+add_executable(float_filter_bench float_filter_bench.cpp float_filter_kernels.cpp
+  counters.cpp delaunay_stream.cpp kernel.cpp workloads.cpp)
+target_include_directories(float_filter_bench PRIVATE "${build_info_dir}" "${git_revision_dir}")
+target_link_libraries(float_filter_bench PRIVATE shewchuk_test_support)
+add_dependencies(float_filter_bench shewchuk_bench_git_revision)
+if(MSVC)
+  target_link_options(float_filter_bench PRIVATE /STACK:8388608)
+  target_compile_definitions(float_filter_bench PRIVATE _CRT_SECURE_NO_WARNINGS)
+endif()
+add_test(NAME bench.float_filter_bench_smoke COMMAND float_filter_bench --smoke --rotation 3
+  --workload uniform,mix_easy,mix_surface,delaunay2d_uniform,delaunay2d_rotated_grid,delaunay3d_uniform,delaunay3d_sphere
+  --out "${CMAKE_CURRENT_BINARY_DIR}/float_filter_bench_smoke.json")
+set_tests_properties(bench.float_filter_bench_smoke PROPERTIES TIMEOUT 600)
+
+if(Python3_FOUND)
+  # The generated tables of docs/float-filter.md are what the committed result
+  # files give, and the constants of float_filter.h are what the page's
+  # derivation needs (checked there with exact rational arithmetic).
+  add_test(NAME bench.float_filter_table COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/float_filter_table.py" --check)
+  set_tests_properties(bench.float_filter_table PROPERTIES TIMEOUT 60)
+  # The driver that repeats the timing in fresh processes runs (two runs with
+  # two rotations, the columns of a chunk not back to back).
+  add_test(NAME bench.float_filter_suite_smoke COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/float_filter_bench.py"
+    --binary "$<TARGET_FILE:float_filter_bench>" --runs 2 --scale 0.07 --allow-invalid
+    --pred orient2d,insphere --workload uniform,delaunay2d_rotated_grid,delaunay3d_uniform
+    --column-stride 8328
+    --out "${CMAKE_CURRENT_BINARY_DIR}/float_filter_suite_smoke.json")
+  set_tests_properties(bench.float_filter_suite_smoke PROPERTIES TIMEOUT 600)
+  # How the driver combines its runs, on made-up runs with known chunks: every
+  # kernel on the chunks all kernels have, per chunk the median.
+  add_test(NAME bench.float_filter_suite_selftest COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/float_filter_bench.py" --self-test)
+  set_tests_properties(bench.float_filter_suite_selftest PROPERTIES TIMEOUT 60)
 endif()

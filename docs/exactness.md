@@ -420,20 +420,29 @@ What the comparison rests on is
 
     |det - determinant| <= errbound + r max(0, |det| - errbound)
 
-with `r` = ε for stage A, at most 3ε + 8ε² for stage B and 0 for stage C.
+with `r` = ε for stage A, 2ε for stage B and 0 for stage C.
 `errbound` is not a bound on the distance between `det` and the determinant:
 it leaves out the rounding of the last operation that forms `det`, which is
 at most `r |det|`, and the paper accounts for that in the comparison instead
 (section 4.3: "A has the correct sign if (1 - ε)|A| > ...", solved for `|A|`;
-for stage B the rounding of `estimate`, Theorem 23). So the distance is within
+for stage B the rounding of `estimate`, for which the same section cites
+Theorem 23. That theorem is about COMPRESS; what applies is the remark behind
+it in section 2.7, printed without a proof, that the sum of the components
+of an expansion from the smallest to the largest "errs by less than one
+ulp", which holds for the nonadjacent expansions that round-to-nearest-even
+produces. The 2ε is taken over from the paper and observed by the tests,
+not derived here). So the distance is within
 `errbound` wherever a stage does not certify; where it does, the distance can
 exceed `errbound` and is still below `|det|`. Measured: in the first test of
-`orient2d` it exceeds `errbound` by up to 12% on calls whose two products do
-not cancel. `library.filter_soundness` checks the claim, with the determinant
-computed exactly, at every evaluation of stage A of each predicate and of
-stages B and C of `orient2d` ([testing.md](testing.md)); for the other
-stages of the other predicates the form of the claim is taken over from
-`orient2d` and is not tested.
+`orient2d` it exceeds `errbound` by up to a third on calls whose two products
+do not cancel (1.125 times the bound in the corpus, 1.333 times on an input
+constructed for it). `library.filter_soundness` checks the claim, with the
+determinant computed exactly, at every evaluation of stage A of each
+predicate and of stages B and C of `orient2d`, on the corpus and on inputs
+constructed to need nearly all of each bound; and it checks that each of
+these stages decides on the very estimate and bound that are checked
+([testing.md](testing.md)). For the other stages of the other predicates the
+form of the claim is taken over from `orient2d` and is not tested.
 
 ### The integer stage (I), all four predicates
 
@@ -594,6 +603,57 @@ Tests: `library.stages` requires, for every corpus case the reference decides
 in A0, that the library's single test decides it; `library.orient2d_first_test`
 compares values and stages on special products.
 
+### How much of each bound the filters need
+
+The leading factor of a filter's constant is, to first order, a count. The
+estimate is a sum of monomials; a monomial passes through a fixed number of
+rounded operations before the last one; each has a relative error of at most
+ε; and the constant is what results if every one of them reaches ε with the
+same sign. (The rounding of the last operation is the `r` of the claim under
+[Stages](#stages).)
+
+| Filter | Leading factor | The count |
+|---|--:|---|
+| `orient2d` A | 3 | 2 differences, 1 product |
+| `orient2d` B | 2 | 2 differences; everything behind them is exact |
+| `orient2d` C | 9 | 1 for the product of two difference tails, which stage C leaves out; 2 each for the four products of its correction, their two sums, the difference of the sums and the last addition |
+| `orient3d` A | 7 | 3 differences, 1 product, the 2 x 2 minor, the factor z, the first of the two additions |
+| `incircle` A | 10 | 4 differences, 1 product, the 2 x 2 minor, 2 for the lift (squares, sum), the factor of the lift, the first addition |
+| `insphere` A | 16 | 5 differences, 1 product, the 2 x 2 minor, the factor z, 2 additions of the 3 x 3 minor, 3 for the lift, the factor of the lift, the inner subtraction: 15 |
+
+Inputs on which every rounding is about half a unit in the last place and
+all of them push the same way have been constructed, by a search that can be
+run again (`tests/filter_extremes.h`, `tests/search_filter_extremes.cpp`;
+[testing.md](testing.md#the-filters-and-their-error-bounds) has the table).
+On them the claim needs 0.99999997 of the bound of `orient2d`'s first test,
+all of stage B's but one part in 10^15, 0.99999 of `orient3d`'s, 0.997 of
+`incircle`'s, 0.932 of `insphere`'s and 0.806 of stage C's; the corpus needs
+0.32 to 0.97. So:
+
+- the constants of `orient2d`'s first test and stage B, of `orient3d` and of
+  `incircle` are not larger than the claim needs, to within 3 parts in 1000
+  (`incircle`) or much less;
+- the 16 of `insphere` is one more than the count gives (15/16 = 0.9375;
+  0.932 found), and the 9 of stage C is not reached either (0.806 found,
+  8/9 by the count for the inputs tried). Both are on the safe side;
+- where a filter does not certify, which is where its constant decides a
+  sign, less of the bound is needed for most filters, because the rounding
+  errors of terms that cancel cannot all be aligned: 0.92857 = 13/14 for
+  `orient3d` (found, and the most the count allows), 0.698 for `incircle`
+  (found; about 0.85 by the count), 0.597 for `insphere` (found; 15/16 by
+  the count). For `orient2d`'s first test it is the same 0.99999997.
+
+The shares are what these searches reached, and a later search has already
+passed an earlier one three times (`orient2d`'s first test from 0.9999997 to
+0.99999997, `incircle` from 0.9963 to 0.9972, `insphere` from 0.890 to
+0.932): they are lower limits of what an input can need.
+
+These are measurements on inputs that a search found, and counts to first
+order. They show that the constants are not much larger than they have to
+be; they are not a proof that the constants are large enough. An input that
+needs more than its whole bound has not been found, and has not been
+excluded by anything but the paper's derivations.
+
 ## Input domain
 
 **Every finite double.** For finite coordinates each predicate returns a
@@ -711,22 +771,33 @@ every non-finite call of the input-domain test, by `library.input_domain`.
   its parts are proofs, which rest on a premise about the 1996 code that was
   established by reading it, and what the tests can and cannot show (a sign
   test cannot validate a threshold: loosened guard floors pass every test).
-- Established by test, on the corpus: at every evaluation of a first filter
-  and of stages B and C of `orient2d`, the estimate is within what the error
-  bound allows of the exact determinant (the claim under [Stages](#stages),
-  `library.filter_soundness`), and each stage of `orient2d`, run on every
-  case, decides only with the exact sign (`library.orient2d_forced_stages`).
+- Established by test, on the corpus and on inputs constructed to need
+  nearly all of each bound: at every evaluation of a first filter and of
+  stages B and C of `orient2d`, the estimate is within what the error bound
+  allows of the exact determinant (the claim under [Stages](#stages),
+  `library.filter_soundness`); each of these stages decides on the estimate
+  and the bound that are checked, with the comparison the source has (`>=`
+  or `>`, told apart for each of them on an input whose estimate equals its
+  bound); and each
+  stage of `orient2d`, run on every case, decides only with the exact sign
+  (`library.orient2d_forced_stages`).
 - Not established by test, and not re-proved here: that each error-bound
   constant is large enough for every input. A loosened constant can pass
-  every sign test (issue #11; [mutation.md](mutation.md) lists, mutant by
-  mutant, what the tests, the `static_assert`s or nothing stops), and it
-  passes the check above too unless it is loosened by more than the corpus
-  leaves room for: no evaluation of the deep corpus needs more than 0.48 of
-  the bound of `incircle`'s first filter or 0.36 of `insphere`'s, so a
-  leading factor of 5 in place of 10, or of 6 in place of 16, goes unnoticed
-  ([testing.md](testing.md) has the table). Until independent derivations
-  exist under `docs/proofs/`, the constants rest on the paper and on decades
-  of use.
+  every sign test on sampled input (issue #11; [mutation.md](mutation.md)
+  lists, mutant by mutant, what the tests, the `static_assert`s or nothing
+  stops). What the tests now establish is the other direction, that the
+  constants are not much larger than the claim needs: with the constructed
+  inputs the check above tells a leading factor of 3 from 2.9999999
+  (`orient2d`'s first test), 2 from 1.999999999999 (stage B), 9 from 7.24
+  (stage C), 7 from 6.99992 (`orient3d`), 10 from 9.97 (`incircle`) and 16
+  from 14.9 (`insphere`), where the deep corpus alone could not tell `incircle`'s 10
+  from a 5 or `insphere`'s 16 from a 6 ([testing.md](testing.md) has the
+  table, and [How much of each bound the filters
+  need](#how-much-of-each-bound-the-filters-need) the counts). A constant
+  that is too small by less than that still passes, and no test can show
+  that none of the inputs nobody has tried needs more than the bound. Until
+  independent derivations exist under `docs/proofs/`, the constants rest on
+  the paper and on decades of use.
 - Any future change to a constant, a filter expression, a guard, an expansion
   routine or a buffer capacity must update this ledger and add its derivation
   (issue #11). What such a change has to bring with it is in
@@ -789,3 +860,9 @@ Not arithmetic:
   on the function in `src/predicates.cpp` states the invariant; the
   `library.expansions` test compares every output component with the 1996
   routine's.
+- `shewchuk_orient2d()` starts on a 64-byte boundary
+  (`SHEWCHUK_ALIGNED_ENTRY`, an attribute on its definition, for GCC and
+  clang). Where code lies, not what it is: with Apple clang 21 and LLVM 22
+  the library's object is byte for byte the one without the attribute, and
+  with GCC 16 every function has the instructions it has without it. The
+  reason is speed ([benchmarking.md](benchmarking.md#link-placement)).

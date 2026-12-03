@@ -184,6 +184,37 @@ int shewchuk_hooked_orient2d_pass_on = 0;
 #define SHEWCHUK_NOINLINE
 #endif
 
+// shewchuk_orient2d() starts on a 64-byte boundary, wherever the linker puts
+// this object. Without that, what a call costs depends on the link: the Apple
+// M4 takes in the instructions of a call in runs, one run per cycle. A run
+// is at most 16 consecutive instructions (64 bytes), or 15 if it starts 4
+// bytes past a multiple of 8, and it ends at a taken branch and at every
+// address that is a multiple of 4096. The first test of orient2d is 27 or
+// 28 instructions: two runs wherever it starts, and with the two of a
+// caller's loop that is the four cycles a call takes. A 4 KiB boundary
+// inside the test makes it three runs, and the call takes five cycles
+// instead of four, unless the boundary happens to cut it into two parts of
+// at most 16 instructions. Behind an entry on a 64-byte boundary a 4 KiB
+// boundary can only stand where a run ends anyway. Measured with
+// tools/placement_scan.py (docs/benchmarking.md, "Link placement");
+// tests/test_entry_alignment.cpp checks the address. Code placement only:
+// no instruction of any function changes.
+//
+// Only this function: the first filters of the other three predicates take
+// the same number of cycles wherever a 4 KiB boundary cuts them (measured),
+// and every function aligned in the middle of this object moves the code
+// behind it relative to the code in front of it, which changes what the slow
+// stages cost by a percent or two in either direction (measured as well).
+// The attribute places this function and nothing else: not the copy of the
+// test in shewchuk_orient2d_sign(), and not a copy that a link-time
+// optimizer inlines into a caller. MSVC has no such attribute; there the
+// entry stays where it is put.
+#if defined(__GNUC__) || defined(__clang__)
+#define SHEWCHUK_ALIGNED_ENTRY __attribute__((aligned(64)))
+#else
+#define SHEWCHUK_ALIGNED_ENTRY
+#endif
+
 namespace {
 
 using shewchuk::detail::ccwerrboundA;
@@ -254,18 +285,45 @@ static_assert(ccwerrboundA < 0x1p-51 && o3derrboundA < 0x1p-48 && iccerrboundA <
 static_assert(ccwerrboundC > 0x1p-104);
 #endif
 
-#ifdef SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDA
+#ifdef SHEWCHUK_PREDICATES_LOOSENED_BOUNDS
 // NEGATIVE CONTROL of the filter-soundness test (tests/CMakeLists.txt,
 // negative_control.filter_soundness). A second test-only build in which the
-// error bound of the first filter of incircle has this leading factor in
-// place of 10, i.e. is too small: the test must notice.
+// error-bound constant of every filter that test checks is too small: its
+// leading factor (the 3, 2, 9, 7, 10 and 16 of constants.h) is replaced by
+// the value of SHEWCHUK_PREDICATES_LOOSENED_<constant>. The test must notice
+// each of the six.
 #ifndef SHEWCHUK_PREDICATES_TEST_HOOKS
 #error "a loosened error bound is for a test-only build"
 #endif
-constexpr double loosened_iccerrboundA =
-    (SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDA + 96.0 * shewchuk::detail::epsilon) *
-    shewchuk::detail::epsilon;
-#define iccerrboundA loosened_iccerrboundA
+namespace loosened {
+using shewchuk::detail::epsilon;
+constexpr double ccwerrboundA = (SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDA + 16.0 * epsilon) * epsilon;
+constexpr double ccwerrboundB = (SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDB + 12.0 * epsilon) * epsilon;
+constexpr double ccwerrboundC =
+    (SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDC + 64.0 * epsilon) * epsilon * epsilon;
+constexpr double o3derrboundA = (SHEWCHUK_PREDICATES_LOOSENED_O3DERRBOUNDA + 56.0 * epsilon) * epsilon;
+constexpr double iccerrboundA = (SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDA + 96.0 * epsilon) * epsilon;
+constexpr double isperrboundA = (SHEWCHUK_PREDICATES_LOOSENED_ISPERRBOUNDA + 224.0 * epsilon) * epsilon;
+// Too small, each of them, and still of the size of the constant it replaces.
+static_assert(ccwerrboundA < shewchuk::detail::ccwerrboundA &&
+              ccwerrboundA > 0.5 * shewchuk::detail::ccwerrboundA);
+static_assert(ccwerrboundB < shewchuk::detail::ccwerrboundB &&
+              ccwerrboundB > 0.5 * shewchuk::detail::ccwerrboundB);
+static_assert(ccwerrboundC < shewchuk::detail::ccwerrboundC &&
+              ccwerrboundC > 0.5 * shewchuk::detail::ccwerrboundC);
+static_assert(o3derrboundA < shewchuk::detail::o3derrboundA &&
+              o3derrboundA > 0.5 * shewchuk::detail::o3derrboundA);
+static_assert(iccerrboundA < shewchuk::detail::iccerrboundA &&
+              iccerrboundA > 0.5 * shewchuk::detail::iccerrboundA);
+static_assert(isperrboundA < shewchuk::detail::isperrboundA &&
+              isperrboundA > 0.5 * shewchuk::detail::isperrboundA);
+}  // namespace loosened
+#define ccwerrboundA loosened::ccwerrboundA
+#define ccwerrboundB loosened::ccwerrboundB
+#define ccwerrboundC loosened::ccwerrboundC
+#define o3derrboundA loosened::o3derrboundA
+#define iccerrboundA loosened::iccerrboundA
+#define isperrboundA loosened::isperrboundA
 #endif
 
 // ---------------------------------------------------------------------------
@@ -864,6 +922,7 @@ SHEWCHUK_NOINLINE double orient2d_outside_window(const double *pa, const double 
 
   // Inside the floating-point domain no operation of the 1996 code overflows
   // or underflows: its first test and what follows it, as they are.
+  SHEWCHUK_FILTER_HIT(SHEWCHUK_FILTER_A_RECHECK, det, ccwerrboundA * detsum);
   if (std::fabs(det) >= ccwerrboundA * detsum) {
     SHEWCHUK_STAGE_HIT(((detleft > 0.0) && (detright > 0.0)) ||
                        ((detleft < 0.0) && (detright < 0.0))
@@ -911,6 +970,7 @@ SHEWCHUK_NOINLINE double orient2d_outside_window(const double *pa, const double 
  * likely one, so that the common path falls through to the return and the
  * rare paths branch away. A branch taken on the common path costs this
  * function about a cycle in five (docs/benchmarking.md). */
+SHEWCHUK_ALIGNED_ENTRY
 double shewchuk_orient2d(const double *pa, const double *pb, const double *pc)
 {
   double acx, acy, bcx, bcy;
