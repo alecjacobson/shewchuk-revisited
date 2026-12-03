@@ -1108,3 +1108,9 @@ add_executable(test_filter_guard test_filter_guard.cpp)
 target_link_libraries(test_filter_guard PRIVATE shewchuk_test_support)
 shewchuk_add_test(library.filter_guard test_filter_guard)
 shewchuk_add_test(negative_control.filter_guard test_filter_guard --expect-violations)
+
+# --- Source coverage of the shipped library: the tree the gate measures, the
+# list of what the quick tier does not execute, and the tests of the list and
+# of the script (tests/coverage/CMakeLists.txt). A block of its own, in a file
+# of its own.
+add_subdirectory(coverage)
