@@ -35,8 +35,10 @@ A change can be of several kinds; then each applies. A change to the code of
 Tests are necessary for these changes and never sufficient. A sign test
 cannot see a bound that is too optimistic: with the error bound of a first
 filter halved the library returns one wrong sign on the 920,000 cases of the
-corpus (`orient2d`) or none (the other three predicates), and with a guard
-floor more than 160 binary orders of magnitude too low it returns none
+corpus (`orient2d`) or none (the other three predicates), with the bound of
+a filter behind the first one halved it returns one (stage B of `orient2d`),
+two (stage B of `orient3d`) or none (the other six), and with a guard floor
+more than 160 binary orders of magnitude too low it returns none
 ([docs/mutation.md](docs/mutation.md);
 [docs/proofs/input-domain.md](docs/proofs/input-domain.md), section 10). So a
 change of the first kind above needs all of this:
@@ -56,7 +58,10 @@ change of the first kind above needs all of this:
    constant that is not the value of its formula does not compile. Not
    everything is tied: a wrong step in the run-time arithmetic of the guard
    compiles, and so does a dispatch that asks the checked thresholds about
-   another width or another tier than the one it then runs.
+   another width or another tier than the one it then runs. Those are held
+   by tests alone: `library.filter_guard` compares the guard as it is
+   evaluated at run time with the statement of the proof, and the route
+   checks compare every call's tier with a restatement of the limits.
    [docs/mutation.md](docs/mutation.md) lists, mutant by mutant, what an
    assertion stops and what it does not.
 3. **The tests.** Zero sign mismatches against the exact oracle on a corpus
@@ -80,7 +85,12 @@ The pull requests that changed such code report which wrong versions of it
 the tests catch (#60, #71, #75, #76, #77). `tools/mutation.py` runs such a
 list, `tools/mutants.json`, and [docs/mutation.md](docs/mutation.md) shows
 which mutants the tests kill, which only a `static_assert` stops, and which
-nothing stops.
+nothing stops. A change that rewrites a line which a mutant of the list
+edits fails the test `mutation.harness` until the mutant expresses the same
+defect in the new code (`tools/mutation.py verify`); the new ways in which
+the changed code can be wrong become mutants of the list, and the table is
+made again by the workflow `Mutation` ([docs/mutation.md](docs/mutation.md),
+"Run it").
 
 ## The benchmark rule
 

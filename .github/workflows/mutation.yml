@@ -29,11 +29,16 @@ permissions:
   contents: read
 
 jobs:
-  # The list is cut into as many parts as this matrix has entries. With 184
-  # mutants and the 70 tests of the quick tier a part takes 20 to 34 minutes
-  # with clang. With GCC a part took 21 to 38 minutes when the list had 156
-  # mutants and the tier 32 tests; it has not been run since and may need
-  # more parts. A part that runs out of its time budget of 45 minutes fails
+  # The list is cut into as many parts as this matrix has entries. With 196
+  # mutants and the 102 tests of the quick tier a part of sixteen takes
+  # 18 to 36 minutes with clang: the unmutated tree is built and tested
+  # once per part (and once more with every static_assert disabled), a mutant
+  # takes one to two minutes, and one that a static_assert stops about
+  # twice that. (Twelve parts, which the list had when it was shorter and
+  # the tier smaller, would come too close to the budget below.) With GCC a
+  # part of twelve took 21 to 38 minutes when the list had 156 mutants and
+  # the tier 32 tests; it has not been run since and may need more parts.
+  # A part that runs out of its time budget of 45 minutes fails
   # (exit status 3) instead of being cut off; the remedy is one more entry
   # here. --time-limit is for one pass over one mutant (its build and its
   # tests); a pass that hits it is an error of that mutant and fails the
@@ -45,7 +50,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15]
     env:
       ONLY: ${{ inputs.only }}
       DEEP: ${{ inputs.deep }}

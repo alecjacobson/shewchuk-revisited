@@ -193,7 +193,8 @@ template <int N>
 void test_add_sub(Rng& r, int count) {
   for (int i = 0; i < count; i++) {
     const int headroom = r.range(1, 63);
-    const stage::Int<N> a = random_int<N>(r, headroom), b = random_int<N>(r, headroom);
+    const stage::Int<N> a = random_int<N>(r, headroom);
+    const stage::Int<N> b = random_int<N>(r, headroom);
     CHECK(value_of(stage::add(a, b)) == value_of(a) + value_of(b));
     CHECK(value_of(stage::sub(a, b)) == value_of(a) - value_of(b));
     const int expected_sign = value_of(a).sign();
@@ -241,7 +242,8 @@ void test_run_time_limbs(Rng& r) {
   for (int n = 1; n <= 2 * stage::wide_tier; n++) {
     for (int i = 0; i < 12; i++) {
       const int headroom = r.range(1, 63);
-      const stage::Var<2> a = random_var<2>(r, n, headroom), b = random_var<2>(r, n, headroom);
+      const stage::Var<2> a = random_var<2>(r, n, headroom);
+      const stage::Var<2> b = random_var<2>(r, n, headroom);
       const stage::Var<2> sum = stage::evaluate(stage::add(a, b));
       const stage::Var<2> difference = stage::evaluate(stage::sub(a, b));
       CHECK(sum.n == n && difference.n == n);
@@ -382,19 +384,39 @@ void test_limb_arithmetic() {
   }
 
   // Every operand size the five fast tiers use (D, 2D, ..., 5D limbs) ...
-  test_add_sub<1>(r, 2000), test_add_sub<2>(r, 2000), test_add_sub<3>(r, 2000);
-  test_add_sub<4>(r, 2000), test_add_sub<5>(r, 2000), test_add_sub<6>(r, 2000);
-  test_add_sub<8>(r, 1000), test_add_sub<9>(r, 1000), test_add_sub<10>(r, 1000);
-  test_add_sub<12>(r, 1000), test_add_sub<15>(r, 1000), test_add_sub<16>(r, 1000);
-  test_add_sub<20>(r, 1000), test_add_sub<25>(r, 1000);
+  // (One statement per call: they draw from one stream, in this order.)
+  test_add_sub<1>(r, 2000);
+  test_add_sub<2>(r, 2000);
+  test_add_sub<3>(r, 2000);
+  test_add_sub<4>(r, 2000);
+  test_add_sub<5>(r, 2000);
+  test_add_sub<6>(r, 2000);
+  test_add_sub<8>(r, 1000);
+  test_add_sub<9>(r, 1000);
+  test_add_sub<10>(r, 1000);
+  test_add_sub<12>(r, 1000);
+  test_add_sub<15>(r, 1000);
+  test_add_sub<16>(r, 1000);
+  test_add_sub<20>(r, 1000);
+  test_add_sub<25>(r, 1000);
   // ... and every product: D x D, D x 2D, 2D x 2D, 2D x 3D.
-  test_mul<1, 1>(r, 4000), test_mul<1, 2>(r, 4000), test_mul<2, 2>(r, 4000);
+  test_mul<1, 1>(r, 4000);
+  test_mul<1, 2>(r, 4000);
+  test_mul<2, 2>(r, 4000);
   test_mul<2, 3>(r, 4000);
-  test_mul<2, 4>(r, 2000), test_mul<4, 4>(r, 2000), test_mul<4, 6>(r, 2000);
-  test_mul<3, 3>(r, 2000), test_mul<3, 6>(r, 2000), test_mul<6, 6>(r, 1000);
+  test_mul<2, 4>(r, 2000);
+  test_mul<4, 4>(r, 2000);
+  test_mul<4, 6>(r, 2000);
+  test_mul<3, 3>(r, 2000);
+  test_mul<3, 6>(r, 2000);
+  test_mul<6, 6>(r, 1000);
   test_mul<6, 9>(r, 1000);
-  test_mul<4, 8>(r, 1000), test_mul<8, 8>(r, 1000), test_mul<8, 12>(r, 1000);
-  test_mul<5, 5>(r, 1000), test_mul<5, 10>(r, 1000), test_mul<10, 10>(r, 1000);
+  test_mul<4, 8>(r, 1000);
+  test_mul<8, 8>(r, 1000);
+  test_mul<8, 12>(r, 1000);
+  test_mul<5, 5>(r, 1000);
+  test_mul<5, 10>(r, 1000);
+  test_mul<10, 10>(r, 1000);
   test_mul<10, 15>(r, 1000);
 
   // The most negative value times itself: the largest product there is.
@@ -529,7 +551,15 @@ void test_scaling() {
   for (int n = 0; n < 50000; n++) {
     const int base = r.range(-1070, 1000);
     for (int i = 0; i < 15; i++) {
-      x[i] = r.below(8) == 0 ? 0.0 : std::ldexp(r.with_exponent(0), base + r.range(0, 20));
+      if (r.below(8) == 0) {
+        x[i] = 0.0;
+        continue;
+      }
+      // Two draws, in this order: two statements (the order in which the
+      // arguments of one call are evaluated is the compiler's choice).
+      const double significand = r.with_exponent(0);
+      const int exponent = base + r.range(0, 20);
+      x[i] = std::ldexp(significand, exponent);
     }
     check_scaling_all_sizes(x);
   }
@@ -691,10 +721,21 @@ void test_extremes_at(Rng& r, Pred pred, int W, long budget, long* tiers_seen) {
       for (std::uint64_t pattern = 0; pattern < patterns; pattern++) run(pattern, anchor, false);
     }
   } else {
-    for (long i = 0; i < budget; i++) run(r.u64(), static_cast<int>(r.below(count)), false);
+    for (long i = 0; i < budget; i++) {
+      // The pattern is drawn before the anchor: two statements, because the
+      // order in which the arguments of one call are evaluated is the
+      // compiler's choice.
+      const std::uint64_t pattern = r.u64();
+      const int anchor = static_cast<int>(r.below(count));
+      run(pattern, anchor, false);
+    }
   }
   const long mixed = cases;
-  for (long i = 0; i < mixed; i++) run(r.u64(), static_cast<int>(r.below(count)), true);
+  for (long i = 0; i < mixed; i++) {
+    const std::uint64_t pattern = r.u64();
+    const int anchor = static_cast<int>(r.below(count));
+    run(pattern, anchor, true);
+  }
 }
 
 void test_extremes(long budget) {
@@ -806,8 +847,11 @@ void test_wide_tier_at_every_size(Rng& r) {
         const Pred pred = static_cast<Pred>(p);
         double c[MAX_COORDS];
         for (int i = 0; i < 4; i++) {
-          extreme_case(r, pred, W, r.range(-1074, 1024 - W), r.u64(),
-                       static_cast<int>(r.below(NUM_COORDS[p])), i % 2 == 1, c);
+          // Drawn in this order, each in a statement of its own.
+          const int low = r.range(-1074, 1024 - W);
+          const std::uint64_t pattern = r.u64();
+          const int anchor = static_cast<int>(r.below(NUM_COORDS[p]));
+          extreme_case(r, pred, W, low, pattern, anchor, i % 2 == 1, c);
           CHECK(width_of(c, NUM_COORDS[p]) == W);
           CHECK(forced_tier_sign<stage::wide_tier>(pred, c) == oracle_sign(pred, c));
           cases++;
@@ -835,8 +879,11 @@ void test_too_narrow_tier(Rng& r) {
 #endif
     double c[MAX_COORDS];
     for (int i = 0; i < 4000; i++) {
-      extreme_case(r, pred, W, r.range(-60, 60), r.u64(), static_cast<int>(r.below(NUM_COORDS[p])),
-                   i % 2 == 1, c);
+      // Drawn in this order, each in a statement of its own.
+      const int low = r.range(-60, 60);
+      const std::uint64_t pattern = r.u64();
+      const int anchor = static_cast<int>(r.below(NUM_COORDS[p]));
+      extreme_case(r, pred, W, low, pattern, anchor, i % 2 == 1, c);
       if (forced_tier_sign<D>(pred, c) != oracle_sign(pred, c)) wrong++;
       cases++;
     }
@@ -873,8 +920,14 @@ void test_non_finite() {
       const double shared = r.symmetric();
       for (int k = 0; k < NUM_COORDS[p]; k++) c[k] = (i % 2) ? shared : r.symmetric();
       const double bads[] = {inf, -inf, quiet, -quiet};
-      c[r.below(NUM_COORDS[p])] = bads[r.below(4)];
-      if (r.coin()) c[r.below(NUM_COORDS[p])] = bads[r.below(4)];
+      // Which value is drawn before where it goes (the order an assignment
+      // with a draw on each side has since C++17), in two statements.
+      const double bad = bads[r.below(4)];
+      c[r.below(NUM_COORDS[p])] = bad;
+      if (r.coin()) {
+        const double second = bads[r.below(4)];
+        c[r.below(NUM_COORDS[p])] = second;
+      }
       // The stage itself says so, under every request ...
       for (const stage::Request request :
            {stage::Request::exact_or_floating_point, stage::Request::prefer_floating_point,

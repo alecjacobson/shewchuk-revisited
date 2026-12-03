@@ -89,66 +89,63 @@ class WorkDirectory(unittest.TestCase):
 
 
 class PlantedList(unittest.TestCase):
-    """tools/fuzz_planted.json next to tools/mutants.json."""
+    """The defects the script can plant: the mutants of tools/mutants.json.
 
-    def test_the_checked_in_list_has_the_six_later_bounds(self):
-        planted = fuzz_planted.load_planted()
-        ids = [entry["id"] for entry in planted]
-        self.assertEqual(len(ids), len(set(ids)))
-        for predicate in ("orient3d", "incircle", "insphere"):
-            for stage in "BC":
-                self.assertIn(f"bound.{predicate}.{stage}.1024th", ids)
-        # The mutants of the mutation harness come first, all of them.
-        mutants = [mutant["id"] for mutant in mutation.load_mutants(ROOT)["mutants"]]
-        self.assertEqual(ids[:len(mutants)], mutants)
+    That each of them applies to the source is checked by `tools/mutation.py
+    verify` (the test mutation.harness), not here: this test also runs on a
+    copy of the tree in which the mutation harness has planted a mutant, and
+    there the source is not the one the list is written for."""
 
-    def test_every_defect_of_the_list_applies_to_the_source(self):
-        # Each edit is found exactly once in the tree as it is (mutate()
-        # raises otherwise) and changes it: a defect that no longer applies
-        # after a change to the library is noticed here, not on a runner.
-        with open(os.path.join(ROOT, fuzz_planted.PLANTED_FILE), encoding="utf-8") as file:
-            own = json.load(file)["planted"]
-        self.assertGreaterEqual(len(own), 6)
-
-        def read(file):
-            return mutation.read_text(os.path.join(ROOT, file))
-
-        for entry in own:
-            mutated = mutation.mutate(entry, read)
-            self.assertTrue(mutated, entry["id"])
-            for file, text in mutated.items():
-                self.assertNotEqual(text, read(file), entry["id"])
-
-    def lists(self, planted):
+    def lists(self, *ids):
         scratch = tempfile.TemporaryDirectory()
         self.addCleanup(scratch.cleanup)
         edit = {"file": "src/a.cpp", "find": "a", "replace": "b"}
         write(os.path.join(scratch.name, "tools", "mutants.json"), json.dumps({
             "groups": [{"id": "g", "title": "G"}],
-            "mutants": [{"id": "one", "group": "g", "description": "d", "edits": [edit]}]}))
-        write(os.path.join(scratch.name, fuzz_planted.PLANTED_FILE),
-              json.dumps({"planted": planted}))
-        return scratch.name, edit
+            "mutants": [{"id": name, "group": "g", "description": "d", "edits": [edit]}
+                        for name in ids]}))
+        return scratch.name
 
-    def test_an_entry_is_appended_to_the_mutants(self):
-        root, edit = self.lists([])
-        write(os.path.join(root, fuzz_planted.PLANTED_FILE), json.dumps(
-            {"note": "n", "planted": [{"id": "two", "description": "d", "edits": [edit]}]}))
+    def test_the_defects_are_the_mutants_of_the_mutation_harness(self):
+        planted = fuzz_planted.load_planted()
+        self.assertEqual(planted, mutation.load_mutants(ROOT)["mutants"])
+        root = self.lists("one", *fuzz_planted.LATER_BOUNDS, "two")
         self.assertEqual([entry["id"] for entry in fuzz_planted.load_planted(root)],
-                         ["one", "two"])
+                         ["one", *fuzz_planted.LATER_BOUNDS, "two"])
+
+    def test_the_six_later_bounds_are_in_the_list(self):
+        # --later-bounds names them, the workflow requires a seed for each,
+        # and the seed corpus has one for each.
+        self.assertEqual(sorted(fuzz_planted.LATER_BOUNDS),
+                         sorted(f"bound.{predicate}.{stage}.1024th"
+                                for predicate in ("orient3d", "incircle", "insphere")
+                                for stage in "BC"))
+        mutants = {mutant["id"]: mutant for mutant in fuzz_planted.load_planted()}
+        seeds = os.listdir(os.path.join(ROOT, fuzz_planted.SEEDS))
+        for name in fuzz_planted.LATER_BOUNDS:
+            self.assertIn(name, mutants)
+            # Each is one edit of the line that computes the bound, in the
+            # library's source.
+            self.assertEqual([edit["file"] for edit in mutants[name]["edits"]],
+                             ["src/predicates.cpp"], name)
+            self.assertIn("0x1p-10 * (", mutants[name]["edits"][0]["replace"], name)
+            _, predicate, stage, _ = name.split(".")
+            seed = f"{predicate}-wrong-estimate-in-{stage.lower()}"
+            self.assertTrue(any(file.startswith(seed) for file in seeds), seed)
+
+    def test_a_list_without_one_of_the_six_is_refused(self):
+        for left_out in fuzz_planted.LATER_BOUNDS:
+            root = self.lists("one", *(name for name in fuzz_planted.LATER_BOUNDS
+                                       if name != left_out))
+            self.assertEqual(refused(fuzz_planted.load_planted, root), 1, left_out)
 
     def test_a_malformed_list_is_refused(self):
-        root, edit = self.lists([])
-        same = dict(edit, replace="a")
-        for planted in ([{"id": "one", "description": "d", "edits": [edit]}],   # id of a mutant
-                        [{"id": "two", "description": "d", "edits": [edit]}] * 2,
-                        [{"id": "two", "edits": [edit]}],
-                        [{"id": "two", "description": "d", "edits": []}],
-                        [{"id": "two", "description": "d", "edits": [same]}],
-                        [{"id": "two", "description": "d", "edits": [edit], "group": "g"}],
-                        [{"id": "t w o", "description": "d", "edits": [edit]}]):
-            write(os.path.join(root, fuzz_planted.PLANTED_FILE), json.dumps({"planted": planted}))
-            self.assertEqual(refused(fuzz_planted.load_planted, root), 1, planted)
+        root = self.lists(*fuzz_planted.LATER_BOUNDS)
+        self.assertIsNone(refused(fuzz_planted.load_planted, root))
+        root = self.lists(*fuzz_planted.LATER_BOUNDS, "t w o")
+        self.assertEqual(refused(fuzz_planted.load_planted, root), 1)
+        root = self.lists(*fuzz_planted.LATER_BOUNDS, "two", "two")
+        self.assertEqual(refused(fuzz_planted.load_planted, root), 1)
 
 
 class RequiredViolation(unittest.TestCase):

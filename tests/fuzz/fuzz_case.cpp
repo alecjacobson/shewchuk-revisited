@@ -315,7 +315,12 @@ int top_exponent(Rng& r) {
   static const int PLACES[] = {201, 202, 1023, 1022, 511, 512, 475, 474, 341, 342,
                                255, 256, 204, 205, 100, 0,
                                -300, -305, -270, -276, -205, -211, -130, -136};
-  if (r.coin()) return pick(r, PLACES, sizeof PLACES / sizeof *PLACES) + r.range(-2, 2);
+  if (r.coin()) {
+    // The place is drawn before the offset: two statements (the order in
+    // which the operands of a sum are evaluated is the compiler's choice).
+    const int place = pick(r, PLACES, sizeof PLACES / sizeof *PLACES);
+    return place + r.range(-2, 2);
+  }
   return r.range(-1022, 1023);
 }
 
@@ -327,7 +332,10 @@ int top_exponent(Rng& r) {
 int bottom_exponent(Rng& r) {
   static const int PLACES[] = {-457, -304, -305, -228, -229, -182, -183, -1074, -1073, -1022,
                                -537, -358, -269, -215, -300, -284, -213, -137, -194, -142};
-  if (r.coin()) return pick(r, PLACES, sizeof PLACES / sizeof *PLACES) + r.range(-3, 3);
+  if (r.coin()) {
+    const int place = pick(r, PLACES, sizeof PLACES / sizeof *PLACES);
+    return place + r.range(-3, 3);
+  }
   return r.range(-1074, 970);
 }
 
@@ -412,7 +420,11 @@ void mutate(Case& one, Rng& r) {
       }
     }
   }
-  const int edits = 1 + (r.below(4) == 0 ? 1 : 0) + (r.below(16) == 0 ? 1 : 0);
+  // One edit; a second one time in four and a third one time in sixteen,
+  // drawn in this order, each in a statement of its own.
+  int edits = 1;
+  if (r.below(4) == 0) edits++;
+  if (r.below(16) == 0) edits++;
   for (int i = 0; i < edits; i++) apply(one, random_edit(one.pred, r));
 }
 

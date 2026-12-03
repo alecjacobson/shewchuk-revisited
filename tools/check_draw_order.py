@@ -1,8 +1,13 @@
 #!/usr/bin/env python3
 """No expression makes two draws from a random stream in an order that the compiler chooses.
 
-    tools/check_draw_order.py FILE...       # the check, on C++ sources
-    tools/check_draw_order.py --self-test   # the check on snippets whose verdict is known
+    tools/check_draw_order.py PATH...            # the check, on C++ sources
+    tools/check_draw_order.py --planted PATH...  # the same sources and two statements that
+                                                 # must be reported, and nothing else
+    tools/check_draw_order.py --self-test        # the check on snippets whose verdict is known
+
+PATH: a file, or a directory, which stands for its *.cpp and *.h files (not
+those of its subdirectories).
 
 The inputs of the tests come from deterministic streams (the class Rng of
 tests/generators.h), and tests/generators.h states the rule that keeps them
@@ -21,15 +26,21 @@ differed on a hosted runner, the first by a reviewer reading every draw.
 This script reads for the reviewer.
 
 WHAT A DRAW IS. In the files given:
-  - a call of a member function of Rng (`.u64(`, `.below(`, `.range(`,
+  - a call of a member function of a stream class, Rng or the Random of
+    tests/search_filter_extremes.cpp (`.u64(`, `.below(`, `.range(`,
     `.coin(`, `.unit(`, `.symmetric(`, `.with_exponent(`,
-    `.with_exponent_short(`), on any object;
+    `.with_exponent_short(`, `.next(`), on any object;
   - a call that is handed a stream: one of its arguments names a variable
-    declared as an Rng (`f(r, 3)`, `family.fn(rng, one)`, `g(rng_[pred])`);
+    declared as an Rng or a Random (`f(r, 3)`, `family.fn(rng, one)`,
+    `g(rng_[pred])`), in the same file or in a file given that it includes
+    (the `r` of another file may be a point here);
   - a call, by name, of a function or a named lambda defined in the files
-    whose body makes a draw (found to a fixed point).
+    whose body makes a draw (found to a fixed point, over all the files: two
+    functions of one name in two files count as one).
 A draw made any other way is not seen: through a callback that is handed no
-stream, or in a function defined in a file that was not given.
+stream, in a function defined in a file that was not given, or from a
+generator that is not one of the two classes (the triangulator of
+tests/delaunay.cpp steps a counter of its own, in a statement of its own).
 
 WHAT IS REPORTED. Two draws in one statement, unless what stands between
 them fixes their order or excludes one of them:
@@ -54,14 +65,25 @@ a `;` inside brackets, brackets that do not match) is reported and fails
 the check. Nothing is skipped. A report that is wrong about the language is
 answered by writing two statements.
 
-Exit status: 0 nothing to report, 1 a report or a file that cannot be read,
-2 usage.
+--planted is the negative control of a check on many files: the same files
+are read, and with them a source that is made up here and that draws twice
+in the arguments of one call and hands one stream to two operands of a sum.
+It passes if exactly those two statements are reported: the check, on these
+files, can fail, and nothing else in them is reported.
+
+Exit status: 0 nothing to report (--planted: the two planted statements
+and nothing else), 1 a report or a file that cannot be read, 2 usage.
 """
+import os
 import re
 import sys
 
+# The classes whose objects are streams, and their member functions that draw:
+# Rng (tests/generators.h) and Random (tests/search_filter_extremes.cpp).
+STREAM_TYPES = {"Rng", "Random"}
 RNG_METHODS = {"u64", "below", "range", "coin", "unit", "symmetric", "with_exponent",
-               "with_exponent_short"}
+               "with_exponent_short", "next"}
+ACCESS = {"public", "private", "protected"}
 CONTROL = {"if", "while", "for", "switch"}
 SCOPES = {"struct", "class", "namespace", "enum", "union", "extern"}
 # Tokens after which `{` opens a list of statements, not a list of values.
@@ -229,18 +251,43 @@ class Parser:
             return last.kind in ("(", "[")
         if last.text in BLOCK_AFTER:
             return True
+        if Parser.before_return_type(items) is not None:
+            return True
         # `struct Name {`, `enum class Name {`, `namespace {`, `extern "C" {`, and
-        # the same behind `template <...>`; not `struct Name name = {`.
+        # the same behind `template <...>` or behind `private:` in a class;
+        # not `struct Name name = {`.
         words = [item.text for item in items if isinstance(item, Token)]
+        if len(words) > 2 and words[0] in ACCESS and words[1] == ":":
+            words = words[2:]
         scope = words[0] in SCOPES or (words[0] == "template" and bool(SCOPES & set(words)))
         return scope and "=" not in words
+
+    @staticmethod
+    def before_return_type(items):
+        """If these items end with the return type of a lambda or a function, `(...) -> Type`
+        (also `(...) mutable -> Type`), the items in front of the `->`; otherwise None. The
+        type is names, `::`, `*`, `&` and `const`, as in `-> Z` and `-> std::uint32_t*`."""
+        back = len(items)
+        while back > 0 and isinstance(items[back - 1], Token) and (
+                items[back - 1].kind == "name" or items[back - 1].text in ("::", "*", "&")):
+            back -= 1
+        if back == len(items) or back < 2 or not (
+                isinstance(items[back - 1], Token) and items[back - 1].text == "->"):
+            return None
+        before = [item for item in items[:back - 1]
+                  if not (isinstance(item, Token) and item.text in ("mutable", "noexcept"))]
+        if before and isinstance(before[-1], Group) and before[-1].kind == "(":
+            return items[:back - 1]
+        return None
 
     def block(self, before):
         opening = self.peek()
         self.position += 1
         block = Group("block", opening.line)
-        # `[...] {`, `[...](...) {`, `[...](...) mutable {`: the body of a lambda.
-        before = [item for item in before
+        # `[...] {`, `[...](...) {`, `[...](...) mutable {`, `[...](...) -> Type {`: the body
+        # of a lambda.
+        typed = self.before_return_type(before)
+        before = [item for item in (before if typed is None else typed)
                   if not (isinstance(item, Token) and item.text in ("mutable", "noexcept"))]
         kinds = [item.kind if isinstance(item, Group) else None for item in before[-2:]]
         block.is_lambda = kinds[-1:] == ["["] or kinds == ["[", "("]
@@ -266,7 +313,8 @@ class Parser:
             elif token.text == "{":
                 last = group.items[-1] if group.items else None
                 if (isinstance(last, Group) and last.kind in ("(", "[")) or (
-                        isinstance(last, Token) and last.text in ("mutable", "noexcept")):
+                        isinstance(last, Token) and last.text in ("mutable", "noexcept")) or (
+                        self.before_return_type(group.items) is not None):
                     group.items.append(self.block(group.items))
                 else:
                     group.items.append(self.group("{", "}"))
@@ -279,10 +327,11 @@ class Parser:
 
 
 def stream_names(tokens):
-    """The variables declared as an Rng: `Rng& r`, `Rng rng(seed)`, `std::vector<Rng> rng_`."""
+    """The variables declared as a stream: `Rng& r`, `Rng rng(seed)`, `std::vector<Rng> rng_`,
+    `Random& random`."""
     names = set()
     for index, token in enumerate(tokens):
-        if token.text != "Rng":
+        if token.text not in STREAM_TYPES:
             continue
         following = index + 1
         while following < len(tokens) and tokens[following].text in ("&", "*", ">", "const"):
@@ -306,21 +355,41 @@ def elements(items):
     return parts + [part]
 
 
+INCLUDE = re.compile(r'(?m)^[ \t]*#[ \t]*include[ \t]*"([^"]+)"')
+
+
 class Checker:
     def __init__(self):
         self.files = []  # (path, statements of the file, source lines)
+        self.declared = []  # per file: the stream names it declares, the files it includes
         self.streams, self.drawing = set(), set()
 
     def read(self, path, text):
         tokens = tokens_of(text)
-        self.streams |= stream_names(tokens)
+        self.declared.append((stream_names(tokens),
+                              {name.replace("\\", "/").split("/")[-1]
+                               for name in INCLUDE.findall(text)}))
         self.files.append((path, Parser(tokens).statements(None), text.split("\n")))
+
+    def streams_of(self, index):
+        """The names that are streams in the file with this index: those it declares and
+        those declared in the files given that it includes, directly or not (a name that is
+        a stream in an unrelated file may be a point or a row here)."""
+        names = {path.replace("\\", "/").split("/")[-1]: number
+                 for number, (path, _, _) in enumerate(self.files)}
+        seen, queue = {index}, [index]
+        while queue:
+            for name in self.declared[queue.pop()][1]:
+                if name in names and names[name] not in seen:
+                    seen.add(names[name])
+                    queue.append(names[name])
+        return set().union(*(self.declared[number][0] for number in seen))
 
     # -- what a draw is ------------------------------------------------------
 
     def hands_a_stream(self, group):
         for part in elements(group.items):
-            if any(isinstance(item, Token) and item.text == "Rng" for item in part):
+            if any(isinstance(item, Token) and item.text in STREAM_TYPES for item in part):
                 continue  # a parameter of a declaration, not an argument
             for index, item in enumerate(part):
                 if not isinstance(item, Token) or item.text not in self.streams:
@@ -394,8 +463,8 @@ class Checker:
                     yield from self.every_statement(group.statements)
 
     def definitions(self):
-        """(name, body) of every function and every named lambda of the files."""
-        for _, statements, _ in self.files:
+        """(name, body, index of its file) of every function and every named lambda."""
+        for number, (_, statements, _) in enumerate(self.files):
             for statement in self.every_statement(statements):
                 for index, item in enumerate(statement):
                     if not isinstance(item, Group) or item.kind != "block":
@@ -417,14 +486,16 @@ class Checker:
                         back -= 1
                     name = statement[back]
                     if isinstance(name, Token) and name.kind == "name" and name.text not in KEYWORDS:
-                        yield name.text, item.statements
+                        yield name.text, item.statements, number
 
     def find_drawing_functions(self):
         definitions = list(self.definitions())
+        streams = [self.streams_of(number) for number in range(len(self.files))]
         changed = True
         while changed:
             changed = False
-            for name, body in definitions:
+            for name, body, number in definitions:
+                self.streams = streams[number]
                 if name not in self.drawing and self.body_draws(body):
                     self.drawing.add(name)
                     changed = True
@@ -468,7 +539,8 @@ class Checker:
         """The reports: (path, line, text)."""
         self.find_drawing_functions()
         reports = []
-        for path, statements, lines in self.files:
+        for number, (path, statements, lines) in enumerate(self.files):
+            self.streams = self.streams_of(number)
             for statement in self.every_statement(statements):
                 draws = self.draws(statement)
                 for i, first in enumerate(draws):
@@ -483,8 +555,34 @@ class Checker:
         return reports
 
 
-def check_files(paths):
+# What --planted adds to the files: two statements that must be reported.
+PLANTED_PATH = "(planted by --planted)"
+PLANTED_SOURCE = """
+double planted_scale(Rng& planted_stream) {
+  return std::ldexp(planted_stream.unit(), planted_stream.range(0, 20));
+}
+double planted_sum(Rng& planted_stream) {
+  return planted_first(planted_stream) + planted_second(planted_stream);
+}
+"""
+PLANTED_REPORTS = [(PLANTED_PATH, 3, ARGUMENTS), (PLANTED_PATH, 6, OPERANDS)]
+
+
+def sources_of(paths):
+    """The files named, and the *.cpp and *.h files of the directories named, in order."""
+    files = []
+    for path in paths:
+        if os.path.isdir(path):
+            files += [os.path.join(path, name) for name in sorted(os.listdir(path))
+                      if name.endswith((".cpp", ".h")) and os.path.isfile(os.path.join(path, name))]
+        else:
+            files.append(path)
+    return files
+
+
+def check_files(paths, planted=False):
     checker = Checker()
+    paths = sources_of(paths)
     for path in paths:
         try:
             with open(path, encoding="utf-8") as source:
@@ -492,14 +590,31 @@ def check_files(paths):
         except (OSError, UnicodeDecodeError, Unreadable) as error:
             print("%s: cannot be read: %s" % (path, error))
             return 1
+    if planted:
+        checker.read(PLANTED_PATH, PLANTED_SOURCE)
     reports = checker.check()
+    if planted:
+        found = [(path, line, text.split("): ", 1)[1].split("\n")[0]) for path, line, text in reports]
+        for path, line, text in reports:
+            print("%s:%d: %s" % (path, line, text))
+        if found == PLANTED_REPORTS:
+            print("PASS (negative control): in %d files and two planted statements, the two "
+                  "planted statements are reported and nothing else" % len(paths))
+            return 0
+        print("FAIL (negative control): the reports are not exactly those of the two planted "
+              "statements")
+        return 1
     for path, line, text in reports:
         print("%s:%d: %s" % (path, line, text))
     statements = sum(1 for _, s, _ in checker.files for _ in checker.every_statement(s))
-    draws = sum(len(checker.draws(statement)) for _, s, _ in checker.files
-                for statement in checker.every_statement(s))
+    draws, streams = 0, set()
+    for number, (_, file_statements, _) in enumerate(checker.files):
+        checker.streams = checker.streams_of(number)
+        streams |= checker.streams
+        draws += sum(len(checker.draws(statement))
+                     for statement in checker.every_statement(file_statements))
     print("%d files, %d statements, %d draws; streams: %s; functions and lambdas whose body "
-          "draws: %s" % (len(paths), statements, draws, ", ".join(sorted(checker.streams)) or "none",
+          "draws: %s" % (len(paths), statements, draws, ", ".join(sorted(streams)) or "none",
                          ", ".join(sorted(checker.drawing)) or "none"))
     if reports:
         print("FAIL: %d pairs of draws in an order that the compiler chooses, or that this check "
@@ -525,6 +640,13 @@ void draw_all(Rng& r, Pred pred, const Style& style, double* c);
 double short_value(Rng& r, int e) { return std::ldexp(static_cast<double>(1 + 2 * r.below(3)), e); }
 struct Driver { std::vector<Rng> rng_; int next(); };
 int Driver::next() { return static_cast<int>(rng_[0].below(3)); }
+int pick(Rng& r, const int* values, int count);
+void extreme_case(Rng& r, Pred pred, int W, int low, std::uint64_t pattern, int anchor, bool mix,
+                  double* c);
+struct Random { std::uint64_t state; std::uint64_t next(); std::uint64_t below(std::uint64_t n); };
+double random_significand(Random& random) {
+  return 1.0 + static_cast<double>(random.next() >> 12) * 0x1p-52;
+}
 """
 
 # Each must be reported once, with this reason.
@@ -560,6 +682,44 @@ MUST_BE_REPORTED = [
     ("visit(r.below(2), [&](int x) { use(x); }, r.below(3));", ARGUMENTS),
     # Not read, hence reported: the comma may be one of a template's arguments.
     ("const int i = r.below(2) + std::max<int, long>(1, r.below(3));", NOT_READ),
+    # The statements that stood in tests/test_integer_stage.cpp and in
+    # tests/test_input_domain.cpp until this check was run on them: draws in
+    # two arguments of one call (in the last of them, in three: three pairs),
+    # and a draw on each side of an assignment.
+    ("x[i] = r.below(8) == 0 ? 0.0 : std::ldexp(r.with_exponent(0), base + r.range(0, 20));",
+     ARGUMENTS),
+    ("for (long i = 0; i < budget; i++) run(r.u64(), static_cast<int>(r.below(count)), false);",
+     ARGUMENTS),
+    ("extreme_case(r, pred, W, r.range(-60, 60), r.u64(), static_cast<int>(r.below(n)),\n"
+     "             i % 2 == 1, c);", ARGUMENTS, 3),
+    ("c[r.below(NUM_COORDS[p])] = bads[r.below(4)];", ASSIGNMENT),
+    ("for (int k = 0; k < repeats; k++) c[r.below(NUM_COORDS[p])] = c[r.below(NUM_COORDS[p])];",
+     ASSIGNMENT),
+    # Two declarators and a comma operator next to the arguments of a
+    # template: not read, hence reported (their order is fixed).
+    ("const stage::Int<N> a = random_int<N>(r, headroom), b = random_int<N>(r, headroom);",
+     NOT_READ),
+    ("test_add_sub<1>(r, 2000), test_add_sub<2>(r, 2000);", NOT_READ),
+    # Those of tests/search_filter_extremes.cpp, whose stream is a Random,
+    # and of the mutator of the fuzz target (tests/fuzz/fuzz_case.cpp).
+    ("const int exponent = kind < 2   ? -54 + static_cast<int>(random.below(3))\n"
+     "                     : kind < 3 ? -28 + static_cast<int>(random.below(3))\n"
+     "                                : -54 - static_cast<int>(random.below(20)) +\n"
+     "                                      static_cast<int>(random.below(47));", OPERANDS),
+    ("const std::int64_t steps = static_cast<std::int64_t>(1 + random.below(3))\n"
+     "                           << random.below(30);", OPERANDS),
+    ("const double product = random_significand(random) * random_significand(random);", OPERANDS),
+    ("const std::uint64_t mixed = random.next() ^ random.next();", OPERANDS),
+    ("if (r.coin()) return pick(r, PLACES, sizeof PLACES / sizeof *PLACES) + r.range(-2, 2);",
+     OPERANDS),
+    ("const int edits = 1 + (r.below(4) == 0 ? 1 : 0) + (r.below(16) == 0 ? 1 : 0);", OPERANDS),
+    # In the body of a lambda that names its return type, alone and among
+    # the arguments of a call, and in a member function of a class that is
+    # nested behind an access specifier.
+    ("auto pick_two = [&](int kind) -> int { return r.below(4) + r.below(kind); };", OPERANDS),
+    ("visit([&](int x) -> double { return r.unit() * r.unit(); });", OPERANDS),
+    ("struct Outer {\n private:\n  struct Inner {\n    int a, b;\n"
+     "    int both(Rng& q) { return f(q.below(2), q.below(3)); }\n  };\n};", ARGUMENTS),
 ]
 
 # None of these may be reported: the order is fixed, or one draw excludes the
@@ -597,6 +757,36 @@ MUST_PASS = [
     "std::printf(\"r.below(2) + r.below(3) '\\n\");\nconst char quote = '\"';\n"
     "const int k = r.below(2);",
     "const double big = 0x1.8p+3 + 1'000 + r.unit();",
+    # The statements above as they are written now.
+    "if (r.below(8) == 0) {\n  x[i] = 0.0;\n  continue;\n}\n"
+    "const double significand = r.with_exponent(0);\nconst int exponent = base + r.range(0, 20);\n"
+    "x[i] = std::ldexp(significand, exponent);",
+    "for (long i = 0; i < budget; i++) {\n  const std::uint64_t pattern = r.u64();\n"
+    "  const int anchor = static_cast<int>(r.below(count));\n  run(pattern, anchor, false);\n}",
+    "const int low = r.range(-60, 60);\nconst std::uint64_t pattern = r.u64();\n"
+    "const int anchor = static_cast<int>(r.below(n));\n"
+    "extreme_case(r, pred, W, low, pattern, anchor, i % 2 == 1, c);",
+    "const double bad = bads[r.below(4)];\nc[r.below(NUM_COORDS[p])] = bad;",
+    "const std::uint64_t from = r.below(NUM_COORDS[p]);\n"
+    "const std::uint64_t to = r.below(NUM_COORDS[p]);\nc[to] = c[from];",
+    "const stage::Int<N> a = random_int<N>(r, headroom);\n"
+    "const stage::Int<N> b = random_int<N>(r, headroom);",
+    "test_add_sub<1>(r, 2000);\ntest_add_sub<2>(r, 2000);",
+    "const int down = static_cast<int>(random.below(20));\n"
+    "const int up = static_cast<int>(random.below(47));\nexponent = -54 - down + up;",
+    "const std::int64_t unit = static_cast<std::int64_t>(1 + random.below(3));\n"
+    "const std::int64_t steps = unit << random.below(30);",
+    "const double size = std::ldexp(largest, exponent) * random_significand(random);\n"
+    "coordinate = (random.coin() ? size : -size) + origin;",
+    "if (r.coin()) {\n  const int place = pick(r, PLACES, sizeof PLACES / sizeof *PLACES);\n"
+    "  return place + r.range(-2, 2);\n}",
+    "int edits = 1;\nif (r.below(4) == 0) edits++;\nif (r.below(16) == 0) edits++;",
+    # A lambda that names its return type, with one draw, called once; and
+    # a nested class behind an access specifier, without a draw.
+    "auto table = [&](long g, long first) -> std::uint32_t* {\n"
+    "  return base + r.below(g) + first;\n};\nuse(table(3, 4));",
+    "struct Outer {\n private:\n  struct Inner {\n    int a, b;\n  };\n  Inner inner;\n};\n"
+    "const int k = r.below(2);",
 ]
 
 
@@ -606,17 +796,53 @@ def reports_of(snippet):
     return [text for _, _, text in checker.check()]
 
 
+# Several files at once. A name is a stream where it is declared as one and in
+# the files that include that file: the `r` of one file is a point in another.
+# Each entry: the files, and the reasons of the reports that must be made.
+FILES = [
+    ({"stream.cpp": "void f(Rng& r) { use(r.below(2)); }\n",
+      "points.cpp": "bool same(const double* p, const double* q, const double* r) {\n"
+                    "  return orient2d(p, q, r) == shewchuk_orient2d(p, q, r);\n}\n"}, []),
+    ({"holder.h": "struct Holder { Rng rng_; int two(); };\n",
+      "holder.cpp": "#include \"holder.h\"\n"
+                    "int Holder::two() { return first(rng_) + second(rng_); }\n",
+      "other.cpp": "int two(int rng_) { return first(rng_) + second(rng_); }\n"}, [OPERANDS]),
+    # A function whose body draws is known by its name in every file.
+    ({"draws.cpp": "int roll(Rng& r) { return static_cast<int>(r.below(6)); }\n",
+      "calls.cpp": "int twice() { return roll() - roll(); }\n"}, [OPERANDS]),
+    # The other stream class, Random, and its next(): handed to two calls of
+    # a function that is only declared, and drawn from twice.
+    ({"search.cpp": "struct Random { std::uint64_t state; std::uint64_t next(); };\n"
+                    "double significand(Random& random);\n"
+                    "double two(Random& random) {\n"
+                    "  return significand(random) * significand(random);\n}\n"
+                    "std::uint64_t mixed(Random& random) {\n"
+                    "  return random.next() ^ random.next();\n}\n"}, [OPERANDS, OPERANDS]),
+]
+
+
 def self_test():
     failures = 0
-    for snippet, reason in MUST_BE_REPORTED:
+    for snippet, reason, *count in MUST_BE_REPORTED:
         try:
             reports = reports_of(snippet)
         except Unreadable as error:
             reports = ["cannot be read: %s" % error]
-        if len(reports) != 1 or (": " + reason + "\n") not in reports[0]:
+        if len(reports) != (count[0] if count else 1) or not all(
+                (": " + reason + "\n") in report for report in reports):
             failures += 1
             print("NOT REPORTED AS EXPECTED (%s):\n    %s\n  the reports: %s" %
                   (reason, snippet.replace("\n", "\n    "), reports or "none"))
+    for files, reasons in FILES:
+        checker = Checker()
+        for name, text in files.items():
+            checker.read(name, text)
+        reports = [text for _, _, text in checker.check()]
+        if len(reports) != len(reasons) or not all(
+                (": " + reason + "\n") in report for reason, report in zip(reasons, reports)):
+            failures += 1
+            print("NOT AS EXPECTED, the files %s:\n  the reports: %s" %
+                  (", ".join(files), reports or "none"))
     for snippet in MUST_PASS:
         try:
             reports = reports_of(snippet)
@@ -634,8 +860,9 @@ def self_test():
             continue
         failures += 1
         print("READ, AND CANNOT BE:\n    %s" % snippet)
-    print("%d snippets that must be reported, %d that must not, 3 that cannot be read: %s" %
-          (len(MUST_BE_REPORTED), len(MUST_PASS),
+    print("%d snippets that must be reported, %d that must not, 3 that cannot be read, %d sets "
+          "of files: %s" %
+          (len(MUST_BE_REPORTED), len(MUST_PASS), len(FILES),
            "all as expected" if not failures else "%d NOT as expected" % failures))
     print("PASS" if not failures else "FAIL")
     return 1 if failures else 0
@@ -644,10 +871,13 @@ def self_test():
 def main(arguments):
     if arguments == ["--self-test"]:
         return self_test()
+    planted = arguments[:1] == ["--planted"]
+    if planted:
+        arguments = arguments[1:]
     if not arguments or any(argument.startswith("-") for argument in arguments):
         print(__doc__)
         return 2
-    return check_files(arguments)
+    return check_files(arguments, planted)
 
 
 if __name__ == "__main__":
