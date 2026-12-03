@@ -309,7 +309,8 @@ jobs:
       # them the project's floating-point options (the step fails if it finds
       # no command with them).
       - name: Compile command of the library
-        run: grep -o '"command": "[^"]*-fprofile-instr-generate -fcoverage-mapping[^"]* -o [^" ]*CMakeFiles/shewchuk_predicates.dir/predicates.cpp.o [^"]*"' build/compile_commands.json
+        run: |
+          grep -o '"command": "[^"]*-fprofile-instr-generate -fcoverage-mapping -fno-fast-math -ffp-contract=off -o [^" ]*CMakeFiles/shewchuk_predicates.dir/predicates.cpp.o [^"]*"' build/compile_commands.json
       - name: Build
         run: cmake --build build -j 4
       - name: The quick tier executes everything that is not on the list, and nothing that is
