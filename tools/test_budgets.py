@@ -214,6 +214,43 @@ class Assembly(unittest.TestCase):
         self.assertEqual(scan["address_taken"], [("entry", "_ZL5otheri")])
 
 
+    JUMPS = """
+entry:
+	adrp	x9, lJTI0_0@PAGE
+	add	x9, x9, lJTI0_0@PAGEOFF
+	ldrb	w11, [x9, x8]
+	add	x10, x10, x11, lsl #2
+	br	x10
+LBB0_2:
+	ret
+tail:
+	cbz	x0, LBB1_2
+	mov	x8, x0
+	ldp	x29, x30, [sp], #16
+	br	x8
+LBB1_2:
+	ret
+"""
+
+    def test_a_jump_through_a_register_is_a_table_or_a_tail_call(self):
+        # clang names its jump tables: the jump in `entry` goes through one,
+        # the one in `tail` is a tail call through a pointer.
+        scan = budgets.scan_assembly(self.JUMPS, "arm64", {"entry", "tail"}, set(),
+                                     underscore=False, tables_are_named=True)
+        self.assertEqual(scan["indirect_jumps"], 1)
+        self.assertEqual(scan["indirect_calls"], [("tail", "br x8")])
+        # GCC's assembly does not say which is which: its record of calls does.
+        scan = budgets.scan_assembly(self.JUMPS, "arm64", {"entry", "tail"}, set(),
+                                     underscore=False)
+        self.assertEqual(scan["indirect_jumps"], 2)
+        self.assertEqual(scan["indirect_calls"], [])
+
+    def test_the_table_jump_of_x86_with_control_flow_protection(self):
+        text = "entry:\n\tleaq\t.L4(%rip), %rdx\n\tnotrack jmp\t*%rax\n\tret\n"
+        scan = budgets.scan_assembly(text, "x86-64", {"entry"}, set(), underscore=False)
+        self.assertEqual((scan["indirect_jumps"], scan["indirect_calls"]), (1, []))
+
+
 class Chains(unittest.TestCase):
     FRAMES = {"a": 16, "b": 100, "c": 4000, "d": 8, "r": 8, "s": 8}
 
@@ -536,7 +573,8 @@ class Record(unittest.TestCase):
 # --- The control: a real measurement of tests/budgets/control.cpp ----------------
 
 EXPORTED = ["shewchuk_budget_control_address", "shewchuk_budget_control_entry",
-            "shewchuk_budget_control_recursion", "shewchuk_budget_control_through_pointer"]
+            "shewchuk_budget_control_recursion", "shewchuk_budget_control_switch",
+            "shewchuk_budget_control_tail", "shewchuk_budget_control_through_pointer"]
 PLANTED = 100000
 
 
@@ -565,7 +603,7 @@ def control(manifest_path):
         print(f"SKIPPED: frames are not measured in this build: {frames.get('reason')}")
         return budgets.EXIT_SKIPPED
     check(made["exported"] == EXPORTED and not made["exported_data"],
-          f"the exported functions are the four of the control: {made['exported']}"
+          f"the exported functions are the six of the control: {made['exported']}"
           + (f", and objects: {made['exported_data']}" if made["exported_data"] else ""))
     check(made["code"]["total"] > 0, f"code: {made['code']['total']} bytes")
     print(f"frames: {frames['source']}")
@@ -621,14 +659,21 @@ def control(manifest_path):
     else:
         check("a call through a pointer in shewchuk_budget_control_through_pointer" in problems,
               "the call through a pointer is found")
+        check("a call through a pointer in shewchuk_budget_control_tail" in problems,
+              "and so is the tail call through a pointer, in the assembly a jump through a "
+              "register")
+    check("shewchuk_budget_control_switch" not in problems,
+          f"a switch is no call through a pointer ({frames['indirect_jumps']} of its jumps "
+          "go through a table in this build)")
     check(f"the address of {other} is taken" in problems, "the address taken is found")
     check("recursion: " in problems and even in problems and odd in problems,
           "the recursion is found")
     check("shewchuk_budget_control_recursion" not in frames["chain"],
           "and the function that reaches it has no chain")
-    # through_pointer: one finding; address: the call through `pointer` and the
-    # address in data; recursion: one. (MSVC: no calls through pointers.)
-    expected = 2 if made["configuration"]["family"] == "msvc" else 4
+    # through_pointer and tail: one finding each; address: the call through
+    # `pointer` and the address in data; recursion: one. (MSVC: no calls
+    # through pointers.)
+    expected = 2 if made["configuration"]["family"] == "msvc" else 5
     if optimized:
         check(len(findings) == expected, f"the planted findings and no other: {len(findings)}")
     else:

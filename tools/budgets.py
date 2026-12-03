@@ -411,25 +411,33 @@ JUMPS_ARM = {"b", "cbz", "cbnz", "tbz", "tbnz"}
 REGISTER = re.compile(r"^(?:[xw]\d+|[re]?[abcd]x|[re]?[sd]i|[re]?[sb]p|r\d+d?)$")
 
 
-def scan_assembly(text, arch, functions, external, underscore):
+def scan_assembly(text, arch, functions, external, underscore, tables_are_named=False):
     """Who refers to whom in one translation unit's assembly.
 
     functions: the symbols with a stack-usage record; external: the symbols
     the object leaves undefined. Returns a dictionary:
       edges           {function: {target: "call" | "jump" | "address"}}; a
                       target is a function or an external symbol
-      indirect_calls  [(function, instruction)] that no load of a known symbol
-                      into the called register explains
-      indirect_jumps  how many jumps through a register or memory
+      indirect_calls  [(function, instruction)]: calls through a register or
+                      memory that no load of a known symbol into the register
+                      explains; with tables_are_named also such jumps, unless
+                      one of the eight instructions before names a jump table
+      indirect_jumps  how many other jumps through a register or memory
       address_taken   [(where, function)]: a function named by something that
                       is not a call or a jump to it, or by data
       seen            the functions whose label was found
+
+    A jump through a register is the dispatch of a `switch` through a table,
+    or a tail call through a pointer. clang names its tables (a label with
+    JTI in it), so the two can be told apart there (tables_are_named). GCC's
+    assembly does not say; its own record of calls does, and analyze_frames()
+    reads that.
     """
     comment = re.compile(r"//|;" if arch == "arm64" else r"#")
     edges = {name: {} for name in functions}
     result = {"edges": edges, "indirect_calls": [], "indirect_jumps": 0, "address_taken": [],
               "seen": set()}
-    current, loaded = None, {}
+    current, loaded, recent = None, {}, []
 
     def symbol(token):
         if underscore and token.startswith("_"):
@@ -445,6 +453,8 @@ def scan_assembly(text, arch, functions, external, underscore):
             name = symbol(label.group(1))
             whole = without_cold_suffix(name)
             if whole in functions:
+                if whole != current:
+                    recent = []
                 current = whole
                 result["seen"].add(whole)
                 loaded = {}
@@ -455,6 +465,10 @@ def scan_assembly(text, arch, functions, external, underscore):
                 continue
         words = line.split(None, 1)
         mnemonic, operands = words[0].lower(), words[1] if len(words) > 1 else ""
+        if mnemonic == "notrack":     # x86 with CET: the dispatch of a switch through a table
+            result["indirect_jumps"] += 1
+            loaded = {}
+            continue
         tokens = [symbol(token) for token in TOKEN.findall(operands)]
         named = [without_cold_suffix(token) for token in tokens]
         if mnemonic.startswith("."):
@@ -492,11 +506,19 @@ def scan_assembly(text, arch, functions, external, underscore):
             loaded = {}
             continue
         if indirect_jump:
-            result["indirect_jumps"] += 1
-            for name in targets:
+            explained = targets or [loaded[r] for r in registers[:1] if r in loaded]
+            through_table = any("JTI" in token for earlier in recent[-8:] for token in earlier) \
+                or any(token.startswith((".L", "L")) and not REGISTER.match(token)
+                       for token in TOKEN.findall(operands))
+            for name in explained:
                 edges[current].setdefault(name, "jump")
+            if tables_are_named and not explained and not through_table:
+                result["indirect_calls"].append((current, " ".join(line.split())))
+            elif not explained:
+                result["indirect_jumps"] += 1
             loaded = {}
             continue
+        recent.append(TOKEN.findall(operands))
         for name, token in zip(named, tokens):
             if name not in functions and token not in external:
                 continue
@@ -715,7 +737,8 @@ def analyze_frames(members, records, assembly, family):
                                 "function of the shipped object")
             with open(assembly[stem], encoding="utf-8", errors="replace") as file:
                 scan = scan_assembly(file.read(), arch, set(recorded), undefined,
-                                     underscore=parsed["format"] == "macho")
+                                     underscore=parsed["format"] == "macho",
+                                     tables_are_named=family != "gcc")
             for name in sorted(set(recorded) - scan["seen"]):
                 problems.append(f"{stem}: the assembly output has no label for {name}")
             if compiler_edges is not None:
@@ -723,7 +746,13 @@ def analyze_frames(members, records, assembly, family):
                 for caller, callee in sorted(compiler_edges):
                     caller, callee = without_cold_suffix(caller), without_cold_suffix(callee)
                     if callee == "__indirect_call":
-                        continue      # reported from the assembly, below
+                        # Also a tail call, which the assembly shows as a jump
+                        # through a register like the dispatch of a switch.
+                        if caller in scan["edges"] and caller not in {
+                                function for function, _ in scan["indirect_calls"]}:
+                            scan["indirect_calls"].append(
+                                (caller, "recorded by GCC; in the assembly a jump"))
+                        continue
                     if caller in scan["edges"] and caller != callee and \
                             callee not in scan["edges"][caller]:
                         problems.append(f"{stem}: GCC records a call from {caller} to {callee} "

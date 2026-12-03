@@ -8,6 +8,9 @@ committed files only:
   budgets-history   tools/budgets.json, "history": the old revisions measured
                     with one compiler (tools/budgets.py history), and the
                     row of today from that compiler's configuration
+  budgets-versions  tools/budgets.json, "versions": one experiment, the same
+                    source built with the compiler versions of three runner
+                    images
   budgets-worst     bench/results: the most expensive row of each predicate
                     in the standard suite, library and 1996 code
   budgets-consumer  (docs/building.md) code size and the stack a call can
@@ -212,6 +215,40 @@ def history(file):
     return "\n".join(lines) + "\n"
 
 
+def versions(file):
+    recorded = file["versions"]
+    lines = [f"From {recorded['source']}; bytes.", "",
+             "| target | compiler | image | code | largest frame | own frame of `insphere` | "
+             "chain below " + " | ".join(f"`{name}`" for name in PREDICATES) + " |",
+             "|---|---|---|--:|--:|--:|" + "--:|" * len(PREDICATES)]
+    for row in recorded["rows"]:
+        lines.append(f"| `{row['target']}` | {row['compiler']} | {row['image']} | "
+                     f"{number(row['code'])} | {number(row['largest_frame'])} | "
+                     f"{number(row['entry']['insphere'])} | "
+                     + " | ".join(number(row["chain"][name]) for name in PREDICATES) + " |")
+    # Two versions of one major release on one target: what an update of an
+    # image is, as long as the major version stays.
+    pairs, largest = [], 0.0
+    for first in recorded["rows"]:
+        for second in recorded["rows"]:
+            a, b = first["compiler"].rsplit(" ", 1), second["compiler"].rsplit(" ", 1)
+            if first["target"] == second["target"] and a[0] == b[0] and a[1] < b[1] \
+                    and a[1].split(".")[0] == b[1].split(".")[0]:
+                change = abs(second["code"] - first["code"]) / first["code"]
+                largest = max(largest, change)
+                frames = all(first[kind] == second[kind]
+                             for kind in ("largest_frame", "entry", "chain"))
+                pairs.append(f"{first['compiler']} and {b[1]}: code {number(first['code'])} and "
+                             f"{number(second['code'])}, "
+                             + ("every frame and chain the same" if frames
+                                else "frames or chains differ"))
+    if pairs:
+        lines += ["", "Two versions of one major release, on one target: "
+                  + "; ".join(pairs) + f". The largest difference in code is "
+                  f"{100 * largest:.2f}%."]
+    return "\n".join(lines) + "\n"
+
+
 def load_results(kind, compiler):
     path = os.path.join(RESULTS, f"{kind}-{MACHINE}-{compiler}.json")
     if not os.path.isfile(path):
@@ -271,7 +308,7 @@ def consumer(file):
 
 
 BLOCKS = [(budgets.REPORT_FILE, {"budgets-today": today, "budgets-history": history,
-                                 "budgets-worst": worst}),
+                                 "budgets-versions": versions, "budgets-worst": worst}),
           (budgets.BUILDING_FILE, {"budgets-consumer": consumer})]
 
 

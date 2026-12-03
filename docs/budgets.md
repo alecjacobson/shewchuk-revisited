@@ -54,7 +54,11 @@ x86-64, 4 on 32-bit x86 and 0 on arm64 with either compiler, which
 names functions as they are declared, which does not tell two clones of one
 function apart; `-fcallgraph-info=su` (GCC 10) names them by their symbols
 and also lists the calls GCC knows of, which the tool requires to be among
-the calls it reads from the assembly.
+the calls it reads from the assembly. Where a function also moves the stack
+pointer in its body by an amount known at compile time (arguments pushed on
+32-bit x86, a frame realigned for wider vectors), GCC says so and gives a
+bound for the whole; that bound is the number used. A frame with no bound,
+as an `alloca` gives, fails the gate.
 
 **What a chain is, and when it is a bound.** The call graph has an edge
 wherever the code of one function names another function: a call, a jump (a
@@ -68,6 +72,15 @@ pointer and takes the address of none of its functions. The tool checks all
 three, and each fails the gate. (A call through a register that was loaded
 with the address of a named symbol in the same block counts as a call of
 that symbol: Apple clang calls its stack probe `___chkstk_darwin` that way.)
+
+A tail call through a pointer is a jump through a register in the assembly,
+and so is the dispatch of a `switch` through a table. clang names its tables
+(labels with `JTI` in them), so a jump through a register with no such label
+in the eight instructions before it is taken for a call through a pointer.
+GCC's assembly does not tell the two apart, but its record of calls does:
+it lists every call through a pointer, tail calls included, and the tool
+reports those. The library has neither kind of jump today, with any
+compiler measured.
 
 **What a chain leaves out.** The functions of the C library that the code
 calls: `memset` or `bzero`, the stack probes (`__chkstk`,
@@ -88,8 +101,8 @@ without unwind information is a leaf that allocates nothing. The calls come
 from the relocations of the code sections: one behind a `call` or `jmp`
 opcode is a call or a jump, any other reference to a function takes its
 address. A call through a register has no relocation, so with MSVC the tool
-cannot see one; it does see every function whose address is taken, which is
-what such a call would need.
+cannot see one; it does see every function of the library whose address is
+taken, which is what such a call would need to reach the library's own code.
 
 **The header.** The lines counted are those that are not empty, and the
 bytes are theirs with every run of white space as one space, so that the
@@ -121,7 +134,8 @@ was recorded, a budget and a floor:
   the same size;
 - the exported functions, the names the header declares and its macros must
   be **exactly** the recorded ones, and so must the header's lines and
-  bytes;
+  bytes, and the external objects the archive defines (none, except one
+  with MSVC, [below](#what-each-budget-is-for));
 - recursion, a call through a pointer, a function whose address is taken, a
   frame that is not fixed (an `alloca`), a function without a record: each
   fails, because a chain would no longer be a bound.
@@ -253,7 +267,7 @@ It also defines the external object `_Avx2WmemEnabledWeakValue` in `msvc-19/wind
 ## What each budget is for
 
 - **Code.** Speed is what the tiers of the integer stage are judged by, and
-  each one costs code: the two widest fast tiers together are about 50 KB
+  each one costs code: the two widest fast tiers together are about 52 KB
   with Apple clang. A consumer links all of it. The budget makes a tier, a
   clone or a second copy of a stage a number in the pull request that adds
   it.
@@ -274,7 +288,11 @@ It also defines the external object `_Avx2WmemEnabledWeakValue` in `msvc-19/wind
   besides its own.
 - **The exported symbols.** The library promises nine functions.
   `library.symbols` checks the count and the prefix where there is `nm`;
-  this compares the names on every platform, MSVC included.
+  this compares the names on every platform, MSVC included. There the
+  objects also define `_Avx2WmemEnabledWeakValue`, which is not the
+  library's: a header of Microsoft's C runtime defines that object in the
+  translation units that include it. It is recorded with the MSVC entries,
+  so that a second one would fail.
 
 ## How the numbers got here
 
@@ -304,11 +322,56 @@ and the guards (#60, #71) brought the code to 135 KB, and tiers 4 and 5
 
 ## Compilers and their versions
 
-The numbers of one source differ between compilers by far more than between
-two versions of one compiler, which is why an entry belongs to a compiler
-family and its major version, and why the tolerance is a few percent.
+How much of a number is the compiler's? One experiment, with the versions
+the runner images of the CI offer:
 
-<!-- The table of this section is not generated: it records one experiment. -->
+<!-- budgets-versions:begin -->
+From one run of a workflow on GitHub-hosted runners (run 47044773536, 3 December 2026) that built the library as it was on `main` at `f9b1dc1` in the Release configuration with every GCC and clang that the images ubuntu-24.04, ubuntu-26.04 and ubuntu-24.04-arm offer, the x86-64 builds with `-march=x86-64`; bytes.
+
+| target | compiler | image | code | largest frame | own frame of `insphere` | chain below `orient2d` | `orient3d` | `incircle` | `insphere` |
+|---|---|---|--:|--:|--:|--:|--:|--:|--:|
+| `linux-arm64/baseline` | GCC 12.4.0 | ubuntu-24.04-arm | 190,316 | 213,904 | 160 | 3,616 | 8,048 | 26,064 | 214,064 |
+| `linux-arm64/baseline` | GCC 13.3.0 | ubuntu-24.04-arm | 189,484 | 213,872 | 160 | 3,632 | 8,032 | 26,048 | 214,032 |
+| `linux-arm64/baseline` | GCC 14.2.0 | ubuntu-24.04-arm | 193,084 | 213,840 | 160 | 3,648 | 8,016 | 26,112 | 214,000 |
+| `linux-arm64/baseline` | clang 16.0.6 | ubuntu-24.04-arm | 154,212 | 213,984 | 213,984 | 3,552 | 7,616 | 26,400 | 233,648 |
+| `linux-arm64/baseline` | clang 17.0.6 | ubuntu-24.04-arm | 154,644 | 213,968 | 213,968 | 3,552 | 7,760 | 26,112 | 233,984 |
+| `linux-arm64/baseline` | clang 18.1.3 | ubuntu-24.04-arm | 166,600 | 214,160 | 214,160 | 3,568 | 8,016 | 26,096 | 233,840 |
+| `linux-x86-64/baseline` | GCC 12.4.0 | ubuntu-24.04 | 310,657 | 213,712 | 160 | 4,704 | 10,008 | 26,168 | 213,904 |
+| `linux-x86-64/baseline` | GCC 13.3.0 | ubuntu-24.04 | 310,717 | 213,712 | 160 | 4,128 | 8,712 | 26,168 | 213,920 |
+| `linux-x86-64/baseline` | GCC 13.4.0 | ubuntu-26.04 | 310,973 | 213,712 | 160 | 4,128 | 8,712 | 26,168 | 213,920 |
+| `linux-x86-64/baseline` | GCC 14.2.0 | ubuntu-24.04 | 301,661 | 213,760 | 160 | 4,120 | 8,656 | 26,176 | 213,960 |
+| `linux-x86-64/baseline` | GCC 14.3.0 | ubuntu-26.04 | 301,725 | 213,760 | 160 | 4,120 | 8,656 | 26,176 | 213,960 |
+| `linux-x86-64/baseline` | GCC 15.2.0 | ubuntu-26.04 | 317,937 | 213,744 | 128 | 4,120 | 8,672 | 26,192 | 213,912 |
+| `linux-x86-64/baseline` | clang 16.0.6 | ubuntu-24.04 | 208,158 | 214,048 | 214,048 | 3,800 | 7,904 | 26,440 | 233,648 |
+| `linux-x86-64/baseline` | clang 17.0.6 | ubuntu-24.04 | 208,632 | 214,032 | 214,032 | 3,784 | 8,000 | 26,440 | 233,896 |
+| `linux-x86-64/baseline` | clang 18.1.3 | ubuntu-24.04 | 210,181 | 214,016 | 214,016 | 3,704 | 7,952 | 26,472 | 233,672 |
+| `linux-x86-64/baseline` | clang 18.1.8 | ubuntu-26.04 | 210,181 | 214,016 | 214,016 | 3,704 | 7,952 | 26,472 | 233,672 |
+| `linux-x86-64/baseline` | clang 19.1.7 | ubuntu-26.04 | 209,669 | 214,032 | 214,032 | 3,688 | 7,984 | 26,472 | 233,648 |
+| `linux-x86-64/baseline` | clang 20.1.8 | ubuntu-26.04 | 206,437 | 214,080 | 214,080 | 3,752 | 7,976 | 26,440 | 233,696 |
+| `linux-x86-64/baseline` | clang 21.1.8 | ubuntu-26.04 | 207,381 | 214,032 | 214,032 | 3,784 | 7,944 | 26,424 | 233,696 |
+
+Two versions of one major release, on one target: GCC 13.3.0 and 13.4.0: code 310,717 and 310,973, every frame and chain the same; GCC 14.2.0 and 14.3.0: code 301,661 and 301,725, every frame and chain the same; clang 18.1.3 and 18.1.8: code 210,181 and 210,181, every frame and chain the same. The largest difference in code is 0.08%.
+<!-- budgets-versions:end -->
+
+What it shows, and what the gate makes of it:
+
+- **A new patch or minor release of the same major version**, which is what
+  an image gets from one week to the next, moved the code by less than a
+  tenth of a percent in the three pairs the images happen to have, and no
+  frame and no chain. The tolerance of 2% is some twenty times that. Three
+  pairs are not many, and the tolerance is deliberately not tighter: a gate
+  that fails on `main` because an image was updated stops every pull
+  request until someone records the numbers again.
+- **Another major version** moves the code by up to 8% (clang 17 to 18 on
+  arm64) and a chain by up to 13% (GCC 12 to 13 on x86-64). No tolerance that
+  still means something covers that. So the major version is part of the
+  configuration: an image that gets a new one has no entry, and where
+  budgets are required the test fails with a message that names the entry
+  of the old version and says that this is a compiler update. The entry is
+  then recorded for the new version in a pull request of its own.
+- **Another compiler** is another library: GCC's code for x86-64 is half as
+  large again as clang's, and the frame `shewchuk_insphere()` sets up is
+  214 KB with every clang from 16 to 22 and 128 to 288 bytes with every GCC.
 
 ## The most expensive call that was measured
 
@@ -327,12 +390,13 @@ CPU cycles per call (median of the runs of the committed result files, `bench/re
 <!-- budgets-worst:end -->
 
 These are the worst rows that were measured, not the worst possible calls.
-Each is an average over the calls of one workload, and no standard workload
-reaches the two most expensive routes: the wide tier of the integer stage,
-and the exact stages of 1996 behind an integer stage that declined (inputs
-wider than 317 bits inside the floating-point domain; the opt-in `sliver`
-workloads of [benchmarking.md](benchmarking.md#the-sliver) time that class,
-and their results are not committed).
+Each is an average over the calls of one workload, and the standard
+workloads hardly reach the two most expensive routes. None reaches the wide
+tier of the integer stage. The exact stages of 1996 behind an integer stage
+that declined (inputs wider than 317 bits inside the floating-point domain)
+are reached only by the widest inputs of `orient2d`'s `wide_exponents`; the
+opt-in `sliver` workloads of [benchmarking.md](benchmarking.md#the-sliver)
+time that class, and their results are not committed.
 
 What bounds the time of a call is structural. Every loop of the library runs
 over the limbs of an integer or over the components of an expansion; there
