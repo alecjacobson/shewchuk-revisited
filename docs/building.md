@@ -240,8 +240,10 @@ compiler says so. Only the test suite, run on that build, would.
 Besides the time of its calls, a program pays for the library with code to
 link and with stack to call it on. Both are recorded per compiler and held
 by a test on every pull request ([budgets.md](budgets.md)); the table is
-generated from those records. The configurations are those of the CI legs
-of the table above.
+generated from those records. The configurations are those of the Release
+legs of the table above. The leg `linux clang coverage` is none of them: it
+is a Release build of a library that carries counters, and nothing is
+recorded for it.
 
 <!-- budgets-consumer:begin -->
 | configuration | code, bytes | stack below a call, bytes: `orient2d` | `orient3d` | `incircle` | `insphere` |

@@ -25,8 +25,10 @@ the check can fail.
 | adds or changes a figure | [figures](#figures) |
 | moves a number of `tools/budgets.json`: the size of the library's code, a stack frame, what the header declares, an exported symbol | [the budgets](#the-budgets) |
 
-A change can be of several kinds; then each applies. `reference/predicates.c`
-is the pristine 1996 file and is never edited.
+A change can be of several kinds; then each applies. A change to the code of
+`src/` is usually of the coverage kind and of the budget kind at once:
+[both gates on one change](#both-gates-on-one-change) has the commands.
+`reference/predicates.c` is the pristine 1996 file and is never edited.
 
 ## The proof gate
 
@@ -200,6 +202,50 @@ change larger than its tolerance (2%), in both directions.
   the state of the day, recorded so that it is seen. It is not a target.
 - One table of the report is made from `bench/results`: a pull request that
   commits benchmark results runs `python3 tools/budgets.py report`.
+
+### Both gates on one change
+
+A pull request that adds, removes or edits code in `src/` usually moves a
+budget and the coverage list together. The two gates share no file and no
+number, and neither depends on the other's verdict: the budgets are those
+of the Release legs; the leg `linux clang coverage` builds a library with
+counters, where `library.budgets` compares no number and reports itself as
+skipped; and the list names source text, not sizes. So one CI run of the
+pull request shows what both need, and one commit can bring both:
+
+```sh
+# 1. Push, and wait for the run. Release legs whose numbers left their
+#    window fail in library.budgets; the leg "linux clang coverage" fails if
+#    the list has to follow; coverage.list fails in every leg if the text of
+#    a listed line was edited.
+
+# 2. The budgets, from what the legs of that run measured:
+python3 tools/budgets.py record --run <id of the CI run>
+#    (--accept-interface if the header or the exported functions are meant
+#    to change). It rewrites tools/budgets.json, docs/budgets.md and the
+#    table of docs/building.md.
+
+# 3. The coverage list, if that leg failed. With clang and its llvm-cov at
+#    hand, in a coverage tree:
+cmake -S . -B build-coverage -DSHEWCHUK_COVERAGE=ON -DSHEWCHUK_BUILD_BENCH=OFF \
+  -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+cmake --build build-coverage -j 4
+python3 tools/coverage_gate.py run --build build-coverage --update
+#    Without clang, instead of these three: the list as --update would write
+#    it is in the artifact of the failed leg.
+#      gh run download <id of the CI run> --name coverage --dir <a directory>
+#      cp <that directory>/coverage-result.proposed-list.json tests/coverage/uncovered.json
+#    Either way: add the test that reaches the new code, or write the
+#    category and the reason of each new entry.
+
+# 4. Before the next push:
+python3 tools/coverage_gate.py verify
+python3 tools/budgets.py report --check
+```
+
+The pull request then says which numbers moved and why, and which entries
+the list gained or lost. A change that is also of the first kind of the
+table needs the proof gate before any of this.
 
 ## Issues and pull requests
 
