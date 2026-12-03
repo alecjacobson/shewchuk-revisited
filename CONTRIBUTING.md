@@ -22,6 +22,7 @@ the check can fail.
 | rearranges code and changes no returned value | [refactoring only](#refactoring-only) |
 | changes the test generators, or is meant to change returned values | [the recorded hashes](#the-recorded-hashes) |
 | adds or changes a figure | [figures](#figures) |
+| moves a number of `tools/budgets.json`: the size of the library's code, a stack frame, what the header declares, an exported symbol | [the budgets](#the-budgets) |
 
 A change can be of several kinds; then each applies. `reference/predicates.c`
 is the pristine 1996 file and is never edited.
@@ -157,6 +158,28 @@ checked by a test of that tool (`bench.readme_chart`,
 `bench.comparator_table`): a new figure needs one of its own. No test sees a
 rendering: look at both files on a white and on a dark page before the pull
 request, and say in it what you looked at.
+
+## The budgets
+
+`library.budgets` compares what the shipped library costs besides time (the
+size of its code, the stack frames of its functions, what its header puts
+into a translation unit, the symbols it exports) with `tools/budgets.json`,
+per compiler ([docs/budgets.md](docs/budgets.md)). It fails when a number is
+above its budget and when it is below its floor, so the file follows every
+change larger than its tolerance (2%), in both directions.
+
+- A number moves only with `python3 tools/budgets.py record`, which rewrites
+  the file and the report: `record --run <CI run>` takes what the legs of a
+  CI run of the pull request uploaded, and every entry of the file is the
+  configuration of a leg. Nobody edits a number by hand, and no test writes
+  one. A header or a set of exported functions that changed is refused
+  unless `--accept-interface` says that it is meant.
+- The pull request says which numbers moved, by how much and why. The diff
+  of `tools/budgets.json` is what the reviewer decides on.
+- A number that carries a note in that file ("not an accepted budget") is
+  the state of the day, recorded so that it is seen. It is not a target.
+- One table of the report is made from `bench/results`: a pull request that
+  commits benchmark results runs `python3 tools/budgets.py report`.
 
 ## Issues and pull requests
 

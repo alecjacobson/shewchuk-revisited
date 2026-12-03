@@ -21,7 +21,10 @@ from that for a change to such code is in [CONTRIBUTING.md](../CONTRIBUTING.md).
   If several fire, the one named is the first by file and line, those of
   `src/` before those of the tests.
 - **Tests.** The quick tier ([testing.md](testing.md)) of a Release build,
-  without the benchmark smoke tests. `killed`: at least one test that passes
+  without the benchmark smoke tests and without the budget gate
+  (`library.budgets`, [budgets.md](budgets.md)), which fails when a mutant's
+  code or stack frames have another size and says nothing about its
+  results. `killed`: at least one test that passes
   on the unmutated tree ran to its end on the mutant and failed, or crashed.
   The failing tests are listed in ctest's order, so the first one named is
   the first to fail. `survives`: every test passes.
