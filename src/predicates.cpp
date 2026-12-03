@@ -724,15 +724,15 @@ inline Lanes high_high(Lanes p, Lanes q) noexcept { return lanes_of(p[1], q[1]);
 inline Lanes high_low(Lanes p, Lanes q) noexcept { return lanes_of(p[1], q[0]); }
 static_assert(sizeof(Lanes) == 2 * sizeof(double));
 
-// Code generation only: keeps a double in a scalar floating-point register
-// at this place, so that the compiler does not pair the scalar operations on
-// it into two-lane operations again, with lanes moved in and out (clang
-// does; measured, one and a half cycles on the way to the estimate).
-#if !defined(SHEWCHUK_PREDICATES_PAIRS)
-#define SHEWCHUK_KEEP_SCALAR(value) ((void)0)
-#elif defined(__aarch64__)
+// Code generation only, for clang: keeps a double in a scalar floating-point
+// register at this place. Without it clang pairs the scalar operations that
+// follow into two-lane operations again, with lanes moved in and out and
+// lanes that hold sums the source does not contain (measured: one and a half
+// cycles more on the way to the estimate). GCC pairs nothing here, and with
+// the statement it copies a register for it.
+#if defined(__clang__) && defined(SHEWCHUK_PREDICATES_PAIRS) && defined(__aarch64__)
 #define SHEWCHUK_KEEP_SCALAR(value) __asm__("" : "+w"(value))
-#elif defined(__SSE2__)
+#elif defined(__clang__) && defined(SHEWCHUK_PREDICATES_PAIRS) && defined(__SSE2__)
 #define SHEWCHUK_KEEP_SCALAR(value) __asm__("" : "+x"(value))
 #else
 #define SHEWCHUK_KEEP_SCALAR(value) ((void)0)

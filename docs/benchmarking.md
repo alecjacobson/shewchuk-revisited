@@ -329,6 +329,12 @@ refuses to compare.
 
 Two implementations in one build are compared with
 `--build-dir-a build --build-dir-b build --impl-a reference --impl-b NAME`.
+With `--latency` both sides run in [latency mode](#latency-mode); the tool
+reads from every result which mode it was measured in and refuses a
+comparison whose processes say something else than was asked for. With
+`--suite delaunay` it compares on the calls of triangulations, and with
+`--end-to-end` in addition on whole triangulations
+([Realistic call streams](#realistic-call-streams)).
 
 ## The acceptance rule
 
@@ -1179,6 +1185,15 @@ tools/hosted_table.py                     # rewrites the tables above
 tools/hosted_table.py --readme            # the sentence for README.md
 ```
 
+The same workflow can time the library against a variant of itself instead
+of against the 1996 code: `gh workflow run bench.yml -f variant_flags=-DMACRO`
+builds every target a second time with those C++ flags and measures the
+library of the two builds in the same rounds (the file is then called
+`variant-...`, and no table of this page is made from it;
+`-f predicates=insphere` restricts what is measured). That is how the two
+forms of the first filter of `insphere` were compared on x86-64
+([What limits the first filters](#from-arguments-to-result)).
+
 A run takes four jobs of at most 30 minutes (two compilers on x86-64 and on
 arm64). A new run is a new set of runners: it adds rows to the first table
 and widens or confirms the ranges. `tools/hosted_table.py --dir
@@ -1796,7 +1811,10 @@ makes it available to the exactness drivers and to `bench_predicates --impl`.
 
 CI builds the harness and runs `bench.smoke`, `bench.smoke_wall_clock`,
 `bench.latency_smoke`, `bench.suite_smoke`, `bench.compare_smoke` and
-`bench.rounds_smoke` at a tiny scale, `bench.kernel` (the contract of the
+`bench.rounds_smoke` at a tiny scale, `bench.compare_latency_smoke`
+(`tools/test_compare_revs.py`: with `--latency` the processes of a
+comparison measure in latency mode and the result says so, and a made-up
+binary that ignores the option is refused), `bench.kernel` (the contract of the
 timed loops), and the same for the Delaunay suite (`bench.delaunay_smoke`,
 `bench.delaunay_end_to_end_smoke`, `bench.delaunay_recorded_smoke`,
 `bench.delaunay_suite_smoke`, `bench.delaunay_compare_smoke`). They show
