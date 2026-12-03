@@ -79,16 +79,18 @@ frame page by page, `leaq -98304(%rsp), %r11`, and moves the stack pointer
 there before it touches anything.) A build with frame pointers reaches the
 red zone through `%rbp`, which this reading does not see; the 128 bytes do
 not depend on it. The Windows x64 ABI has no red zone, nor has 32-bit x86,
-and GCC and clang use none on arm64. There the same reading must find no function that
-addresses memory below the stack pointer, or the gate fails: the frames
-would understate. With MSVC no assembly is read.
+and GCC and clang use none on arm64. There the same reading must find no
+function that addresses memory below the stack pointer, or the gate fails:
+the frames would understate. With MSVC no assembly is read.
 
 One more thing a frame of clang's does not count, on a target without an
-entry: for x86-64 macOS Apple clang saves a register around the call of the
-stack probe (`pushq %rax` … `popq %rax`), so for one instruction the stack
-pointer of such a function is 8 bytes below its frame. The chains are bounds
-all the same: no call into the library is made at that instruction, and the
-128 bytes of the red zone are more.
+entry: for x86-64 macOS, Apple clang pushes a register in front of the call
+of the stack probe and takes it off behind the allocation (`pushq %rax`,
+`callq ____chkstk_darwin`, `subq %rax, %rsp`, `popq %rax`; in the six
+functions with a probe), so for one instruction the stack pointer of such a
+function is 8 bytes below its frame. The chains are bounds all the same: no
+call into the library is made at that instruction, and the 128 bytes of the
+red zone are more.
 
 **What a chain is, and when it is a bound.** The call graph has an edge
 wherever the code of one function names another function: a call, a jump (a
