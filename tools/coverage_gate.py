@@ -2108,8 +2108,10 @@ def command_run(arguments):
             print("  If a test of the object code itself (its symbols, its layout) fails here "
                   "because the counters change that code, name it in \"excluded_tests\" of "
                   "the list, with the reason. (library.budgets compares no size and no frame "
-                  "in this tree: if it is the one that failed, read what it says of the "
-                  "header and of the exported functions.)")
+                  "in this tree: if it is the one that failed, its own lines above say why. "
+                  "It holds the header and the exported functions here as in every tree, "
+                  "and fails as well on a tools/budgets.json that `record` did not write "
+                  "and on a library without counters.)")
     if unknown:
         status = 1
         print()

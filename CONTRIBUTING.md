@@ -207,17 +207,29 @@ change larger than its tolerance (2%), in both directions.
 
 A pull request that adds, removes or edits code in `src/` usually moves a
 budget and the coverage list together. The two gates share no file and no
-number, and neither depends on the other's verdict: the budgets are those
-of the Release legs; the leg `linux clang coverage` builds a library with
-counters, where `library.budgets` compares no number and reports itself as
-skipped; and the list names source text, not sizes. So one CI run of the
-pull request shows what both need, and one commit can bring both:
+number: the budgets are those of the Release legs; the leg `linux clang
+coverage` builds a library with counters, where `library.budgets` compares
+no number and reports itself as skipped; and the list names source text,
+not sizes. They meet in one place. The coverage gate runs the tests of its
+tree and fails if one of them fails, and the budget tests are among them.
+What `library.budgets` compares in every build it compares there too: the
+header and the exported functions. So a pull request that changes what the
+header declares or which functions are exported fails `library.budgets` in
+that leg as in every other, and the leg ends with `FAILED TESTS in the
+coverage tree` although the list may be right, until
+`record --accept-interface` has recorded the new interface. (The same holds
+for whatever else fails a budget test in every tree: a `tools/budgets.json`
+that `record` did not write, a report that is out of date.) A number that
+moved fails nothing there. So one CI run of the pull request shows what
+both need, and one commit can bring both:
 
 ```sh
 # 1. Push, and wait for the run. Release legs whose numbers left their
 #    window fail in library.budgets; the leg "linux clang coverage" fails if
-#    the list has to follow; coverage.list fails in every leg if the text of
-#    a listed line was edited.
+#    the list has to follow, and also, with "FAILED TESTS in the coverage
+#    tree", if the header or the exported functions changed (library.budgets
+#    fails there as in every leg); coverage.list fails in every leg if the
+#    text of a listed line was edited.
 
 # 2. The budgets, from what the legs of that run measured:
 python3 tools/budgets.py record --run <id of the CI run>
@@ -225,8 +237,9 @@ python3 tools/budgets.py record --run <id of the CI run>
 #    to change). It rewrites tools/budgets.json, docs/budgets.md and the
 #    table of docs/building.md.
 
-# 3. The coverage list, if that leg failed. With clang and its llvm-cov at
-#    hand, in a coverage tree:
+# 3. The coverage list, if that leg says that the list has to follow (a leg
+#    that failed on library.budgets alone needs step 2 and not this one).
+#    With clang and its llvm-cov at hand, in a coverage tree:
 cmake -S . -B build-coverage -DSHEWCHUK_COVERAGE=ON -DSHEWCHUK_BUILD_BENCH=OFF \
   -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
 cmake --build build-coverage -j 4

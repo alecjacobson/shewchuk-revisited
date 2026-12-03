@@ -424,9 +424,11 @@ jobs:
       # must pass as in every leg. The step fails if one of these is not so.
       # The gate above has run these four tests already, among all the others:
       # this step shows what they print.
-      # Unlike the other jobs, this one keeps no measurement:
-      # `tools/budgets.py record --run` takes the numbers of every artifact
-      # named budgets-*, and these are the numbers of no configuration.
+      # Unlike the other jobs, this one keeps no measurement: its numbers are
+      # those of no configuration, and nothing would read them.
+      # (`tools/budgets.py record --run` would not take them either: it
+      # records no measurement of a build that is not gated, as with those of
+      # the Debug and the sanitizer legs.)
       - name: The budget gate compares no number of the instrumented library
         if: always()
         run: |

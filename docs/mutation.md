@@ -28,7 +28,9 @@ from that for a change to such code is in [CONTRIBUTING.md](../CONTRIBUTING.md).
   list (`coverage.*`, [testing.md](testing.md#source-coverage)), which
   compare that list with the text of the source and fail for a mutant that
   edits a line or a declaration the list names. Neither says anything about
-  a mutant's results. `killed`: at least one test that passes
+  a mutant's results. (The harness leaves out its own tests as well,
+  `mutation.*`: they are about this page and about the harness, which no
+  mutant of the source changes.) `killed`: at least one test that passes
   on the unmutated tree ran to its end on the mutant and failed, or crashed.
   The failing tests are listed in ctest's order, so the first one named is
   the first to fail. `survives`: every test passes.
