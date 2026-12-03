@@ -3318,14 +3318,14 @@ inline int sign_of_result(double value) noexcept
 // function's address.) So shewchuk_orient2d_sign() is defined in one of two
 // places, and its definition is written once, here:
 #if defined(__clang__)
-#define SHEWCHUK_ALIGNED_SIGN_CALL __attribute__((aligned(16)))
-#define SHEWCHUK_ALIGNED_SIGN_INLINED __attribute__((aligned(32)))
+#define SHEWCHUK_ALIGNED_SIGN_FIRST __attribute__((aligned(32)))
+#define SHEWCHUK_ALIGNED_SIGN __attribute__((aligned(16)))
 #else
-#define SHEWCHUK_ALIGNED_SIGN_CALL
-#define SHEWCHUK_ALIGNED_SIGN_INLINED
+#define SHEWCHUK_ALIGNED_SIGN_FIRST
+#define SHEWCHUK_ALIGNED_SIGN
 #endif
 #define SHEWCHUK_DEFINE_ORIENT2D_SIGN                                              \
-  SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_SIGN_INLINED                                  \
+  SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_SIGN                                          \
   int shewchuk_orient2d_sign(const double *pa, const double *pb, const double *pc) \
   {                                                                                \
     return sign_of_result(shewchuk_orient2d(pa, pb, pc));                          \
@@ -3335,21 +3335,21 @@ inline int sign_of_result(double value) noexcept
 SHEWCHUK_DEFINE_ORIENT2D_SIGN
 #endif
 
-SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_SIGN_CALL
+SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_SIGN_FIRST
 int shewchuk_orient3d_sign(const double *pa, const double *pb, const double *pc,
                            const double *pd)
 {
   return sign_of_result(shewchuk_orient3d(pa, pb, pc, pd));
 }
 
-SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_SIGN_CALL
+SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_SIGN
 int shewchuk_incircle_sign(const double *pa, const double *pb, const double *pc,
                            const double *pd)
 {
   return sign_of_result(shewchuk_incircle(pa, pb, pc, pd));
 }
 
-SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_SIGN_CALL
+SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_SIGN
 int shewchuk_insphere_sign(const double *pa, const double *pb, const double *pc,
                            const double *pd, const double *pe)
 {

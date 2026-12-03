@@ -1133,10 +1133,10 @@ if(SHEWCHUK_DEEP_TESTS)
   set_tests_properties(deep.library.sign_of_result PROPERTIES TIMEOUT 3600 LABELS deep)
 endif()
 
-# With clang the three sign-returning functions that call their predicate
-# start on a multiple of 16 bytes and shewchuk_orient2d_sign() on a multiple
-# of 32 (src/predicates.cpp, SHEWCHUK_ALIGNED_SIGN_CALL and
-# SHEWCHUK_ALIGNED_SIGN_INLINED, with the reasons). The program of
+# With clang shewchuk_orient3d_sign() starts on a multiple of 32 bytes and the
+# other three sign-returning functions on a multiple of 16
+# (src/predicates.cpp, SHEWCHUK_ALIGNED_SIGN_FIRST and
+# SHEWCHUK_ALIGNED_SIGN, with the reasons). The program of
 # library.entry_alignment (above) reads their addresses in the shipped
 # library, in the hooked build and in the portable one; skipped with every
 # other compiler and in a sanitizer build.

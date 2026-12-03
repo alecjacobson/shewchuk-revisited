@@ -3002,23 +3002,23 @@
       "edits": [
         {
           "file": "src/predicates.cpp",
-          "find": "SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_SIGN_CALL\nint shewchuk_orient3d_sign(",
-          "replace": "SHEWCHUK_ALIGNED_SIGN_CALL\nint shewchuk_orient3d_sign("
+          "find": "SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_SIGN_FIRST\nint shewchuk_orient3d_sign(",
+          "replace": "SHEWCHUK_ALIGNED_SIGN_FIRST\nint shewchuk_orient3d_sign("
         },
         {
           "file": "src/predicates.cpp",
-          "find": "SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_SIGN_CALL\nint shewchuk_incircle_sign(",
-          "replace": "SHEWCHUK_ALIGNED_SIGN_CALL\nint shewchuk_incircle_sign("
+          "find": "SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_SIGN\nint shewchuk_incircle_sign(",
+          "replace": "SHEWCHUK_ALIGNED_SIGN\nint shewchuk_incircle_sign("
         },
         {
           "file": "src/predicates.cpp",
-          "find": "SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_SIGN_CALL\nint shewchuk_insphere_sign(",
-          "replace": "SHEWCHUK_ALIGNED_SIGN_CALL\nint shewchuk_insphere_sign("
+          "find": "SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_SIGN\nint shewchuk_insphere_sign(",
+          "replace": "SHEWCHUK_ALIGNED_SIGN\nint shewchuk_insphere_sign("
         },
         {
           "file": "src/predicates.cpp",
-          "find": "  SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_SIGN_INLINED ",
-          "replace": "  SHEWCHUK_ALIGNED_SIGN_INLINED                   "
+          "find": "  SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_SIGN ",
+          "replace": "  SHEWCHUK_ALIGNED_SIGN                   "
         }
       ],
       "note": "Not a wrong library: the attribute is a precaution, and with the conversion as it is no test can tell the mutant from the original. It keeps the comparisons of the conversion out of a caller that a link-time optimizer would inline the function into, where they are compiled under the caller's flags. With the conversion as the chain of comparisons that it was until issue #107, Apple clang 21 (`-flto=thin`, the caller compiled with `-O3 -ffast-math`) dropped the comparison that tells a NaN from the inlined copy, and 42,813 of 57,500 calls of `library.lto_fast_math_caller` with a NaN or infinite coordinate did not return `SHEWCHUK_SIGN_NOT_FINITE`; with the attribute, none. With clang's and GCC's forms of today the compilers tried keep that comparison where they inline it, so the test passes with and without the attribute, and the shipped library, which is not link-time optimized, has the unmutated object code."

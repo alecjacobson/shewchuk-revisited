@@ -1,7 +1,7 @@
 // shewchuk_orient2d() starts on a 64-byte boundary, and with clang the four
-// sign-returning functions start on boundaries of their own: the three that
-// call their predicate on a multiple of 16 bytes, shewchuk_orient2d_sign()
-// on a multiple of 32.
+// sign-returning functions start on boundaries of their own:
+// shewchuk_orient3d_sign(), which clang emits first of the four, on a
+// multiple of 32 bytes, the other three on a multiple of 16.
 //
 // src/predicates.cpp promises it (SHEWCHUK_ALIGNED_ENTRY, with the reason;
 // docs/benchmarking.md, "Link placement"): where the entry of orient2d lies
@@ -26,13 +26,15 @@
 //                                  library as the project's build makes it, of
 //                                  the hooked build and of the portable one.
 //                                  Promised with clang only
-//                                  (SHEWCHUK_ALIGNED_SIGN_CALL and
-//                                  SHEWCHUK_ALIGNED_SIGN_INLINED in
-//                                  src/predicates.cpp, with the reasons: a
-//                                  call that is the last instruction of a
-//                                  64-byte line, and a 4 KiB boundary at the
-//                                  wrong place in the copy of the first test
-//                                  of orient2d)
+//                                  (SHEWCHUK_ALIGNED_SIGN_FIRST and
+//                                  SHEWCHUK_ALIGNED_SIGN in
+//                                  src/predicates.cpp, with the reasons: the
+//                                  four functions take up the bytes they
+//                                  took up before their conversion was
+//                                  rewritten, so that no other function of
+//                                  the object moved; and a 4 KiB boundary
+//                                  cannot stand at a wrong place in the copy
+//                                  of the first test of orient2d)
 //
 // Several builds, because one address proves little: without the attribute
 // the linker still puts an entry on a 64-byte boundary now and then (one
@@ -77,12 +79,11 @@ double shewchuk_lto_contracted_orient2d(const double*, const double*, const doub
 namespace {
 
 // What src/predicates.cpp asks for: SHEWCHUK_ALIGNED_ENTRY for orient2d,
-// SHEWCHUK_ALIGNED_SIGN_CALL for the three sign-returning functions that
-// call their predicate, SHEWCHUK_ALIGNED_SIGN_INLINED for
-// shewchuk_orient2d_sign().
+// SHEWCHUK_ALIGNED_SIGN_FIRST for shewchuk_orient3d_sign(),
+// SHEWCHUK_ALIGNED_SIGN for the other three sign-returning functions.
 const std::uintptr_t ENTRY_ALIGNMENT = 64;
-const std::uintptr_t SIGN_CALL_ALIGNMENT = 16;
-const std::uintptr_t SIGN_INLINED_ALIGNMENT = 32;
+const std::uintptr_t SIGN_FIRST_ALIGNMENT = 32;
+const std::uintptr_t SIGN_ALIGNMENT = 16;
 
 // The functions have four signatures; only their addresses are read.
 using Function = void();
@@ -164,23 +165,23 @@ int main(int argc, char** argv) {
     misplaced = check(entries, count);
   } else if (sign) {
     const Entry entries[] = {
-        entry("shewchuk_orient2d_sign", &shewchuk_orient2d_sign, SIGN_INLINED_ALIGNMENT),
-        entry("shewchuk_orient3d_sign", &shewchuk_orient3d_sign, SIGN_CALL_ALIGNMENT),
-        entry("shewchuk_incircle_sign", &shewchuk_incircle_sign, SIGN_CALL_ALIGNMENT),
-        entry("shewchuk_insphere_sign", &shewchuk_insphere_sign, SIGN_CALL_ALIGNMENT),
+        entry("shewchuk_orient2d_sign", &shewchuk_orient2d_sign, SIGN_ALIGNMENT),
+        entry("shewchuk_orient3d_sign", &shewchuk_orient3d_sign, SIGN_FIRST_ALIGNMENT),
+        entry("shewchuk_incircle_sign", &shewchuk_incircle_sign, SIGN_ALIGNMENT),
+        entry("shewchuk_insphere_sign", &shewchuk_insphere_sign, SIGN_ALIGNMENT),
         entry("shewchuk_hooked_orient2d_sign", &shewchuk_hooked_orient2d_sign,
-              SIGN_INLINED_ALIGNMENT),
-        entry("shewchuk_hooked_orient3d_sign", &shewchuk_hooked_orient3d_sign, SIGN_CALL_ALIGNMENT),
-        entry("shewchuk_hooked_incircle_sign", &shewchuk_hooked_incircle_sign, SIGN_CALL_ALIGNMENT),
-        entry("shewchuk_hooked_insphere_sign", &shewchuk_hooked_insphere_sign, SIGN_CALL_ALIGNMENT),
+              SIGN_ALIGNMENT),
+        entry("shewchuk_hooked_orient3d_sign", &shewchuk_hooked_orient3d_sign, SIGN_FIRST_ALIGNMENT),
+        entry("shewchuk_hooked_incircle_sign", &shewchuk_hooked_incircle_sign, SIGN_ALIGNMENT),
+        entry("shewchuk_hooked_insphere_sign", &shewchuk_hooked_insphere_sign, SIGN_ALIGNMENT),
         entry("shewchuk_portable_orient2d_sign", &shewchuk_portable_orient2d_sign,
-              SIGN_INLINED_ALIGNMENT),
+              SIGN_ALIGNMENT),
         entry("shewchuk_portable_orient3d_sign", &shewchuk_portable_orient3d_sign,
-              SIGN_CALL_ALIGNMENT),
+              SIGN_FIRST_ALIGNMENT),
         entry("shewchuk_portable_incircle_sign", &shewchuk_portable_incircle_sign,
-              SIGN_CALL_ALIGNMENT),
+              SIGN_ALIGNMENT),
         entry("shewchuk_portable_insphere_sign", &shewchuk_portable_insphere_sign,
-              SIGN_CALL_ALIGNMENT),
+              SIGN_ALIGNMENT),
     };
     count = static_cast<int>(sizeof entries / sizeof entries[0]);
     what = "sign-returning functions";
