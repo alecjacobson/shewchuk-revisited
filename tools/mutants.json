@@ -775,7 +775,7 @@
           "replace": "orient3d_guard = {-753, 1}"
         }
       ],
-      "note": "Not a wrong library: a higher floor only sends more calls to the slower exact paths. It is in the list to show that the assertion pins the floor from both sides (`needed_floor(orient3d_filter()) == orient3d_guard.floor_exponent`). A test could notice only through time or a count of calls per route, and the counts of `library.input_domain` do not move enough."
+      "note": "Not a wrong library: a higher floor only sends more calls to the slower exact paths. It is in the list to show that the assertion pins the floor from both sides (`needed_floor(orient3d_filter()) == orient3d_guard.floor_exponent`). A test could notice only through time, a count of calls per route or a route that a seed of the fuzz target no longer takes; the counts of `library.input_domain` do not move enough, and every route keeps its seed."
     },
     {
       "id": "guard.insphere.floor+100",
@@ -878,7 +878,7 @@
           "replace": "limit = power_of_two_bits(-1) + ((e - floor_bits) >> (g.power - 1));"
         }
       ],
-      "note": "The coordinates may then be below 2^j where the proof needs 2^(j-1), so that the differences are bounded by 2D and not by D (Theorem 1, step 2). No test of the quick tier and none of the deep tier returns a wrong sign with it. That is an observation on the suite, not a statement about every input: the derivation is pessimistic by far more than this factor (Lemma S charges 2^56 for every addition after an unclean value), and neither random nor structured testing found an input that realizes its worst case (section 10 of the proof). No `static_assert` evaluates the run-time expression. Only the proof and review hold it."
+      "note": "The coordinates may then be below 2^j where the proof needs 2^(j-1), so that the differences are bounded by 2D and not by D (Theorem 1, step 2). No test of the quick tier and none of the deep tier returns a wrong sign with it. That is an observation on the suite, not a statement about every input: the derivation is pessimistic by far more than this factor (Lemma S charges 2^56 for every addition after an unclean value), and neither random nor structured testing found an input that realizes its worst case (section 10 of the proof), nor did the fuzzer when this mutant was planted (pull request #101). No `static_assert` evaluates the run-time expression. Only the proof and review hold it."
     },
     {
       "id": "guard.limit.squares.one-binade",
@@ -916,7 +916,7 @@
           "replace": "(q * 43690) >> 17"
         }
       ],
-      "note": "With the smaller multiplier the result is floor(q / 3) or one less, never more, so D is at most halved and the guard only gets stricter: still exact. `third_is_exact()` compares the function with `q / 3` for every q an exponent field can give. A test could notice only through a count of calls per route."
+      "note": "With the smaller multiplier the result is floor(q / 3) or one less, never more, so D is at most halved and the guard only gets stricter: still exact. `third_is_exact()` compares the function with `q / 3` for every q an exponent field can give. A test could notice only through a count of calls per route, and no count of the suite moves far enough."
     },
     {
       "id": "guard.absorb-55",
