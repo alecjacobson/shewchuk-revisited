@@ -287,7 +287,8 @@ int check_stated_guards() {
       sum.evaluations += counts.evaluations;
       for (int check = 0; check < 4; check++) {
         if (counts.failed[check] && !sum.failed[check]) {
-          sum.first[check][0] = counts.first[check][0], sum.first[check][1] = counts.first[check][1];
+          sum.first[check][0] = counts.first[check][0];
+          sum.first[check][1] = counts.first[check][1];
         }
         sum.failed[check] += counts.failed[check];
       }
