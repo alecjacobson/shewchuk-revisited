@@ -893,8 +893,16 @@ tools/placement_functions.py --build-dir build --only 'mul_out_of_line<5, 10>' \
   cannot overlap: the carry chain of a row is about as many additions long
   as the row has limbs.
 - **Where else.** With the two clangs, `mul_out_of_line<10, 10>()` (tier 5
-  of `incircle`) has the same row, with the same two loads; no workload of
-  the suite reaches it, so it was not measured. No other product of the
+  of `incircle`) has the same row, with the same two loads, and ten rows
+  where the other product has five. No workload of the suite reaches it.
+  With one more workload in a copy of the harness (the cases of the corpus
+  family `span_tier_5_box_ulps` that reach the integer stage, all of them
+  tier 5; three lines in `bench/workloads.cpp`, not in the tree) and that
+  function alone at sixteen placements, `incircle` takes 1,186 cycles per
+  call at twelve and 1,534 at the four with the first load in 256 to 511:
+  116 cycles per product, 12.9 per row. The same workload for `orient3d`,
+  with the 5 x 10 product alone: 805.7 at twelve placements, 936.5 to
+  939.4 at four. No other product of the
   integer stage has two loads of one loop 256 or 768 bytes apart, and the
   rows of the other predicates that this stage decides do not depend on the
   placement: over the sixteen placements of the library, `orient2d`,
@@ -1018,7 +1026,11 @@ placement, the range of their medians (load average 4 to 6):
 | the library as a whole at the 8 places a linker can give it in 4 KiB | 52.19 to 52.42 | 52.31 to 52.57 |
 
 The fastest process of each placement reads 52.00 to 52.26 and 52.27 to
-52.51 in the second row: 0.5%. With the padding in front of the second
+52.51 in the second row: 0.5%. On the workload of tier 5 alone (above; a
+copy of the harness, Apple clang), at the 16 placements of the second row:
+`orient3d` 805.9 to 808.9 cycles and `incircle` 1,186 to 1,188, where the
+library of the revision before reads 937 and 1,534 at four of sixteen
+placements of the one product and of the other. With the padding in front of the second
 function of the object, everything behind `shewchuk_orient2d()` moves in
 steps of 64 bytes and the product stays on its boundary, 512 bytes further
 on for every 512 bytes of padding. As the benchmark of the revision before
