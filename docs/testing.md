@@ -107,7 +107,7 @@ Tests of the library (`src/predicates.cpp`):
 | `negative_control.fuzz_property` | the value half of that property (a finite value with the exact sign) IS violated by the pristine 1996 code on the same seeds: it must return a wrong sign on at least 5 of them and a value that is not finite on at least 5 (it does on 24 and on 32 of the 202) |
 | `fuzz.planted_tool` | the script that plants defects for the fuzzer, itself (`tools/test_fuzz_planted.py`; not registered on Windows or without git): `tools/fuzz_planted.py` refuses as its work directory the repository, everything that contains it and a directory inside it that git does not ignore; every defect of its own list (`tools/fuzz_planted.json`) is found exactly once in the source as it is, so that a change to the library that such a defect no longer applies to is noticed; an id names one defect of that list and `tools/mutants.json` together; and a replay that fails only because a required route has lost its seed is not counted as a seed that shows the defect. It builds nothing and runs no fuzzer: see [Planted defects](#planted-defects) |
 | `coverage.list` | the list of what the quick tier does not execute of the shipped library (`tests/coverage/uncovered.json`) is well formed: every entry has one of six categories and a reason, no item is named twice, every item names text that its source file has, and an item of the category `compile-time` is a `constexpr` function. It measures nothing. The measurement is the CI leg `linux clang coverage` (`tools/coverage_gate.py run` in a tree built with `-DSHEWCHUK_COVERAGE=ON`), which fails if the quick tier leaves a function, a line or an outcome of a condition unexecuted that is not on the list, or executes one that is. See [Source coverage](#source-coverage) |
-| `coverage.gate_selftest` | the script of that gate, on the committed output of llvm-cov for a small made-up library (`tests/coverage/selftest`): the items it makes of the output are those of that library's list, and the comparison fails as it must: with an entry removed, with an entry for a line that is executed, with an entry for the first of two equal lines where the second is meant, with an entry whose text is not in the source, with an entry of another platform. `--update` adds a new item without a reason, and the result is not a valid list until the reason is written. The check of `coverage.list` fails for a copy of the project's own list in which one line is edited. In a coverage tree, `coverage.gate_selftest_compiled` repeats it on what that tree's compiler makes of the same library |
+| `coverage.gate_selftest` | the script of that gate, on the committed output of llvm-cov for a small made-up library (`tests/coverage/selftest`): the items it makes of the output are those of that library's list, and the comparison fails as it must: with an entry removed, with an entry for a line that is executed, with an entry for the first of two equal lines where the second is meant, with an entry whose text is not in the source, with an entry of another platform. `--update` adds a new item without a reason, and the result is not a valid list until the reason is written. The check of `coverage.list` against the sources fails for copies of that list in which a line, a condition, a name or a declaration is no longer what the source has. In a coverage tree, `coverage.gate_selftest_compiled` repeats it on what that tree's compiler makes of the same library |
 
 Tests of third-party code ([comparators.md](comparators.md)), registered with
 `-DSHEWCHUK_BUILD_COMPARATORS=ON` (`comparator.gmp_rational` whenever GMP is
@@ -2223,6 +2223,16 @@ machine. Not tried: clang 18, which the arm64 runners of the CI have.
   `unreachable` entry is right is for a reader to check against the code
   and the proofs; the gate only guarantees that the entry fails as soon as
   a test contradicts it.
+- **`coverage.list` compares text.** A mutant of `tools/mutants.json` that
+  edits a listed condition fails it, which says nothing about the mutant.
+  Four of the 184 do (`tier.always-exact.wide`,
+  `tier.always-exact.wide.tier-5`, `route.prefer-fp.all-zero`,
+  `route.requests-ignored`): mutants of the three conditions of the integer
+  stage whose other outcome the list calls unreachable or dead.
+  [mutation.md](mutation.md) has all four as killed without a wrong result,
+  by tests that pin the route; a run of the mutation harness made with this
+  test in the tier adds `coverage.list` to the tests that fail for them, and
+  it is not the first in ctest's order for any of them.
 
 ## Sanitizers
 

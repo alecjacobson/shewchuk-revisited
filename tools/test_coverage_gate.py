@@ -39,8 +39,9 @@ What is checked:
     whose text is not in the source, with an entry that needs a declaration
     and has none, with an entry of another platform;
   * the list's own checks: an entry without a reason or with an unknown
-    category, an item named twice, an unknown key; and `verify` on a copy of
-    the project's own list in which one line was edited;
+    category, an item named twice, an unknown key; and the check against the
+    sources (`verify`), on copies of the sample's list in which a line, a
+    condition, a name or a declaration is no longer what the source has;
   * --update: it removes what the measurement does not have and adds what the
     list does not have, without a reason, and the result is then not a valid
     list until the reason is written.
@@ -390,40 +391,58 @@ def test_list_checks():
         check(len(errors_of(change)) >= 1, "the list's check sees: %s" % change.__name__)
     check(errors_of(lambda d: None) == [], "and passes the list as it is")
 
-    # `verify` on the project's own list: it passes, and it fails for a copy in
-    # which the text of one line is no longer the text of the source.
-    own = gate.load_list(gate.DEFAULT_LIST)
-    check(gate.check_list(own) == [] and gate.check_against_sources(own, gate.ROOT) == [],
-          "the project's list passes verify")
-    edited = 0
-    for entry in own["entries"]:
-        for item in entry["items"]:
-            for key in ("lines", "branch"):
-                if key in item and not edited:
-                    changed = copy.deepcopy(own)
-                    target = next(i for e in changed["entries"] if e["id"] == entry["id"]
-                                  for i in e["items"] if i == item)
-                    if key == "lines":
-                        target["lines"][0] += " edited();"
-                    else:
-                        target["branch"] += " && edited()"
-                    problems = gate.check_against_sources(changed, gate.ROOT)
-                    check(len(problems) == 1 and entry["id"] in problems[0],
-                          "verify fails for a copy of the project's list with one %s edited: %r"
-                          % (key, problems))
-                    edited += 1
-    check(edited == 1, "the project's list has an item with a text to edit")
-    renamed = copy.deepcopy(own)
-    target = next(item for entry in renamed["entries"] for item in entry["items"]
-                  if item.get("not_called"))
-    target["function"] += "_renamed"
-    check(len(gate.check_against_sources(renamed, gate.ROOT)) == 1,
-          "verify fails for a function that the file does not have")
-    wrong = copy.deepcopy(own)
-    target = next(entry for entry in wrong["entries"] if entry["category"] == "unreachable")
-    target["category"] = "compile-time"
-    check(len(gate.check_against_sources(wrong, gate.ROOT)) >= 1,
-          "verify fails for the category compile-time on code that is not a constexpr function")
+    # The check of coverage.list (`verify`) against the sources: it passes the
+    # sample's list, and it fails for a copy in which the text of one line, of
+    # one condition or of one function name is no longer the text of the
+    # source. (On the sample and not on the project's own list: whether that
+    # one names the project's sources is the subject of coverage.list.)
+    check(gate.check_against_sources(document, SAMPLE) == [],
+          "the sample's list names text of the sample")
+
+    def problems_of(change):
+        changed = copy.deepcopy(document)
+        change(changed)
+        return gate.check_against_sources(changed, SAMPLE)
+
+    def entry_of(d, name):
+        return next(entry for entry in d["entries"] if entry["id"] == name)
+
+    def edited_line(d):
+        entry_of(d, "sample.pick.first")["items"][1]["lines"][0] = "return a + 1;"
+
+    def edited_condition(d):
+        entry_of(d, "sample.pick.first")["items"][0]["branch"] = "a >= b"
+
+    def renamed_function(d):
+        entry_of(d, "sample.never_called")["items"][0]["function"] = "never_called_renamed"
+
+    def edited_declaration(d):
+        for item in entry_of(d, "sample.pick.first")["items"]:
+            item["signature"] = "inline int pick(int a, int b, int c)"
+
+    def no_such_macro(d):
+        for item in entry_of(d, "sample.clamp")["items"]:
+            item["macro"] = "SAMPLE_CLIP"
+
+    def second_of_one(d):
+        entry_of(d, "sample.pick.first")["items"][1]["occurrence"] = 2
+
+    def not_a_source(d):
+        entry_of(d, "sample.never_called")["items"][0]["file"] = "include/sample_api.h"
+
+    def compile_time_but_not_constexpr(d):
+        entry_of(d, "sample.never_called")["category"] = "compile-time"
+
+    def compile_time_but_not_a_function(d):
+        entry_of(d, "sample.accumulate.large")["category"] = "compile-time"
+
+    for change, count in ((edited_line, 1), (edited_condition, 1), (renamed_function, 1),
+                          (edited_declaration, 2), (no_such_macro, 2), (second_of_one, 1),
+                          (not_a_source, 1), (compile_time_but_not_constexpr, 1),
+                          (compile_time_but_not_a_function, 2)):
+        problems = problems_of(change)
+        check(len(problems) == count, "the check against the sources sees: %s (%d): %r"
+              % (change.__name__, count, problems))
 
 
 def main():
