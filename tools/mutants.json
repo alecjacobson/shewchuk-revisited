@@ -526,6 +526,71 @@
       ]
     },
     {
+      "id": "bound.orient3d.C.half",
+      "group": "later",
+      "description": "`orient3d` stage C: the error bound is half of `o3derrboundC * permanent + resulterrbound * |det|`",
+      "from": "PR #101",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "errbound = o3derrboundC * permanent + resulterrbound * std::fabs(det);",
+          "replace": "errbound = 0.5 * (o3derrboundC * permanent + resulterrbound * std::fabs(det));"
+        }
+      ]
+    },
+    {
+      "id": "bound.incircle.B.half",
+      "group": "later",
+      "description": "`incircle` stage B: the error bound is half of `iccerrboundB * permanent`",
+      "from": "PR #101",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "errbound = iccerrboundB * permanent;",
+          "replace": "errbound = 0.5 * (iccerrboundB * permanent);"
+        }
+      ]
+    },
+    {
+      "id": "bound.incircle.C.half",
+      "group": "later",
+      "description": "`incircle` stage C: the error bound is half of `iccerrboundC * permanent + resulterrbound * |det|`",
+      "from": "PR #101",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "errbound = iccerrboundC * permanent + resulterrbound * std::fabs(det);",
+          "replace": "errbound = 0.5 * (iccerrboundC * permanent + resulterrbound * std::fabs(det));"
+        }
+      ]
+    },
+    {
+      "id": "bound.insphere.B.half",
+      "group": "later",
+      "description": "`insphere` stage B: the error bound is half of `isperrboundB * permanent`",
+      "from": "PR #101",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "errbound = isperrboundB * permanent;",
+          "replace": "errbound = 0.5 * (isperrboundB * permanent);"
+        }
+      ]
+    },
+    {
+      "id": "bound.insphere.C.half",
+      "group": "later",
+      "description": "`insphere` stage C: the error bound is half of `isperrboundC * permanent + resulterrbound * |det|`",
+      "from": "PR #101",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "errbound = isperrboundC * permanent + resulterrbound * std::fabs(det);",
+          "replace": "errbound = 0.5 * (isperrboundC * permanent + resulterrbound * std::fabs(det));"
+        }
+      ]
+    },
+    {
       "id": "guard.removed",
       "group": "guard",
       "description": "guard removed from the first filter of `orient3d` and `incircle` (`holds()` is always true)",

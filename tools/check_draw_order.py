@@ -810,6 +810,14 @@ FILES = [
     # A function whose body draws is known by its name in every file.
     ({"draws.cpp": "int roll(Rng& r) { return static_cast<int>(r.below(6)); }\n",
       "calls.cpp": "int twice() { return roll() - roll(); }\n"}, [OPERANDS]),
+    # The other stream class, Random, and its next(): handed to two calls of
+    # a function that is only declared, and drawn from twice.
+    ({"search.cpp": "struct Random { std::uint64_t state; std::uint64_t next(); };\n"
+                    "double significand(Random& random);\n"
+                    "double two(Random& random) {\n"
+                    "  return significand(random) * significand(random);\n}\n"
+                    "std::uint64_t mixed(Random& random) {\n"
+                    "  return random.next() ^ random.next();\n}\n"}, [OPERANDS, OPERANDS]),
 ]
 
 
