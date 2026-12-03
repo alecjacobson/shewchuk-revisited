@@ -21,6 +21,7 @@ the check can fail.
 | is meant to make something faster | [the benchmark rule](#the-benchmark-rule) |
 | rearranges code and changes no returned value | [refactoring only](#refactoring-only) |
 | changes the test generators, or is meant to change returned values | [the recorded hashes](#the-recorded-hashes) |
+| moves a number of `tools/budgets.json`: the size of the library's code, a stack frame, what the header declares, an exported symbol | [the budgets](#the-budgets) |
 
 A change can be of several kinds; then each applies. `reference/predicates.c`
 is the pristine 1996 file and is never edited.
@@ -129,6 +130,24 @@ platform tested.
   tier, and the corpus hash they were recorded for. With another corpus
   `library.metamorphic.<predicate>` fails and prints the values to record:
   record them together with those of `tests/corpus.h`.
+
+## The budgets
+
+`library.budgets` compares what the shipped library costs besides time (the
+size of its code, the stack frames of its functions, what its header puts
+into a translation unit, the symbols it exports) with `tools/budgets.json`,
+per compiler ([docs/budgets.md](docs/budgets.md)). It fails when a number is
+above its budget and when it is below its floor, so the file follows every
+change larger than its tolerance, in both directions.
+
+- A number moves only with `python3 tools/budgets.py record`, which rewrites
+  the file and the report: `record <build directory>` for the compilers at
+  hand, `record --run <CI run>` for those of the CI, whose legs upload what
+  they measured. Nobody edits a number by hand, and no test writes one.
+- The pull request says which numbers moved, by how much and why. The diff
+  of `tools/budgets.json` is what the reviewer decides on.
+- A number that carries a note in that file ("not an accepted budget") is
+  the state of the day, recorded so that it is seen. It is not a target.
 
 ## Issues and pull requests
 

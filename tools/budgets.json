@@ -108,7 +108,7 @@
     "frame.chain.shewchuk_orient3d_sign": {"recorded": 7664, "floor": 7510, "budget": 7818}
    },
    "read_only_bytes": 16,
-   "exported_data": [],
+   "exported_objects": [],
    "calls_out_of_the_library": ["__chkstk_darwin", "__stack_chk_fail", "__stack_chk_guard", "bzero"],
    "frames_from": "clang's -fstack-usage on a second compilation of the same sources with the library's flags",
    "functions": 63,
@@ -130,6 +130,222 @@
       17296
      ],
      ["_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage9mul_limbsEPyPKyiS5_i", 64]
+    ]
+   }
+  },
+  "clang-18/linux-arm64/baseline": {
+   "compiler": "clang 18.1.3, Linux arm64, baseline",
+   "version": "18.1.3",
+   "flags": "-O3 -DNDEBUG",
+   "metrics": {
+    "code.fp_environment": {"recorded": 72, "floor": 8, "budget": 136},
+    "code.predicates": {"recorded": 166528, "floor": 163197, "budget": 169859},
+    "code.total": {"recorded": 166600, "floor": 163268, "budget": 169932},
+    "frame.largest": {"recorded": 214160, "floor": 209876, "budget": 218444},
+    "frame.entry.shewchuk_fp_environment": {"recorded": 0, "floor": 0, "budget": 16},
+    "frame.entry.shewchuk_incircle": {"recorded": 0, "floor": 0, "budget": 16},
+    "frame.entry.shewchuk_incircle_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.entry.shewchuk_insphere": {"recorded": 214160, "floor": 209876, "budget": 218444},
+    "frame.entry.shewchuk_insphere_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.entry.shewchuk_orient2d": {"recorded": 0, "floor": 0, "budget": 16},
+    "frame.entry.shewchuk_orient2d_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.entry.shewchuk_orient3d": {"recorded": 0, "floor": 0, "budget": 16},
+    "frame.entry.shewchuk_orient3d_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.chain.shewchuk_fp_environment": {"recorded": 0, "floor": 0, "budget": 16},
+    "frame.chain.shewchuk_incircle": {"recorded": 26096, "floor": 25574, "budget": 26618},
+    "frame.chain.shewchuk_incircle_sign": {"recorded": 26112, "floor": 25589, "budget": 26635},
+    "frame.chain.shewchuk_insphere": {"recorded": 233840, "floor": 229163, "budget": 238517},
+    "frame.chain.shewchuk_insphere_sign": {"recorded": 233856, "floor": 229178, "budget": 238534},
+    "frame.chain.shewchuk_orient2d": {"recorded": 3568, "floor": 3496, "budget": 3640},
+    "frame.chain.shewchuk_orient2d_sign": {"recorded": 3584, "floor": 3512, "budget": 3656},
+    "frame.chain.shewchuk_orient3d": {"recorded": 8016, "floor": 7855, "budget": 8177},
+    "frame.chain.shewchuk_orient3d_sign": {"recorded": 8032, "floor": 7871, "budget": 8193}
+   },
+   "read_only_bytes": 24,
+   "exported_objects": [],
+   "calls_out_of_the_library": ["memset"],
+   "frames_from": "clang's -fstack-usage on a second compilation of the same sources with the library's flags",
+   "functions": 63,
+   "largest_frame": "shewchuk_insphere",
+   "deepest_chain": {
+    "below": "shewchuk_insphere_sign",
+    "frames": [
+     ["shewchuk_insphere_sign", 16],
+     ["shewchuk_insphere", 214160],
+     ["_ZN12_GLOBAL__N_121insphere_guard_failedEPKdS1_S1_S1_S1_d", 32],
+     ["_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage8insphereEPKdS4_S4_S4_S4_NS2_7RequestE", 128],
+     ["_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage8insphereEPKdS4_S4_S4_S4_", 2160],
+     [
+      "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage22beyond_tier_3_insphereERKNS2_6ScaledILi15EEEii",
+      0
+     ],
+     [
+      "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage13wide_insphereERKNS2_6ScaledILi15EEE",
+      17296
+     ],
+     ["_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage9mul_limbsEPmPKmiS5_i", 64]
+    ]
+   }
+  },
+  "clang-21/linux-x86-32/baseline": {
+   "compiler": "clang 21.1.8, Linux x86-32, baseline",
+   "version": "21.1.8",
+   "flags": "-m32 -msse2 -mfpmath=sse -O3 -DNDEBUG",
+   "metrics": {
+    "code.fp_environment": {"recorded": 64, "floor": 0, "budget": 128},
+    "code.predicates": {"recorded": 438129, "floor": 429366, "budget": 446892},
+    "code.total": {"recorded": 438193, "floor": 429429, "budget": 446957},
+    "frame.largest": {"recorded": 214080, "floor": 209798, "budget": 218362},
+    "frame.entry.shewchuk_fp_environment": {"recorded": 12, "floor": 0, "budget": 28},
+    "frame.entry.shewchuk_incircle": {"recorded": 112, "floor": 96, "budget": 128},
+    "frame.entry.shewchuk_incircle_sign": {"recorded": 32, "floor": 16, "budget": 48},
+    "frame.entry.shewchuk_insphere": {"recorded": 214080, "floor": 209798, "budget": 218362},
+    "frame.entry.shewchuk_insphere_sign": {"recorded": 48, "floor": 32, "budget": 64},
+    "frame.entry.shewchuk_orient2d": {"recorded": 80, "floor": 64, "budget": 96},
+    "frame.entry.shewchuk_orient2d_sign": {"recorded": 48, "floor": 32, "budget": 64},
+    "frame.entry.shewchuk_orient3d": {"recorded": 80, "floor": 64, "budget": 96},
+    "frame.entry.shewchuk_orient3d_sign": {"recorded": 32, "floor": 16, "budget": 48},
+    "frame.chain.shewchuk_fp_environment": {"recorded": 12, "floor": 0, "budget": 28},
+    "frame.chain.shewchuk_incircle": {"recorded": 26560, "floor": 26028, "budget": 27092},
+    "frame.chain.shewchuk_incircle_sign": {"recorded": 26592, "floor": 26060, "budget": 27124},
+    "frame.chain.shewchuk_insphere": {"recorded": 235268, "floor": 230562, "budget": 239974},
+    "frame.chain.shewchuk_insphere_sign": {"recorded": 235316, "floor": 230609, "budget": 240023},
+    "frame.chain.shewchuk_orient2d": {"recorded": 4596, "floor": 4504, "budget": 4688},
+    "frame.chain.shewchuk_orient2d_sign": {"recorded": 4564, "floor": 4472, "budget": 4656},
+    "frame.chain.shewchuk_orient3d": {"recorded": 8948, "floor": 8769, "budget": 9127},
+    "frame.chain.shewchuk_orient3d_sign": {"recorded": 8980, "floor": 8800, "budget": 9160}
+   },
+   "read_only_bytes": 2108,
+   "exported_objects": [],
+   "calls_out_of_the_library": ["memset"],
+   "frames_from": "clang's -fstack-usage on a second compilation of the same sources with the library's flags",
+   "functions": 63,
+   "largest_frame": "shewchuk_insphere",
+   "deepest_chain": {
+    "below": "shewchuk_insphere_sign",
+    "frames": [
+     ["shewchuk_insphere_sign", 48],
+     ["shewchuk_insphere", 214080],
+     ["_ZN12_GLOBAL__N_121insphere_guard_failedEPKdS1_S1_S1_S1_d", 16],
+     ["_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage8insphereEPKdS4_S4_S4_S4_NS2_7RequestE", 160],
+     ["_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage8insphereEPKdS4_S4_S4_S4_", 3760],
+     [
+      "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage22beyond_tier_3_insphereERKNS2_6ScaledILi15EEEii",
+      4
+     ],
+     [
+      "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage13wide_insphereERKNS2_6ScaledILi15EEE",
+      17184
+     ],
+     ["_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage9mul_limbsEPyPKyiS5_i", 64]
+    ]
+   }
+  },
+  "clang-21/linux-x86-64/avx2+fma": {
+   "compiler": "clang 21.1.8, Linux x86-64, avx2+fma",
+   "version": "21.1.8",
+   "flags": "-march=x86-64-v3 -O3 -DNDEBUG",
+   "metrics": {
+    "code.fp_environment": {"recorded": 60, "floor": 0, "budget": 124},
+    "code.predicates": {"recorded": 224859, "floor": 220361, "budget": 229357},
+    "code.total": {"recorded": 224919, "floor": 220420, "budget": 229418},
+    "frame.largest": {"recorded": 214032, "floor": 209751, "budget": 218313},
+    "frame.entry.shewchuk_fp_environment": {"recorded": 8, "floor": 0, "budget": 24},
+    "frame.entry.shewchuk_incircle": {"recorded": 56, "floor": 40, "budget": 72},
+    "frame.entry.shewchuk_incircle_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.entry.shewchuk_insphere": {"recorded": 214032, "floor": 209751, "budget": 218313},
+    "frame.entry.shewchuk_insphere_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.entry.shewchuk_orient2d": {"recorded": 8, "floor": 0, "budget": 24},
+    "frame.entry.shewchuk_orient2d_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.entry.shewchuk_orient3d": {"recorded": 24, "floor": 8, "budget": 40},
+    "frame.entry.shewchuk_orient3d_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.chain.shewchuk_fp_environment": {"recorded": 8, "floor": 0, "budget": 24},
+    "frame.chain.shewchuk_incircle": {"recorded": 26424, "floor": 25895, "budget": 26953},
+    "frame.chain.shewchuk_incircle_sign": {"recorded": 26440, "floor": 25911, "budget": 26969},
+    "frame.chain.shewchuk_insphere": {"recorded": 233832, "floor": 229155, "budget": 238509},
+    "frame.chain.shewchuk_insphere_sign": {"recorded": 233848, "floor": 229171, "budget": 238525},
+    "frame.chain.shewchuk_orient2d": {"recorded": 3784, "floor": 3708, "budget": 3860},
+    "frame.chain.shewchuk_orient2d_sign": {"recorded": 3792, "floor": 3716, "budget": 3868},
+    "frame.chain.shewchuk_orient3d": {"recorded": 7968, "floor": 7808, "budget": 8128},
+    "frame.chain.shewchuk_orient3d_sign": {"recorded": 7984, "floor": 7824, "budget": 8144}
+   },
+   "read_only_bytes": 2012,
+   "exported_objects": [],
+   "calls_out_of_the_library": ["memset"],
+   "frames_from": "clang's -fstack-usage on a second compilation of the same sources with the library's flags",
+   "functions": 63,
+   "largest_frame": "shewchuk_insphere",
+   "deepest_chain": {
+    "below": "shewchuk_insphere_sign",
+    "frames": [
+     ["shewchuk_insphere_sign", 16],
+     ["shewchuk_insphere", 214032],
+     ["_ZN12_GLOBAL__N_121insphere_guard_failedEPKdS1_S1_S1_S1_d", 16],
+     ["_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage8insphereEPKdS4_S4_S4_S4_NS2_7RequestE", 80],
+     ["_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage8insphereEPKdS4_S4_S4_S4_", 2304],
+     [
+      "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage22beyond_tier_3_insphereERKNS2_6ScaledILi15EEEii",
+      8
+     ],
+     [
+      "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage13wide_insphereERKNS2_6ScaledILi15EEE",
+      17312
+     ],
+     ["_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage9mul_limbsEPmPKmiS5_i", 80]
+    ]
+   }
+  },
+  "clang-21/linux-x86-64/baseline": {
+   "compiler": "clang 21.1.8, Linux x86-64, baseline",
+   "version": "21.1.8",
+   "flags": "-march=x86-64 -O3 -DNDEBUG",
+   "metrics": {
+    "code.fp_environment": {"recorded": 60, "floor": 0, "budget": 124},
+    "code.predicates": {"recorded": 207321, "floor": 203174, "budget": 211468},
+    "code.total": {"recorded": 207381, "floor": 203233, "budget": 211529},
+    "frame.largest": {"recorded": 214032, "floor": 209751, "budget": 218313},
+    "frame.entry.shewchuk_fp_environment": {"recorded": 8, "floor": 0, "budget": 24},
+    "frame.entry.shewchuk_incircle": {"recorded": 56, "floor": 40, "budget": 72},
+    "frame.entry.shewchuk_incircle_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.entry.shewchuk_insphere": {"recorded": 214032, "floor": 209751, "budget": 218313},
+    "frame.entry.shewchuk_insphere_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.entry.shewchuk_orient2d": {"recorded": 8, "floor": 0, "budget": 24},
+    "frame.entry.shewchuk_orient2d_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.entry.shewchuk_orient3d": {"recorded": 32, "floor": 16, "budget": 48},
+    "frame.entry.shewchuk_orient3d_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.chain.shewchuk_fp_environment": {"recorded": 8, "floor": 0, "budget": 24},
+    "frame.chain.shewchuk_incircle": {"recorded": 26424, "floor": 25895, "budget": 26953},
+    "frame.chain.shewchuk_incircle_sign": {"recorded": 26440, "floor": 25911, "budget": 26969},
+    "frame.chain.shewchuk_insphere": {"recorded": 233696, "floor": 229022, "budget": 238370},
+    "frame.chain.shewchuk_insphere_sign": {"recorded": 233712, "floor": 229037, "budget": 238387},
+    "frame.chain.shewchuk_orient2d": {"recorded": 3784, "floor": 3708, "budget": 3860},
+    "frame.chain.shewchuk_orient2d_sign": {"recorded": 3792, "floor": 3716, "budget": 3868},
+    "frame.chain.shewchuk_orient3d": {"recorded": 7944, "floor": 7785, "budget": 8103},
+    "frame.chain.shewchuk_orient3d_sign": {"recorded": 7960, "floor": 7800, "budget": 8120}
+   },
+   "read_only_bytes": 568,
+   "exported_objects": [],
+   "calls_out_of_the_library": ["memset"],
+   "frames_from": "clang's -fstack-usage on a second compilation of the same sources with the library's flags",
+   "functions": 63,
+   "largest_frame": "shewchuk_insphere",
+   "deepest_chain": {
+    "below": "shewchuk_insphere_sign",
+    "frames": [
+     ["shewchuk_insphere_sign", 16],
+     ["shewchuk_insphere", 214032],
+     ["_ZN12_GLOBAL__N_121insphere_guard_failedEPKdS1_S1_S1_S1_d", 16],
+     ["_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage8insphereEPKdS4_S4_S4_S4_NS2_7RequestE", 56],
+     ["_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage8insphereEPKdS4_S4_S4_S4_", 2224],
+     [
+      "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage22beyond_tier_3_insphereERKNS2_6ScaledILi15EEEii",
+      8
+     ],
+     [
+      "_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage13wide_insphereERKNS2_6ScaledILi15EEE",
+      17296
+     ],
+     ["_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage9mul_limbsEPmPKmiS5_i", 64]
     ]
    }
   },
@@ -162,7 +378,7 @@
     "frame.chain.shewchuk_orient3d_sign": {"recorded": 7664, "floor": 7510, "budget": 7818}
    },
    "read_only_bytes": 16,
-   "exported_data": [],
+   "exported_objects": [],
    "calls_out_of_the_library": ["__stack_chk_fail", "__stack_chk_guard", "bzero"],
    "frames_from": "clang's -fstack-usage on a second compilation of the same sources with the library's flags",
    "functions": 63,
@@ -184,6 +400,183 @@
       17280
      ],
      ["_ZN8shewchuk6detail12_GLOBAL__N_113integer_stage9mul_limbsEPyPKyiS5_i", 64]
+    ]
+   }
+  },
+  "gcc-13/linux-arm64/baseline": {
+   "compiler": "GCC 13.3.0, Linux arm64, baseline",
+   "version": "13.3.0",
+   "flags": "-O3 -DNDEBUG",
+   "metrics": {
+    "code.fp_environment": {"recorded": 68, "floor": 4, "budget": 132},
+    "code.predicates": {"recorded": 189416, "floor": 185627, "budget": 193205},
+    "code.total": {"recorded": 189484, "floor": 185694, "budget": 193274},
+    "frame.largest": {"recorded": 213872, "floor": 209594, "budget": 218150},
+    "frame.entry.shewchuk_fp_environment": {"recorded": 0, "floor": 0, "budget": 16},
+    "frame.entry.shewchuk_incircle": {"recorded": 0, "floor": 0, "budget": 16},
+    "frame.entry.shewchuk_incircle_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.entry.shewchuk_insphere": {"recorded": 160, "floor": 144, "budget": 176},
+    "frame.entry.shewchuk_insphere_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.entry.shewchuk_orient2d": {"recorded": 0, "floor": 0, "budget": 16},
+    "frame.entry.shewchuk_orient2d_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.entry.shewchuk_orient3d": {"recorded": 0, "floor": 0, "budget": 16},
+    "frame.entry.shewchuk_orient3d_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.chain.shewchuk_fp_environment": {"recorded": 0, "floor": 0, "budget": 16},
+    "frame.chain.shewchuk_incircle": {"recorded": 26048, "floor": 25527, "budget": 26569},
+    "frame.chain.shewchuk_incircle_sign": {"recorded": 26064, "floor": 25542, "budget": 26586},
+    "frame.chain.shewchuk_insphere": {"recorded": 214032, "floor": 209751, "budget": 218313},
+    "frame.chain.shewchuk_insphere_sign": {"recorded": 214048, "floor": 209767, "budget": 218329},
+    "frame.chain.shewchuk_orient2d": {"recorded": 3632, "floor": 3559, "budget": 3705},
+    "frame.chain.shewchuk_orient2d_sign": {"recorded": 3648, "floor": 3575, "budget": 3721},
+    "frame.chain.shewchuk_orient3d": {"recorded": 8032, "floor": 7871, "budget": 8193},
+    "frame.chain.shewchuk_orient3d_sign": {"recorded": 8048, "floor": 7887, "budget": 8209}
+   },
+   "read_only_bytes": 40,
+   "exported_objects": [],
+   "calls_out_of_the_library": ["__stack_chk_fail", "__stack_chk_guard", "memset"],
+   "frames_from": "GCC's -fcallgraph-info=su on a second compilation of the same sources with the library's flags",
+   "functions": 78,
+   "largest_frame": "_ZN12_GLOBAL__N_113insphereadaptEPKdS1_S1_S1_S1_d",
+   "deepest_chain": {
+    "below": "shewchuk_insphere_sign",
+    "frames": [
+     ["shewchuk_insphere_sign", 16],
+     ["shewchuk_insphere", 160],
+     ["_ZN12_GLOBAL__N_113insphereadaptEPKdS1_S1_S1_S1_d", 213872],
+     ["_ZN12_GLOBAL__N_124scale_expansion_zeroelimEiPKddPd", 0]
+    ]
+   }
+  },
+  "gcc-15/linux-x86-32/baseline": {
+   "compiler": "GCC 15.2.0, Linux x86-32, baseline",
+   "version": "15.2.0",
+   "flags": "-m32 -msse2 -mfpmath=sse -O3 -DNDEBUG",
+   "metrics": {
+    "code.fp_environment": {"recorded": 102, "floor": 38, "budget": 166},
+    "code.predicates": {"recorded": 706559, "floor": 692427, "budget": 720691},
+    "code.total": {"recorded": 706661, "floor": 692527, "budget": 720795},
+    "frame.largest": {"recorded": 213808, "floor": 209531, "budget": 218085},
+    "frame.entry.shewchuk_fp_environment": {"recorded": 32, "floor": 16, "budget": 48},
+    "frame.entry.shewchuk_incircle": {"recorded": 96, "floor": 80, "budget": 112},
+    "frame.entry.shewchuk_incircle_sign": {"recorded": 96, "floor": 80, "budget": 112},
+    "frame.entry.shewchuk_insphere": {"recorded": 288, "floor": 272, "budget": 304},
+    "frame.entry.shewchuk_insphere_sign": {"recorded": 64, "floor": 48, "budget": 80},
+    "frame.entry.shewchuk_orient2d": {"recorded": 64, "floor": 48, "budget": 80},
+    "frame.entry.shewchuk_orient2d_sign": {"recorded": 64, "floor": 48, "budget": 80},
+    "frame.entry.shewchuk_orient3d": {"recorded": 96, "floor": 80, "budget": 112},
+    "frame.entry.shewchuk_orient3d_sign": {"recorded": 96, "floor": 80, "budget": 112},
+    "frame.chain.shewchuk_fp_environment": {"recorded": 32, "floor": 16, "budget": 48},
+    "frame.chain.shewchuk_incircle": {"recorded": 26324, "floor": 25797, "budget": 26851},
+    "frame.chain.shewchuk_incircle_sign": {"recorded": 26324, "floor": 25797, "budget": 26851},
+    "frame.chain.shewchuk_insphere": {"recorded": 214148, "floor": 209865, "budget": 218431},
+    "frame.chain.shewchuk_insphere_sign": {"recorded": 214212, "floor": 209927, "budget": 218497},
+    "frame.chain.shewchuk_orient2d": {"recorded": 4864, "floor": 4766, "budget": 4962},
+    "frame.chain.shewchuk_orient2d_sign": {"recorded": 4864, "floor": 4766, "budget": 4962},
+    "frame.chain.shewchuk_orient3d": {"recorded": 10432, "floor": 10223, "budget": 10641},
+    "frame.chain.shewchuk_orient3d_sign": {"recorded": 10432, "floor": 10223, "budget": 10641}
+   },
+   "read_only_bytes": 240,
+   "exported_objects": [],
+   "calls_out_of_the_library": ["__stack_chk_fail_local"],
+   "frames_from": "GCC's -fcallgraph-info=su on a second compilation of the same sources with the library's flags",
+   "functions": 85,
+   "largest_frame": "_ZN12_GLOBAL__N_1L13insphereadaptEPKdS1_S1_S1_S1_d",
+   "deepest_chain": {
+    "below": "shewchuk_insphere_sign",
+    "frames": [
+     ["shewchuk_insphere_sign", 64],
+     ["shewchuk_insphere", 288],
+     ["_ZN12_GLOBAL__N_1L13insphereadaptEPKdS1_S1_S1_S1_d", 213808],
+     ["_ZN12_GLOBAL__N_1L24scale_expansion_zeroelimEiPKddPd", 48],
+     ["__x86.get_pc_thunk.di", 4]
+    ]
+   }
+  },
+  "gcc-15/linux-x86-64/avx2+fma": {
+   "compiler": "GCC 15.2.0, Linux x86-64, avx2+fma",
+   "version": "15.2.0",
+   "flags": "-march=x86-64-v3 -O3 -DNDEBUG",
+   "metrics": {
+    "code.fp_environment": {"recorded": 113, "floor": 49, "budget": 177},
+    "code.predicates": {"recorded": 321088, "floor": 314666, "budget": 327510},
+    "code.total": {"recorded": 321201, "floor": 314776, "budget": 327626},
+    "frame.largest": {"recorded": 213792, "floor": 209516, "budget": 218068},
+    "frame.entry.shewchuk_fp_environment": {"recorded": 32, "floor": 16, "budget": 48},
+    "frame.entry.shewchuk_incircle": {"recorded": 56, "floor": 40, "budget": 72},
+    "frame.entry.shewchuk_incircle_sign": {"recorded": 80, "floor": 64, "budget": 96},
+    "frame.entry.shewchuk_insphere": {"recorded": 128, "floor": 112, "budget": 144},
+    "frame.entry.shewchuk_insphere_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.entry.shewchuk_orient2d": {"recorded": 8, "floor": 0, "budget": 24},
+    "frame.entry.shewchuk_orient2d_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.entry.shewchuk_orient3d": {"recorded": 24, "floor": 8, "budget": 40},
+    "frame.entry.shewchuk_orient3d_sign": {"recorded": 32, "floor": 16, "budget": 48},
+    "frame.chain.shewchuk_fp_environment": {"recorded": 32, "floor": 16, "budget": 48},
+    "frame.chain.shewchuk_incircle": {"recorded": 26256, "floor": 25730, "budget": 26782},
+    "frame.chain.shewchuk_incircle_sign": {"recorded": 26280, "floor": 25754, "budget": 26806},
+    "frame.chain.shewchuk_insphere": {"recorded": 213960, "floor": 209680, "budget": 218240},
+    "frame.chain.shewchuk_insphere_sign": {"recorded": 213976, "floor": 209696, "budget": 218256},
+    "frame.chain.shewchuk_orient2d": {"recorded": 4264, "floor": 4178, "budget": 4350},
+    "frame.chain.shewchuk_orient2d_sign": {"recorded": 4272, "floor": 4186, "budget": 4358},
+    "frame.chain.shewchuk_orient3d": {"recorded": 8784, "floor": 8608, "budget": 8960},
+    "frame.chain.shewchuk_orient3d_sign": {"recorded": 8792, "floor": 8616, "budget": 8968}
+   },
+   "read_only_bytes": 216,
+   "exported_objects": [],
+   "calls_out_of_the_library": ["__stack_chk_fail"],
+   "frames_from": "GCC's -fcallgraph-info=su on a second compilation of the same sources with the library's flags",
+   "functions": 77,
+   "largest_frame": "_ZN12_GLOBAL__N_1L13insphereadaptEPKdS1_S1_S1_S1_d",
+   "deepest_chain": {
+    "below": "shewchuk_insphere_sign",
+    "frames": [
+     ["shewchuk_insphere_sign", 16],
+     ["shewchuk_insphere", 128],
+     ["_ZN12_GLOBAL__N_1L13insphereadaptEPKdS1_S1_S1_S1_d", 213792],
+     ["_ZN12_GLOBAL__N_1L27fast_expansion_sum_zeroelimEiPKdiS1_Pd", 40]
+    ]
+   }
+  },
+  "gcc-15/linux-x86-64/baseline": {
+   "compiler": "GCC 15.2.0, Linux x86-64, baseline",
+   "version": "15.2.0",
+   "flags": "-march=x86-64 -O3 -DNDEBUG",
+   "metrics": {
+    "code.fp_environment": {"recorded": 113, "floor": 49, "budget": 177},
+    "code.predicates": {"recorded": 317824, "floor": 311467, "budget": 324181},
+    "code.total": {"recorded": 317937, "floor": 311578, "budget": 324296},
+    "frame.largest": {"recorded": 213744, "floor": 209469, "budget": 218019},
+    "frame.entry.shewchuk_fp_environment": {"recorded": 32, "floor": 16, "budget": 48},
+    "frame.entry.shewchuk_incircle": {"recorded": 56, "floor": 40, "budget": 72},
+    "frame.entry.shewchuk_incircle_sign": {"recorded": 80, "floor": 64, "budget": 96},
+    "frame.entry.shewchuk_insphere": {"recorded": 128, "floor": 112, "budget": 144},
+    "frame.entry.shewchuk_insphere_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.entry.shewchuk_orient2d": {"recorded": 8, "floor": 0, "budget": 24},
+    "frame.entry.shewchuk_orient2d_sign": {"recorded": 16, "floor": 0, "budget": 32},
+    "frame.entry.shewchuk_orient3d": {"recorded": 24, "floor": 8, "budget": 40},
+    "frame.entry.shewchuk_orient3d_sign": {"recorded": 32, "floor": 16, "budget": 48},
+    "frame.chain.shewchuk_fp_environment": {"recorded": 32, "floor": 16, "budget": 48},
+    "frame.chain.shewchuk_incircle": {"recorded": 26192, "floor": 25668, "budget": 26716},
+    "frame.chain.shewchuk_incircle_sign": {"recorded": 26216, "floor": 25691, "budget": 26741},
+    "frame.chain.shewchuk_insphere": {"recorded": 213912, "floor": 209633, "budget": 218191},
+    "frame.chain.shewchuk_insphere_sign": {"recorded": 213928, "floor": 209649, "budget": 218207},
+    "frame.chain.shewchuk_orient2d": {"recorded": 4120, "floor": 4037, "budget": 4203},
+    "frame.chain.shewchuk_orient2d_sign": {"recorded": 4128, "floor": 4045, "budget": 4211},
+    "frame.chain.shewchuk_orient3d": {"recorded": 8672, "floor": 8498, "budget": 8846},
+    "frame.chain.shewchuk_orient3d_sign": {"recorded": 8680, "floor": 8506, "budget": 8854}
+   },
+   "read_only_bytes": 216,
+   "exported_objects": [],
+   "calls_out_of_the_library": ["__stack_chk_fail"],
+   "frames_from": "GCC's -fcallgraph-info=su on a second compilation of the same sources with the library's flags",
+   "functions": 78,
+   "largest_frame": "_ZN12_GLOBAL__N_1L13insphereadaptEPKdS1_S1_S1_S1_d",
+   "deepest_chain": {
+    "below": "shewchuk_insphere_sign",
+    "frames": [
+     ["shewchuk_insphere_sign", 16],
+     ["shewchuk_insphere", 128],
+     ["_ZN12_GLOBAL__N_1L13insphereadaptEPKdS1_S1_S1_S1_d", 213744],
+     ["_ZN12_GLOBAL__N_1L27fast_expansion_sum_zeroelimEiPKdiS1_Pd", 40]
     ]
    }
   },
@@ -216,7 +609,7 @@
     "frame.chain.shewchuk_orient3d_sign": {"recorded": 8016, "floor": 7855, "budget": 8177}
    },
    "read_only_bytes": 40,
-   "exported_data": [],
+   "exported_objects": [],
    "calls_out_of_the_library": ["memset"],
    "frames_from": "GCC's -fcallgraph-info=su on a second compilation of the same sources with the library's flags",
    "functions": 78,
@@ -228,6 +621,141 @@
      ["shewchuk_insphere", 176],
      ["_ZN12_GLOBAL__N_1L13insphereadaptEPKdS1_S1_S1_S1_d", 213840],
      ["_ZN12_GLOBAL__N_1L24scale_expansion_zeroelimEiPKddPd", 0]
+    ]
+   }
+  },
+  "msvc-19/windows-x86-64/avx2": {
+   "compiler": "MSVC 19.52.37029, Windows x86-64, avx2",
+   "version": "19.52.37029.0",
+   "flags": "/fp:precise /arch:AVX2 /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG",
+   "metrics": {
+    "code.fp_environment": {"recorded": 156, "floor": 92, "budget": 220},
+    "code.predicates": {"recorded": 308851, "floor": 302673, "budget": 315029},
+    "code.total": {"recorded": 309007, "floor": 302826, "budget": 315188},
+    "frame.largest": {"recorded": 137472, "floor": 134722, "budget": 140222},
+    "frame.entry.shewchuk_fp_environment": {"recorded": 8, "floor": 0, "budget": 24},
+    "frame.entry.shewchuk_incircle": {"recorded": 240, "floor": 224, "budget": 256},
+    "frame.entry.shewchuk_incircle_sign": {"recorded": 48, "floor": 32, "budget": 64},
+    "frame.entry.shewchuk_insphere": {"recorded": 512, "floor": 496, "budget": 528},
+    "frame.entry.shewchuk_insphere_sign": {"recorded": 64, "floor": 48, "budget": 80},
+    "frame.entry.shewchuk_orient2d": {"recorded": 80, "floor": 64, "budget": 96},
+    "frame.entry.shewchuk_orient2d_sign": {"recorded": 112, "floor": 96, "budget": 128},
+    "frame.entry.shewchuk_orient3d": {"recorded": 256, "floor": 240, "budget": 272},
+    "frame.entry.shewchuk_orient3d_sign": {"recorded": 48, "floor": 32, "budget": 64},
+    "frame.chain.shewchuk_fp_environment": {"recorded": 8, "floor": 0, "budget": 24},
+    "frame.chain.shewchuk_incircle": {"recorded": 22176, "floor": 21732, "budget": 22620},
+    "frame.chain.shewchuk_incircle_sign": {"recorded": 22224, "floor": 21779, "budget": 22669},
+    "frame.chain.shewchuk_insphere": {"recorded": 164240, "floor": 160955, "budget": 167525},
+    "frame.chain.shewchuk_insphere_sign": {"recorded": 164304, "floor": 161017, "budget": 167591},
+    "frame.chain.shewchuk_orient2d": {"recorded": 4160, "floor": 4076, "budget": 4244},
+    "frame.chain.shewchuk_orient2d_sign": {"recorded": 4192, "floor": 4108, "budget": 4276},
+    "frame.chain.shewchuk_orient3d": {"recorded": 8224, "floor": 8059, "budget": 8389},
+    "frame.chain.shewchuk_orient3d_sign": {"recorded": 8272, "floor": 8106, "budget": 8438}
+   },
+   "read_only_bytes": 184,
+   "exported_objects": ["_Avx2WmemEnabledWeakValue"],
+   "calls_out_of_the_library": ["__chkstk", "__security_check_cookie", "__security_cookie", "memcpy", "memset"],
+   "frames_from": "the unwind information and the relocations of the objects (MSVC has no option that reports frames)",
+   "functions": 395,
+   "largest_frame": "?insphereexact@?A0x3cd068e2@@YANPEBN0000@Z",
+   "deepest_chain": {
+    "below": "shewchuk_insphere_sign",
+    "frames": [
+     ["shewchuk_insphere_sign", 64],
+     ["shewchuk_insphere", 512],
+     ["?insphereadapt@?A0x3cd068e2@@YANPEBN0000N@Z", 26128],
+     ["?insphereexact@?A0x3cd068e2@@YANPEBN0000@Z", 137472],
+     ["?scale_expansion_zeroelim@?A0x3cd068e2@@YAHHPEBNNPEAN@Z", 128]
+    ]
+   }
+  },
+  "msvc-19/windows-x86-64/baseline": {
+   "compiler": "MSVC 19.52.37029, Windows x86-64, baseline",
+   "version": "19.52.37029.0",
+   "flags": "/fp:precise /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG",
+   "metrics": {
+    "code.fp_environment": {"recorded": 155, "floor": 91, "budget": 219},
+    "code.predicates": {"recorded": 302282, "floor": 296236, "budget": 308328},
+    "code.total": {"recorded": 302437, "floor": 296388, "budget": 308486},
+    "frame.largest": {"recorded": 137488, "floor": 134738, "budget": 140238},
+    "frame.entry.shewchuk_fp_environment": {"recorded": 8, "floor": 0, "budget": 24},
+    "frame.entry.shewchuk_incircle": {"recorded": 224, "floor": 208, "budget": 240},
+    "frame.entry.shewchuk_incircle_sign": {"recorded": 48, "floor": 32, "budget": 64},
+    "frame.entry.shewchuk_insphere": {"recorded": 448, "floor": 432, "budget": 464},
+    "frame.entry.shewchuk_insphere_sign": {"recorded": 64, "floor": 48, "budget": 80},
+    "frame.entry.shewchuk_orient2d": {"recorded": 80, "floor": 64, "budget": 96},
+    "frame.entry.shewchuk_orient2d_sign": {"recorded": 96, "floor": 80, "budget": 112},
+    "frame.entry.shewchuk_orient3d": {"recorded": 224, "floor": 208, "budget": 240},
+    "frame.entry.shewchuk_orient3d_sign": {"recorded": 48, "floor": 32, "budget": 64},
+    "frame.chain.shewchuk_fp_environment": {"recorded": 8, "floor": 0, "budget": 24},
+    "frame.chain.shewchuk_incircle": {"recorded": 22128, "floor": 21685, "budget": 22571},
+    "frame.chain.shewchuk_incircle_sign": {"recorded": 22176, "floor": 21732, "budget": 22620},
+    "frame.chain.shewchuk_insphere": {"recorded": 164240, "floor": 160955, "budget": 167525},
+    "frame.chain.shewchuk_insphere_sign": {"recorded": 164304, "floor": 161017, "budget": 167591},
+    "frame.chain.shewchuk_orient2d": {"recorded": 4208, "floor": 4123, "budget": 4293},
+    "frame.chain.shewchuk_orient2d_sign": {"recorded": 4224, "floor": 4139, "budget": 4309},
+    "frame.chain.shewchuk_orient3d": {"recorded": 8192, "floor": 8028, "budget": 8356},
+    "frame.chain.shewchuk_orient3d_sign": {"recorded": 8240, "floor": 8075, "budget": 8405}
+   },
+   "read_only_bytes": 152,
+   "exported_objects": ["_Avx2WmemEnabledWeakValue"],
+   "calls_out_of_the_library": ["__chkstk", "__security_check_cookie", "__security_cookie", "memcpy", "memset"],
+   "frames_from": "the unwind information and the relocations of the objects (MSVC has no option that reports frames)",
+   "functions": 395,
+   "largest_frame": "?insphereexact@?A0x9fd2798b@@YANPEBN0000@Z",
+   "deepest_chain": {
+    "below": "shewchuk_insphere_sign",
+    "frames": [
+     ["shewchuk_insphere_sign", 64],
+     ["shewchuk_insphere", 448],
+     ["?insphereadapt@?A0x9fd2798b@@YANPEBN0000N@Z", 26192],
+     ["?insphereexact@?A0x9fd2798b@@YANPEBN0000@Z", 137488],
+     ["?scale_expansion_zeroelim@?A0x9fd2798b@@YAHHPEBNNPEAN@Z", 112]
+    ]
+   }
+  },
+  "msvc-19/windows-x86-64/baseline+fp-strict": {
+   "compiler": "MSVC 19.52.37029, Windows x86-64, baseline+fp-strict",
+   "version": "19.52.37029.0",
+   "flags": "/fp:strict /DWIN32 /D_WINDOWS /EHsc /O2 /Ob2 /DNDEBUG",
+   "metrics": {
+    "code.fp_environment": {"recorded": 155, "floor": 91, "budget": 219},
+    "code.predicates": {"recorded": 304425, "floor": 298336, "budget": 310514},
+    "code.total": {"recorded": 304580, "floor": 298488, "budget": 310672},
+    "frame.largest": {"recorded": 137360, "floor": 134612, "budget": 140108},
+    "frame.entry.shewchuk_fp_environment": {"recorded": 8, "floor": 0, "budget": 24},
+    "frame.entry.shewchuk_incircle": {"recorded": 256, "floor": 240, "budget": 272},
+    "frame.entry.shewchuk_incircle_sign": {"recorded": 48, "floor": 32, "budget": 64},
+    "frame.entry.shewchuk_insphere": {"recorded": 368, "floor": 352, "budget": 384},
+    "frame.entry.shewchuk_insphere_sign": {"recorded": 64, "floor": 48, "budget": 80},
+    "frame.entry.shewchuk_orient2d": {"recorded": 160, "floor": 144, "budget": 176},
+    "frame.entry.shewchuk_orient2d_sign": {"recorded": 160, "floor": 144, "budget": 176},
+    "frame.entry.shewchuk_orient3d": {"recorded": 256, "floor": 240, "budget": 272},
+    "frame.entry.shewchuk_orient3d_sign": {"recorded": 48, "floor": 32, "budget": 64},
+    "frame.chain.shewchuk_fp_environment": {"recorded": 8, "floor": 0, "budget": 24},
+    "frame.chain.shewchuk_incircle": {"recorded": 22240, "floor": 21795, "budget": 22685},
+    "frame.chain.shewchuk_incircle_sign": {"recorded": 22288, "floor": 21842, "budget": 22734},
+    "frame.chain.shewchuk_insphere": {"recorded": 164032, "floor": 160751, "budget": 167313},
+    "frame.chain.shewchuk_insphere_sign": {"recorded": 164096, "floor": 160814, "budget": 167378},
+    "frame.chain.shewchuk_orient2d": {"recorded": 4256, "floor": 4170, "budget": 4342},
+    "frame.chain.shewchuk_orient2d_sign": {"recorded": 4256, "floor": 4170, "budget": 4342},
+    "frame.chain.shewchuk_orient3d": {"recorded": 8224, "floor": 8059, "budget": 8389},
+    "frame.chain.shewchuk_orient3d_sign": {"recorded": 8272, "floor": 8106, "budget": 8438}
+   },
+   "read_only_bytes": 144,
+   "exported_objects": ["_Avx2WmemEnabledWeakValue"],
+   "calls_out_of_the_library": ["__chkstk", "__security_check_cookie", "__security_cookie", "fabs", "memcpy", "memset"],
+   "frames_from": "the unwind information and the relocations of the objects (MSVC has no option that reports frames)",
+   "functions": 395,
+   "largest_frame": "?insphereexact@?A0x9fd2798b@@YANPEBN0000@Z",
+   "deepest_chain": {
+    "below": "shewchuk_insphere_sign",
+    "frames": [
+     ["shewchuk_insphere_sign", 64],
+     ["shewchuk_insphere", 368],
+     ["?insphereadapt@?A0x9fd2798b@@YANPEBN0000N@Z", 26192],
+     ["?insphereexact@?A0x9fd2798b@@YANPEBN0000@Z", 137360],
+     ["?scale_expansion_zeroelim@?A0x9fd2798b@@YAHHPEBNNPEAN@Z", 112]
     ]
    }
   }

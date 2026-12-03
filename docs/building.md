@@ -236,10 +236,41 @@ compiler says so. Only the test suite, run on that build, would.
 
 ## What the library costs a program
 
+Besides the time of its calls, a program pays for the library with code to
+link and with stack to call it on. Both are recorded per compiler and held
+by a test on every pull request ([budgets.md](budgets.md)); the table is
+generated from those records. The configurations are those of the CI legs
+of the table above and of the development machine.
+
 <!-- budgets-consumer:begin -->
-| configuration | code of the library, bytes | stack below the deepest exported function, bytes | which |
-|---|--:|--:|---|
-| `apple-clang-21/darwin-arm64/baseline` | 151,696 | 233,584 | `shewchuk_insphere_sign` |
-| `clang-22/darwin-arm64/baseline` | 151,264 | 233,584 | `shewchuk_insphere_sign` |
-| `gcc-16/darwin-arm64/baseline` | 191,484 | 214,032 | `shewchuk_insphere_sign` |
+| configuration | code, bytes | stack below a call, bytes: `orient2d` | `orient3d` | `incircle` | `insphere` |
+|---|--:|--:|--:|--:|--:|
+| `clang-18/linux-arm64/baseline` | 166,600 | 3,584 | 8,032 | 26,112 | 233,856 |
+| `gcc-13/linux-arm64/baseline` | 189,484 | 3,648 | 8,048 | 26,064 | 214,048 |
+| `clang-21/linux-x86-32/baseline` | 438,193 | 4,596 | 8,980 | 26,592 | 235,316 |
+| `gcc-15/linux-x86-32/baseline` | 706,661 | 4,864 | 10,432 | 26,324 | 214,212 |
+| `clang-21/linux-x86-64/baseline` | 207,381 | 3,792 | 7,960 | 26,440 | 233,712 |
+| `gcc-15/linux-x86-64/baseline` | 317,937 | 4,128 | 8,680 | 26,216 | 213,928 |
+| `clang-21/linux-x86-64/avx2+fma` | 224,919 | 3,792 | 7,984 | 26,440 | 233,848 |
+| `gcc-15/linux-x86-64/avx2+fma` | 321,201 | 4,272 | 8,792 | 26,280 | 213,976 |
+| `apple-clang-21/darwin-arm64/baseline` | 151,696 | 3,520 | 7,664 | 26,336 | 233,584 |
+| `clang-22/darwin-arm64/baseline` | 151,264 | 3,520 | 7,664 | 26,400 | 233,584 |
+| `gcc-16/darwin-arm64/baseline` | 191,484 | 3,600 | 8,016 | 26,112 | 214,032 |
+| `msvc-19/windows-x86-64/baseline` | 302,437 | 4,224 | 8,240 | 22,176 | 164,304 |
+| `msvc-19/windows-x86-64/avx2` | 309,007 | 4,192 | 8,272 | 22,224 | 164,304 |
+| `msvc-19/windows-x86-64/baseline+fp-strict` | 304,580 | 4,256 | 8,272 | 22,288 | 164,096 |
 <!-- budgets-consumer:end -->
+
+The code is all of the archive: every tier of the integer stage and the
+stages of 1996, whichever a program's inputs reach. The stack is an upper
+bound on what the library's own functions take below a call, the larger of
+the two forms of each predicate, without what the C library's `memset` or a
+stack probe takes below that ([budgets.md](budgets.md#what-is-measured) says
+how it is derived and what it leaves out). A thread, a coroutine or a
+handler that calls `insphere` needs that much stack; it is this large
+because the exact stage of 1996 keeps its expansions in local arrays (issue
+#50).
+
+The header `<shewchuk/predicates.h>` includes no other header. It declares
+the nine exported functions, in C++ also the namespace `shewchuk`, and
+defines six macros, all of them `SHEWCHUK_`; the test fails if that changes.

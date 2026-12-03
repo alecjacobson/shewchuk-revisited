@@ -1,0 +1,98 @@
+# Temporary, for the pull request of issue 24: how much do the numbers of the
+# budget gate differ between the compiler versions the hosted images have?
+# Builds only the library and measures it. Removed before the pull request
+# is ready.
+name: Budgets experiment
+
+on:
+  push:
+    branches: [budgets-gate]
+    paths: [".github/workflows/budgets-experiment.yml"]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  versions:
+    name: ${{ matrix.os }} ${{ matrix.cxx }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: ubuntu-24.04, cxx: g++-12}
+          - {os: ubuntu-24.04, cxx: g++-13}
+          - {os: ubuntu-24.04, cxx: g++-14}
+          - {os: ubuntu-24.04, cxx: clang++-16}
+          - {os: ubuntu-24.04, cxx: clang++-17}
+          - {os: ubuntu-24.04, cxx: clang++-18}
+          - {os: ubuntu-latest, cxx: g++-13}
+          - {os: ubuntu-latest, cxx: g++-14}
+          - {os: ubuntu-latest, cxx: g++-15}
+          - {os: ubuntu-latest, cxx: clang++-18}
+          - {os: ubuntu-latest, cxx: clang++-19}
+          - {os: ubuntu-latest, cxx: clang++-20}
+          - {os: ubuntu-latest, cxx: clang++-21}
+          - {os: ubuntu-24.04-arm, cxx: g++-12}
+          - {os: ubuntu-24.04-arm, cxx: g++-13}
+          - {os: ubuntu-24.04-arm, cxx: g++-14}
+          - {os: ubuntu-24.04-arm, cxx: clang++-16}
+          - {os: ubuntu-24.04-arm, cxx: clang++-17}
+          - {os: ubuntu-24.04-arm, cxx: clang++-18}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compiler
+        id: compiler
+        run: |
+          cxx=${{ matrix.cxx }}
+          case $cxx in
+            g++-*) cc=gcc-${cxx#g++-}; package=$cxx ;;
+            *) cc=clang-${cxx#clang++-}; package=$cc ;;
+          esac
+          if ! command -v $cxx; then
+            sudo apt-get update > /dev/null && sudo apt-get install -y $package > /dev/null || true
+          fi
+          if ! command -v $cxx; then
+            echo "$cxx is not available on this image"
+            echo "available=no" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          $cxx --version | head -n 1
+          echo "available=yes" >> "$GITHUB_OUTPUT"
+          echo "cc=$cc" >> "$GITHUB_OUTPUT"
+          # The x86-64 legs of the CI name their target; so does this.
+          if [ "$(uname -m)" = x86_64 ]; then
+            echo "flags=-march=x86-64" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Measure
+        if: steps.compiler.outputs.available == 'yes'
+        run: |
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_COMPILER=${{ steps.compiler.outputs.cc }} -DCMAKE_CXX_COMPILER=${{ matrix.cxx }} \
+            "-DCMAKE_C_FLAGS=${{ steps.compiler.outputs.flags }}" \
+            "-DCMAKE_CXX_FLAGS=${{ steps.compiler.outputs.flags }}" \
+            -DSHEWCHUK_BUILD_BENCH=OFF > /dev/null
+          cmake --build build -j 4 --target shewchuk_predicates \
+            shewchuk_predicates_budget_stack_usage shewchuk_predicates_budget_assembly
+          python3 tools/budgets.py measure --manifest build/tests/budgets/manifest-Release.txt > /dev/null
+          python3 - <<'EOF'
+          import json
+          m = json.load(open("build/tests/budgets/measurement-Release.json"))
+          f = m["frames"]
+          print(m["configuration"]["key"], m["configuration"]["version"])
+          print("code", m["code"])
+          print("largest", f["largest"])
+          print("entry", f["entry"])
+          print("chain", {k: v["bytes"] for k, v in f["chain"].items()})
+          print("problems", f["problems"])
+          EOF
+      - name: Keep the measurement
+        if: steps.compiler.outputs.available == 'yes'
+        uses: actions/upload-artifact@v4
+        with:
+          name: experiment-${{ matrix.os }}-${{ matrix.cxx }}
+          path: build/tests/budgets/measurement-*.json

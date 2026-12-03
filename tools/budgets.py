@@ -95,7 +95,8 @@ class Problem(Exception):
 #   format   elf | macho | coff
 #   arch     x86-64 | x86-32 | arm64 | other-<number>
 #   sections [{name, size, kind, ...}]  kind: code, read_only, unwind, data, zero, other
-#   symbols  [{name, defined, external, function, section, value}]
+#   symbols  [{name, defined, external, function, section, value}]; external:
+#            visible to whatever links the object, and to other linked images
 
 ELF_MACHINES = {62: "x86-64", 3: "x86-32", 183: "arm64"}
 MACHO_CPUS = {0x0100000C: "arm64", 0x01000007: "x86-64", 7: "x86-32"}
@@ -156,14 +157,18 @@ def parse_elf(data):
         for index in range(1, section["size"] // size):
             fields = struct.unpack_from(symbol_format, data, section["offset"] + index * size)
             if wide:
-                name, info, _, shndx, value, _ = fields
+                name, info, other, shndx, value, _ = fields
             else:
-                name, value, _, info, _, shndx = fields
+                name, value, _, info, other, shndx = fields
             kind = info & 15
             if kind in (3, 4):        # a section, a file name
                 continue
+            # Global or weak, and visible outside the program or library the
+            # object is linked into: a hidden symbol (as the thunks GCC defines
+            # for 32-bit position-independent code are) is not exported.
+            visible = (info >> 4) in (1, 2) and (other & 3) in (0, 3)
             symbols.append({"name": c_string(data, strings_at + name), "defined": shndx != 0,
-                            "external": (info >> 4) in (1, 2), "function": kind == 2,
+                            "external": visible, "function": kind == 2,
                             "section": shndx, "value": value})
     return {"format": "elf", "arch": ELF_MACHINES.get(machine, f"other-{machine}"),
             "sections": sections, "symbols": [s for s in symbols if s["name"]]}
@@ -205,7 +210,8 @@ def parse_macho(data):
                 in_code = defined and 0 < section <= len(sections) and \
                     sections[section - 1]["kind"] == "code"
                 symbols.append({"name": text[1:] if text.startswith("_") else text,
-                                "defined": defined, "external": bool(kind & 1),
+                                # external, and not private to the linked image
+                                "defined": defined, "external": kind & 0x11 == 0x01,
                                 # ltmp1, L123: labels of the assembler, not functions
                                 "function": in_code and not text.startswith(("l", "L")),
                                 "section": section, "value": value})
@@ -727,8 +733,11 @@ def analyze_frames(members, records, assembly, family):
                 problems.append(f"the symbol {name} is defined in two objects")
             frames[name] = size
             how[name] = kind
-            if kind != "static":
-                problems.append(f"{stem}: the frame of {name} is not fixed ({kind}): it "
+            # GCC's "dynamic,bounded": the function also adjusts the stack in
+            # its body (arguments pushed on 32-bit x86, a realigned frame), by
+            # an amount known at compile time, and the number bounds the whole.
+            if kind not in ("static", "dynamic,bounded"):
+                problems.append(f"{stem}: the frame of {name} has no bound ({kind}): it "
                                 "allocates on the stack at run time")
         for name, targets in scan["edges"].items():
             edges[name] = targets
@@ -744,6 +753,7 @@ def analyze_frames(members, records, assembly, family):
                       if s["defined"] and s["external"] and s["function"] and s["name"] in frames)
     external = sorted(name for name in external if name not in frames)
     result = {"available": True, "functions": len(frames),
+              "bounded_adjustments": sum(kind == "dynamic,bounded" for kind in how.values()),
               "edges": sum(len(targets) for targets in edges.values()),
               "indirect_jumps": indirect_jumps, "external": external, "notes": notes,
               "all": {name: frames[name] for name in sorted(frames)}}
@@ -1164,7 +1174,9 @@ def measure_library(manifest, prefix=""):
                 "the objects compiled with the stack-usage option are not the members of the "
                 f"archive byte for byte ({', '.join(different)}): either the option changes "
                 "the code, or the second compilation does not have the library's flags "
-                "(tests/CMakeLists.txt copies them from the target shewchuk_predicates)")
+                "(tests/budgets/CMakeLists.txt copies them from the target), or the flags ask "
+                "for debug information, which records the directory of each compilation and, "
+                "with GCC, its command line")
         frames["return_address"] = return_address_bytes(family, arch)
     result["frames"] = frames
     return result, arch
@@ -1224,7 +1236,7 @@ def entry_of(budgets, measurement):
         floor, budget = window(budgets["policy"], metric, value)
         entry["metrics"][metric] = {"recorded": value, "floor": floor, "budget": budget}
     entry["read_only_bytes"] = sum(sizes["read_only"] for sizes in measurement["objects"].values())
-    entry["exported_data"] = measurement["exported_data"]
+    entry["exported_objects"] = measurement["exported_data"]
     entry["calls_out_of_the_library"] = frames.get("external", measurement["undefined"])
     if frames.get("available"):
         entry["frames_from"] = frames["source"]
@@ -1266,6 +1278,10 @@ def judge(budgets, measurement, required):
         lines.append(f"call graph: {frames['functions']} functions, {frames['edges']} "
                      f"references between them and to {len(frames['external'])} symbols "
                      f"outside the library ({', '.join(frames['external']) or 'none'})")
+        if frames.get("bounded_adjustments"):
+            lines.append(f"  {frames['bounded_adjustments']} frames are bounds: the compiler "
+                         "says that these functions also adjust the stack in their body, by "
+                         "a bounded amount that the number includes")
         for note in frames.get("notes", []):
             lines.append("  " + note)
     else:
@@ -1314,8 +1330,12 @@ def judge(budgets, measurement, required):
                         + (f"; gone: {', '.join(missing)}" if missing else ""))
     else:
         lines.append(f"exported functions: {len(measurement['exported'])}, the recorded ones")
-    if measurement["exported_data"]:
-        failures.append("the library exports objects: " + ", ".join(measurement["exported_data"]))
+    if entry is not None and measurement["exported_data"] != entry["exported_objects"]:
+        failures.append("the external objects the archive defines are not the recorded ones: "
+                        f"{', '.join(measurement['exported_data']) or 'none'}, recorded "
+                        f"{', '.join(entry['exported_objects']) or 'none'}")
+    elif measurement["exported_data"]:
+        lines.append("external objects, as recorded: " + ", ".join(measurement["exported_data"]))
     header, wanted = measurement["header"], budgets["header"]
     for language in ("c", "cxx"):
         for field in ("lines", "bytes", "names", "macros"):
@@ -1345,6 +1365,7 @@ def judge(budgets, measurement, required):
                         "in the library: record the new compiler's numbers "
                         f"({RECORD_COMMAND} --run <CI run>, or with a build directory) in a "
                         "pull request of its own, and remove the old entry with --drop.")
+        lines.extend("finding: " + failure for failure in failures)
         if required:
             lines.append("FAILED: " + message + f" ({REQUIRED_VARIABLE} is set: a Release "
                          "build without a budget is a failure here.)")

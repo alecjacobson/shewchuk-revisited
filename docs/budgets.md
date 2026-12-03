@@ -1,7 +1,168 @@
 # Budgets
 
-What the library costs besides time, and the gate that keeps those costs from
-moving unnoticed.
+Every pull request is held to two things by tests: the signs stay exact
+([testing.md](testing.md)), and nothing is called faster or allowed to get
+slower without a measurement ([benchmarking.md](benchmarking.md)). This page
+is about what neither sees: how large the compiled library is, how much
+stack a call takes, what the header brings into a translation unit, which
+symbols the library exports. The test `library.budgets` compares them with
+recorded numbers, per compiler, on every pull request.
+
+It exists because two things happened that nobody decided. The library's
+code grew from 31 KB to 152 KB (Apple clang), tier by tier. And with clang,
+`shewchuk_insphere()` has set up a stack frame of 214 KB on every call since
+the first commit of the library, also on the calls its first filter decides,
+because the exact stage of 1996 is inlined into it; that was found by
+accident, while something else was measured (issue #89). Both are in the
+table under [How the numbers got here](#how-the-numbers-got-here). A gate
+does not say that a number is too large. It makes the day a number moves
+visible, as a failed test and then as a diff of one file.
+
+## What is measured
+
+Of the static library `shewchuk_predicates` as the project's CMake builds it
+in the Release configuration (`src/predicates.cpp`, `src/fp_environment.cpp`),
+by `tools/budgets.py`:
+
+| Number | What it is | Where it comes from |
+|---|---|---|
+| code | the bytes of the executable sections of each member of the archive, and of both together | the section headers of the archive's members; the tool reads `ar` archives, ELF, Mach-O and COFF itself |
+| frame of a function | the bytes of stack the function takes for itself, with the return address that a call pushes on x86 | the compiler: clang's `-fstack-usage`, GCC's `-fcallgraph-info=su`; with MSVC the unwind information of the object |
+| largest frame | the largest of them | |
+| own frame of an exported function | what every call of that function pays, whatever decides it | |
+| deepest chain below an exported function | the largest sum of frames over all paths of the call graph that start at the function: an upper bound on the stack the library itself needs for one call | the call graph is read from the compiler's assembly output (GCC, clang) or from the relocations of the code (MSVC) |
+| header | a translation unit that includes only `<shewchuk/predicates.h>`, preprocessed as C and as C++: lines, bytes, the names it declares in the global namespace, the macros it defines | the compiler's preprocessor, with the flags of the build |
+| exported symbols | the external symbols the archive defines | the symbol tables of the members |
+
+**The frames are the shipped objects' frames.** A compiler writes the frame
+of every function only when asked, so the build compiles the two sources a
+second time, with every property of the target `shewchuk_predicates` copied
+(`tests/budgets/CMakeLists.txt`) and the stack-usage option added. The gate
+requires the objects of that compilation to be the members of the shipped
+archive byte for byte. They are, with every compiler tried: the option
+changes nothing in the object. If the two ever differ, the test fails and
+says so instead of reporting frames of other code.
+
+**What a frame counts.** The number is the compiler's: everything the
+function subtracts from the stack pointer and pushes, saved registers
+included. On x86 a `call` pushes the return address into the callee's part
+of the stack. GCC counts it and clang does not, so the tool adds it to
+clang's numbers (8 bytes on x86-64, 4 on 32-bit x86); on arm64 there is
+nothing to add. A function that touches no stack therefore reads 8 on
+x86-64, 4 on 32-bit x86 and 0 on arm64 with either compiler, which
+`negative_control.budgets` checks on every leg. GCC's plain `-fstack-usage`
+names functions as they are declared, which does not tell two clones of one
+function apart; `-fcallgraph-info=su` (GCC 10) names them by their symbols
+and also lists the calls GCC knows of, which the tool requires to be among
+the calls it reads from the assembly.
+
+**What a chain is, and when it is a bound.** The call graph has an edge
+wherever the code of one function names another function: a call, a jump (a
+tail call, counted like a call although the caller's frame is gone by then),
+or anything else. The chain below a function is the path with the largest
+sum of frames. Not every path of the graph is a path a call can take (the
+tier dispatch of the integer stage takes one branch, not all), so the number
+is an upper bound and can be well above what any input reaches. It is a
+bound at all only if the library has no recursion, makes no call through a
+pointer and takes the address of none of its functions. The tool checks all
+three, and each fails the gate. (A call through a register that was loaded
+with the address of a named symbol in the same block counts as a call of
+that symbol: Apple clang calls its stack probe `___chkstk_darwin` that way.)
+
+**What a chain leaves out.** The functions of the C library that the code
+calls: `memset` or `bzero`, the stack probes (`__chkstk`,
+`___chkstk_darwin`), the stack-protector's failure path. Their frames are
+not known and not counted; the table lists them per configuration. Signal
+handlers and whatever else the platform puts on a thread's stack are not
+the library's.
+
+**MSVC** has no option that reports frames. Its static analysis has a
+warning for functions with large locals (C6262, `/analyze:stacksize`), which
+looks at the source before optimization and says nothing of the frame of
+the generated code, and its listing (`/FAs`) shows a prologue to be read by
+eye. What the object does state exactly is the unwind information, which on
+x64 must describe every stack allocation and push of a prologue. The tool
+reads it from the shipped objects (`.xdata`, the `$unwind$` and `$chain$`
+records of each function, summed) and adds the return address; a function
+without unwind information is a leaf that allocates nothing. The calls come
+from the relocations of the code sections: one behind a `call` or `jmp`
+opcode is a call or a jump, any other reference to a function takes its
+address. A call through a register has no relocation, so with MSVC the tool
+cannot see one; it does see every function whose address is taken, which is
+what such a call would need.
+
+**The header.** The lines counted are those that are not empty, and the
+bytes are theirs with every run of white space as one space, so that the
+number does not depend on how a preprocessor lays out its output. The names
+are found by a scanner for the declarations a C header uses, not by a
+parser; it fails on what it cannot read. The macros are the `#define`
+directives the compiler reports for the translation unit (`-dD`), minus
+those of an empty one; MSVC's undocumented `/d1PP` is tried, and where it
+prints nothing the macros are reported as not listed, not as none.
+
+**Compile time is not recorded.** The header includes nothing, and a
+translation unit that includes only it takes about as long to compile as an
+empty one: what could be measured is the start of the compiler process, on a
+machine that others share. The lines and bytes above are what would change
+first if the header ever included another, and they are deterministic.
+
+## The gate
+
+`library.budgets` measures the build it runs in and compares the result
+with the entry of its configuration in `tools/budgets.json`. A configuration
+is a compiler family with its major version, an operating system with an
+architecture, and the instruction set the build's flags select, for example
+`gcc-15/linux-x86-64/baseline`. Each number of an entry is the value that
+was recorded, a budget and a floor:
+
+- the test fails if the number is **above its budget**;
+- it fails if the number is **below its floor**: an improvement, which the
+  budget has to follow, or the old number would hide the next regression of
+  the same size;
+- the exported functions, the names the header declares and its macros must
+  be **exactly** the recorded ones, and so must the header's lines and
+  bytes;
+- recursion, a call through a pointer, a function whose address is taken, a
+  frame that is not fixed (an `alloca`), a function without a record: each
+  fails, because a chain would no longer be a bound.
+
+Budget and floor are the recorded value plus and minus the tolerance of the
+file's `policy`: 2% for code, at least 64 bytes; 2% for a frame or a chain,
+at least 16 bytes. The tolerance is what lets a compiler update of a runner
+image pass ([below](#compilers-and-their-versions)); a pull request that
+adds a tier, an exported function or a frame is far outside it.
+
+What is not compared:
+
+- **Any build that is not Release, and any sanitizer build.** The test
+  prints the numbers of that build, says that they are compared with
+  nothing, and reports itself as skipped. (`-O2` and `-O0` builds have other
+  code and other frames, and nobody ships them.)
+- **A Release build whose configuration has no entry**: a compiler nobody
+  recorded. Skipped, with the numbers printed. If the environment variable
+  `SHEWCHUK_BUDGETS_REQUIRED` is set, as it is for every job of the CI
+  workflow, this is a failure instead: there every Release leg has an entry,
+  and a leg without one means that the image got another major version of
+  its compiler. The message then names the entry of the old version and says
+  what to do.
+
+When the gate fails and the compiler's version is not the one the entry was
+recorded with, the message says that too: a compiler update alone can move
+these numbers, and a pull request that touches neither `src/` nor
+`include/` has not moved them.
+
+Three more tests belong to it. `negative_control.budgets` runs the same
+measurement on a library in miniature (`tests/budgets/control.cpp`) built
+with the library's flags, whose frames and calls are known by construction:
+a frame of 100,000 bytes, a function that takes nothing from the stack, the
+chain below an entry, a call through a pointer, an address taken, a
+recursion. Each must be found, and the gate must fail against budgets that
+are too small, too large, for other symbols or for another header. It runs
+on every leg, so what the tool reads of each compiler's output is checked
+against something known there. `budgets.tool` runs the readers and the
+rules on made-up input. `budgets.report` checks the generated parts of this
+page and of [building.md](building.md) against the files, and that every
+floor and budget of `tools/budgets.json` is what its policy gives.
 
 ## The numbers of today
 
@@ -10,39 +171,110 @@ Code, in bytes of the executable sections, and the largest frame of any function
 
 | configuration | recorded with | `predicates` | `fp_environment` | together | largest frame | in | called outside the library |
 |---|---|--:|--:|--:|--:|---|---|
+| `clang-18/linux-arm64/baseline` | clang 18.1.3 | 166,528 | 72 | 166,600 | 214,160 [#50] | `shewchuk_insphere` | `memset` |
+| `gcc-13/linux-arm64/baseline` | GCC 13.3.0 | 189,416 | 68 | 189,484 | 213,872 [#50] | `insphereadapt` | `__stack_chk_fail`, `__stack_chk_guard`, `memset` |
+| `clang-21/linux-x86-32/baseline` | clang 21.1.8 | 438,129 | 64 | 438,193 | 214,080 [#50] | `shewchuk_insphere` | `memset` |
+| `gcc-15/linux-x86-32/baseline` | GCC 15.2.0 | 706,559 | 102 | 706,661 | 213,808 [#50] | `insphereadapt` | `__stack_chk_fail_local` |
+| `clang-21/linux-x86-64/baseline` | clang 21.1.8 | 207,321 | 60 | 207,381 | 214,032 [#50] | `shewchuk_insphere` | `memset` |
+| `gcc-15/linux-x86-64/baseline` | GCC 15.2.0 | 317,824 | 113 | 317,937 | 213,744 [#50] | `insphereadapt` | `__stack_chk_fail` |
+| `clang-21/linux-x86-64/avx2+fma` | clang 21.1.8 | 224,859 | 60 | 224,919 | 214,032 [#50] | `shewchuk_insphere` | `memset` |
+| `gcc-15/linux-x86-64/avx2+fma` | GCC 15.2.0 | 321,088 | 113 | 321,201 | 213,792 [#50] | `insphereadapt` | `__stack_chk_fail` |
 | `apple-clang-21/darwin-arm64/baseline` | Apple clang 21.0.0 | 151,620 | 76 | 151,696 | 213,952 [#50] | `shewchuk_insphere` | `__chkstk_darwin`, `__stack_chk_fail`, `__stack_chk_guard`, `bzero` |
 | `clang-22/darwin-arm64/baseline` | clang 22.1.5 | 151,192 | 72 | 151,264 | 213,952 [#50] | `shewchuk_insphere` | `__stack_chk_fail`, `__stack_chk_guard`, `bzero` |
 | `gcc-16/darwin-arm64/baseline` | GCC 16.2.0 | 191,416 | 68 | 191,484 | 213,840 [#50] | `insphereadapt` | `memset` |
+| `msvc-19/windows-x86-64/baseline` | MSVC 19.52.37029 | 302,282 | 155 | 302,437 | 137,488 [#50] | `insphereexact` | `__chkstk`, `__security_check_cookie`, `__security_cookie`, `memcpy`, `memset` |
+| `msvc-19/windows-x86-64/avx2` | MSVC 19.52.37029 | 308,851 | 156 | 309,007 | 137,472 [#50] | `insphereexact` | `__chkstk`, `__security_check_cookie`, `__security_cookie`, `memcpy`, `memset` |
+| `msvc-19/windows-x86-64/baseline+fp-strict` | MSVC 19.52.37029 | 304,425 | 155 | 304,580 | 137,360 [#50] | `insphereexact` | `__chkstk`, `__security_check_cookie`, `__security_cookie`, `fabs`, `memcpy`, `memset` |
 
 The frame each exported function sets up itself, in bytes: what every call pays, whatever decides it.
 
 | configuration | `fp_environment` | `incircle` | `incircle_sign` | `insphere` | `insphere_sign` | `orient2d` | `orient2d_sign` | `orient3d` | `orient3d_sign` |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| `clang-18/linux-arm64/baseline` | 0 | 0 | 16 | 214,160 [#89] | 16 | 0 | 16 | 0 | 16 |
+| `gcc-13/linux-arm64/baseline` | 0 | 0 | 16 | 160 | 16 | 0 | 16 | 0 | 16 |
+| `clang-21/linux-x86-32/baseline` | 12 | 112 | 32 | 214,080 [#89] | 48 | 80 | 48 | 80 | 32 |
+| `gcc-15/linux-x86-32/baseline` | 32 | 96 | 96 | 288 | 64 | 64 | 64 | 96 | 96 |
+| `clang-21/linux-x86-64/baseline` | 8 | 56 | 16 | 214,032 [#89] | 16 | 8 | 16 | 32 | 16 |
+| `gcc-15/linux-x86-64/baseline` | 32 | 56 | 80 | 128 | 16 | 8 | 16 | 24 | 32 |
+| `clang-21/linux-x86-64/avx2+fma` | 8 | 56 | 16 | 214,032 [#89] | 16 | 8 | 16 | 24 | 16 |
+| `gcc-15/linux-x86-64/avx2+fma` | 32 | 56 | 80 | 128 | 16 | 8 | 16 | 24 | 32 |
 | `apple-clang-21/darwin-arm64/baseline` | 0 | 0 | 16 | 213,952 [#89] | 16 | 0 | 16 | 0 | 16 |
 | `clang-22/darwin-arm64/baseline` | 0 | 0 | 16 | 213,952 [#89] | 16 | 0 | 16 | 0 | 16 |
 | `gcc-16/darwin-arm64/baseline` | 0 | 0 | 16 | 176 | 16 | 0 | 16 | 0 | 16 |
+| `msvc-19/windows-x86-64/baseline` | 8 | 224 | 48 | 448 | 64 | 80 | 96 | 224 | 48 |
+| `msvc-19/windows-x86-64/avx2` | 8 | 240 | 48 | 512 | 64 | 80 | 112 | 256 | 48 |
+| `msvc-19/windows-x86-64/baseline+fp-strict` | 8 | 256 | 48 | 368 | 64 | 160 | 160 | 256 | 48 |
 
 The deepest chain of frames below each exported function, its own frame included, in bytes: an upper bound on the stack the library itself needs for a call.
 
 | configuration | `fp_environment` | `incircle` | `incircle_sign` | `insphere` | `insphere_sign` | `orient2d` | `orient2d_sign` | `orient3d` | `orient3d_sign` |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| `clang-18/linux-arm64/baseline` | 0 | 26,096 | 26,112 | 233,840 | 233,856 | 3,568 | 3,584 | 8,016 | 8,032 |
+| `gcc-13/linux-arm64/baseline` | 0 | 26,048 | 26,064 | 214,032 | 214,048 | 3,632 | 3,648 | 8,032 | 8,048 |
+| `clang-21/linux-x86-32/baseline` | 12 | 26,560 | 26,592 | 235,268 | 235,316 | 4,596 | 4,564 | 8,948 | 8,980 |
+| `gcc-15/linux-x86-32/baseline` | 32 | 26,324 | 26,324 | 214,148 | 214,212 | 4,864 | 4,864 | 10,432 | 10,432 |
+| `clang-21/linux-x86-64/baseline` | 8 | 26,424 | 26,440 | 233,696 | 233,712 | 3,784 | 3,792 | 7,944 | 7,960 |
+| `gcc-15/linux-x86-64/baseline` | 32 | 26,192 | 26,216 | 213,912 | 213,928 | 4,120 | 4,128 | 8,672 | 8,680 |
+| `clang-21/linux-x86-64/avx2+fma` | 8 | 26,424 | 26,440 | 233,832 | 233,848 | 3,784 | 3,792 | 7,968 | 7,984 |
+| `gcc-15/linux-x86-64/avx2+fma` | 32 | 26,256 | 26,280 | 213,960 | 213,976 | 4,264 | 4,272 | 8,784 | 8,792 |
 | `apple-clang-21/darwin-arm64/baseline` | 0 | 26,320 | 26,336 | 233,568 | 233,584 | 3,504 | 3,520 | 7,648 | 7,664 |
 | `clang-22/darwin-arm64/baseline` | 0 | 26,384 | 26,400 | 233,568 | 233,584 | 3,504 | 3,520 | 7,648 | 7,664 |
 | `gcc-16/darwin-arm64/baseline` | 0 | 26,096 | 26,112 | 214,016 | 214,032 | 3,584 | 3,600 | 8,000 | 8,016 |
+| `msvc-19/windows-x86-64/baseline` | 8 | 22,128 | 22,176 | 164,240 | 164,304 | 4,208 | 4,224 | 8,192 | 8,240 |
+| `msvc-19/windows-x86-64/avx2` | 8 | 22,176 | 22,224 | 164,240 | 164,304 | 4,160 | 4,192 | 8,224 | 8,272 |
+| `msvc-19/windows-x86-64/baseline+fp-strict` | 8 | 22,240 | 22,288 | 164,032 | 164,096 | 4,256 | 4,256 | 8,224 | 8,272 |
 
 - **[#89]** Not an accepted budget: the state of today, recorded so that it is seen and cannot grow unnoticed. With clang the exact stage of 1996 is inlined into shewchuk_insphere(), which therefore sets up this frame on every call, also on the calls its first filter decides. Issue #89 puts that stage out of line; the pull request that does it records the new number and removes this note.
 - **[#50]** The frame of the exact stage of insphere as the 1996 code has it (its expansions are local arrays). Recorded as the state of today: issue #50 is about these frames, and the experiment of issue #81 would delete the stage.
 
 The deepest chain of each configuration, frame by frame:
 
+- `clang-18/linux-arm64/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 214,160 → `insphere_guard_failed` 32 → `integer_stage::insphere` 128 → `integer_stage::insphere` 2,160 → `integer_stage::beyond_tier_3_insphere` 0 → `integer_stage::wide_insphere` 17,296 → `integer_stage::mul_limbs` 64; together 233,856
+- `gcc-13/linux-arm64/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 160 → `insphereadapt` 213,872 → `scale_expansion_zeroelim` 0; together 214,048
+- `clang-21/linux-x86-32/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 48 → `shewchuk_insphere` 214,080 → `insphere_guard_failed` 16 → `integer_stage::insphere` 160 → `integer_stage::insphere` 3,760 → `integer_stage::beyond_tier_3_insphere` 4 → `integer_stage::wide_insphere` 17,184 → `integer_stage::mul_limbs` 64; together 235,316
+- `gcc-15/linux-x86-32/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 64 → `shewchuk_insphere` 288 → `insphereadapt` 213,808 → `scale_expansion_zeroelim` 48 → `__x86.get_pc_thunk.di` 4; together 214,212
+- `clang-21/linux-x86-64/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 214,032 → `insphere_guard_failed` 16 → `integer_stage::insphere` 56 → `integer_stage::insphere` 2,224 → `integer_stage::beyond_tier_3_insphere` 8 → `integer_stage::wide_insphere` 17,296 → `integer_stage::mul_limbs` 64; together 233,712
+- `gcc-15/linux-x86-64/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 128 → `insphereadapt` 213,744 → `fast_expansion_sum_zeroelim` 40; together 213,928
+- `clang-21/linux-x86-64/avx2+fma`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 214,032 → `insphere_guard_failed` 16 → `integer_stage::insphere` 80 → `integer_stage::insphere` 2,304 → `integer_stage::beyond_tier_3_insphere` 8 → `integer_stage::wide_insphere` 17,312 → `integer_stage::mul_limbs` 80; together 233,848
+- `gcc-15/linux-x86-64/avx2+fma`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 128 → `insphereadapt` 213,792 → `fast_expansion_sum_zeroelim` 40; together 213,976
 - `apple-clang-21/darwin-arm64/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 213,952 → `insphere_guard_failed` 32 → `integer_stage::insphere` 144 → `integer_stage::insphere` 2,080 → `integer_stage::beyond_tier_3_insphere` 0 → `integer_stage::wide_insphere` 17,296 → `integer_stage::mul_limbs` 64; together 233,584
 - `clang-22/darwin-arm64/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 213,952 → `insphere_guard_failed` 32 → `integer_stage::insphere` 144 → `integer_stage::insphere` 2,096 → `integer_stage::beyond_tier_3_insphere` 0 → `integer_stage::wide_insphere` 17,280 → `integer_stage::mul_limbs` 64; together 233,584
 - `gcc-16/darwin-arm64/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 176 → `insphereadapt` 213,840 → `scale_expansion_zeroelim` 0; together 214,032
+- `msvc-19/windows-x86-64/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 64 → `shewchuk_insphere` 448 → `insphereadapt` 26,192 → `insphereexact` 137,488 → `scale_expansion_zeroelim` 112; together 164,304
+- `msvc-19/windows-x86-64/avx2`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 64 → `shewchuk_insphere` 512 → `insphereadapt` 26,128 → `insphereexact` 137,472 → `scale_expansion_zeroelim` 128; together 164,304
+- `msvc-19/windows-x86-64/baseline+fp-strict`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 64 → `shewchuk_insphere` 368 → `insphereadapt` 26,192 → `insphereexact` 137,360 → `scale_expansion_zeroelim` 112; together 164,096
 
 A translation unit that includes only `<shewchuk/predicates.h>` is, after preprocessing, 15 lines and 827 bytes as C and 51 lines and 2,308 bytes as C++ (lines that are not empty; runs of white space counted as one space). In the global namespace it declares 9 names, the exported functions: `shewchuk_fp_environment`, `shewchuk_incircle`, `shewchuk_incircle_sign`, `shewchuk_insphere`, `shewchuk_insphere_sign`, `shewchuk_orient2d`, `shewchuk_orient2d_sign`, `shewchuk_orient3d`, `shewchuk_orient3d_sign`; as C++ also `shewchuk`. It defines 6 macros: `SHEWCHUK_FP_ROUNDING_NOT_NEAREST`, `SHEWCHUK_FP_SUBNORMALS_ARE_ZERO`, `SHEWCHUK_FP_TRAPS_ENABLED`, `SHEWCHUK_FP_UNKNOWN`, `SHEWCHUK_PREDICATES_H`, `SHEWCHUK_SIGN_NOT_FINITE`.
 
-The archive defines 9 external symbols, all of them functions: `shewchuk_fp_environment`, `shewchuk_incircle`, `shewchuk_incircle_sign`, `shewchuk_insphere`, `shewchuk_insphere_sign`, `shewchuk_orient2d`, `shewchuk_orient2d_sign`, `shewchuk_orient3d`, `shewchuk_orient3d_sign`.
+The archive defines 9 external functions: `shewchuk_fp_environment`, `shewchuk_incircle`, `shewchuk_incircle_sign`, `shewchuk_insphere`, `shewchuk_insphere_sign`, `shewchuk_orient2d`, `shewchuk_orient2d_sign`, `shewchuk_orient3d`, `shewchuk_orient3d_sign`.
+It also defines the external object `_Avx2WmemEnabledWeakValue` in `msvc-19/windows-x86-64/baseline`, `msvc-19/windows-x86-64/avx2`, `msvc-19/windows-x86-64/baseline+fp-strict`.
 <!-- budgets-today:end -->
+
+## What each budget is for
+
+- **Code.** Speed is what the tiers of the integer stage are judged by, and
+  each one costs code: the two widest fast tiers together are about 50 KB
+  with Apple clang. A consumer links all of it. The budget makes a tier, a
+  clone or a second copy of a stage a number in the pull request that adds
+  it.
+- **The frame an exported function sets up itself.** This is paid by every
+  call, also by the calls the first filter decides, which are nearly all
+  calls of a program whose points are in general position. A frame that
+  spans more than a page comes with a stack probe on some platforms. The
+  number says nothing about speed by itself; it says where to look.
+- **The deepest chain.** The stack a caller must have. A thread with a small
+  stack, a coroutine or an interrupt handler that calls `insphere` needs
+  this much below the call, plus what the C library's functions take. Today
+  it comes almost entirely from the exact stage of 1996, whose expansions
+  are local arrays (issue #50).
+- **The largest frame.** The one function to look at first when a chain is
+  too deep.
+- **The header.** That including it stays free: no other header, no names
+  besides the exported functions and the namespace `shewchuk`, no macros
+  besides its own.
+- **The exported symbols.** The library promises nine functions.
+  `library.symbols` checks the count and the prefix where there is `nm`;
+  this compares the names on every platform, MSVC included.
 
 ## How the numbers got here
 
@@ -62,7 +294,26 @@ Measured with Apple clang 21.0.0 on the development machine (arm64 macOS), each 
 | this tree | what `apple-clang-21/darwin-arm64/baseline` records above | 151,696 | 213,952 | `shewchuk_insphere` | 0 | 3,504 | 0 | 7,648 | 0 | 26,320 | 213,952 | 233,568 |
 <!-- budgets-history:end -->
 
+Three things in this table would each have been a failed test on the day
+they happened. The port (#55) was 31 KB, less than half of the 1996 file,
+and set up the frame of the whole adaptive stage in the entry of all four
+predicates. #58 made the first filters of three of them leaf code; the entry
+of `insphere` kept the 214 KB frame, and still has it. The integer stage
+and the guards (#60, #71) brought the code to 135 KB, and tiers 4 and 5
+(#76) to 187 KB, before the wide tier (#77) took 31 KB back.
+
+## Compilers and their versions
+
+The numbers of one source differ between compilers by far more than between
+two versions of one compiler, which is why an entry belongs to a compiler
+family and its major version, and why the tolerance is a few percent.
+
+<!-- The table of this section is not generated: it records one experiment. -->
+
 ## The most expensive call that was measured
+
+Nothing on this page is a time, and the gate times nothing. For
+orientation, from the committed results of the standard benchmark suite:
 
 <!-- budgets-worst:begin -->
 CPU cycles per call (median of the runs of the committed result files, `bench/results/library-apple-m4-*.json` and `baseline-apple-m4-*.json`): the most expensive of the standard workloads, with its name.
@@ -74,3 +325,71 @@ CPU cycles per call (median of the runs of the committed result files, `bench/re
 | `incircle` | 201 (`stage_D`) | 15,437 (`stage_D`) | 257 (`stage_D`) | 15,749 (`stage_D`) | 202 (`stage_D`) | 15,404 (`stage_D`) |
 | `insphere` | 630 (`stage_D`) | 31,697 (`stage_D`) | 722 (`stage_D`) | 32,409 (`stage_D`) | 632 (`stage_D`) | 31,759 (`stage_D`) |
 <!-- budgets-worst:end -->
+
+These are the worst rows that were measured, not the worst possible calls.
+Each is an average over the calls of one workload, and no standard workload
+reaches the two most expensive routes: the wide tier of the integer stage,
+and the exact stages of 1996 behind an integer stage that declined (inputs
+wider than 317 bits inside the floating-point domain; the opt-in `sliver`
+workloads of [benchmarking.md](benchmarking.md#the-sliver) time that class,
+and their results are not committed).
+
+What bounds the time of a call is structural. Every loop of the library runs
+over the limbs of an integer or over the components of an expansion; there
+is no recursion (the gate checks) and no allocation. The integer stage works
+with at most 33 limbs of 64 bits per coordinate difference, which hold any
+finite double ([proofs/integer-stage.md](proofs/integer-stage.md), section
+3), so its largest product, in `insphere`, has 165 limbs; the number of limb
+operations is fixed by the predicate and the number of limbs, not by the
+values. The expansions of the 1996 stages are bounded by the arrays that
+hold them, which are the frames of the tables above. So a worst case exists
+and is finite. It has not been measured.
+
+## Moving a budget
+
+A number that moves is a decision, and the diff of `tools/budgets.json` is
+where a reviewer sees it. Nothing but `tools/budgets.py record` writes that
+file; no build and no test does.
+
+```sh
+# the compilers at hand: any number of Release build directories
+python3 tools/budgets.py record build build-gcc
+
+# the compilers of the CI: every leg uploads what it measured
+python3 tools/budgets.py record --run <id of a CI run of the pull request>
+```
+
+`record` rewrites the entries it has a measurement for, keeps the others and
+says which, and regenerates the tables of this page and of
+[building.md](building.md). It refuses a build that is not Release, a
+measurement with one of the findings above, two legs of one configuration
+with different numbers, and, without `--accept-interface`, a change of the
+exported functions or of the header. `--drop <configuration>` removes an
+entry, for a compiler version that no leg has any more.
+
+The order for a pull request that changes the library: push; the legs whose
+numbers left their window fail and print the numbers; `record --run` with
+that run, `record` for the local compilers; commit the file and the pages;
+say in the pull request which numbers moved, by how much and why. Entries of
+configurations that no CI leg has (GCC 16 and LLVM 22 on the development
+machine) are only as current as the last time someone built with them.
+
+A note in the file (`notes`) marks a recorded number that is not an accepted
+budget, like the 214 KB of `shewchuk_insphere()` with clang. `budgets.report`
+fails when a note applies to no recorded number any more, so the pull
+request that removes the frame removes the note.
+
+## What the gate does not see
+
+- **What a call really takes.** A chain is a bound over the graph. The stack
+  an input actually reaches was not measured.
+- **Another optimization level, other flags, another compiler.** Only the
+  Release configuration of the compilers with an entry. A consumer who adds
+  `-fPIC`, `-flto` or `-march=native` gets other numbers, and the gate fails
+  on such a build with its flags named.
+- **Link-time changes.** The numbers are those of the archive. A linker that
+  drops unused functions or folds identical ones gives a program less code
+  than the archive has.
+- **Calls through pointers with MSVC**, as said above, and the frames of the
+  C library's functions everywhere.
+- **Time.** Not the time of a call and not the time to compile.

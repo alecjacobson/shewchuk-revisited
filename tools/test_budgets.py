@@ -382,7 +382,14 @@ class Gate(unittest.TestCase):
         verdict, text = self.verdict(file, measurement(exported=[]))
         self.assertIn("gone: shewchuk_f", text)
         verdict, text = self.verdict(file, measurement(exported_data=["table"]))
-        self.assertIn("exports objects: table", text)
+        self.assertEqual(verdict, "failed")
+        self.assertIn("external objects the archive defines are not the recorded ones: table, "
+                      "recorded none", text)
+        # An object that the compiler's own headers define is recorded with the entry.
+        with_object = measurement(exported_data=["_Avx2WmemEnabledWeakValue"])
+        self.assertEqual(self.verdict(recorded(with_object), with_object)[0], "passed")
+        verdict, text = self.verdict(recorded(with_object), measurement())
+        self.assertIn("none, recorded _Avx2WmemEnabledWeakValue", text)
 
     def test_header(self):
         file = recorded(measurement())
@@ -552,12 +559,15 @@ def control(manifest_path):
 
     print(f"control: {made['configuration']['key']}, build type "
           f"{made['configuration']['build_type']}")
-    check(made["exported"] == EXPORTED and not made["exported_data"],
-          f"the exported functions are the four of the control: {made['exported']}")
-    check(made["code"]["total"] > 0, f"code: {made['code']['total']} bytes")
     if not frames.get("available"):
+        # A sanitizer build, whose runtime also adds symbols of its own, or a
+        # compiler whose frames the tool cannot read.
         print(f"SKIPPED: frames are not measured in this build: {frames.get('reason')}")
-        return 1 if failed else budgets.EXIT_SKIPPED
+        return budgets.EXIT_SKIPPED
+    check(made["exported"] == EXPORTED and not made["exported_data"],
+          f"the exported functions are the four of the control: {made['exported']}"
+          + (f", and objects: {made['exported_data']}" if made["exported_data"] else ""))
+    check(made["code"]["total"] > 0, f"code: {made['code']['total']} bytes")
     print(f"frames: {frames['source']}")
     every = frames["all"]
 
@@ -568,13 +578,21 @@ def control(manifest_path):
         return found[0] if found else None
 
     leaf, big, other, even, odd = (named(name) for name in ("leaf", "big", "other", "even", "odd"))
-    if failed:
+    if None in (leaf, big, other, even, odd):
+        print("FAILED: the functions of the control were not found")
         return 1
     word = {"x86-64": 8, "x86-32": 4}.get(arch, 0)
     optimized = made["configuration"]["build_type"].lower() in ("release", "relwithdebinfo",
                                                                 "minsizerel")
-    check(frames.get("identical"), "the objects compiled with the stack-usage option are the "
-          "members of the archive byte for byte")
+    release = made["configuration"]["build_type"].lower() == "release"
+    if release:
+        check(frames.get("identical"), "the objects compiled with the stack-usage option are "
+              "the members of the archive byte for byte")
+    else:
+        # GCC records its command line in the debug information of a -g build.
+        print(f"note    the objects compiled with the stack-usage option are "
+              f"{'' if frames.get('identical') else 'not '}the members of the archive byte for "
+              "byte (required in a Release build only)")
     check(PLANTED <= every[big] <= PLANTED + 512,
           f"the planted frame of {PLANTED} bytes is found: {every[big]}")
     check(frames["largest"]["function"] == big, "and it is the largest frame")
@@ -592,8 +610,10 @@ def control(manifest_path):
     check(chain["bytes"] == every[entry] + every[big] + every[leaf],
           f"and as deep as the three frames together: {chain['bytes']} = "
           f"{every[entry]} + {every[big]} + {every[leaf]}")
-    problems = "\n".join(frames["problems"])
-    for problem in frames["problems"]:
+    findings = [problem for problem in frames["problems"]
+                if release or "byte for byte" not in problem]
+    problems = "\n".join(findings)
+    for problem in findings:
         print("  finding: " + problem)
     if made["configuration"]["family"] == "msvc":
         print("note    a call through a register has no relocation: this compiler's objects "
@@ -606,13 +626,13 @@ def control(manifest_path):
           "the recursion is found")
     check("shewchuk_budget_control_recursion" not in frames["chain"],
           "and the function that reaches it has no chain")
-    if not optimized:
-        check(len(frames["problems"]) >= 3, "at least the three planted findings")
+    # through_pointer: one finding; address: the call through `pointer` and the
+    # address in data; recursion: one. (MSVC: no calls through pointers.)
+    expected = 2 if made["configuration"]["family"] == "msvc" else 4
+    if optimized:
+        check(len(findings) == expected, f"the planted findings and no other: {len(findings)}")
     else:
-        # entry: none; through_pointer: one; address: the call through `pointer`
-        # and the address in data; recursion: one.
-        check(3 <= len(frames["problems"]) <= 4, f"the planted findings and no other: "
-              f"{len(frames['problems'])}")
+        check(len(findings) >= expected, "at least the planted findings")
 
     # The gate, on these numbers.
     def verdict(file, measured, required=True):

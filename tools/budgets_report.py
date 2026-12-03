@@ -160,8 +160,17 @@ def today(file):
         + f". It defines {len(header['c']['macros'])} macros: "
         + ", ".join(f"`{name}`" for name in header["c"]["macros"]) + ".",
         "",
-        f"The archive defines {len(exported)} external symbols, all of them functions: "
+        f"The archive defines {len(exported)} external functions: "
         + ", ".join(f"`{name}`" for name in exported) + "."]
+    objects = {}
+    for key in keys:
+        for name in configurations[key].get("exported_objects", []):
+            objects.setdefault(name, []).append(key)
+    for name, where in sorted(objects.items()):
+        lines.append(f"It also defines the external object `{name}` in "
+                     + ", ".join(f"`{key}`" for key in where) + ".")
+    if not objects:
+        lines.append("It defines no external object.")
     return "\n".join(lines) + "\n"
 
 
@@ -244,20 +253,20 @@ def worst(file):
 
 
 def consumer(file):
+    """Per configuration: the code, and the stack a call of each predicate can need."""
     configurations = file["configurations"]
-    lines = ["| configuration | code of the library, bytes | stack below the deepest exported "
-             "function, bytes | which |",
-             "|---|--:|--:|---|"]
+    lines = ["| configuration | code, bytes | stack below a call, bytes: "
+             + " | ".join(f"`{name}`" for name in PREDICATES) + " |",
+             "|---|--:|" + "--:|" * len(PREDICATES)]
     for key in ordered(configurations):
-        entry = configurations[key]
-        if "deepest_chain" in entry:
-            below = entry["deepest_chain"]["below"]
-            stack = marked(file, f"frame.chain.{below}", entry)
-            which = f"`{below}`"
-        else:
-            stack, which = "not measured", ""
-        lines.append(f"| `{key}` | {number(entry['metrics']['code.total']['recorded'])} | "
-                     f"{stack} | {which} |")
+        metrics = configurations[key]["metrics"]
+        cells = []
+        for name in PREDICATES:
+            chains = [metrics[f"frame.chain.shewchuk_{name}{form}"]["recorded"]
+                      for form in ("", "_sign") if f"frame.chain.shewchuk_{name}{form}" in metrics]
+            cells.append(number(max(chains)) if chains else "not measured")
+        lines.append(f"| `{key}` | {number(metrics['code.total']['recorded'])} | "
+                     + " | ".join(cells) + " |")
     return "\n".join(lines) + "\n"
 
 
