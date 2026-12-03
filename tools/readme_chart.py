@@ -11,9 +11,10 @@ median CPU cycles per call, reference / library, on a logarithmic axis that
 starts at 1 (no difference); its label repeats the ratio and both medians.
 
 Written: docs/img/performance-light.svg and performance-dark.svg (the README
-shows one or the other, by the reader's colour scheme), and the same numbers
-as a table in docs/benchmarking.md between the performance-table markers.
-Only the standard library is used and the output is deterministic.
+shows one or the other, by the reader's colour scheme; each is drawn on an
+opaque surface of its own and can be read on a page of any colour), and the
+same numbers as a table in docs/benchmarking.md between the performance-table
+markers. Only the standard library is used and the output is deterministic.
 """
 import json
 import math
@@ -36,12 +37,25 @@ CHART_FILES = {
     "light": os.path.join("docs", "img", "performance-light.svg"),
     "dark": os.path.join("docs", "img", "performance-dark.svg"),
 }
-# One colour per compiler, then the inks. The backgrounds are transparent.
+# The colours of this chart and of the comparator chart (which uses all five
+# series, this one the first two). Each variant is drawn on an opaque surface
+# of its own, so that either file can be read on a page of any colour: white
+# for the light variant and the canvas of GitHub's dark theme for the dark
+# one, which is the page's own colour where the page shows the variant of its
+# colour scheme. "border" is the hairline around the surface; "series" has one
+# colour per compiler or implementation, each at least 3:1 against the
+# surface (which is why the light variant has the darker orange, aqua and
+# magenta of the dark one, and a yellow darkened further at the same hue);
+# "text" and "muted" are the inks of all text, at least 4.5:1; "grid" and
+# "axis" are the rules. tools/test_figures.py checks the contrasts in the
+# files that are written (docs/benchmarking.md, "Figures").
 THEMES = {
-    "light": {"series": ["#257de0", "#f47230"], "text": "#191919",
-              "muted": "#666666", "grid": "#e7e7e7", "axis": "#c2c2c2"},
-    "dark": {"series": ["#338ced", "#e76624"], "text": "#efefef",
-             "muted": "#9c9c9c", "grid": "#303030", "axis": "#474747"},
+    "light": {"surface": "#ffffff", "border": "#d1d9e0",
+              "series": ["#257de0", "#e76624", "#00a888", "#c48601", "#e24d8b"],
+              "text": "#191919", "muted": "#666666", "grid": "#e7e7e7", "axis": "#c2c2c2"},
+    "dark": {"surface": "#0d1117", "border": "#3d444d",
+             "series": ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b"],
+             "text": "#efefef", "muted": "#9c9c9c", "grid": "#303030", "axis": "#474747"},
 }
 SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif"
 MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"
@@ -50,6 +64,7 @@ MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"
 WIDTH, PANEL_WIDTH, PANEL_HEIGHT, TOP = 840, 420, 204, 46
 GUTTER, DECADE, DECADES = 126, 76, 2          # label column; axis is 1x..100x
 BAR, BAR_GAP, ROW = 10, 2, 36
+PAD, CORNER = 16, 6                           # the surface: margin around the chart, corner radius
 
 
 def cycles(kind, compiler):
@@ -101,17 +116,33 @@ def bar_path(x, y, length, thickness):
             f"h-{c(length - radius)}z")
 
 
+def svg_open(width, height):
+    """The <svg> tag of a chart drawn in 0..width by 0..height: PAD more on every side."""
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" '
+            f'viewBox="{-PAD} {-PAD} {width + 2 * PAD} {height + 2 * PAD}" '
+            f'width="{width + 2 * PAD}" height="{height + 2 * PAD}" role="img" '
+            f'font-family="{SANS}" font-size="12">')
+
+
+def surface(width, height, ink):
+    """The opaque surface under such a chart: the whole viewBox, its border just inside."""
+    c = coordinate
+    return (f'<rect x="{c(0.5 - PAD)}" y="{c(0.5 - PAD)}" width="{width + 2 * PAD - 1}" '
+            f'height="{height + 2 * PAD - 1}" rx="{CORNER}" fill="{ink["surface"]}" '
+            f'stroke="{ink["border"]}"/>')
+
+
 def chart(data, theme):
     ink = THEMES[theme]
     c = coordinate
     height = TOP + 2 * PANEL_HEIGHT
     out = [
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {WIDTH} {height}" '
-        f'width="{WIDTH}" height="{height}" role="img" font-family="{SANS}" font-size="12">',
+        svg_open(WIDTH, height),
         "<title>Speedup of this library over the 1996 predicates.c</title>",
         "<desc>Bars: how many times fewer CPU cycles per call than the 1996 code, "
         "logarithmic axis, for four predicates, four workloads and two compilers. "
         "The numbers are tabulated in docs/benchmarking.md.</desc>",
+        surface(WIDTH, height, ink),
         f'<text x="0" y="14" font-size="13" font-weight="600" fill="{ink["text"]}">'
         "Times faster than the 1996 code</text>",
         f'<text x="0" y="31" font-size="11" fill="{ink["muted"]}">'
