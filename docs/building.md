@@ -47,8 +47,13 @@ fails if it finds a fused multiply-add instruction or a call to `fma()`. The
 instructions it knows: on arm64 the scalar ones (`fmadd`, `fmsub`, `fnmadd`,
 `fnmsub`), the Advanced SIMD ones (`fmla`, `fmls`, on vectors and by element)
 and the SVE ones; on x86-64 those of FMA3 and FMA4, scalar and packed. The
-vector forms matter because stages B and C of `orient2d` are two-lane vector
-code, and disassemblers write them in two ways (`fmla v2.2d, v1.2d, v0.2d`,
+vector forms matter because stages B and C of `orient2d` and the first
+filter of `insphere` are two-lane vector code (compiled with
+`-ffp-contract=fast` by Apple clang 21 for arm64, that filter alone has 12
+two-lane fused multiply-adds, `fmla.2d` and `fmls.2d`; the check reports
+that build, and a build with one of them planted in the filter), and
+disassemblers write them in two ways
+(`fmla v2.2d, v1.2d, v0.2d`,
 or `fmla.2d v2, v1, v0` for a Mach-O object), both of which the check reads.
 It prints how many floating-point multiplications it recognized and under
 which mnemonics, so a log shows that the vector forms of that build were

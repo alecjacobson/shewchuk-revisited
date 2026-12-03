@@ -68,6 +68,8 @@ Tests of the library (`src/predicates.cpp`):
 | `negative_control.filter_extremes_search` | the second of those runs IS failed by the search built against the library of `negative_control.filter_soundness`: it reports violated claims, and the control passes only if one of them is on an input that is not the last of its search |
 | `library.orient2d_forced_stages` | every stage of `orient2d` on every case: stage D as the sole decider returns the oracle's sign; stages B, Bx and C, which the force-stage switch of the test-only build makes see every case, decide only with the oracle's sign and stay within what their error bounds allow, and the first test and stages B and C report "would decide" exactly if the estimate and the bound they recorded pass the comparison. Outside the floating-point domain, where no stage is entitled to decide, stage D alone is wrong on about half of the cases |
 | `library.orient2d_stage_b_estimate` | stage B of `orient2d` returns the double that the 1996 `orient2dadapt()` returns on inputs for which adding the four components of its expansion in the other order gives a different one. Only a forced stage B sees such inputs: behind a first test that did not certify, the expansion has at most two nonzero components, which the test also checks |
+| `library.first_filter_forms` | the two forms of the first filter of `insphere`, on pairs of doubles and scalar ([exactness.md](exactness.md#differences-from-the-1996-code)), return, decide and record the same, bit for bit: the test-only build of this target against a second one with the other form, on the corpus, on a slice of it at every exponent of the format, on the constructed inputs of the filter tests and on families that give every point and every axis a role of its own. Compared on every call: the value, the deciding stage, the path, the evaluated filters, and every recorded estimate and error bound. It fails if the two builds have the same form, or if the cases do not reach a certified call, a failed guard inside and outside the floating-point domain, a call behind the filter and an estimate that is not finite. See [below](#the-two-forms-of-a-first-filter) |
+| `negative_control.first_filter_forms` | the same comparison IS failed, on most cases, when the second build is given each case with two coordinates exchanged |
 | `library.input_domain` | **the exact sign for every finite input.** See below |
 | `library.fp_environment.<mode>` | what the predicates do when the caller has changed the floating-point environment, one test per mode: `default`, `round_up`, `round_down`, `round_toward_zero`, `flush_to_zero`, `denormals_are_zero`, `flush_to_zero_and_denormals_are_zero`. The integer stage called alone is exact in every mode; the 1996 code is caught returning wrong signs under directed rounding; six fixed known-wrong calls are pinned, among them one per predicate that returns the opposite nonzero sign under flush-to-zero. A mode this test has no way to set on the platform is reported as skipped; a mode it sets and that does not show is a failure on x86, arm64 and MSVC for x86-64. See [below](#the-floating-point-environment) |
 | `library.fp_environment_function.<what>` | `shewchuk_fp_environment()`, the exported function that reports the floating-point environment of the calling thread, returns exactly the bits of the environment it is called in, and 0 before and after: one test per environment, set by the code of the test above. `default`; the six other modes of the test above; `traps` (each exception made to trap, and all of them); `alternate_handling` (arm64: `FPCR.FIZ`, `FPCR.AH`, `FPCR.NEP`); `combined` (a rounding mode, flush-to-zero and a trap at once); `register_rounding` (the rounding mode changed by one write to the control register, in the function that asks: on x86 `MXCSR` alone, without the x87 control word); `threads` (two threads in different environments at the same time). The function writes nothing (the thread's control and status registers are the same before and after each call, made once with every exception flag raised and once with none raised), and the environment is the default one again afterwards. An environment the test cannot set on the platform is reported as skipped; one it sets and that does not show is a failure where the way of setting it is known to work. See [below](#the-function-that-reports-the-environment) |
@@ -1152,6 +1154,51 @@ flow. The order is visible when stage B is forced onto calls its first test
 would decide: on about one random call in 22 the two orders give different
 doubles. There the test compares the test-only build, bit for bit, with the
 1996 `orient2dadapt()` called directly.
+
+### The two forms of a first filter
+
+The first filter of `insphere` is in the source twice: on pairs of doubles,
+which GCC and clang compile to two-lane instructions for arm64 and for x86
+with SSE2, and in scalar code, which every other build gets
+([exactness.md](exactness.md#differences-from-the-1996-code)). The claim is
+that the two compute the same doubles. The recorded value hashes hold each
+form to it where it is the shipped one (`differential.library`, and
+`differential.library_portable` for the scalar form on every platform), but
+a hash of returned values does not see the error bound, and it sees the
+estimate only where the filter certifies.
+
+**`library.first_filter_forms`** has both forms in one program on every
+platform: the test-only build, and a second test-only build of the same
+source with the macro that selects the form the target does not get (where
+the compiler has no vector type, as with MSVC, the source of the two-lane
+form is compiled on a struct of two doubles, so that its bookkeeping of
+lanes is tested there too, in scalar operations). Each build says which
+form it has, and the test fails if the two say the same. On every case it
+calls both and compares, bit for bit, the returned value, the stage and the
+path, the set of evaluated filters and every recorded estimate and error
+bound; two NaNs count as equal. What it runs, in the quick tier (the first
+numbers are of all four predicates; only `insphere` has two forms, and the
+other three show that the builds differ in nothing else):
+
+| cases | what they are for |
+|---|---|
+| the corpus, 920,000 | every stage and route behind the filter |
+| a slice of the corpus at every binary exponent of the format | overflow and underflow in the filter: estimates and bounds that are infinite, NaN or rounded in the subnormal range, and guards that fail |
+| the rows of `tests/filter_extremes.h` | estimates that need nearly all of their bound, and estimates equal to it |
+| one point far from the others, one axis longer than the others, one point far along one axis, at every fifth exponent | two lanes, two points or two coordinates that are exchanged change the estimate or the bound; where the guard stops holding, the lifted coordinate of the far point decides it |
+| every coordinate with an exponent of its own, from seven windows | everything at once |
+| small integers times a power of two, with zeros of both signs | estimates that are exactly zero, and their signs |
+| a coordinate that is infinite or NaN | the NaN that both must return |
+
+It requires that these reach, for `insphere`, calls that the filter decides
+with its guard holding, calls on which the guard fails inside the
+floating-point domain (the estimate is returned after a recheck) and
+outside it, calls behind the filter, and estimates that are zero and that
+are not finite. It also requires of both builds that a call which stage A
+decided is one whose recorded estimate and bound certify, which is what
+`library.filter_soundness` requires of the first. What it cannot show: that
+the scalar form is right (that is the rest of the suite), and anything about
+inputs it does not run.
 
 ## Layout
 

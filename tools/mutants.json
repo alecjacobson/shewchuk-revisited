@@ -42,6 +42,11 @@
       "id": "orient2d",
       "title": "orient2d behind its first test",
       "text": "Stages B, Bx, C and D of `orient2d` and the error-free transformations they are made of."
+    },
+    {
+      "id": "forms",
+      "title": "The first filter of insphere on pairs",
+      "text": "The two-lane form of the first filter of `insphere` in `src/predicates.cpp`, its scalar twin, the choice between the two, and the statement that orders the operations. (What the filter hands on to is under Routing.)"
     }
   ],
   "mutants": [
@@ -2408,6 +2413,176 @@
           "file": "src/integer_stage.h",
           "find": "if (D >= 1 && D <= num_tiers && bits > observed_bits[kind][D]) observed_bits[kind][D] = bits;",
           "replace": "if (false) observed_bits[kind][D] = bits;"
+        }
+      ]
+    },
+    {
+      "id": "forms.insphere.estimate-lanes",
+      "group": "forms",
+      "description": "`insphere` on pairs: the two lanes of the products (dlift abc, alift bcd) are exchanged where they are taken out",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "double dliftabc = dliftabc_aliftbcd[0], aliftbcd = dliftabc_aliftbcd[1];",
+          "replace": "double dliftabc = dliftabc_aliftbcd[1], aliftbcd = dliftabc_aliftbcd[0];"
+        }
+      ]
+    },
+    {
+      "id": "forms.insphere.z-pair",
+      "group": "forms",
+      "description": "`insphere` on pairs: the pair (bez, cez) is made of the other halves, (dez, aez)",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "const Lanes z_bc = high_low(z_ab, z_cd);",
+          "replace": "const Lanes z_bc = high_low(z_cd, z_ab);"
+        }
+      ]
+    },
+    {
+      "id": "forms.insphere.other-lane",
+      "group": "forms",
+      "description": "`insphere` on pairs: the second lane of (dey, aey) takes the other lane of its operand, aex",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "const Lanes x_da = low_low(d, a), y_da = high_high(d, a);",
+          "replace": "const Lanes x_da = low_low(d, a), y_da = high_low(d, a);"
+        }
+      ]
+    },
+    {
+      "id": "forms.insphere.estimate-order",
+      "group": "forms",
+      "description": "`insphere` on pairs: the three terms of abc and of bcd are added in another order",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "const Lanes abc_bcd = z_ab * bc_cd - z_bc * ac_bd + z_cd * ab_bc;",
+          "replace": "const Lanes abc_bcd = z_ab * bc_cd + z_cd * ab_bc - z_bc * ac_bd;"
+        }
+      ]
+    },
+    {
+      "id": "forms.insphere.scalar-order",
+      "group": "forms",
+      "description": "`insphere`, scalar form: the three terms of abc are added in another order, so that the two forms differ",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "abc = aez * bc - bez * ac + cez * ab;",
+          "replace": "abc = aez * bc + cez * ab - bez * ac;"
+        }
+      ]
+    },
+    {
+      "id": "forms.insphere.bound-pair",
+      "group": "forms",
+      "description": "`insphere` on pairs: a pair of the permanent is made of the other halves, (cd, da) in place of (ab, bc); the estimate is untouched",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "const Lanes ab_bc_plus = high_low(da_ab_plus, bc_cd_plus);",
+          "replace": "const Lanes ab_bc_plus = high_low(bc_cd_plus, da_ab_plus);"
+        }
+      ]
+    },
+    {
+      "id": "forms.insphere.bound-order",
+      "group": "forms",
+      "description": "`insphere` on pairs: the four terms of the permanent are added in the opposite order",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "permanent = aterm + bterm + cterm + dterm;",
+          "replace": "permanent = dterm + cterm + bterm + aterm;"
+        }
+      ]
+    },
+    {
+      "id": "forms.insphere.guard-lift",
+      "group": "forms",
+      "description": "`insphere` on pairs: the guard is given dlift twice and alift never",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "alift = dlift_alift[1];",
+          "replace": "alift = dlift_alift[0];"
+        }
+      ]
+    },
+    {
+      "id": "forms.other-form-ignored",
+      "group": "forms",
+      "description": "the macro of the tests that selects the other form of the first filter selects the form the target has anyway",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "#define SHEWCHUK_FIRST_FILTER_ON_PAIRS (!SHEWCHUK_FIRST_FILTER_DEFAULT_ON_PAIRS)",
+          "replace": "#define SHEWCHUK_FIRST_FILTER_ON_PAIRS (SHEWCHUK_FIRST_FILTER_DEFAULT_ON_PAIRS)"
+        }
+      ]
+    },
+    {
+      "id": "forms.estimate-first.dropped",
+      "group": "forms",
+      "description": "code generation: the statement that keeps the operations of the estimate in front of those of the error bound is dropped (`orient3d`, `incircle`, `insphere`)",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "#define SHEWCHUK_ESTIMATE_COMES_FIRST() __asm__ volatile(\"\")",
+          "replace": "#define SHEWCHUK_ESTIMATE_COMES_FIRST() ((void)0)"
+        }
+      ],
+      "note": "An equivalent mutant: the statement is an empty assembler statement, which emits no instruction and changes no value; it only keeps a compiler from moving operations of the error bound in front of operations of the estimate. What it is for is a measurement, not a test ([benchmarking.md](benchmarking.md), \"What limits the first filters\"): with GCC 16 on an Apple M4 a call takes two to four cycles less from its arguments to its result with it."
+    },
+    {
+      "id": "route.insphere.after-filter.swapped",
+      "group": "routing",
+      "description": "`insphere` behind the first filter: what follows gets two points exchanged",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return insphere_after_filter(pa, pb, pc, pd, pe, permanent);",
+          "replace": "return insphere_after_filter(pb, pa, pc, pd, pe, permanent);"
+        }
+      ]
+    },
+    {
+      "id": "route.insphere.after-filter.bound-for-permanent",
+      "group": "routing",
+      "description": "`insphere` behind the first filter: the adaptive stages get the error bound in place of the permanent",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return insphere_after_filter(pa, pb, pc, pd, pe, permanent);",
+          "replace": "return insphere_after_filter(pa, pb, pc, pd, pe, errbound);"
+        }
+      ]
+    },
+    {
+      "id": "route.insphere.guard-failed.bound-for-estimate",
+      "group": "routing",
+      "description": "`insphere`, the filter certifies and its guard fails: the recheck gets the error bound in place of the estimate, and returns it",
+      "from": "issue #89",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return insphere_guard_failed(pa, pb, pc, pd, pe, det);",
+          "replace": "return insphere_guard_failed(pa, pb, pc, pd, pe, errbound);"
         }
       ]
     }
