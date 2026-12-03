@@ -532,28 +532,30 @@ SHEWCHUK_INTEGER_STAGE_NOINLINE Int<N + M> mul_out_of_line(const Int<N>& a,
 // clang keeps the loop over the limbs of `a` for these two and writes the row
 // of ten limbs out: 75 instructions, of which the first loads a[i] and the
 // 65th, 256 bytes behind it, loads the top limb that the row before stored
-// last. On the Apple M4 such a product takes 42 cycles longer wherever the
-// two addresses differ in bit 8 and in bit 9 and in no other bit, that is,
-// with the first load in the second quarter of a 1 KiB block: orient3d on
-// coordinates with wide exponent ranges took 56.5 cycles per call instead of
-// 52.0, in one link out of four. The model that predicts every placement
-// that was measured: two such loads share what the processor has learnt
-// about waiting for earlier stores, so the load of a[i] waits for the last
-// store of the row before, as the load of the top limb has to, and a row
-// starts only when the row before it is finished, about one cycle later per
-// limb. Behind a 512-byte boundary the first of the two loads lies in the
-// first half of a 512-byte block and the second in the other half: they
-// differ in bit 8 and never in bit 9. Measured with
-// tools/placement_functions.py (docs/benchmarking.md, "Link placement");
+// last. On the Apple M4 the product of five rows takes 42 cycles longer, and
+// the one of ten rows 116, wherever the two addresses differ in bit 8 and in
+// bit 9 and in no other bit, that is, with the first load in the second
+// quarter of a 1 KiB block: orient3d on coordinates with wide exponent ranges
+// took 56.5 cycles per call instead of 52.0, in one link out of four. The
+// model that predicts every placement that was measured: two such loads
+// share what the processor has learnt about waiting for earlier stores, so
+// the load of a[i] waits for the last store of the row before, as the load of
+// the top limb has to, and a row starts only when the row before it is
+// finished, about one cycle later per limb. Behind a 512-byte boundary the
+// first of the two loads lies in the first half of a 512-byte block and the
+// second in the other half: they differ in bit 8 and never in bit 9. Measured
+// with tools/placement_functions.py (docs/benchmarking.md, "Link placement");
 // tools/check_row_alignment.py checks the addresses and the two loads in a
 // linked program.
 //
 // Only clang, only arm64, only these two functions. GCC's code for them has
 // no such pair of loads (GCC 16 on arm64 unrolls the one and keeps the row of
-// the other in registers), no other product of clang's has two loads of one
-// loop 256 bytes apart, and no other processor was measured. The attribute
-// places these two functions and nothing else: not a copy that a compiler
-// inlines somewhere, and not the wide tier's mul_limbs().
+// the other in registers), no other product has two loads of one loop 256
+// bytes apart with Apple clang 21 or LLVM 22 (with clang 18 for arm64 Linux
+// the 10 x 15 product has; not measured), and no other processor was
+// measured. The attribute places these two functions and nothing else: not a
+// copy that a compiler inlines somewhere, and not the wide tier's
+// mul_limbs().
 #if defined(__clang__) && defined(__aarch64__) && \
     !defined(SHEWCHUK_INTEGER_STAGE_UNALIGNED_PRODUCTS)
 #define SHEWCHUK_INTEGER_STAGE_ROW_OF_TEN_ALIGNED __attribute__((aligned(512)))
