@@ -24,6 +24,7 @@ build/bench/bench_predicates --out result.json   # one pass, about 6 s, prints a
 build/bench/bench_predicates --list              # implementations, predicates, workloads
 tools/bench_suite.py --build-dir build --runs 10 # repeat in fresh processes, report the noise
 tools/compare_revs.py main my-branch --target 'orient2d/*'   # A/B two revisions
+tools/placement_scan.py --build-dir build --pred all         # the same code at 64 link addresses
 ```
 
 Useful options of `bench_predicates`: `--impl NAME`, `--pred LIST`,
@@ -374,6 +375,293 @@ Measured on the Apple M4 while the input-domain guard was designed
   from memory into integer registers, combined with the first test into one
   condition) takes 13 to 18 more instructions per call: `uniform` 4.1 to 6.0
   cycles, and `mix_grid` itself 8.6 to 10.2. Rejected.
+
+## Link placement
+
+The same instructions can take a different number of cycles at another
+address. `tools/placement_scan.py` measures that: it links the object files
+of `bench_predicates` again, once per placement, with N bytes of padding in
+front of the library's code (or in front of everything), and runs every
+placement in fresh processes. Nothing is compiled again.
+
+```sh
+# 64 placements of the library, one 4 KiB period in steps of a 64-byte line
+tools/placement_scan.py --build-dir build --pred all
+# the harness and the library together, in steps of one instruction
+tools/placement_scan.py --build-dir build --where all --pads 0:64:4
+tools/placement_scan.py --build-dir build --no-run --pred all   # the addresses only
+```
+
+Every placement is one more copy of `bench_predicates`, about 1 MB, in
+`placement-scan/` of the build directory (64 MB for the first command
+above). The copies stay there, because `tools/compare_revs.py --binary-a`
+can then measure one placement against another build;
+`--discard-binaries` deletes them when the scan is done.
+
+### What was found
+
+On the Apple M4, with Apple clang 21, LLVM 22 and GCC 16 (issue #88). The
+first test of `orient2d` took 4.1 or 5.0 cycles per call depending on where
+the linker had put `shewchuk_orient2d`: a pull request that touched nothing
+of it could move its rows by 20%.
+
+- **The processor takes in a call's instructions in runs.** A run is at most
+  16 consecutive instructions (64 bytes), or 15 if it starts 4 bytes past a
+  multiple of 8; it ends at a taken branch, and at every address that is a
+  multiple of 4096; one run enters per cycle. That is a model: it predicts
+  every placement measured below, and which part of the processor does it
+  was not examined. The first test of `orient2d` is 28 instructions without
+  a taken branch with the two clangs (27 with GCC), which is two runs
+  wherever it starts (16 and 12, or 15 and 13); the timed loop of the
+  harness is two more (up to the call, and from the return to the loop's
+  branch): four cycles per call.
+- **The 15 matters for code of other lengths**, which is why the scans of
+  this function did not show it. Straight-line functions of `nop`s that end
+  in `ret`, called in a loop of their own, with the entry at each of the 16
+  instruction slots of a 64-byte line and no 4 KiB boundary near (cycles
+  per call, the two of the loop included; every slot of every one of five
+  processes within 0.01 of these):
+
+  | instructions | entry on a multiple of 8 (8 slots) | entry 4 bytes past one (8 slots) |
+  |--:|--:|--:|
+  | 8, 15 | 3.02 | 3.02 |
+  | 16 | 3.02 | 4.02 |
+  | 17, 24, 28, 30, 31 | 4.02 | 4.02 |
+  | 32 | 4.02 | 5.02 |
+  | 33 | 5.02 | 5.02 |
+
+  So 16 instructions are one run or two, and 32 are two or three, depending
+  on the entry modulo 8, and 31 are two anywhere (15 and 16: a full run
+  ends on a multiple of 8, so in straight-line code only the first can
+  start 4 bytes past one). A function of 17 to 31 instructions is two runs
+  at every entry, which is the case of the first test. The model is for
+  code that the front end limits: functions of 47 and of 48 instructions
+  took 5.36 cycles, and 5.52 or 6.02, which no count of runs gives (about
+  ten instructions per cycle, the loop's included).
+- **A 4 KiB boundary inside the test makes it three runs**, five cycles,
+  unless it cuts the test into two parts of at most 16 instructions. With
+  the entry moved in steps of one instruction (Apple clang; LLVM 22 emits
+  the same code and gave the same table within 0.04 cycles):
+
+  | 4 KiB boundary, bytes behind the entry | instructions in front of it, behind it | placements | `uniform` | `stage_A0` | `stage_A` | `mix_easy` |
+  |---|---|--:|--:|--:|--:|--:|
+  | 0 or less, 112 or more (not inside) | 28, 0 | 12 | 4.12 to 4.16 | 4.14 to 4.18 | 4.13 to 4.19 | 5.44 to 5.48 |
+  | 68 to 108 | 17 to 27, 11 to 1 | 11 | 5.01 to 5.04 | 5.04 to 5.09 | 5.03 to 5.08 | 6.17 to 6.18 |
+  | 48 to 64 | 12 to 16, 16 to 12 | 5 | 4.11 to 4.15 | 4.15 to 4.21 | 4.15 to 4.17 | 5.46 to 5.48 |
+  | 4 to 44 | 1 to 11, 27 to 17 | 11 | 5.01 to 5.07 | 5.04 to 5.08 | 5.04 to 5.10 | 6.11 to 6.18 |
+
+  GCC's object moves in steps of 32 bytes: 5.01 with the boundary 32 or 96
+  bytes behind the entry (8 or 24 instructions in front of it), 4.31 with it
+  64 bytes behind (16 and 11), and 4.31 where it is not inside. Over a whole
+  4 KiB period in steps of 64 bytes, 2 placements of 64 were slow with each
+  compiler (GCC: with the entry in the middle of a line; none with the entry
+  at the start of one).
+- **What it is not.** Not the entry's offset in its 64-byte line: at all 16
+  offsets, away from a 4 KiB boundary, `uniform` took 4.11 to 4.18 (for
+  this function; one of 16 or of 32 instructions would alternate, as
+  above). Not the
+  distance between the caller and the function: with 4, 8, 12, 16 and 64 KiB
+  more between them a fast placement stayed at 4.11 to 4.17 and a slow one
+  at 5.01 to 5.02. Not where the caller lies: moving the harness along with
+  the library gave the table above again. And every multiple of 4096 counts,
+  not only the boundaries of the 16 KiB pages of the system.
+- **The timed loop of the harness obeys the same rule.** Moved across a
+  4 KiB boundary with the library far from one, its 11 instructions (Apple
+  clang) took 5.01 to 5.04 cycles on `uniform` at the 9 placements at which
+  the boundary cut the part in front of the call or the part behind it, and
+  4.12 where it stood right behind the call, where a run ends anyway.
+- **A second effect, a tenth of a cycle**, also belongs to the loop: 4.21 to
+  4.25 instead of 4.11 to 4.16 on the three first-test workloads where the
+  branch that closes the loop is the first instruction of a 64-byte line (1
+  placement of the loop in 16 with Apple clang), and where it is the last
+  instruction in front of a 4 KiB boundary. In the GCC build measured for
+  this section that branch is the first instruction of a line, and
+  `orient2d` reads 4.31 on `uniform` at every placement of the library
+  where the standard results say 4.2. What causes it was not examined.
+- **The first filters of the other three predicates do not depend on it.**
+  With a 4 KiB boundary at every eighth byte of the filter (`insphere`:
+  every sixteenth; Apple clang, 44, 49 and 56 placements), the fastest of
+  three processes took 11.04 to 11.09 cycles for `orient3d`, 11.84 to 11.87
+  for `incircle` and 31.59 to 31.80 for `insphere` on `uniform`. Their
+  limit is the floating-point units, not the front end (see
+  [What limits the first filters](#what-limits-the-first-filters)).
+
+### What the library does
+
+`shewchuk_orient2d()` starts on a 64-byte boundary
+(`SHEWCHUK_ALIGNED_ENTRY` in `src/predicates.cpp`, an attribute on the
+definition, GCC and clang). A 4 KiB boundary can then only stand a multiple
+of 64 bytes behind the entry, where a run ends anyway. An alignment of 32
+would not do: that is GCC's slow placement above. With the entry aligned,
+at 33 placements over a 4 KiB period per compiler (32 with LLVM 22): 128
+bytes apart, and the one that puts a 4 KiB boundary inside the test, 64
+bytes behind the entry. Medians of four processes per placement:
+
+| | `uniform` | `stage_A0` | `stage_A` | `mix_easy` |
+|---|--:|--:|--:|--:|
+| Apple clang 21 | 4.11 to 4.13 | 4.11 to 4.13 | 4.11 to 4.13 | 5.41 to 5.49 |
+| LLVM 22 | 4.11 to 4.13 | 4.11 to 4.13 | 4.11 to 4.15 | 5.44 to 5.49 |
+| GCC 16 | 4.31 to 4.33 | 4.31 to 4.34 | 4.31 to 4.33 | 5.61 to 5.63 |
+
+The fastest process of every placement read 4.11 on `uniform` with the two
+clangs and 4.31 with GCC, and the placement with the boundary inside the
+test read 4.11 and 4.31 like the others. (An earlier scan of 64 placements
+per compiler, on a build in which the other seven public functions were
+aligned as well, read the same.)
+
+Only that function, for two reasons. The first filters of the other three
+predicates do not need it (above). And an aligned function in the middle of
+an object is not free: the padding in front of it moves the code behind it
+relative to the code in front of it, and rows of the slow stages then
+cost what they cost at none of the 32 placements of the unpadded object
+that were measured for them (Apple clang). With all eight public functions aligned
+(measured, not merged), rows of the slow stages took up to 1.0% more with
+the two clangs (`orient2d` on degenerate input and one mixture of
+`orient3d`; with Apple clang also `incircle` on degenerate input) and up to
+2.3% less (the other `orient3d` rows) than the library of `main` with its
+integer stage within 36 bytes of the same address modulo 4096. With the two
+clangs `shewchuk_orient2d()` is the first
+function of the library's object, so the object is byte for byte the one
+without the attribute and only asks for another alignment; with GCC 32
+bytes of padding stand in front of the function, and the three first
+filters and the `_sign` functions behind it move by that much. No
+instruction of the library changed (every function of its object was
+compared, with the three compilers).
+
+**What is promised** is one address: with GCC and clang, the out-of-line
+function `shewchuk_orient2d` starts on a multiple of 64. The attribute is
+in the source, so that holds for a consumer's flags (`-O0`, `-Os`,
+`-falign-functions=1`, `-ffunction-sections`, link-time optimization:
+`library.entry_alignment_lto`), and `library.entry_alignment` reads the
+addresses in a linked program. **What is not promised:**
+
+- **A copy of the test that is not that function.** A link-time optimizer
+  that sees the caller and the library together may inline the first test
+  into the caller. In a project that adds this one with
+  `add_subdirectory()` and sets `CMAKE_INTERPROCEDURAL_OPTIMIZATION=ON`,
+  Apple clang 21 and LLVM 22 (`-flto=thin`) did: a loop that counts the
+  positive results of `shewchuk_orient2d()` then has no call in it (32
+  instructions with the test inlined), while the function itself stands on
+  a 64-byte boundary and that loop never calls it. Where such a loop lies
+  is the caller's, and the alignment decides nothing about it. GCC 16
+  (`-flto=auto`) kept the call in the same program.
+- **`shewchuk_orient2d_sign()`**, which contains its own copy of the test
+  (the compilers inline it) and is not aligned. The harness does not
+  measure the `_sign` functions; a separate loop around it did, with the
+  4 KiB boundary 0 to 40 instructions behind its entry and at four places
+  far from it (Apple clang, the library without the alignment, uniform
+  input): 22.8 to 23.7 cycles per call, the highest with the boundary one
+  instruction behind the entry, while the value form in the same programs
+  took 4.15. With that compiler the function branches on the sign of the
+  result, which nothing can predict on random input; next to that, the
+  placement moves it by about 4%. Not a reason to align it.
+- **MSVC**, which has no such attribute: nothing changes there.
+- **A build instrumented with clang's `-fsanitize=function`** (part of
+  `-fsanitize=undefined` in LLVM 22): the entry lies 8 bytes behind the
+  boundary, where the sanitizer puts a signature.
+- **Other processors.** Only the M4 was measured: whether another one has
+  such a rule is not known, and the hosted x86-64 measurements of this page
+  were taken without the alignment.
+
+### When a before/after measurement needs a scan
+
+- **A change of the library** no longer moves the entry of `orient2d`
+  relative to a line, and it does not move the timed loop: the harness's
+  objects are linked in front of the libraries, and the text of a program
+  that contains an aligned function starts on a 64-byte boundary. (Aligning
+  the entry did move the loop, once: the text of the harness used to start
+  on a 4-byte boundary with the two clangs and now starts 56 bytes later.)
+  It does move everything behind the place where the library's code grew or
+  shrank: see the last three points.
+- **With the two clangs the attribute also fixes where the library starts
+  in a 64-byte line**, and rows of the slow stages depend on that by 1% to
+  2%. The text of the library's object used to be aligned to 4 bytes, so a
+  link put it at one of 16 instruction slots; with one function aligned to
+  64 bytes, the text of the whole object is (as the project builds it; a
+  build that gives every function a section of its own, or link-time
+  optimization that merges the library into a caller's code, need not keep
+  the functions together). The library of the revision before the
+  alignment, linked at each of the 16 slots (LLVM 22, three processes
+  each): `orient2d/degenerate_lattice` takes 25.62 to 25.67 cycles where the
+  library starts on a multiple of 16 bytes, and 25.57 to 25.63, 25.46 to
+  25.50 and 25.39 to 25.42 where it starts 4, 8 and 12 bytes past one;
+  `orient2d/stage_Bx` 23.33 to 23.41 on a multiple of 8 and 23.28 to 23.30
+  otherwise; the `incircle` rows of the integer stage between 72.6 and
+  73.9 with no such order; `insphere` on degenerate input 223 to 225 at 14
+  slots and 227 to 229 at two. Apple clang shows the same order for
+  `orient2d/degenerate_lattice` (25.66 to 25.72 down to 25.41 to 25.56) and
+  73.0 to 74.4 for `incircle/degenerate_lattice`. A link used to draw one
+  of the slots; now every link has the first, which is a slow one for some
+  rows and a fast one for others (slow for `orient2d/degenerate_lattice`
+  with both compilers, near the top for `incircle` with LLVM 22, the
+  fastest for `incircle/degenerate_lattice` with Apple clang). A comparison
+  across the revision that brought the alignment therefore shows
+  differences that are no change of the code. Against the revision before
+  it as that happened to be linked, `orient2d/degenerate_lattice` reads
+  0.8% to 1.0% higher with both clangs, and the `incircle` rows of the
+  integer stage 0.4% to 0.9% higher with LLVM 22 and 0.4% to 1.1% lower
+  with Apple clang and with GCC. With the two clangs, whose library has the
+  same bytes with and without the attribute, the earlier library linked at
+  the new address shows these differences against itself as linked, and
+  none against the aligned library on any of the 50 rows.
+- **A change of the harness, or of anything linked in front of
+  `bench/kernel.cpp`**, moves the timed loop. If the first-test rows of
+  `orient2d` (`uniform`, `stage_A0`, `stage_A`, and with them `mix_easy`,
+  `mix_grid`, `wide_exponents`) move together by a tenth of a cycle or by a
+  whole one and the change cannot explain it, scan both builds with
+  `--where all --pads 0:64:4`. The row of padding 0 is the build as it is;
+  if it reads higher than the rows around it, the loop of that build lies
+  at one of the two places above, and the difference is not the change's.
+  The loop has no alignment of its own yet.
+- **A number that is to be quoted** (the README, a comparison with another
+  library): check the same way that the build it comes from is not at such
+  a place.
+- **A second pattern, not removed: `orient3d/wide_exponents` and 1 KiB.**
+  With the two clangs that row takes 52.2 or 56.8 cycles (LLVM 22: 52.4 or
+  57.2) depending on the address of the library modulo 1024: slow in one
+  block of 256 bytes, 64 of the 256 placements in steps of one instruction
+  (Apple clang, the library of `main`), the same block whether or not the
+  harness moves along; 4 of the 16 placements that are 64 bytes apart. What
+  decides it lies in the integer stage (with 76 bytes of padding between
+  the first filters and the integer stage, the block lay 28 to 91 bytes
+  earlier relative to the first filters); which instructions, and what the
+  processor does there, was not found. GCC's code does not show it.
+- **So a change that makes the library's code longer or shorter moves that
+  row by 9%** in either direction unless the difference is a multiple of
+  1024 bytes. A user's link draws from the same lot.
+- **The other rows** depend on the placement much less. The whole standard
+  suite at 16 placements of the library within 1 KiB, 64 bytes apart (all
+  eight public functions aligned in this measurement), the fastest of three
+  processes per placement (load average 12 to 19):
+
+  | | rows within 1.0% | within 1.5% | the largest ranges |
+  |---|--:|--:|---|
+  | Apple clang 21 | 36 of 50 | 44 | `orient3d/wide_exponents` 9.0%, `orient2d/mix_surface` 2.9%, `orient2d/mix_grid` 2.3% |
+  | LLVM 22 | 28 of 50 | 36 | `orient3d/wide_exponents` 9.9%, `orient3d/stage_B` 2.7%, `incircle/mix_grid` 2.6% |
+  | GCC 16 | 39 of 50 | 47 | `incircle/stage_B` 2.0%, `incircle/stage_Bx` 1.7% |
+
+  That is what a before/after of an unrelated change can show on a row of
+  the slow stages without any of it being the change's. Before such a
+  difference is believed, scan both builds over 1 KiB (`--pads 0:1024:64`
+  with the row's `--pred` and `--workload`): if the two builds have the
+  same values and differ only in which placements have which, the
+  difference is the placement's.
+- A scan must hold the machine as a measurement does. The tool marks cells
+  whose processes disagree by more than 3% and prints, per workload, the
+  range of the medians and of the fastest process of each placement. On a
+  busy machine trust the second, or scan with `--cell chunk-median`: a
+  process then counts with the median of its kept chunks instead of their
+  total, and a few disturbed chunks among the kept ones do not move a
+  median. With four threads spinning next to a scan of 17 placements of the
+  aligned library (Apple clang, three processes each), the totals read 4.11
+  to 4.35 on `uniform` and 4.11 to 4.58 on `stage_A`, with 22 of the 51
+  cells of the three first-test workloads marked, and the median chunks
+  read 4.11 at every placement on all three. For a workload whose calls
+  all take the same path (`uniform`, `stage_A0`, `stage_A`) the median
+  chunk is the total of a quiet machine. For a mixture it is another number
+  than the harness reports (rule 6 of the protocol: the chunks differ in
+  cost), good for comparing placements with each other and for nothing
+  else.
 
 ## The baseline
 
@@ -1391,9 +1679,16 @@ the results.
   run in turn with that one by `compare_revs.py`, took 4.12 cycles where
   that one took 5.01 (ratio 0.821, 95% interval 0.821 to 0.823), 5.45
   instead of 6.17 on `mix_easy`, and the same for the other three
-  predicates. Where the entry lies is not the whole condition: an LLVM 22
-  binary whose entry is the last instruction of a line takes 4.1 cycles.
-  Nothing in the build decides which of the two a binary gets.
+  predicates. Where the entry lies in its line is not the condition: an
+  LLVM 22 binary whose entry is the last instruction of a line takes 4.1
+  cycles. The condition was found afterwards ([Link placement](#link-placement)):
+  a 4 KiB boundary lay 68 bytes behind that entry and cut the 28
+  instructions of the first test into 17 and 11. When these files were
+  measured nothing in the build decided which of the two a binary got.
+  Since then `shewchuk_orient2d()`, and only that function, starts on a
+  64-byte boundary. A link can still put a 4 KiB boundary inside its first
+  test, but only 64 bytes behind the entry, which cuts the test into 16
+  instructions and 12 and costs nothing.
 - **Latency on this processor.** The first latency files of this section
   were measured with the inputs stored back to back. The processor then let
   the calls overlap in some rows and not in others (see
@@ -1465,7 +1760,18 @@ with the exact oracle. `bench.tools_unit` (`tools/test_bench_tools.py`) feeds
 `tools/bench_rounds.py` made-up processes with known disturbances: the test
 across rounds must find exactly those, `--from-raw` must reproduce a file or
 refuse, and the table script must report a missing cell instead of failing
-on it. `bench.readme_chart`, `bench.comparator_table`, `bench.hosted_table`
-and `bench.delaunay_table` check that the generated charts and tables agree
-with the committed result files. Nothing in CI judges performance; the
+on it. `bench.placement_scan_unit` (`tools/test_placement_scan.py`) gives
+`tools/placement_scan.py` made-up link commands and addresses: the padding
+must stand in front of the library or of everything and nothing else may
+change, and a placement in which the padding moved, or the code did not
+follow it, must be refused. `bench.placement_scan_smoke` lets the tool link
+three placements of the build it runs in (0, 64 and 4096 bytes of padding)
+and run each once, and then reads the addresses in the file the tool wrote:
+the entry of `orient2d` must lie somewhere else in each placement, 4096
+bytes further in the third, so that a tool whose rows are all the same
+placement fails whatever it says about itself (not on Windows; the smoke
+test needs a Makefile or Ninja generator). `bench.readme_chart`,
+`bench.comparator_table`, `bench.hosted_table` and `bench.delaunay_table`
+check that the generated charts and tables agree with the committed result
+files. Nothing in CI judges performance; the
 workflow of the [x86-64](#x86-64) section is separate and started by hand.
