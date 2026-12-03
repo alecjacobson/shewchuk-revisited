@@ -44,7 +44,9 @@ from that for a change to such code is in [CONTRIBUTING.md](../CONTRIBUTING.md).
   failing test saw a predicate return, for finite coordinates, a sign that is
   not the exact one or a value that is not finite. That is: a disagreement
   with the oracle in `differential.*`, `library.input_domain`,
-  `library.orient2d_first_test` or `library.lto_fast_math_caller`; a seed of
+  `library.orient2d_first_test`, `library.lto_fast_math_caller` or
+  `library.filter_soundness` (which compares the sign of every call it
+  makes, besides the filters); a seed of
   the fuzz target on which the library returns a wrong sign or a value that
   is not finite (`fuzz.seed_corpus`); or a violated relation between results
   in `library.metamorphic.<predicate>`, where no oracle is asked and what is
@@ -720,12 +722,15 @@ mutants "tier D computes with D - 1 limbs" stand in for them.
   also where the suite has a test that stops it in a sanitizer build: the
   two copies of a wide-tier integer that read limbs which were never written
   (`var.copy.all-storage`, `var.copy.defaulted`).
-- Whether a failing test saw a wrong result is read from six lines of test
+- Whether a failing test saw a wrong result is read from seven lines of test
   output (`WRONG_RESULT_MARKS` in `tools/mutation.py`). `verify` fails when a
   test no longer prints its line, so that the reading cannot go stale
   unnoticed. A failed check of `integer_stage.*`, which calls the integer
-  stage directly, is not counted as a wrong result of a predicate. Two of
-  the six lines say less than a disagreement with the oracle does. A
+  stage directly, is not counted as a wrong result of a predicate; neither
+  is a stage of `orient2d` that decides with a wrong sign when the test
+  forces it onto a call it would not see (`library.orient2d_forced_stages`),
+  nor a triangulation that is not Delaunay (`delaunay.triangulators`). Two
+  of the seven lines say less than a disagreement with the oracle does. A
   violated relation of a metamorphic test says that one of two results is
   wrong, not which; relations about another entry point (`interfaces`) and
   about coordinates that are not finite (`not-finite`) are not counted. The

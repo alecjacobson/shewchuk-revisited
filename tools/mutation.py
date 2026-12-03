@@ -98,8 +98,9 @@ BEGIN, END = "<!-- mutation-table:begin -->", "<!-- mutation-table:end -->"
 # ctest stopped at its time limit is in "timed_out"; a test run that a cap of
 # the harness stopped is an error, not a record.
 # 3: "wrong_results" also holds a metamorphic test that reported a violated
-# relation between results for finite coordinates, and the replay of the fuzz
-# seeds if a seed returned a wrong sign or a value that is not finite
+# relation between results for finite coordinates, the replay of the fuzz
+# seeds if a seed returned a wrong sign or a value that is not finite, and
+# the check of the filters if the test-only build returned a wrong sign
 # (WRONG_RESULT_MARKS). A record of version 2 lists such a test as failed
 # without a wrong result.
 HARNESS_VERSION = 3
@@ -133,6 +134,16 @@ WRONG_RESULT_MARKS = (
     (r"^wrong sign: a=", (("tests/test_orient2d_first_test.cpp", "wrong sign: a="),)),
     (r"^\d+ cases, [1-9]\d* wrong signs",
      (("tests/test_lto_caller.cpp", "%ld cases, %ld wrong signs"),)),
+    # library.filter_soundness: besides the filters, the test compares the
+    # sign that the test-only build returns with the sign of the exact
+    # determinant, on the corpus, on the rescaled slice and on the
+    # constructed inputs, and prints how often they differ. (Its negative
+    # control, which runs a build with loosened constants, ends before that
+    # line and words its count differently.)
+    (r"^wrong signs of the test-only build: [1-9]\d*",
+     (("tests/test_filter_soundness.cpp", "wrong signs of the test-only build: %ld"),
+      ("tests/test_filter_soundness.cpp",
+       "The build under test returns a wrong sign on %ld of the %ld rows."))),
     # library.metamorphic.<predicate>: a relation between results is violated.
     # No oracle is asked: the signs that two calls returned for finite
     # coordinates cannot both be exact (or the one call of an anchor, of a

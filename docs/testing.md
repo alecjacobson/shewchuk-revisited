@@ -655,7 +655,8 @@ library:
 
 What follows was measured with the mutation harness on hosted runners
 (x86-64 Linux, Clang 21.1.8, Release, quick tier), on the test as described
-above: every mutant of `tools/mutants.json`, and fifteen defects planted for
+above: every mutant that `tools/mutants.json` had then, 156 of them, and
+fifteen defects planted for
 these tests (a tier of the integer stage that returns the opposite sign; two
 points exchanged on the way to the integer stage, to the 1996 stages, or
 behind a failed guard; a sign-returning function that negates, or that
@@ -672,11 +673,13 @@ the opposite sign, the dropped carry of the fast tiers and that of the wide
 tier, and `guard.no-lift-test`.
 
 **They can fail, and they add one kill, which hangs on two cases.** Of the
-156 mutants the suite kills 140 with these tests in it, and 139 of those
+156 mutants the suite killed 140 with these tests in it, and 139 of those
 without them. The one more is `guard.no-lift-test` (the test of the lifted
-coordinates dropped from the guard of `insphere`), which
-[mutation.md](mutation.md), written before these tests existed, lists as
-surviving the quick tier and killed by the deep one. Two constructed cases
+coordinates dropped from the guard of `insphere`), which the mutation table
+of that time, made before these tests existed, listed as surviving the
+quick tier and killed by the deep one. ([mutation.md](mutation.md) is now
+made with these tests in the tier and has the mutant as killed, with a wrong
+result seen, by `library.metamorphic.insphere`.) Two constructed cases
 of the family `scaled_vectors_one_ulp_off` violate `permutation`, `scale`
 and `mirror-and-swap` under it, in 4 of the 2.8 million comparisons of the
 `insphere` test: in both, one point has 2^-1074 on one axis and zero on the
@@ -769,9 +772,10 @@ of the table and, for the anchors, by the negated control.
   in 14.8 million comparisons, and no test with the oracle sees a wrong sign
   either. With that of `orient2d` halved, 20 are. Relations are no better
   than the oracle at validating a constant.
-- *A change that moves no sign.* 45 mutants (tier limits one bit too wide,
-  guard floors, a domain limit, routes) are killed only by tests that pin a
-  value, a route or a constant; 16 survive every test, these included.
+- *A change that moves no sign.* In that run 45 mutants (tier limits one bit
+  too wide, guard floors, a domain limit, routes) were killed only by tests
+  that pin a value, a route or a constant; 16 survived every test, these
+  included.
 - *A defect that respects the relations.* The library with every sign
   negated violates the four anchors and nothing else.
 - *The other builds.* The portable limb arithmetic and the scalar code of
@@ -1701,7 +1705,13 @@ the true one returns a wrong sign on the seed:
 
 (Measured on the development machine in a copy of the library whose six
 bounds take a factor at run time, by bisection of the factor.) A bound that
-is half of the true one passes for each of the six. How close a wrong-signed
+is half of the true one passes the replay for each of the six. (The whole
+quick tier is another matter, and [mutation.md](mutation.md) has it. With
+half the bound of stage B of `orient3d` the library returns a wrong sign on
+two cases of the corpus, which the differential tests see. With half of any
+of the other five it returns none, and the tests notice only because they
+compare the stage and the value of every call with the 1996 code's.) How
+close a wrong-signed
 estimate can come to these bounds at all is not known here: the numbers are
 where the search stood after four processes of 280 seconds.
 
@@ -1838,7 +1848,9 @@ what its mutator makes: the generator families and edits of them.
   in some runs when it is 16 or 4 times too small; the seeds find it from
   2.1 to 20.5 times too small on
   ([above](#the-error-bounds-that-have-no-record)). A bound of these six
-  that is half of the true one passes everything here.
+  that is half of the true one passes everything here, the fuzzer and the
+  replay; what the rest of the quick tier makes of it is in
+  [mutation.md](mutation.md).
 - **Thresholds of the guard and of the domain.** Where the suite restates
   a limit (the edges of the floating-point domain and the widths of the
   tiers in `tests/width.h`, the window of `orient2d` in

@@ -75,7 +75,12 @@ The pull requests that changed such code report which wrong versions of it
 the tests catch (#60, #71, #75, #76, #77). `tools/mutation.py` runs such a
 list, `tools/mutants.json`, and [docs/mutation.md](docs/mutation.md) shows
 which mutants the tests kill, which only a `static_assert` stops, and which
-nothing stops.
+nothing stops. A change that rewrites a line which a mutant of the list
+edits fails the test `mutation.harness` until the mutant expresses the same
+defect in the new code (`tools/mutation.py verify`); the new ways in which
+the changed code can be wrong become mutants of the list, and the table is
+made again by the workflow `Mutation` ([docs/mutation.md](docs/mutation.md),
+"Run it").
 
 ## The benchmark rule
 

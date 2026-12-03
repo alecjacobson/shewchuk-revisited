@@ -165,7 +165,8 @@ GROW-EXPANSION of `(a0, a1)` by `-b0`, then of the two larger components of
 the result by `-b1`, with `Two_Diff(a, b)` where the paper has
 `Two_Sum(a, -b)`. By P7 the two return the same pair of doubles, so every
 value is the one of EXPANSION-SUM. `f` is nonoverlapping, nonadjacent and
-ordered because `(b0, b1)` is. P12 gives the statement.
+ordered because `(b0, b1)` is. P12 gives the statement. (Two nonzero numbers
+that do not overlap differ in magnitude, so "increasing" is strict.)
 
 **(ii) `|det - B| <= (5/3) ε |det|`, and `det = 0` only if `B = 0`.**
 Adding a zero changes nothing and is exact, so `det` is the `Q_n` of the

@@ -432,6 +432,9 @@ class Marks(unittest.TestCase):
         "WRONG in spikes: the library returns 0x1p+0, the exact sign is -1",
         "wrong sign: a=(0x1p+0, 0x1p+0)",
         "3000 cases, 2 wrong signs",
+        # The check of the filters, which also compares every returned sign.
+        "wrong signs of the test-only build: 1; exact value and oracle disagree on 0 of 146477 "
+        "cases compared;",
         # The metamorphic tests: a relation between results for finite
         # coordinates, a case that is zero by construction, an anchor, the
         # two functions of the library on one input.
@@ -456,6 +459,11 @@ class Marks(unittest.TestCase):
     )
     NOT_WRONG = (
         "3000 cases, 0 wrong signs",
+        "wrong signs of the test-only build: 0; exact value and oracle disagree on 0 of 146477 "
+        "cases compared;",
+        # The negative control of that check, on a build whose constants are
+        # loosened on purpose.
+        "The build under test returns a wrong sign on 1 of the 30 rows.",
         # Another value from another entry point, and the contract for
         # coordinates that are not finite.
         "VIOLATION of interfaces, in the corpus, case 4 of orient2d, after 80 calls: another "
