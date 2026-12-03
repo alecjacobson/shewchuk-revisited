@@ -1846,6 +1846,14 @@ CI it is the leg `linux clang coverage`; `coverage.list` and
   instrumented, and neither are the tests. So what `integer_stage.unit`
   executes of `src/integer_stage.h`, which it compiles for itself, counts
   for nothing here: it is not the shipped object.
+- **Atomic counters** (`-fprofile-update=atomic`). `library.threads` calls
+  the predicates from four threads at once, and with plain increments such a
+  test loses updates. Most counts of lines and of outcomes are differences of
+  two counters, so a lost update makes an outcome that never occurred come
+  out as taken once, or one that occurred once as never taken. In a tree
+  without the flag, 40 runs of that one test gave 13 different sets of
+  executed lines and outcomes; with it, one. (Found because two runs of the
+  CI leg disagreed about one outcome in one instantiation.)
 - **The files**: the two sources and the four headers with code that they
   include (`constants.h`, `filter_guard.h`, `integer_stage.h`,
   `fp_environment_bits.h`). The inline C++ wrappers of
@@ -2024,6 +2032,30 @@ again without running a test, on the profiles of the last run; with
 `--tests EXPRESSION` or `--not-tests EXPRESSION` it says what the gate would
 say of a part of the tier; with `--by-test` it prints what each test
 executes and what it alone executes.
+
+### The controls of the gate
+
+`python3 tools/coverage_gate.py controls --build build-coverage`, the step
+behind the gate in the CI leg, works on the profiles of the run before it
+and passes only if all of this holds:
+
+1. the count that the script gives every line is the one of llvm-cov's own
+   line view (whether the line has a count, and whether it is zero);
+2. with an entry taken off the list, exactly its items are reported as not
+   on the list;
+3. with an entry added for a line that is executed, exactly that entry is
+   reported, with the count of the line;
+4. without the tests that execute it, code is reported as not executed. The
+   script takes the line, outcome or instantiation that the fewest tests
+   execute, leaves those tests out and requires a report. (In the CI leg:
+   the four tests that enable a trap, for one outcome in
+   `fp_environment_of_mxcsr()`.)
+5. ten runs of `library.threads` execute the same lines and outcomes. This
+   control fails in a tree without atomic counters: 9 different sets in 10
+   runs when it was tried.
+
+`coverage.gate_selftest` checks the same comparison, and the list's own
+checks, on a small made-up library in every build, without a compiler.
 
 ### What is on the list
 

@@ -87,8 +87,16 @@ if(SHEWCHUK_COVERAGE)
   # expansion_only, the link-time-optimized copies) and the tests themselves
   # are not instrumented: what a test executes of a header that it compiles
   # for itself is not the shipped object code.
+  #
+  # -fprofile-update=atomic: library.threads calls the predicates from four
+  # threads at once. With plain increments such a test loses updates, and
+  # most counts of lines and of outcomes are differences of two counters: a
+  # lost update makes an outcome that never occurred come out as taken once,
+  # or one that occurred once as never taken. Measured in a tree without the
+  # flag: 40 runs of that one test gave 13 different sets of executed lines
+  # and outcomes; with the flag, one.
   target_compile_options(shewchuk_predicates PRIVATE
-    -fprofile-instr-generate -fcoverage-mapping)
+    -fprofile-instr-generate -fcoverage-mapping -fprofile-update=atomic)
   # Every program that contains those objects needs the profile runtime.
   target_link_options(shewchuk_predicates INTERFACE -fprofile-instr-generate)
 

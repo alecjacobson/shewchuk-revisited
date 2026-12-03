@@ -2,30 +2,34 @@
 """Source-coverage gate: what of the shipped library does the quick tier not execute?
 
     tools/coverage_gate.py verify                 # the list against the sources; builds nothing
-    tools/coverage_gate.py run --build DIR        # measure, and compare with the list (the gate)
+    tools/coverage_gate.py run --build DIR        # measure, and compare with the list: the gate
     tools/coverage_gate.py run --build DIR --update
-    tools/coverage_gate.py run --build DIR --by-test
-    tools/coverage_gate.py run --build DIR --tests REGEX --report-only
-    tools/coverage_gate.py controls --build DIR   # negative controls on the profiles of a run
+    tools/coverage_gate.py run --build DIR --reuse [--tests EXPR] [--not-tests EXPR]
+    tools/coverage_gate.py run --build DIR --reuse --by-test
+    tools/coverage_gate.py run --build DIR --reuse --who TEXT
+    tools/coverage_gate.py controls --build DIR   # negative controls, on the profiles of a run
 
 The gate is not a percentage. It is a list, tests/coverage/uncovered.json:
-every function, line and branch outcome of the shipped library's sources
-(src/) that the quick tier does not execute, each with the reason why. `run`
-fails if something is not executed that is not on the list (new code without
-a test, or a test that was lost), and if something on the list is executed
-or is no longer in the source (the list has to follow). docs/testing.md,
-"Source coverage", says how to read a failure.
+every function, line and outcome of a condition of the shipped library's
+sources (src/) that the quick tier does not execute, each with the reason
+why. `run` fails if something is not executed that is not on the list (new
+code without a test, or a test that was lost), and if something on the list
+is executed or is no longer in the source (the list has to follow).
+docs/testing.md, "Source coverage", says how to read a failure.
 
 WHAT IS MEASURED. A build tree configured with -DSHEWCHUK_COVERAGE=ON
-(tests/coverage/CMakeLists.txt; LLVM's clang) compiles the two objects of the
+(tests/coverage/CMakeLists.txt; clang) compiles the two objects of the
 shipped library, and nothing else, with clang's source-based coverage
 (-fprofile-instr-generate -fcoverage-mapping): the same sources, macros and
 floating-point flags as the library that ships, not one of its test-only
 builds. `run` runs every test of that tree, one ctest process per test with a
 profile directory of its own, merges the profiles (llvm-profdata) and asks
-llvm-cov for the counts of the two objects. A test that fails in that tree
-fails the gate, unless the list names it as excluded with a reason (a test
-of the object code itself, which the counters change).
+llvm-cov for the counts of the two objects. The tests that the list names
+under "excluded_tests" are not run, each for the reason given there: a test
+of the object code itself, which the counters change; and the tests that
+call the predicates outside the floating-point environment of the contract,
+where what the library executes is not tested code. Benchmarks are not run
+either. A test that fails in the tree fails the gate.
 
 The counters are those of the source, placed before the optimizer runs: an
 inlined function is counted as the function it is in the source, and every
@@ -35,7 +39,7 @@ WHAT IS AN ITEM. From the counts the script makes items, and the list has
 the same items:
 
   not called      a function that is never entered, in any instantiation. Its
-                  lines and branches are not listed again.
+                  lines and conditions are not listed again.
   instantiation   one instantiation of a template that is never entered while
                   another one is (a tier of the integer stage, say).
   lines           a run of consecutive lines with code that are never
@@ -49,16 +53,19 @@ the same items:
                   evaluated is on a line that is not executed, and is not
                   listed again.
   region          a part of an executed line that is never executed, where no
-                  branch of that line says so already.
+                  condition of that line says so already.
 
-HOW AN ITEM IS NAMED. Not by line number. By its file, its function (the
+What one instantiation or one expansion never does while another does is
+not an item; the result file lists it ("in_one_instantiation_or_expansion_only").
+
+HOW AN ITEM IS NAMED. Not by a line number. By its file, its function (the
 name; and the declaration as it stands in the source where the file has two
 functions of that name) or its macro, and the text of the lines or of the
 condition, without comments and with white space collapsed. Where that text
-occurs more than once in the function, `occurrence` says which one is meant
+stands more than once in the function, "occurrence" says which one is meant
 (1 for the first). An edit elsewhere in the file leaves an entry valid; an
 edit of the line itself, or of the declaration, makes the entry one that
-names nothing, and `verify` (the test coverage.list, in every leg) fails.
+names nothing, and `verify` (the test coverage.list, in every build) fails.
 
 PLATFORMS. An entry without "platforms" holds wherever the gate runs. One
 with "platforms" holds on those only (linux-x86_64: the leg of the CI;
@@ -73,9 +80,26 @@ hand: add the test that reaches the code, or write down why there is none.
 The same proposal is written next to the result (--result) whenever the gate
 fails, so that it can be taken from the artifact of the CI job.
 
+LOOKING FURTHER, without running a test again (--reuse: the profiles of the
+last whole run). --tests and --not-tests say what the gate would say of a
+part of the tier: without a group of tests, or of one test alone. --by-test
+prints what each test executes and what it alone executes. --who TEXT prints
+which tests enter the functions whose name contains TEXT, and with which
+outcomes of their conditions.
+
+`controls` changes one side of the comparison at a time, on the profiles of
+the last run, and passes only if the gate then reports exactly that change:
+an entry taken off the list, an entry for a line that is executed, and the
+tests left out that execute what the fewest tests execute. It also compares
+the count this script gives every line with llvm-cov's own line view, and it
+runs the test that calls the library from several threads ten times and
+requires the same lines and outcomes every time (the counters are atomic for
+that reason, -fprofile-update=atomic: without it such a test loses updates).
+
 Exit status: 0 the measurement and the list agree (verify: the list is well
-formed and names what the sources contain); 1 they do not, or a test failed;
-2 usage, or a tree that is not a coverage tree.
+formed and names what the sources contain; controls: every control passed);
+1 they do not, or a test failed; 2 usage, or a tree that is not a coverage
+tree.
 """
 import argparse
 import concurrent.futures
@@ -510,8 +534,14 @@ class Measurement:
                 source = self.sources[item["file"]]
                 _, first, last, _ = self.context_at(item["file"], line)
                 places = places_of_lines(source, item["lines"], first, last)
+                if line not in places:
+                    # The run is consecutive lines with code of one function,
+                    # so the search of the text finds it where it is.
+                    raise GateError("%s:%d: the lines that are not executed are not found "
+                                    "again by their text: %r" % (item["file"], line,
+                                                                 item["lines"]))
                 if len(places) > 1:
-                    item["occurrence"] = places.index(line) + 1 if line in places else 0
+                    item["occurrence"] = places.index(line) + 1
             elif "branch" in item or "region" in item:
                 # Numbered among the items of the same text, by position: the
                 # conditions themselves come from the compiler, not from a
@@ -595,7 +625,7 @@ class Measurement:
             macro = source.macro_range(item["macro"])
             if macro is None:
                 return None, "%s has no macro %s" % (relative, item["macro"])
-            ranges = [macro]
+            first, last = macro
             function = None
         elif "function" in item:
             functions = [f for f in self._by_file.get(relative, [])
@@ -608,11 +638,10 @@ class Measurement:
                               % (relative, len(functions), item["function"],
                                  "; ".join(json.dumps(f.declaration) for f in functions)))
             function = functions[0]
-            ranges = [(function.start[0], function.end[0])]
+            first, last = function.start[0], function.end[0]
         else:
-            ranges = [(1, len(source.lines))]
+            first, last = 1, len(source.lines)
             function = None
-        first, last = ranges[0]
         if item.get("not_called"):
             return first, ("it is entered (%s)" % ", ".join(
                 "%s: %d times" % (symbol, count) for symbol, count in function.records
@@ -1192,9 +1221,9 @@ def command_verify(arguments):
         print("%s:" % shown(arguments.list))
         for error in errors:
             print("  " + error)
-        print("%d errors. An item names its code by the text of the source; after an edit of "
-              "that text the entry has to follow (docs/testing.md, \"Source coverage\")."
-              % len(errors))
+        print("%d errors. An entry has a category and a reason, and an item names its code by "
+              "the text of the source: after an edit of that text the entry has to follow "
+              "(docs/testing.md, \"Source coverage\")." % len(errors))
         return 1
     print_list_summary(document)
     print("The list is well formed and every item names text that its source file has. "
@@ -1654,9 +1683,35 @@ def command_controls(arguments):
             % (what, len(unlisted),
                ", the first: " + describe_item(unlisted[0][0]).replace("\n", " | ")
                if unlisted else " (other tests execute all of it)"))
-    print("%d of 4 controls failed" % failures if failures else
-          "4 controls passed: the counts are llvm-cov's, and the gate reports each change of "
-          "the list or of the tests, and only that change")
+    # 4. No noise from threads: the test that calls the library from several
+    #    threads at once is measured the same every time. (This control runs
+    #    that test again; the others run nothing.)
+    names = list_tests(tree, build)
+    if arguments.threads_test not in names:
+        raise GateError("the tree has no test %s" % arguments.threads_test)
+    index = names.index(arguments.threads_test) + 1
+    seen = {}
+    statuses = set()
+    for repeat in range(arguments.repeats):
+        directory = os.path.join(work, "repeat", "%02d" % repeat)
+        shutil.rmtree(directory, ignore_errors=True)
+        result = run_test(tree, build, index, arguments.threads_test, directory)
+        statuses.add(result["status"])
+        one = measure(tree, result["profiles"], work, "repeat")
+        executed = frozenset(
+            [(relative, line) for relative, counts in one.counts.items()
+             for line, count in counts.items() if count] +
+            [place + (bool(true), bool(false)) for place, (true, false) in one.branches.items()])
+        seen.setdefault(executed, []).append(repeat)
+    control("a test that calls the library from several threads is measured the same every time",
+            len(seen) == 1 and statuses == {"passed"},
+            "%d runs of %s: %d different sets of executed lines and outcomes (the counters are "
+            "atomic; without -fprofile-update=atomic such a test loses updates)"
+            % (arguments.repeats, arguments.threads_test, len(seen)))
+
+    print("%d of 5 controls failed" % failures if failures else
+          "5 controls passed: the counts are llvm-cov's, the gate reports each change of the "
+          "list or of the tests and only that change, and threads make no noise")
     return 1 if failures else 0
 
 
@@ -1692,7 +1747,12 @@ def main():
     run.add_argument("--result", help="write the machine-readable result to this file")
     run.add_argument("--verbose", action="store_true", help="print every test")
     controls.add_argument("--without",
-                          help="the tests to leave out in the last control, as an expression")
+                          help="the tests to leave out in the fourth control, as an expression")
+    controls.add_argument("--threads-test", default="library.threads",
+                          help="the test that the last control repeats (default "
+                               "library.threads)")
+    controls.add_argument("--repeats", type=int, default=10,
+                          help="how often it is repeated (default 10)")
     arguments = parser.parse_args()
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(line_buffering=True)
