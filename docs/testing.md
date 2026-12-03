@@ -769,9 +769,13 @@ of the table and, for the anchors, by the negated control.
 
 - *A bound that is too small.* With the error bound of the first filter of
   `orient3d`, of `incircle` or of `insphere` halved, no relation is violated
-  in 14.8 million comparisons, and no test with the oracle sees a wrong sign
-  either. With that of `orient2d` halved, 20 are. Relations are no better
-  than the oracle at validating a constant.
+  in 14.8 million comparisons, and in that run no test with the oracle saw
+  a wrong sign either. (Since then `library.filter_soundness` has inputs
+  that were constructed for those bounds, and on one of them each the
+  halved bound of `orient3d` and of `incircle` returns a wrong sign:
+  [mutation.md](mutation.md). The relations still see none.) With that of
+  `orient2d` halved, 20 are. Relations are no better than the oracle at
+  validating a constant.
 - *A change that moves no sign.* In that run 45 mutants (tier limits one bit
   too wide, guard floors, a domain limit, routes) were killed only by tests
   that pin a value, a route or a constant; 16 survived every test, these
