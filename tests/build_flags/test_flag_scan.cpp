@@ -354,7 +354,14 @@ std::string cell(const std::string& text) {
     if (ch == '|') out += "\\|";
     else out += ch;
   }
-  return out.empty() ? "" : out;
+  return out;
+}
+
+// The macros that change, as code: a name like __FAST_MATH__ would otherwise
+// be read as emphasis, and lose its underscores.
+std::string macros_cell(const std::string& text) {
+  if (text.empty() || text == "none" || text == "not listed") return text;
+  return "`" + cell(text) + "`";
 }
 
 }  // namespace
@@ -576,7 +583,7 @@ int main(int argc, char** argv) {
     const Tally& t = row.tally;
     std::string line = "| " + (row.index == 0 ? std::string("none (the control)")
                                               : "`" + cell(row.flags) + "`");
-    line += " | " + cell(row.macros) + " | " + cell(row.guard);
+    line += " | " + macros_cell(row.macros) + " | " + cell(row.guard);
     if (!row.build) {
       line += " | not built: " + cell(row.status) + " | | | | | | |\n";
       table += line;
