@@ -45,8 +45,10 @@ significant first, read as a two's-complement integer: its value is
 `sum w[i] 2^(64 i) - 2^(64 N) [w[N-1] >= 2^63]`, in `[-2^(64N-1), 2^(64N-1))`.
 `Var<K>` is the same with the number of limbs `n` chosen at run time, kept in
 storage for `33 K` limbs: only limbs `w[0..n-1]` are ever written or read,
-and the value is the one above with `N = n`. The fast tiers compute with
-`Int`, the wide tier with `Var`.
+and the value is the one above with `N = n`. A `Var` is created with its `n`
+and is never copied as a whole: its copy constructor copies `n` and those `n`
+limbs (section 8). The fast tiers compute with `Int`, the wide tier with
+`Var`.
 
 ## 2. Scaling: `scale()`
 
@@ -360,8 +362,18 @@ public functions by construction; `oracle.unit` checks the oracle's
 convention against the reference, and every test of the stage compares with
 the oracle.
 
-Every value in these functions is one of the kinds of section 3 (the code
-labels each with `is(kind, ...)`), is stored in the limbs section 3 assumes
+Every value in these functions is one of the kinds of section 3. Each is the
+result of a coordinate conversion or of `add`, `sub` or `mul` of section 4,
+written `is(KIND, W, add(...))`: `is()` is the label the checked build
+verifies, `bounded()` with the tier's limbs per difference. The text of the
+determinants is the same for both kinds of integer; what differs is what
+`add`, `sub` and `mul` return. For the fast tiers' `Int` they return the
+result, and `bounded()` hands it on. For the wide tier's `Var` they return a
+description of the operation (`SumOrDifference`, `Product`: references to the
+two operands), and `bounded()` computes it (`evaluate()`, the loops of
+section 4) into the value it returns and checks it there with
+`check_bounds()`, so that no `Var` is copied on the way: section 8. Each
+value is stored in the limbs section 3 assumes
 (the template arguments: a product of `Int<N>` and `Int<M>` is `Int<N+M>`;
 in the wide tier the limb counts kept in the values, section 4),
 and by sections 3 to 5 equals the exact integer it stands for. Hence the
@@ -396,6 +408,18 @@ puts one step in front of the first:
 So, under every request: `refused` only inside the floating-point domain;
 under `exact_or_floating_point` only for `W > 317`; never under
 `always_exact`.
+
+**The thresholds are checked at compile time.** A fast tier is entered in
+one place only, the macro `SHEWCHUK_INTEGER_STAGE_TIER(D, ...)`, which tests
+`tier_accepts(D, W)` and then runs tier `D`: `D` is written once, so the
+tier that runs is the one whose threshold was tested. `tier_accepts(D, W)`
+is `W <= max_width(D)`, and a `static_assert`
+(`dispatch_thresholds_are_right()`) enumerates every fast tier and every
+width from 0 to 2098: a tier that accepts a width holds every intermediate
+at that width (section 3), it accepts exactly the widths up to `64 D - 3`,
+and the narrowest tier that accepts a width is `limbs_for_width(W)`. A
+threshold one bit too high or too low does not compile. The step to the
+wide tier under `always_exact` is `!tier_accepts(5, W)`, the same function.
 
 A tier therefore never runs outside the range section 3 covers: a fast tier
 only under its own limit, the wide tier at any width a finite input can
@@ -461,7 +485,37 @@ guard (`SHEWCHUK_PREDICATES_NO_INTEGER_STAGE`, test only) still returns the
   there. `scale()` writes every field it returns when it returns true. A
   `Var` is written in limbs `0 ... n-1` by the operation that creates it and
   no operation reads a limb at or above an operand's `n`; `n >= 1` always
-  (`D >= 1`), so `w[n - 1]` exists.
+  (`D >= 1`), so `w[n - 1]` exists. That includes copies. The limbs at and
+  above `n` are never written, so the copy a compiler generates for a plain
+  struct, which reads all `33 K` limbs, would read indeterminate values:
+  undefined behaviour in C++20, whatever the copy is used for. `Var`
+  therefore has no such copy: it has a constructor that takes `n`, a copy
+  constructor that copies `n` and the limbs below `n`, and no assignment.
+  As compiled by GCC 16, Apple clang 21 and LLVM 22, the stage does not copy
+  a `Var` at all (no `memcpy` and no copy loop is left in the wide tier's
+  code; a counter put into the copy constructor stays at zero for all four
+  determinants at `-O3` and at `-O0`). In the wide tier `add`, `sub` and
+  `mul` compute nothing: they return the two operands by reference
+  (`SumOrDifference`, `Product`), and the label `bounded()` computes the
+  result into the value it returns. Every function on the way returns the
+  value it has built, which the language constructs directly in the caller's
+  variable (a prvalue initializes its target) or which these compilers
+  construct there (a named local returned from the function; where a compiler
+  does not, the copy constructor above runs and is well defined).
+  `check_bounds()` looks at the value in place. A description of an operation
+  refers to operands that outlive it: it is created and consumed inside one
+  full expression, whose temporaries live until its end, and the determinants
+  never give one a name. That they do not rests on reading the code. A
+  description with a temporary for an operand that is given a name and
+  evaluated in a later statement compiles, and reads an operand that is gone.
+  On one such example Apple clang 21 and LLVM 22 said nothing at
+  `-Wall -Wextra`, GCC 16 warned of a dangling pointer when it optimized and
+  not at `-O0`, and a build with AddressSanitizer (Apple clang 21) reported
+  the read as a use after scope. Before, the label took the finished `Var`
+  and handed
+  it on by value, as the fast tiers' label still does for their fully written
+  integers, and for a `Var` that was a copy of the whole struct (Apple clang
+  compiled 83 calls of `memcpy` into the wide tier's `insphere` determinant).
 - **Type punning.** The bits of the doubles are read with `memcpy`.
 
 The three implementations of the primitives (`unsigned __int128`; MSVC's
@@ -513,4 +567,11 @@ would see it (`docs/testing.md`):
   floating-point domain (`tests/width.h`), under each of the three requests;
 - the limb operations are compared with the oracle's big integers, in all
   three implementations of the primitives where the platform has them
-  (the portable one everywhere).
+  (the portable one everywhere);
+- under AddressSanitizer the limbs at and above `n` of every operand of the
+  wide tier's operations and of a copy are poisoned, so that a read of one
+  is an error (a copy of the whole struct is caught);
+- the statistics of the checked build are kept per tier, and a run of the
+  wide tier with five or fewer limbs is recorded as the wide tier's, never
+  as a fast tier's, so the "within 5 bits" check of a fast tier rests on
+  that tier's own runs.

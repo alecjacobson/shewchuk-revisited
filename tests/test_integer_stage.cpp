@@ -13,7 +13,9 @@
 // it).
 //
 // What is tested:
-//   1. the limb arithmetic against the oracle's big integers;
+//   1. the limb arithmetic against the oracle's big integers; and, in a build
+//      with AddressSanitizer, that no operation and no copy reads a limb of a
+//      wide-tier integer that was never written;
 //   2. the scaling (doubles -> integers): zeros, negative zero, subnormals,
 //      the largest doubles, the whole exponent range, infinities and NaNs;
 //   3. force-stage: the stage as the sole decider on every corpus case it
@@ -34,7 +36,9 @@
 //   6. non-finite coordinates are reported as such, and the library then
 //      returns NaN;
 //   7. checked build only: no bound of the proof was violated anywhere above,
-//      and the worst-case inputs came within 5 bits of every bound.
+//      and the worst-case inputs came within 5 bits of every bound, each
+//      tier by its own runs (the wide tier's runs never count as a fast
+//      tier's, whatever number of limbs they use).
 #include <cfloat>
 #include <cinttypes>
 #include <cmath>
@@ -42,8 +46,21 @@
 #include <cstdio>
 #include <cstring>
 #include <limits>
+#include <memory>
 
 #include "integer_stage.h"
+
+// AddressSanitizer, if this file is compiled with it (clang, GCC).
+#if defined(__SANITIZE_ADDRESS__)
+#define SHEWCHUK_TEST_ADDRESS_SANITIZER 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define SHEWCHUK_TEST_ADDRESS_SANITIZER 1
+#endif
+#endif
+#ifdef SHEWCHUK_TEST_ADDRESS_SANITIZER
+#include <sanitizer/asan_interface.h>
+#endif
 
 #include "bigint.h"
 #include "check.h"
@@ -206,8 +223,7 @@ BigInt value_of(const stage::Var<K>& a) {
 
 template <int K>
 stage::Var<K> random_var(Rng& r, int n, int headroom) {
-  stage::Var<K> a;
-  a.n = n;
+  stage::Var<K> a(n);
   for (int i = 0; i < n; i++) {
     const int kind = static_cast<int>(r.below(6));
     a.w[i] = kind == 0 ? 0 : kind == 1 ? ~stage::limb{0} : r.u64();
@@ -226,7 +242,8 @@ void test_run_time_limbs(Rng& r) {
     for (int i = 0; i < 12; i++) {
       const int headroom = r.range(1, 63);
       const stage::Var<2> a = random_var<2>(r, n, headroom), b = random_var<2>(r, n, headroom);
-      const stage::Var<2> sum = stage::add(a, b), difference = stage::sub(a, b);
+      const stage::Var<2> sum = stage::evaluate(stage::add(a, b));
+      const stage::Var<2> difference = stage::evaluate(stage::sub(a, b));
       CHECK(sum.n == n && difference.n == n);
       CHECK(value_of(sum) == value_of(a) + value_of(b));
       CHECK(value_of(difference) == value_of(a) - value_of(b));
@@ -238,9 +255,9 @@ void test_run_time_limbs(Rng& r) {
       const stage::Var<2> a = random_var<2>(r, 2 * D, r.range(0, 63));
       const stage::Var<2> b = random_var<2>(r, i == 0 ? D : 2 * D, r.range(0, 63));
       const stage::Var<3> c = random_var<3>(r, i == 1 ? D : 3 * D, r.range(0, 63));
-      const stage::Var<4> ab = stage::mul(a, b);
-      const stage::Var<5> ac = stage::mul(a, c);
-      const stage::Var<5> ca = stage::mul(c, a);
+      const stage::Var<4> ab = stage::evaluate(stage::mul(a, b));
+      const stage::Var<5> ac = stage::evaluate(stage::mul(a, c));
+      const stage::Var<5> ca = stage::evaluate(stage::mul(c, a));
       CHECK(ab.n == a.n + b.n && ac.n == a.n + c.n && ca.n == ac.n);
       CHECK(value_of(ab) == value_of(a) * value_of(b));
       CHECK(value_of(ac) == value_of(a) * value_of(c));
@@ -248,10 +265,71 @@ void test_run_time_limbs(Rng& r) {
     }
   }
   // The most negative value times itself: the largest product there is.
-  stage::Var<1> most_negative;
-  most_negative.n = 2;
+  stage::Var<1> most_negative(2);
   most_negative.w[0] = 0, most_negative.w[1] = stage::limb{1} << 63;
-  CHECK(value_of(stage::mul(most_negative, most_negative)) == pow2(254));
+  CHECK(value_of(stage::evaluate(stage::mul(most_negative, most_negative))) == pow2(254));
+}
+
+// Only the limbs below n of a Var are ever written, so no operation may read
+// another one, and a copy least of all (the copy of a plain struct reads
+// every limb). With AddressSanitizer the limbs at and above n of every
+// operand are poisoned here, which turns a read of one into an error; without
+// it this still checks the values. bounded() is how the stage computes and
+// labels every sum, difference and product; check_bounds() is the label.
+template <int K>
+void poison_unused_limbs([[maybe_unused]] const stage::Var<K>& a, [[maybe_unused]] bool poison) {
+#ifdef SHEWCHUK_TEST_ADDRESS_SANITIZER
+  const void* unused = a.w + a.n;
+  const std::size_t size = sizeof(stage::limb) * static_cast<std::size_t>(K * stage::wide_tier - a.n);
+  if (poison) {
+    ASAN_POISON_MEMORY_REGION(unused, size);
+  } else {
+    ASAN_UNPOISON_MEMORY_REGION(unused, size);
+  }
+#endif
+}
+
+void test_unused_limbs_are_not_read(Rng& r) {
+#ifdef SHEWCHUK_TEST_ADDRESS_SANITIZER
+  std::printf("limbs at and above n of every wide-tier operand are poisoned (AddressSanitizer)\n");
+#endif
+  for (int D = 1; D <= stage::num_tiers; D++) {
+    // Products of two differences of the tier with D limbs, at its widest
+    // width: 2 D limbs, magnitudes within the bound of that kind.
+    const int W = stage::max_width(D);
+    for (int i = 0; i < 20; i++) {
+      const int headroom = r.range(4, 63);
+      // The operands are on the heap. In a local variable the sanitizer does
+      // not check an access that it can see stays inside the variable, and
+      // that is every access of a copy of the whole struct: with the operands
+      // as locals, a copy constructor that copies all the storage passes.
+      const std::unique_ptr<const stage::Var<2>> first(
+          new stage::Var<2>(random_var<2>(r, 2 * D, headroom)));
+      const std::unique_ptr<const stage::Var<2>> second(
+          new stage::Var<2>(random_var<2>(r, 2 * D, headroom)));
+      const stage::Var<2>& a = *first;
+      const stage::Var<2>& b = *second;
+      const BigInt value_a = value_of(a), value_b = value_of(b);
+      poison_unused_limbs(a, true), poison_unused_limbs(b, true);
+
+      // As the stage does it: bounded() computes the operation and labels the
+      // result (a sum or difference of two such products is within the bound
+      // of a 2 x 2 minor, their product within that of an incircle term).
+      const stage::Var<2> copy(a);
+      stage::check_bounds(stage::PRODUCT2, D, W, a);
+      const stage::Var<2> sum = stage::bounded(stage::MINOR2, D, W, stage::add(a, b));
+      const stage::Var<2> difference = stage::bounded(stage::MINOR2, D, W, stage::sub(a, b));
+      const stage::Var<4> product = stage::bounded(stage::INCIRCLE_TERM, D, W, stage::mul(a, b));
+      const int sign = stage::sign(a);
+      const bool negative = stage::is_negative(b);
+
+      poison_unused_limbs(a, false), poison_unused_limbs(b, false);
+      CHECK(copy.n == a.n && value_of(copy) == value_a);
+      CHECK(value_of(sum) == value_a + value_b && value_of(difference) == value_a - value_b);
+      CHECK(product.n == a.n + b.n && value_of(product) == value_a * value_b);
+      CHECK(sign == value_a.sign() && negative == (value_b.sign() < 0));
+    }
+  }
 }
 
 void test_limb_arithmetic() {
@@ -324,6 +402,7 @@ void test_limb_arithmetic() {
   CHECK(value_of(stage::mul(most_negative, most_negative)) == pow2(254));
 
   test_run_time_limbs(r);
+  test_unused_limbs_are_not_read(r);
 }
 
 // ---------------------------------------------------------------------------
@@ -683,6 +762,34 @@ int forced_tier_sign(Pred pred, const double* c) {
   }
 }
 
+#ifdef SHEWCHUK_INTEGER_STAGE_CHECKED
+// The statistics of the checked build are kept per tier, and the wide tier's
+// are its own with whatever number of limbs it works: run on widths that need
+// five limbs or fewer (the stage never does that, those widths are the fast
+// tiers'), it must not be recorded as a fast tier, or the report at the end
+// would credit a fast tier with values it never computed. Must be called
+// before any fast tier has run.
+void test_wide_tier_statistics() {
+  Rng r(0x57a7);
+  for (int D = 1; D <= stage::num_tiers; D++) {
+    for (int p = 0; p < NUM_PREDS; p++) {
+      const Pred pred = static_cast<Pred>(p);
+      double c[MAX_COORDS];
+      extreme_case(r, pred, stage::max_width(D), 0, r.u64(), 0, false, c);
+      CHECK(stage::limbs_for_width(width_of(c, NUM_COORDS[p])) == D);
+      CHECK(forced_tier_sign<stage::wide_tier>(pred, c) == oracle_sign(pred, c));
+    }
+  }
+  for (int kind = 0; kind < stage::NUM_KINDS; kind++) {
+    for (int t = 0; t <= stage::num_tiers; t++) CHECK(stage::observed_bits[kind][t] == 0);
+    CHECK(stage::observed_bits[kind][stage::wide_tier_statistics] > 0);
+  }
+  // The largest coordinate of the widest of those cases has that many bits.
+  CHECK(stage::observed_bits[stage::COORDINATE][stage::wide_tier_statistics] ==
+        stage::max_width(stage::num_tiers));
+}
+#endif
+
 // The wide tier works with as many limbs as the width needs: every number of
 // limbs from 1 to 33 is run here at the widest width it is used for and at
 // the narrowest, on worst-case inputs, whatever the stage would do with such
@@ -851,7 +958,7 @@ void report_bounds() {
   for (int kind = 0; kind < stage::NUM_KINDS; kind++) {
     const int bound =
         stage::magnitude_bits(static_cast<stage::Kind>(kind), stage::max_finite_width);
-    const int seen = stage::observed_bits[kind][stage::num_tiers + 1];
+    const int seen = stage::observed_bits[kind][stage::wide_tier_statistics];
     std::printf("%-14s %6d / %6d\n", KIND_NAME[kind], seen, bound);
     CHECK(seen <= bound);
     CHECK(seen >= bound - 5);
@@ -871,6 +978,9 @@ int main(int argc, char** argv) {
   const bool deep = std::strcmp(tier->name, "deep") == 0;
   initialize_implementations();
 
+#ifdef SHEWCHUK_INTEGER_STAGE_CHECKED
+  test_wide_tier_statistics();
+#endif
   test_limb_arithmetic();
   test_scaling();
   test_zeros();
