@@ -685,13 +685,19 @@ is regenerated.
   record of the run above on the tests it had. A complete run one commit
   before that ([run 47041433411](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47041433411)),
   made before the harness read the line of `library.filter_soundness`, gave
-  the same but for that mark, and so did runs of a selection, of 27, of 5
-  and of 39 mutants. Earlier
-  tables were compared in the same way: three complete runs with clang when
-  the tier had 32 tests gave one record, and so did the same list with GCC
-  15.2 (156 mutants then; the one difference was that GCC's object code of
-  `o2d.pair.tail-lanes` is not the unmutated one). No run with GCC has been
-  made since, and none with the present tier.
+  the same but for that mark, and so did two runs of a selection, of 27 and
+  of 5 mutants. A run of 39 mutants with the test of the guard, made before
+  the run above
+  ([run 47094218054](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47094218054)),
+  gave its record but for the control of that test, which called the header
+  then and so failed for the 24 mutants for which the test fails; the
+  control was rewritten before the run above. Earlier tables were compared
+  in the same way: three complete runs with clang when the tier had 32 tests
+  gave one record, and so did the same list with GCC 15.2 (156 mutants then;
+  the one difference was that GCC's object code of `o2d.pair.tail-lanes` is
+  not the unmutated one). No run with GCC has been made since, and none with
+  the present tier.
+
 ## Run it
 
 ```sh
