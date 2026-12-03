@@ -260,11 +260,15 @@ def versions(file):
                 change = abs(second["code"] - first["code"]) / first["code"]
                 largest = max(largest, change)
                 frames = all(first[kind] == second[kind]
-                             for kind in ("largest_frame", "entry", "chain"))
+                             for kind in ("largest_frame", "entry", "chain", "ranks"))
+                outside = first["outside"] == second["outside"]
                 pairs.append(f"{first['compiler']} and {b[1]}: code {number(first['code'])} and "
                              f"{number(second['code'])}, "
-                             + ("every frame and chain the same" if frames
-                                else "frames or chains differ"))
+                             + (f"every frame, each of the {len(first['ranks'])} largest by "
+                                "rank, and every chain the same" if frames
+                                else "frames or chains differ")
+                             + (", and the same symbols outside the library" if outside
+                                else ", other symbols outside the library"))
     if pairs:
         lines += ["", "Two versions of one major release, on one target: "
                   + "; ".join(pairs) + f". The largest difference in code is "

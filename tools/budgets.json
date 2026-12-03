@@ -818,7 +818,26 @@
     "code": 190316,
     "largest_frame": 213904,
     "entry": {"orient2d": 0, "orient3d": 0, "incircle": 0, "insphere": 160},
-    "chain": {"orient2d": 3616, "orient3d": 8048, "incircle": 26064, "insphere": 214064}
+    "chain": {"orient2d": 3616, "orient3d": 8048, "incircle": 26064, "insphere": 214064},
+    "ranks": [
+     213904,
+     26000,
+     17424,
+     10336,
+     6640,
+     4464,
+     3456,
+     2800,
+     2752,
+     1840,
+     1792,
+     1360,
+     1184,
+     1136,
+     1056,
+     944
+    ],
+    "outside": ["__stack_chk_fail", "__stack_chk_guard", "memset"]
    },
    {
     "compiler": "GCC 13.3.0",
@@ -827,7 +846,26 @@
     "code": 189484,
     "largest_frame": 213872,
     "entry": {"orient2d": 0, "orient3d": 0, "incircle": 0, "insphere": 160},
-    "chain": {"orient2d": 3632, "orient3d": 8032, "incircle": 26048, "insphere": 214032}
+    "chain": {"orient2d": 3632, "orient3d": 8032, "incircle": 26048, "insphere": 214032},
+    "ranks": [
+     213872,
+     25984,
+     17408,
+     10320,
+     6624,
+     4480,
+     3440,
+     2768,
+     2752,
+     1824,
+     1760,
+     1328,
+     1184,
+     1184,
+     1024,
+     944
+    ],
+    "outside": ["__stack_chk_fail", "__stack_chk_guard", "memset"]
    },
    {
     "compiler": "GCC 14.2.0",
@@ -836,7 +874,26 @@
     "code": 193084,
     "largest_frame": 213840,
     "entry": {"orient2d": 0, "orient3d": 0, "incircle": 0, "insphere": 160},
-    "chain": {"orient2d": 3648, "orient3d": 8016, "incircle": 26112, "insphere": 214000}
+    "chain": {"orient2d": 3648, "orient3d": 8016, "incircle": 26112, "insphere": 214000},
+    "ranks": [
+     213840,
+     26048,
+     17408,
+     10320,
+     6624,
+     4544,
+     3552,
+     2848,
+     2768,
+     1840,
+     1824,
+     1424,
+     1264,
+     1168,
+     1088,
+     992
+    ],
+    "outside": ["__stack_chk_fail", "__stack_chk_guard", "memset"]
    },
    {
     "compiler": "clang 16.0.6",
@@ -845,7 +902,9 @@
     "code": 154212,
     "largest_frame": 213984,
     "entry": {"orient2d": 0, "orient3d": 0, "incircle": 0, "insphere": 213984},
-    "chain": {"orient2d": 3552, "orient3d": 7616, "incircle": 26400, "insphere": 233648}
+    "chain": {"orient2d": 3552, "orient3d": 7616, "incircle": 26400, "insphere": 233648},
+    "ranks": [213984, 26320, 17424, 10304, 6560, 4704, 2768, 2608, 2096, 2016, 1232, 992, 992, 960, 928, 816],
+    "outside": ["memset"]
    },
    {
     "compiler": "clang 17.0.6",
@@ -854,7 +913,26 @@
     "code": 154644,
     "largest_frame": 213968,
     "entry": {"orient2d": 0, "orient3d": 0, "incircle": 0, "insphere": 213968},
-    "chain": {"orient2d": 3552, "orient3d": 7760, "incircle": 26112, "insphere": 233984}
+    "chain": {"orient2d": 3552, "orient3d": 7760, "incircle": 26112, "insphere": 233984},
+    "ranks": [
+     213968,
+     26032,
+     17424,
+     10304,
+     6560,
+     4576,
+     2768,
+     2608,
+     2368,
+     2096,
+     1232,
+     1072,
+     992,
+     992,
+     928,
+     800
+    ],
+    "outside": ["memset"]
    },
    {
     "compiler": "clang 18.1.3",
@@ -863,7 +941,26 @@
     "code": 166600,
     "largest_frame": 214160,
     "entry": {"orient2d": 0, "orient3d": 0, "incircle": 0, "insphere": 214160},
-    "chain": {"orient2d": 3568, "orient3d": 8016, "incircle": 26096, "insphere": 233840}
+    "chain": {"orient2d": 3568, "orient3d": 8016, "incircle": 26096, "insphere": 233840},
+    "ranks": [
+     214160,
+     26016,
+     17296,
+     10272,
+     6560,
+     4640,
+     3056,
+     2752,
+     2464,
+     2160,
+     1408,
+     1376,
+     1328,
+     1296,
+     1120,
+     1008
+    ],
+    "outside": ["memset"]
    },
    {
     "compiler": "GCC 12.4.0",
@@ -872,7 +969,26 @@
     "code": 310657,
     "largest_frame": 213712,
     "entry": {"orient2d": 8, "orient3d": 24, "incircle": 56, "insphere": 160},
-    "chain": {"orient2d": 4704, "orient3d": 10008, "incircle": 26168, "insphere": 213904}
+    "chain": {"orient2d": 4704, "orient3d": 10008, "incircle": 26168, "insphere": 213904},
+    "ranks": [
+     213712,
+     26032,
+     19904,
+     11440,
+     7888,
+     4512,
+     3936,
+     3344,
+     3088,
+     2192,
+     2112,
+     1696,
+     1664,
+     1520,
+     1424,
+     1296
+    ],
+    "outside": ["__stack_chk_fail", "memset"]
    },
    {
     "compiler": "GCC 13.3.0",
@@ -881,7 +997,26 @@
     "code": 310717,
     "largest_frame": 213712,
     "entry": {"orient2d": 8, "orient3d": 24, "incircle": 56, "insphere": 160},
-    "chain": {"orient2d": 4128, "orient3d": 8712, "incircle": 26168, "insphere": 213920}
+    "chain": {"orient2d": 4128, "orient3d": 8712, "incircle": 26168, "insphere": 213920},
+    "ranks": [
+     213712,
+     26016,
+     17504,
+     10448,
+     6736,
+     4512,
+     3872,
+     2912,
+     2896,
+     2160,
+     2112,
+     1904,
+     1664,
+     1568,
+     1520,
+     1344
+    ],
+    "outside": ["__stack_chk_fail", "memset"]
    },
    {
     "compiler": "GCC 13.4.0",
@@ -890,7 +1025,26 @@
     "code": 310973,
     "largest_frame": 213712,
     "entry": {"orient2d": 8, "orient3d": 24, "incircle": 56, "insphere": 160},
-    "chain": {"orient2d": 4128, "orient3d": 8712, "incircle": 26168, "insphere": 213920}
+    "chain": {"orient2d": 4128, "orient3d": 8712, "incircle": 26168, "insphere": 213920},
+    "ranks": [
+     213712,
+     26016,
+     17504,
+     10448,
+     6736,
+     4512,
+     3872,
+     2912,
+     2896,
+     2160,
+     2112,
+     1904,
+     1664,
+     1568,
+     1520,
+     1344
+    ],
+    "outside": ["__stack_chk_fail", "memset"]
    },
    {
     "compiler": "GCC 14.2.0",
@@ -899,7 +1053,26 @@
     "code": 301661,
     "largest_frame": 213760,
     "entry": {"orient2d": 8, "orient3d": 24, "incircle": 56, "insphere": 160},
-    "chain": {"orient2d": 4120, "orient3d": 8656, "incircle": 26176, "insphere": 213960}
+    "chain": {"orient2d": 4120, "orient3d": 8656, "incircle": 26176, "insphere": 213960},
+    "ranks": [
+     213760,
+     26032,
+     17504,
+     10448,
+     6736,
+     4512,
+     3888,
+     2912,
+     2896,
+     2160,
+     2128,
+     1856,
+     1616,
+     1568,
+     1520,
+     1312
+    ],
+    "outside": ["__stack_chk_fail"]
    },
    {
     "compiler": "GCC 14.3.0",
@@ -908,7 +1081,26 @@
     "code": 301725,
     "largest_frame": 213760,
     "entry": {"orient2d": 8, "orient3d": 24, "incircle": 56, "insphere": 160},
-    "chain": {"orient2d": 4120, "orient3d": 8656, "incircle": 26176, "insphere": 213960}
+    "chain": {"orient2d": 4120, "orient3d": 8656, "incircle": 26176, "insphere": 213960},
+    "ranks": [
+     213760,
+     26032,
+     17504,
+     10448,
+     6736,
+     4512,
+     3888,
+     2912,
+     2896,
+     2160,
+     2128,
+     1856,
+     1616,
+     1568,
+     1520,
+     1312
+    ],
+    "outside": ["__stack_chk_fail"]
    },
    {
     "compiler": "GCC 15.2.0",
@@ -917,7 +1109,26 @@
     "code": 317937,
     "largest_frame": 213744,
     "entry": {"orient2d": 8, "orient3d": 24, "incircle": 56, "insphere": 128},
-    "chain": {"orient2d": 4120, "orient3d": 8672, "incircle": 26192, "insphere": 213912}
+    "chain": {"orient2d": 4120, "orient3d": 8672, "incircle": 26192, "insphere": 213912},
+    "ranks": [
+     213744,
+     26048,
+     17488,
+     10464,
+     6736,
+     4496,
+     3776,
+     2928,
+     2928,
+     2160,
+     2048,
+     1840,
+     1632,
+     1536,
+     1456,
+     1312
+    ],
+    "outside": ["__stack_chk_fail"]
    },
    {
     "compiler": "clang 16.0.6",
@@ -926,7 +1137,26 @@
     "code": 208158,
     "largest_frame": 214048,
     "entry": {"orient2d": 8, "orient3d": 32, "incircle": 56, "insphere": 214048},
-    "chain": {"orient2d": 3800, "orient3d": 7904, "incircle": 26440, "insphere": 233648}
+    "chain": {"orient2d": 3800, "orient3d": 7904, "incircle": 26440, "insphere": 233648},
+    "ranks": [
+     214048,
+     26304,
+     17280,
+     10272,
+     6592,
+     4656,
+     3024,
+     2800,
+     2176,
+     2064,
+     1136,
+     1072,
+     1008,
+     960,
+     864,
+     784
+    ],
+    "outside": ["memcpy", "memset"]
    },
    {
     "compiler": "clang 17.0.6",
@@ -935,7 +1165,26 @@
     "code": 208632,
     "largest_frame": 214032,
     "entry": {"orient2d": 8, "orient3d": 32, "incircle": 56, "insphere": 214032},
-    "chain": {"orient2d": 3784, "orient3d": 8000, "incircle": 26440, "insphere": 233896}
+    "chain": {"orient2d": 3784, "orient3d": 8000, "incircle": 26440, "insphere": 233896},
+    "ranks": [
+     214032,
+     26304,
+     17280,
+     10272,
+     6592,
+     4640,
+     3024,
+     2800,
+     2400,
+     2064,
+     1232,
+     1072,
+     1040,
+     960,
+     864,
+     784
+    ],
+    "outside": ["memcpy", "memset"]
    },
    {
     "compiler": "clang 18.1.3",
@@ -944,7 +1193,26 @@
     "code": 210181,
     "largest_frame": 214016,
     "entry": {"orient2d": 8, "orient3d": 32, "incircle": 56, "insphere": 214016},
-    "chain": {"orient2d": 3704, "orient3d": 7952, "incircle": 26472, "insphere": 233672}
+    "chain": {"orient2d": 3704, "orient3d": 7952, "incircle": 26472, "insphere": 233672},
+    "ranks": [
+     214016,
+     26336,
+     17296,
+     10288,
+     6624,
+     4624,
+     2816,
+     2592,
+     2176,
+     2064,
+     1152,
+     1152,
+     1072,
+     960,
+     960,
+     864
+    ],
+    "outside": ["memset"]
    },
    {
     "compiler": "clang 18.1.8",
@@ -953,7 +1221,26 @@
     "code": 210181,
     "largest_frame": 214016,
     "entry": {"orient2d": 8, "orient3d": 32, "incircle": 56, "insphere": 214016},
-    "chain": {"orient2d": 3704, "orient3d": 7952, "incircle": 26472, "insphere": 233672}
+    "chain": {"orient2d": 3704, "orient3d": 7952, "incircle": 26472, "insphere": 233672},
+    "ranks": [
+     214016,
+     26336,
+     17296,
+     10288,
+     6624,
+     4624,
+     2816,
+     2592,
+     2176,
+     2064,
+     1152,
+     1152,
+     1072,
+     960,
+     960,
+     864
+    ],
+    "outside": ["memset"]
    },
    {
     "compiler": "clang 19.1.7",
@@ -962,7 +1249,26 @@
     "code": 209669,
     "largest_frame": 214032,
     "entry": {"orient2d": 8, "orient3d": 32, "incircle": 56, "insphere": 214032},
-    "chain": {"orient2d": 3688, "orient3d": 7984, "incircle": 26472, "insphere": 233648}
+    "chain": {"orient2d": 3688, "orient3d": 7984, "incircle": 26472, "insphere": 233648},
+    "ranks": [
+     214032,
+     26336,
+     17296,
+     10288,
+     6624,
+     4624,
+     2816,
+     2592,
+     2176,
+     2064,
+     1184,
+     1152,
+     1072,
+     960,
+     960,
+     864
+    ],
+    "outside": ["memset"]
    },
    {
     "compiler": "clang 20.1.8",
@@ -971,7 +1277,26 @@
     "code": 206437,
     "largest_frame": 214080,
     "entry": {"orient2d": 8, "orient3d": 32, "incircle": 56, "insphere": 214080},
-    "chain": {"orient2d": 3752, "orient3d": 7976, "incircle": 26440, "insphere": 233696}
+    "chain": {"orient2d": 3752, "orient3d": 7976, "incircle": 26440, "insphere": 233696},
+    "ranks": [
+     214080,
+     26304,
+     17296,
+     10288,
+     6624,
+     4656,
+     2816,
+     2592,
+     2176,
+     2064,
+     1184,
+     1152,
+     1072,
+     960,
+     896,
+     864
+    ],
+    "outside": ["memset"]
    },
    {
     "compiler": "clang 21.1.8",
@@ -980,7 +1305,26 @@
     "code": 207381,
     "largest_frame": 214032,
     "entry": {"orient2d": 8, "orient3d": 32, "incircle": 56, "insphere": 214032},
-    "chain": {"orient2d": 3784, "orient3d": 7944, "incircle": 26424, "insphere": 233696}
+    "chain": {"orient2d": 3784, "orient3d": 7944, "incircle": 26424, "insphere": 233696},
+    "ranks": [
+     214032,
+     26288,
+     17296,
+     10288,
+     6624,
+     4656,
+     2816,
+     2592,
+     2224,
+     2064,
+     1152,
+     1152,
+     1072,
+     960,
+     896,
+     864
+    ],
+    "outside": ["memset"]
    }
   ]
  }

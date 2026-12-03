@@ -260,12 +260,19 @@ LBB1_2:
         # What shewchuk_fp_environment() does on x86-64: no frame, and four
         # bytes below the stack pointer. A leaf that keeps its locals there.
         # An allocation written as an lea, and a positive offset, are neither.
+        # Nor is the address at which GCC ends the loop that probes a large
+        # frame page by page, as Ubuntu's GCC does by default: an lea touches
+        # nothing, and the stack pointer is moved there before anything is.
         text = ("environment:\n\tstmxcsr\t-4(%rsp)\n\tmovl\t-0x4(%rsp), %ecx\n\tret\n"
                 "leaf:\n\tmovq\t%rsi, -128(%rsp)\n\tmovl\t%edi, -8(%rsp,%rax,4)\n"
                 "\tleaq\t-24(%rsp), %rdi\n\tret\n"
                 "allocates:\n\tleaq\t-136(%rsp), %rsp\n\tmovq\t%rdi, 8(%rsp)\n"
-                "\tmovq\t-8(%rbp), %rax\n\tret\n")
-        scan = budgets.scan_assembly(text, "x86-64", {"environment", "leaf", "allocates"}, set(),
+                "\tmovq\t-8(%rbp), %rax\n\tret\n"
+                "big:\n\tleaq\t-98304(%rsp), %r11\n.LPSRL0:\n\tsubq\t$4096, %rsp\n"
+                "\torq\t$0, (%rsp)\n\tcmpq\t%r11, %rsp\n\tjne\t.LPSRL0\n\tsubq\t$1736, %rsp\n"
+                "\tret\n")
+        scan = budgets.scan_assembly(text, "x86-64",
+                                     {"environment", "leaf", "allocates", "big"}, set(),
                                      underscore=False)
         self.assertEqual(scan["below"], {"environment": 4, "leaf": 128})
         text = "f:\n\tleal\t-12(%esp), %esp\n\tmovl\t%eax, -4(%esp)\n\tret\n"
@@ -305,6 +312,11 @@ LBB1_2:
         # A tail call through such a pointer is a jump.
         scan = budgets.scan_assembly("f:\n\tjmp\t*hook(%rip)\n", "x86-64", {"f"}, {"hook"},
                                      underscore=False, tables_are_named=True)
+        self.assertEqual(len(scan["indirect_calls"]), 1)
+        # A variable with "got" in its name is no entry of the global offset table.
+        scan = budgets.scan_assembly(
+            "f:\n\tadrp\tx0, forgot\n\tldr\tx0, [x0, :lo12:forgot]\n\tblr\tx0\n", "arm64", {"f"},
+            {"forgot"}, underscore=False, tables_are_named=True)
         self.assertEqual(len(scan["indirect_calls"]), 1)
 
     def test_a_call_through_the_address_of_a_function_is_a_call_of_it(self):
@@ -1111,9 +1123,17 @@ def control(manifest_path):
               f"red zone: {below or 'none'}")
         check(every[red] >= RED_ZONE_LOCALS + word,
               f"the {RED_ZONE_LOCALS} bytes of locals of the leaf are in its frame: {every[red]}")
-    check(frames["chain"].get(red, {}).get("bytes") == every[red] + zone,
-          f"the chain below that function is its frame and the red zone: "
-          f"{frames['chain'].get(red, {}).get('bytes')} = {every[red]} + {zone}")
+    # (GCC for 32-bit x86 lets the function call its thunk for the program
+    # counter, a helper with a frame of 4 bytes: then that is on the path.)
+    below_red = frames["chain"].get(red, {"bytes": None, "path": []})
+    helpers = [step for step, _ in below_red["path"][1:]]
+    check(below_red["path"][:1] == [[red, every[red]]] and
+          all(budgets.COMPILER_HELPERS.match(step) for step in helpers) and
+          below_red["bytes"] == sum(size for _, size in below_red["path"]) + zone,
+          f"the chain below that function is its frame"
+          + (f", a helper of the compiler ({', '.join(helpers)})" if helpers else "")
+          + f" and the red zone: {below_red['bytes']} = "
+          + " + ".join(str(size) for _, size in below_red["path"]) + f" + {zone}")
     entry = "shewchuk_budget_control_entry"
     chain = frames["chain"].get(entry, {"bytes": None, "path": []})
     check([step for step, _ in chain["path"]] == [entry, big, leaf],
@@ -1148,6 +1168,20 @@ def control(manifest_path):
               "the call through a pointer kept in a variable outside the library is reported, "
               f"or the variable is among the symbols outside the library: "
               f"{'reported' if planted['variable'] in problems else 'the variable is listed'}")
+        # Which of the two it is depends on the code the compiler chose. Say
+        # what it chose: the bytes in front of each reference to the variable
+        # (ff 15: a call through the memory at the symbol; 48 8b 05: a load
+        # into rax, which a call through the register follows).
+        for _, body, parsed in budgets.load_library(manifest["control_library"]).values():
+            indexes = {symbol["index"] for symbol in parsed["symbols"] if symbol["name"] == hook}
+            for section in parsed["sections"]:
+                if section["kind"] != "code":
+                    continue
+                for offset, index, _ in budgets.coff_relocations(parsed, section):
+                    if index in indexes:
+                        at = section["offset"] + offset
+                        print(f"note    the code refers to {hook} behind the bytes "
+                              f"{body[max(section['offset'], at - 3):at].hex(' ')}")
     else:
         check(planted["register"] in problems, "the call through a pointer is found")
         check(planted["tail"] in problems,
@@ -1217,7 +1251,7 @@ def control(manifest_path):
             ("frame.largest", 3 * PLANTED, "BELOW THE FLOOR"),
             ("frame.rank.02", 4096, "BELOW THE FLOOR"),
             (f"frame.chain.{entry}", 1000, "OVER THE BUDGET"),
-            (f"frame.chain.{red}", every[red] + zone + 64, "BELOW THE FLOOR"),
+            (f"frame.chain.{red}", (below_red["bytes"] or 0) + 64, "BELOW THE FLOOR"),
             (f"frame.entry.{entry}", every[entry] + 4096, "BELOW THE FLOOR"),
             ("code.total", clean["code"]["total"] // 2, "OVER THE BUDGET"),
             ("code.total", clean["code"]["total"] * 2, "BELOW THE FLOOR")):

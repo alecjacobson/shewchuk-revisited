@@ -73,10 +73,13 @@ frame on such a target is what the function moves the stack pointer by, and
 ends in may use them. That is the ABI's limit, not what was seen. The tool
 also reads the assembly for memory addressed below the stack pointer
 (`-24(%rsp)`), prints how many functions do it and how far, and fails if one
-reaches beyond 128 bytes. A build with frame pointers reaches the red zone
-through `%rbp`, which this reading does not see; the 128 bytes do not depend
-on it. The Windows x64 ABI has no red zone, nor has 32-bit x86, and GCC and
-clang use none on arm64. There the same reading must find no function that
+reaches beyond 128 bytes. (An address that is only computed is not an
+access: GCC computes the address at which the loop ends that probes a large
+frame page by page, `leaq -98304(%rsp), %r11`, and moves the stack pointer
+there before it touches anything.) A build with frame pointers reaches the
+red zone through `%rbp`, which this reading does not see; the 128 bytes do
+not depend on it. The Windows x64 ABI has no red zone, nor has 32-bit x86,
+and GCC and clang use none on arm64. There the same reading must find no function that
 addresses memory below the stack pointer, or the gate fails: the frames
 would understate. With MSVC no assembly is read.
 
@@ -465,7 +468,7 @@ From one run of a workflow on GitHub-hosted runners (run 47044773536, 3 December
 | `linux-x86-64/baseline` | clang 20.1.8 | ubuntu-26.04 | 206,437 | 214,080 | 214,080 | 3,752 | 7,976 | 26,440 | 233,696 |
 | `linux-x86-64/baseline` | clang 21.1.8 | ubuntu-26.04 | 207,381 | 214,032 | 214,032 | 3,784 | 7,944 | 26,424 | 233,696 |
 
-Two versions of one major release, on one target: GCC 13.3.0 and 13.4.0: code 310,717 and 310,973, every frame and chain the same; GCC 14.2.0 and 14.3.0: code 301,661 and 301,725, every frame and chain the same; clang 18.1.3 and 18.1.8: code 210,181 and 210,181, every frame and chain the same. The largest difference in code is 0.08%.
+Two versions of one major release, on one target: GCC 13.3.0 and 13.4.0: code 310,717 and 310,973, every frame, each of the 16 largest by rank, and every chain the same, and the same symbols outside the library; GCC 14.2.0 and 14.3.0: code 301,661 and 301,725, every frame, each of the 16 largest by rank, and every chain the same, and the same symbols outside the library; clang 18.1.3 and 18.1.8: code 210,181 and 210,181, every frame, each of the 16 largest by rank, and every chain the same, and the same symbols outside the library. The largest difference in code is 0.08%.
 
 The chains of this table are sums of frames, as the tool computed them when the experiment ran. The tables of today add the 128 bytes of the red zone to the chains of the x86-64 configurations outside Windows; these rows are without them. What the table is for, the difference between two versions, is the same either way.
 <!-- budgets-versions:end -->
@@ -475,7 +478,11 @@ What it shows, and what the gate makes of it:
 - **A new patch or minor release of the same major version**, which is what
   an image gets from one week to the next, moved the code by less than a
   tenth of a percent in the three pairs the images happen to have, and no
-  frame and no chain. The tolerance of 2% is some twenty times that. Three
+  frame and no chain: not one of the sixteen largest frames, and not the
+  list of symbols outside the library. (Between major versions that list
+  does change: clang 17 calls `memcpy` and clang 18 does not, GCC 13 calls
+  `memset` on x86-64 and GCC 14 does not.) The tolerance of 2% is some
+  twenty times the largest difference in code. Three
   pairs are not many, and the tolerance is deliberately not tighter: a gate
   that fails on `main` because an image was updated stops every pull
   request until someone records the numbers again.

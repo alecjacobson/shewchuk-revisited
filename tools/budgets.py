@@ -452,8 +452,11 @@ def reach_below_stack_pointer(mnemonic, operands, arch):
     if arch == "arm64":
         found = BELOW_SP_ARM.findall(operands)
     else:
-        # leaq -128(%rsp), %rsp moves the stack pointer: an allocation.
-        if mnemonic.startswith("lea") and operands.rstrip().endswith(("%rsp", "%esp")):
+        # An lea computes an address and touches nothing: leaq -128(%rsp),
+        # %rsp is an allocation, and leaq -98304(%rsp), %r11 is where the
+        # loop ends with which GCC probes a large frame page by page
+        # (-fstack-clash-protection) before the stack pointer gets there.
+        if mnemonic.startswith("lea"):
             return 0
         found = BELOW_SP_X86.findall(operands)
     return max((int(number, 16) if number.lower().startswith("0x") else int(number)
@@ -461,8 +464,11 @@ def reach_below_stack_pointer(mnemonic, operands, arch):
 
 
 # A symbol's entry in the global offset table as an x86 operand: sym@GOT(%ebx),
-# sym@GOTPCREL(%rip). Not sym@GOTOFF(%ebx), which is the symbol itself.
+# sym@GOTPCREL(%rip). Not sym@GOTOFF(%ebx), which is the symbol itself. And
+# as an arm64 operand: :got:sym, :got_lo12:sym (ELF), sym@GOTPAGE,
+# sym@GOTPAGEOFF (Mach-O).
 GOT_ENTRY = re.compile(r"@GOT(?:PCREL\w*)?\(")
+GOT_ENTRY_ARM = re.compile(r":got(?:_lo12)?:|@GOTPAGE")
 
 
 def loads_address(mnemonic, operands, arch):
@@ -472,7 +478,7 @@ def loads_address(mnemonic, operands, arch):
         # adrp x8, sym@PAGE / add x8, x8, sym@PAGEOFF; adrp x8, :got:sym /
         # ldr x8, [x8, :got_lo12:sym]; sym@GOTPAGE / sym@GOTPAGEOFF. But
         # ldr x8, [x8, :lo12:sym] and ldr x8, [x8, sym@PAGEOFF] load from sym.
-        return mnemonic in ("adrp", "adr", "add") or "got" in operands.lower()
+        return mnemonic in ("adrp", "adr", "add") or GOT_ENTRY_ARM.search(operands) is not None
     # (An address as an immediate, movq $sym, %rax, is not read as one: a call
     # through that register is then reported as a call through a pointer.)
     return mnemonic.startswith("lea") or GOT_ENTRY.search(operands) is not None
