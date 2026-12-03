@@ -65,6 +65,10 @@
 # With -DEXPECT_BRANCH=ON the verdict is inverted (negative control: every
 # function named must be caught).
 
+# The behaviour of the commands below as of this version, whatever the
+# version of the cmake that runs the script.
+cmake_minimum_required(VERSION 3.20)
+
 # An unoptimized build has branches wherever the source has a choice.
 if(DEFINED CONFIG AND CONFIG MATCHES "^(Debug|)$")
   message(STATUS "SKIPPED: not an optimized build (configuration '${CONFIG}')")
@@ -201,7 +205,8 @@ function(judge symbol text found_variable understood_variable)
     elseif(mnemonic MATCHES "${compare_regex}")
       set(in_conversion ON)
     elseif(mnemonic MATCHES "${branch_regex}")
-      if(mnemonic IN_LIST ALLOW)
+      list(FIND ALLOW "${mnemonic}" allowed)
+      if(NOT allowed EQUAL -1)
         # Not counted.
       elseif(in_conversion)
         list(APPEND behind "${mnemonic}")

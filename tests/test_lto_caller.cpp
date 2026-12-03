@@ -9,9 +9,12 @@
 // flags. This test runs the whole quick corpus through such a caller, in
 // both forms of the interface, and hands the sign-returning form cases with
 // a NaN or an infinite coordinate: the caller's flags say that there is no
-// such thing, and the int must be SHEWCHUK_SIGN_NOT_FINITE all the same (the
-// comparisons that tell a NaN are the library's, compiled with its flags,
-// also where the optimizer inlines them into the caller).
+// such thing, and the int must be SHEWCHUK_SIGN_NOT_FINITE all the same.
+// (With the conversion as the chain of comparisons that it was until issue
+// #107, Apple clang 21 inlined three of the four sign-returning functions
+// into the caller, dropped the comparison that tells a NaN from the copy,
+// and 42,813 of the 57,500 such calls of this test returned 0. The functions
+// are no longer inlined: SHEWCHUK_NOINLINE in src/predicates.cpp.)
 //
 //   test_lto_caller exact       The library as the project builds it (strict
 //                               flags last), with the caller's flags in front

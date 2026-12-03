@@ -23,7 +23,11 @@ extern "C" double SHEWCHUK_LTO_CALLER(int predicate, const double* c) {
 // The sign-returning form through the same caller. This file may not tell a
 // NaN from a number (-ffast-math): it only hands the int on. The comparisons
 // that make the int are the library's (sign_of_result() in
-// src/predicates.cpp), wherever the optimizer puts their code.
+// src/predicates.cpp), and they must not become this file's: clang declares
+// every function that returns a double as never returning a NaN in a file
+// compiled with these flags, the library's among them, and a copy of a
+// sign-returning function that is inlined here is compiled under that
+// declaration.
 extern "C" int SHEWCHUK_LTO_PASTE(SHEWCHUK_LTO_CALLER, _sign)(int predicate, const double* c) {
   switch (predicate) {
     case 0: return shewchuk::orient2d_sign(c, c + 2, c + 4);

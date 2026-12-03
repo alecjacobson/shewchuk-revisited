@@ -12,6 +12,8 @@
 # nothing else. No compiler and no disassembler runs here, so the control is
 # the same on every platform.
 
+cmake_minimum_required(VERSION 3.20)
+
 # (Lists with commas: a semicolon would split the argument on its way to the
 # script.)
 set(four "shewchuk_orient2d_sign,shewchuk_orient3d_sign,shewchuk_incircle_sign,shewchuk_insphere_sign")
