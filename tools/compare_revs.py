@@ -77,6 +77,9 @@ def parse_arguments():
     parser.add_argument("--impl-a", default="reference"), parser.add_argument("--impl-b", default="reference")
     parser.add_argument("--rounds", type=int, default=12, help="A/B rounds (default 12)")
     benchlib.add_suite_arguments(parser)
+    parser.add_argument("--latency", action="store_true",
+                        help="latency mode instead of throughput: each call waits for the result "
+                        "of the one before (docs/benchmarking.md, \"Latency mode\")")
     parser.add_argument("--pred", help="comma-separated predicates (default: all)")
     parser.add_argument("--workload", help="comma-separated workloads (default: all)")
     parser.add_argument("--scale", type=float, default=1.0, help="multiply every workload's calls")
@@ -257,8 +260,9 @@ def main():
     print(f"**B** = {label_b}, implementation `{options.impl_b}`  ")
     print(f"Compiler: {context_a['c_compiler']}" + ("" if same_compiler else f" (A) / {context_b['c_compiler']} (B)")
           + f", flags `{(context_a['c_flags'] + ' ' + context_a['strict_fp_flags']).strip()}`  ")
-    print(f"Metric: {metric_label} per call; {options.rounds} interleaved rounds of fresh processes, "
-          f"{int(100 * CONFIDENCE)}% bootstrap interval of the median ratio  ")
+    mode = " in latency mode (each call waits for the result of the one before)" if options.latency else ""
+    print(f"Metric: {metric_label} per call{mode}; {options.rounds} interleaved rounds of fresh "
+          f"processes, {int(100 * CONFIDENCE)}% bootstrap interval of the median ratio  ")
     load = "" if load_before is None else f", load average {load_before:.1f} to {load_after:.1f}"
     print(f"Machine: {context_a['cpu']} ({context_a['hardware_model']}), {context_a['os']}{load}")
     print()
@@ -307,7 +311,9 @@ def main():
         with open(options.json, "w") as file:
             json.dump({"a": {"label": label_a, "implementation": options.impl_a, "context": context_a},
                        "b": {"label": label_b, "implementation": options.impl_b, "context": context_b},
-                       "rounds": options.rounds, "metric": metric, "verdict": overall, "rows": rows,
+                       "rounds": options.rounds, "metric": metric,
+                       "mode": "latency" if options.latency else "throughput",
+                       "verdict": overall, "rows": rows,
                        "rule": {"faster_ratio": FASTER_RATIO, "faster_upper": FASTER_UPPER,
                                 "regression_upper": REGRESSION_UPPER, "confidence": CONFIDENCE},
                        "load_avg_1min": [load_before, load_after]}, file, indent=1)

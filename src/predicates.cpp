@@ -608,6 +608,47 @@ inline Pair swap_pair(Pair pair) noexcept
   const Pair swapped = {pair[1], pair[0]};
   return swapped;
 }
+// EXPERIMENT (issue 89) helpers.
+#ifndef SHEWCHUK_I89_SHUFFLE_BUILTIN
+#define SHEWCHUK_I89_SHUFFLE_BUILTIN 0
+#endif
+#if SHEWCHUK_I89_SHUFFLE_BUILTIN
+inline Pair low_low(Pair p, Pair q) noexcept { return __builtin_shufflevector(p, q, 0, 2); }
+inline Pair high_high(Pair p, Pair q) noexcept { return __builtin_shufflevector(p, q, 1, 3); }
+inline Pair high_low(Pair p, Pair q) noexcept { return __builtin_shufflevector(p, q, 1, 2); }
+#else
+// (p[0], q[0])
+inline Pair low_low(Pair p, Pair q) noexcept
+{
+  const Pair r = {p[0], q[0]};
+  return r;
+}
+// (p[1], q[1])
+inline Pair high_high(Pair p, Pair q) noexcept
+{
+  const Pair r = {p[1], q[1]};
+  return r;
+}
+// (p[1], q[0])
+inline Pair high_low(Pair p, Pair q) noexcept
+{
+  const Pair r = {p[1], q[0]};
+  return r;
+}
+#endif
+// (x, y)
+inline Pair pair_of(double x, double y) noexcept
+{
+  const Pair r = {x, y};
+  return r;
+}
+typedef long long PairBits __attribute__((vector_size(16)));
+// (|p[0]|, |p[1]|): the sign bits cleared, which is what fabs() does.
+inline Pair pair_abs(Pair p) noexcept
+{
+  const PairBits mask = {0x7fffffffffffffffLL, 0x7fffffffffffffffLL};
+  return (Pair)((PairBits)p & mask);
+}
 #endif
 
 // ---------------------------------------------------------------------------
@@ -1509,6 +1550,33 @@ SHEWCHUK_NOINLINE double orient3d_guard_failed(const double *pa, const double *p
 double shewchuk_orient3d(const double *pa, const double *pb, const double *pc,
                          const double *pd)
 {
+#if defined(SHEWCHUK_PREDICATES_PAIRS) && defined(SHEWCHUK_I89_O3D) && SHEWCHUK_I89_O3D != 3
+  // EXPERIMENT: two lanes for the first two terms, scalars for the third.
+  const Pair dxy = load_pair(pd);
+  const Pair a = load_pair(pa) - dxy;  // (adx, ady)
+  const Pair b = load_pair(pb) - dxy;
+  const Pair c = load_pair(pc) - dxy;
+  const Pair z_ab = pair_of(pa[2], pb[2]) - pair_of(pd[2], pd[2]);  // (adz, bdz)
+  const double cdz = pc[2] - pd[2];
+
+  const Pair x_bc = low_low(b, c), y_bc = high_high(b, c);  // (bdx, cdx), (bdy, cdy)
+  const Pair x_ca = low_low(c, a), y_ca = high_high(c, a);  // (cdx, adx), (cdy, ady)
+  const Pair bdxcdy_cdxady = x_bc * y_ca;
+  const Pair cdxbdy_adxcdy = x_ca * y_bc;
+  double adxbdy = a[0] * b[1], bdxady = b[0] * a[1];
+#if SHEWCHUK_I89_O3D == 2
+  __asm__("" : "+w"(adxbdy));
+  __asm__("" : "+w"(bdxady));
+#endif
+
+  const Pair terms = z_ab * (bdxcdy_cdxady - cdxbdy_adxcdy);
+  const double det = terms[0] + terms[1] + cdz * (adxbdy - bdxady);
+
+  const Pair plus = (pair_abs(bdxcdy_cdxady) + pair_abs(cdxbdy_adxcdy)) * pair_abs(z_ab);
+  const double permanent = plus[0] + plus[1]
+                         + (std::fabs(adxbdy) + std::fabs(bdxady)) * std::fabs(cdz);
+  const double errbound = o3derrboundA * permanent;
+#else
   double adx, bdx, cdx, ady, bdy, cdy, adz, bdz, cdz;
   double bdxcdy, cdxbdy, cdxady, adxcdy, adxbdy, bdxady;
   double det;
@@ -1536,11 +1604,15 @@ double shewchuk_orient3d(const double *pa, const double *pb, const double *pc,
   det = adz * (bdxcdy - cdxbdy)
       + bdz * (cdxady - adxcdy)
       + cdz * (adxbdy - bdxady);
+#if defined(SHEWCHUK_I89_O3D) && SHEWCHUK_I89_O3D == 3
+  __asm__ volatile("");
+#endif
 
   permanent = (std::fabs(bdxcdy) + std::fabs(cdxbdy)) * std::fabs(adz)
             + (std::fabs(cdxady) + std::fabs(adxcdy)) * std::fabs(bdz)
             + (std::fabs(adxbdy) + std::fabs(bdxady)) * std::fabs(cdz);
   errbound = o3derrboundA * permanent;
+#endif
   SHEWCHUK_FILTER_HIT(SHEWCHUK_STAGE_A, det, errbound);
 #ifdef SHEWCHUK_PREDICATES_NO_INTEGER_STAGE
   if (std::fabs(det) > errbound) {
@@ -2216,6 +2288,33 @@ SHEWCHUK_NOINLINE double incircle_guard_failed(const double *pa, const double *p
 double shewchuk_incircle(const double *pa, const double *pb, const double *pc,
                          const double *pd)
 {
+#if defined(SHEWCHUK_PREDICATES_PAIRS) && defined(SHEWCHUK_I89_ICC) && SHEWCHUK_I89_ICC != 3
+  // EXPERIMENT: two lanes for the first two terms, scalars for the third.
+  const Pair dxy = load_pair(pd);
+  const Pair a = load_pair(pa) - dxy;  // (adx, ady)
+  const Pair b = load_pair(pb) - dxy;
+  const Pair c = load_pair(pc) - dxy;
+
+  const Pair x_ab = low_low(a, b), y_ab = high_high(a, b);  // (adx, bdx), (ady, bdy)
+  const Pair x_bc = low_low(b, c), y_bc = high_high(b, c);  // (bdx, cdx), (bdy, cdy)
+  const Pair x_ca = low_low(c, a), y_ca = high_high(c, a);  // (cdx, adx), (cdy, ady)
+  const Pair bdxcdy_cdxady = x_bc * y_ca;
+  const Pair cdxbdy_adxcdy = x_ca * y_bc;
+  const Pair lift_ab = x_ab * x_ab + y_ab * y_ab;  // (alift, blift)
+  double adxbdy = a[0] * b[1], bdxady = b[0] * a[1];
+#if SHEWCHUK_I89_ICC == 2
+  __asm__("" : "+w"(adxbdy));
+  __asm__("" : "+w"(bdxady));
+#endif
+  const double clift = c[0] * c[0] + c[1] * c[1];
+
+  const Pair terms = lift_ab * (bdxcdy_cdxady - cdxbdy_adxcdy);
+  const double det = terms[0] + terms[1] + clift * (adxbdy - bdxady);
+
+  const Pair plus = (pair_abs(bdxcdy_cdxady) + pair_abs(cdxbdy_adxcdy)) * lift_ab;
+  const double permanent = plus[0] + plus[1] + (std::fabs(adxbdy) + std::fabs(bdxady)) * clift;
+  const double errbound = iccerrboundA * permanent;
+#else
   double adx, bdx, cdx, ady, bdy, cdy;
   double bdxcdy, cdxbdy, cdxady, adxcdy, adxbdy, bdxady;
   double alift, blift, clift;
@@ -2244,11 +2343,15 @@ double shewchuk_incircle(const double *pa, const double *pb, const double *pc,
   det = alift * (bdxcdy - cdxbdy)
       + blift * (cdxady - adxcdy)
       + clift * (adxbdy - bdxady);
+#if defined(SHEWCHUK_I89_ICC) && SHEWCHUK_I89_ICC == 3
+  __asm__ volatile("");
+#endif
 
   permanent = (std::fabs(bdxcdy) + std::fabs(cdxbdy)) * alift
             + (std::fabs(cdxady) + std::fabs(adxcdy)) * blift
             + (std::fabs(adxbdy) + std::fabs(bdxady)) * clift;
   errbound = iccerrboundA * permanent;
+#endif
   SHEWCHUK_FILTER_HIT(SHEWCHUK_STAGE_A, det, errbound);
 #ifdef SHEWCHUK_PREDICATES_NO_INTEGER_STAGE
   if (std::fabs(det) > errbound) {
@@ -2770,6 +2873,44 @@ double insphereadapt(const double *pa, const double *pb, const double *pc,
 // theirs overflows or underflows (docs/proofs/input-domain.md, section 5).
 // Not marked SHEWCHUK_NOINLINE, for the reason insphereadapt() is not (see
 // there).
+// EXPERIMENT (issue 89). SHEWCHUK_I89 selects the first filter of insphere:
+//   0  main
+//   1  scalar; the slow path out of line
+//   2  two lanes, pairs (a,b) and (c,d) of the lifts (the first agent's form)
+//   3  two lanes, pairs (d,a) and (b,c) of the lifts
+// SHEWCHUK_I89_FINAL selects the last stage of the estimate in forms 2 and 3:
+//   0  scalar multiplications by one lane (form 2 only)
+//   1  two-lane multiplications, two shuffles, one two-lane subtraction, one
+//      addition of the two lanes
+//   2  two-lane multiplications, then scalar subtractions and addition
+// SHEWCHUK_I89_GUARD: 0 the guard's expression of main for the compiler;
+//   1 the four lifts one by one (GCC's form on main); 2 no guard (a probe,
+//   not a valid predicate).
+// SHEWCHUK_I89_PROBE: 1 the estimate alone (a probe, not a valid predicate).
+// SHEWCHUK_I89_LOAD: 1 every coordinate loaded with an 8-byte load (a probe).
+// SHEWCHUK_I89_BARRIER: 1 the estimate is complete before any operation of
+//   the permanent.
+#ifndef SHEWCHUK_I89
+#define SHEWCHUK_I89 0
+#endif
+#ifndef SHEWCHUK_I89_FINAL
+#define SHEWCHUK_I89_FINAL 1
+#endif
+#ifndef SHEWCHUK_I89_GUARD
+#define SHEWCHUK_I89_GUARD 0
+#endif
+#ifndef SHEWCHUK_I89_PROBE
+#define SHEWCHUK_I89_PROBE 0
+#endif
+#ifndef SHEWCHUK_I89_LOAD
+#define SHEWCHUK_I89_LOAD 0
+#endif
+#ifndef SHEWCHUK_I89_BARRIER
+#define SHEWCHUK_I89_BARRIER 0
+#endif
+#if SHEWCHUK_I89 >= 1
+SHEWCHUK_NOINLINE
+#endif
 double insphere_after_filter(const double *pa, const double *pb, const double *pc,
                              const double *pd, const double *pe, double permanent)
 {
@@ -2820,6 +2961,148 @@ SHEWCHUK_NOINLINE double insphere_guard_failed(const double *pa, const double *p
 double shewchuk_insphere(const double *pa, const double *pb, const double *pc,
                          const double *pd, const double *pe)
 {
+#if defined(SHEWCHUK_PREDICATES_PAIRS) && (SHEWCHUK_I89 == 2 || SHEWCHUK_I89 == 3)
+  // EXPERIMENT: two lanes. A name x_ab is the pair (aex, bex): lane 0, lane 1.
+#if SHEWCHUK_I89_LOAD == 1
+  // PROBE: every coordinate by an 8-byte load; the cyclic pairs are put
+  // together before the subtraction.
+  double ax = pa[0], ay = pa[1], bx = pb[0], by = pb[1], cx = pc[0], cy = pc[1];
+  double dx = pd[0], dy = pd[1], ex = pe[0], ey = pe[1];
+  __asm__("" : "+w"(ax));
+  __asm__("" : "+w"(ay));
+  __asm__("" : "+w"(bx));
+  __asm__("" : "+w"(by));
+  __asm__("" : "+w"(cx));
+  __asm__("" : "+w"(cy));
+  __asm__("" : "+w"(dx));
+  __asm__("" : "+w"(dy));
+  __asm__("" : "+w"(ex));
+  __asm__("" : "+w"(ey));
+  const Pair e_x = pair_of(ex, ex), e_y = pair_of(ey, ey);
+  const Pair x_ab = pair_of(ax, bx) - e_x, y_ab = pair_of(ay, by) - e_y;
+  const Pair x_bc = pair_of(bx, cx) - e_x, y_bc = pair_of(by, cy) - e_y;
+  const Pair x_cd = pair_of(cx, dx) - e_x, y_cd = pair_of(cy, dy) - e_y;
+  const Pair x_da = pair_of(dx, ax) - e_x, y_da = pair_of(dy, ay) - e_y;
+#else
+  const Pair e = load_pair(pe);
+  const Pair a = load_pair(pa) - e;  // (aex, aey)
+  const Pair b = load_pair(pb) - e;
+  const Pair c = load_pair(pc) - e;
+  const Pair d = load_pair(pd) - e;
+  const Pair x_ab = low_low(a, b), y_ab = high_high(a, b);
+  const Pair x_bc = low_low(b, c), y_bc = high_high(b, c);
+  const Pair x_cd = low_low(c, d), y_cd = high_high(c, d);
+  const Pair x_da = low_low(d, a), y_da = high_high(d, a);
+#endif
+  const Pair ez = pair_of(pe[2], pe[2]);
+  const Pair z_ab = pair_of(pa[2], pb[2]) - ez;  // (aez, bez)
+  const Pair z_cd = pair_of(pc[2], pd[2]) - ez;  // (cez, dez)
+  const Pair z_bc = high_low(z_ab, z_cd);        // (bez, cez)
+  const Pair z_da = high_low(z_cd, z_ab);        // (dez, aez)
+
+  const Pair bexcey_cexdey = x_bc * y_cd, cexbey_dexcey = x_cd * y_bc;
+  const Pair bc_cd = bexcey_cexdey - cexbey_dexcey;
+  const Pair dexaey_aexbey = x_da * y_ab, aexdey_bexaey = x_ab * y_da;
+  const Pair da_ab = dexaey_aexbey - aexdey_bexaey;
+  const Pair aexcey_bexdey = x_ab * y_cd, cexaey_dexbey = x_cd * y_ab;
+  const Pair ac_bd = aexcey_bexdey - cexaey_dexbey;
+  const Pair ab_bc = high_low(da_ab, bc_cd);
+  const Pair cd_da = high_low(bc_cd, da_ab);
+
+#if SHEWCHUK_I89_PROBE == 2
+  return da_ab[1];  // ab: one subtraction, one multiplication, one subtraction
+#elif SHEWCHUK_I89_PROBE == 7
+  return bc_cd[0];  // bc
+#endif
+  const Pair abc_bcd = z_ab * bc_cd - z_bc * ac_bd + z_cd * ab_bc;
+  const Pair cda_dab = z_cd * da_ab + z_da * ac_bd + z_ab * cd_da;
+#if SHEWCHUK_I89_PROBE == 3
+  return abc_bcd[0];  // abc
+#elif SHEWCHUK_I89_PROBE == 4
+  return cda_dab[1];  // dab
+#endif
+
+#if SHEWCHUK_I89 == 2
+  const Pair lift_ab = x_ab * x_ab + y_ab * y_ab + z_ab * z_ab;  // (alift, blift)
+  const Pair lift_cd = x_cd * x_cd + y_cd * y_cd + z_cd * z_cd;  // (clift, dlift)
+  const double alift = lift_ab[0], blift = lift_ab[1], clift = lift_cd[0], dlift = lift_cd[1];
+#if SHEWCHUK_I89_FINAL == 0
+  // The last stage in scalar registers.
+  double dlift_abc = dlift * abc_bcd[0], clift_dab = clift * cda_dab[1];
+  double blift_cda = blift * cda_dab[0], alift_bcd = alift * abc_bcd[1];
+  __asm__("" : "+w"(dlift_abc));
+  __asm__("" : "+w"(clift_dab));
+  __asm__("" : "+w"(blift_cda));
+  __asm__("" : "+w"(alift_bcd));
+  double det = (dlift_abc - clift_dab) + (blift_cda - alift_bcd);
+#else
+  const Pair lift_da = high_low(lift_cd, lift_ab);  // (dlift, alift)
+  const Pair lift_bc = high_low(lift_ab, lift_cd);  // (blift, clift)
+#endif
+#else
+  const Pair lift_da = x_da * x_da + y_da * y_da + z_da * z_da;  // (dlift, alift)
+  const Pair lift_bc = x_bc * x_bc + y_bc * y_bc + z_bc * z_bc;  // (blift, clift)
+  const double alift = lift_da[1], blift = lift_bc[0], clift = lift_bc[1], dlift = lift_da[0];
+#endif
+#if SHEWCHUK_I89 == 3 && SHEWCHUK_I89_FINAL == 3
+  // Scalar multiplications: two of lane 0 by lane 0, two of lane 1 by lane 1.
+  double dlift_abc = dlift * abc_bcd[0], clift_dab = clift * cda_dab[1];
+  double blift_cda = blift * cda_dab[0], alift_bcd = alift * abc_bcd[1];
+  __asm__("" : "+w"(dlift_abc));
+  __asm__("" : "+w"(clift_dab));
+  __asm__("" : "+w"(blift_cda));
+  __asm__("" : "+w"(alift_bcd));
+  double det = (dlift_abc - clift_dab) + (blift_cda - alift_bcd);
+#elif SHEWCHUK_I89 == 3 || SHEWCHUK_I89_FINAL != 0
+  const Pair dliftabc_aliftbcd = lift_da * abc_bcd;
+  const Pair bliftcda_cliftdab = lift_bc * cda_dab;
+#if SHEWCHUK_I89_FINAL == 2
+  double dlift_abc = dliftabc_aliftbcd[0], alift_bcd = dliftabc_aliftbcd[1];
+  double blift_cda = bliftcda_cliftdab[0], clift_dab = bliftcda_cliftdab[1];
+  __asm__("" : "+w"(dlift_abc));
+  __asm__("" : "+w"(clift_dab));
+  __asm__("" : "+w"(blift_cda));
+  __asm__("" : "+w"(alift_bcd));
+  double det = (dlift_abc - clift_dab) + (blift_cda - alift_bcd);
+#else
+  // (dlift * abc - clift * dab, blift * cda - alift * bcd)
+  const Pair halves = low_low(dliftabc_aliftbcd, bliftcda_cliftdab)
+                    - high_high(bliftcda_cliftdab, dliftabc_aliftbcd);
+  double det = halves[0] + halves[1];
+#endif
+#endif
+#if SHEWCHUK_I89_BARRIER == 1
+  __asm__("" : "+w"(det));
+#elif SHEWCHUK_I89_BARRIER == 2
+  __asm__ volatile("");
+#endif
+#if SHEWCHUK_I89_PROBE == 1
+  if (det != 0.0) return det;
+#endif
+
+  const Pair bc_cd_plus = pair_abs(bexcey_cexdey) + pair_abs(cexbey_dexcey);
+  const Pair da_ab_plus = pair_abs(dexaey_aexbey) + pair_abs(aexdey_bexaey);
+  const Pair ac_bd_plus = pair_abs(aexcey_bexdey) + pair_abs(cexaey_dexbey);
+  const Pair ab_bc_plus = high_low(da_ab_plus, bc_cd_plus);
+  const Pair cd_da_plus = high_low(bc_cd_plus, da_ab_plus);
+  const Pair z_ab_plus = pair_abs(z_ab), z_bc_plus = pair_abs(z_bc);
+  const Pair z_cd_plus = pair_abs(z_cd), z_da_plus = pair_abs(z_da);
+#if SHEWCHUK_I89 == 2
+  const Pair bd_ac_plus = swap_pair(ac_bd_plus);
+  const Pair permanent_ab = (cd_da_plus * z_bc_plus + bd_ac_plus * z_cd_plus
+                             + bc_cd_plus * z_da_plus) * lift_ab;
+  const Pair permanent_cd = (ab_bc_plus * z_da_plus + bd_ac_plus * z_ab_plus
+                             + da_ab_plus * z_bc_plus) * lift_cd;
+  const double permanent = permanent_ab[0] + permanent_ab[1] + permanent_cd[0] + permanent_cd[1];
+#else
+  const Pair permanent_da = (bc_cd_plus * z_ab_plus + ac_bd_plus * z_bc_plus
+                             + ab_bc_plus * z_cd_plus) * lift_da;
+  const Pair permanent_bc = (da_ab_plus * z_cd_plus + ac_bd_plus * z_da_plus
+                             + cd_da_plus * z_ab_plus) * lift_bc;
+  const double permanent = permanent_da[1] + permanent_bc[0] + permanent_bc[1] + permanent_da[0];
+#endif
+  const double errbound = isperrboundA * permanent;
+#else
   double aex, bex, cex, dex;
   double aey, bey, cey, dey;
   double aez, bez, cez, dez;
@@ -2868,10 +3151,20 @@ double shewchuk_insphere(const double *pa, const double *pb, const double *pc,
   dexbey = dex * bey;
   bd = bexdey - dexbey;
 
+#if SHEWCHUK_I89_PROBE == 2
+  return ab;
+#elif SHEWCHUK_I89_PROBE == 7
+  return bc;
+#endif
   abc = aez * bc - bez * ac + cez * ab;
   bcd = bez * cd - cez * bd + dez * bc;
   cda = cez * da + dez * ac + aez * cd;
   dab = dez * ab + aez * bd + bez * da;
+#if SHEWCHUK_I89_PROBE == 3
+  return abc;
+#elif SHEWCHUK_I89_PROBE == 4
+  return dab;
+#endif
 
   alift = aex * aex + aey * aey + aez * aez;
   blift = bex * bex + bey * bey + bez * bez;
@@ -2879,6 +3172,14 @@ double shewchuk_insphere(const double *pa, const double *pb, const double *pc,
   dlift = dex * dex + dey * dey + dez * dez;
 
   det = (dlift * abc - clift * dab) + (blift * cda - alift * bcd);
+#if SHEWCHUK_I89_BARRIER == 1
+  __asm__("" : "+w"(det));
+#elif SHEWCHUK_I89_BARRIER == 2
+  __asm__ volatile("");
+#endif
+#if SHEWCHUK_I89_PROBE == 1
+  if (det != 0.0) return det;
+#endif
 
   aezplus = std::fabs(aez);
   bezplus = std::fabs(bez);
@@ -2913,6 +3214,7 @@ double shewchuk_insphere(const double *pa, const double *pb, const double *pc,
                + (aexbeyplus + bexaeyplus) * cezplus)
             * dlift;
   errbound = isperrboundA * permanent;
+#endif
   SHEWCHUK_FILTER_HIT(SHEWCHUK_STAGE_A, det, errbound);
 #ifdef SHEWCHUK_PREDICATES_NO_INTEGER_STAGE
   if (std::fabs(det) > errbound) {
@@ -2932,7 +3234,9 @@ double shewchuk_insphere(const double *pa, const double *pb, const double *pc,
     // docs/benchmarking.md): clang keeps the lifts in vector registers, where
     // adding them up is cheaper than taking them out one by one; either form
     // is a set of sums of squares in the sense of holds_for_squares().
-#if defined(__clang__)
+#if SHEWCHUK_I89_GUARD == 2
+    if (true) {
+#elif defined(__clang__) && SHEWCHUK_I89_GUARD == 0
     if (guard::holds_for_squares(guard::insphere_guard, errbound,
                                  (alift + blift) + (clift + dlift))) [[likely]] {
 #else
