@@ -6,11 +6,26 @@
 // platform. Nothing here is called.
 //
 // What the measurement must find:
-//   - six exported functions, the ones declared below, and no exported object;
+//   - nine exported functions, the ones declared below, and no exported object;
 //   - a frame of at least 100,000 bytes in big(), the largest frame;
 //   - leaf(), which takes nothing from the stack but its return address;
 //   - below shewchuk_budget_control_entry() the chain entry -> big -> leaf,
-//     as deep as the three frames together;
+//     as deep as the three frames together, plus the red zone where the ABI
+//     has one;
+//   - shewchuk_budget_control_red_zone(), which calls nothing and has 48
+//     bytes of locals. On x86-64 outside Windows an optimizing compiler keeps
+//     them below the stack pointer without moving it (the red zone of the
+//     System V ABI): the compiler's frame is then the return address alone,
+//     the tool must see the function reach below the stack pointer, and its
+//     chain must count the red zone. On every other target the tool must see
+//     no function of this file reach below the stack pointer;
+//   - shewchuk_budget_control_outside, a function that is declared here and
+//     defined nowhere, among the symbols outside the library that its code
+//     refers to (the gate compares that list with the recorded one);
+//   - the call through shewchuk_budget_control_hook, a pointer kept in a
+//     variable outside the library: reported as a call through a pointer, or
+//     the variable is in that list. (The assembly of an ELF target does not
+//     say whether an undefined symbol is a function or a variable.)
 //   - the three things that would make a chain of the library meaningless and
 //     that the gate reports for the library: a call through a pointer
 //     (shewchuk_budget_control_through_pointer; shewchuk_budget_control_tail,
@@ -34,6 +49,12 @@ int shewchuk_budget_control_tail(int (*function)(int), int x);
 int shewchuk_budget_control_address(int x);
 int shewchuk_budget_control_recursion(int x);
 int shewchuk_budget_control_switch(int x);
+int shewchuk_budget_control_red_zone(int x);
+int shewchuk_budget_control_calls_out(int x);
+int shewchuk_budget_control_through_variable(int x);
+// Defined nowhere: the control is an archive that nothing links.
+int shewchuk_budget_control_outside(int x);
+extern int (*shewchuk_budget_control_hook)(int);
 }
 
 namespace {
@@ -92,3 +113,24 @@ extern "C" int shewchuk_budget_control_switch(int x) {
 }
 
 extern "C" int shewchuk_budget_control_recursion(int x) { return even(x) + 1; }
+
+// Six locals of eight bytes that the compiler must keep in memory, no array
+// (which would bring a stack protector and its call), and no call.
+extern "C" int shewchuk_budget_control_red_zone(int x) {
+  volatile long long a = x;
+  volatile long long b = a + 1;
+  volatile long long c = b + a;
+  volatile long long d = c ^ b;
+  volatile long long e = d + 3;
+  volatile long long f = e - a;
+  return static_cast<int>(a + b + c + d + e + f);
+}
+
+// The additions keep the calls from being tail calls.
+extern "C" int shewchuk_budget_control_calls_out(int x) {
+  return shewchuk_budget_control_outside(x) + 1;
+}
+
+extern "C" int shewchuk_budget_control_through_variable(int x) {
+  return shewchuk_budget_control_hook(x) + 1;
+}

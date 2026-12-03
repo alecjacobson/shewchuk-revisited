@@ -139,16 +139,20 @@ size of its code, the stack frames of its functions, what its header puts
 into a translation unit, the symbols it exports) with `tools/budgets.json`,
 per compiler ([docs/budgets.md](docs/budgets.md)). It fails when a number is
 above its budget and when it is below its floor, so the file follows every
-change larger than its tolerance, in both directions.
+change larger than its tolerance (2%), in both directions.
 
 - A number moves only with `python3 tools/budgets.py record`, which rewrites
-  the file and the report: `record <build directory>` for the compilers at
-  hand, `record --run <CI run>` for those of the CI, whose legs upload what
-  they measured. Nobody edits a number by hand, and no test writes one.
+  the file and the report: `record --run <CI run>` takes what the legs of a
+  CI run of the pull request uploaded, and every entry of the file is the
+  configuration of a leg. Nobody edits a number by hand, and no test writes
+  one. A header or a set of exported functions that changed is refused
+  unless `--accept-interface` says that it is meant.
 - The pull request says which numbers moved, by how much and why. The diff
   of `tools/budgets.json` is what the reviewer decides on.
 - A number that carries a note in that file ("not an accepted budget") is
   the state of the day, recorded so that it is seen. It is not a target.
+- One table of the report is made from `bench/results`: a pull request that
+  commits benchmark results runs `python3 tools/budgets.py report`.
 
 ## Figures
 

@@ -106,8 +106,11 @@ WORK_LOCK = "lock"
 WORK_ENTRIES = ("src", "build", "build-no-static-assert", "logs", "no_static_assert.h",
                 "state.json", "state.json.part", "results.json", "results.json.part")
 # The harness's own consistency check is about the published table, which no
-# mutant of the source can change.
-EXCLUDED_TESTS = "^mutation[.]"
+# mutant of the source can change. And the budget gate (docs/budgets.md)
+# fails on a mutant whose code or frames are larger or smaller than the
+# recorded ones, which says nothing about its results: it would count as a
+# kill by a test that saw no wrong value.
+EXCLUDED_TESTS = "^(mutation[.]|library[.]budgets$)"
 LIBRARY_TARGET = "shewchuk_predicates"
 POLL_SECONDS = 2.0
 # How a test says that a predicate returned a WRONG RESULT for finite

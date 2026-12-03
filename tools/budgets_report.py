@@ -118,12 +118,16 @@ def today(file):
             f"{marked(file, 'frame.largest', entry)} | "
             + (f"`{display_name(entry['largest_frame'])}`" if "largest_frame" in entry else "")
             + " | " + ", ".join(f"`{name}`" for name in entry["calls_out_of_the_library"]) + " |")
+    red_zones = sorted({configurations[key].get("deepest_chain", {}).get("red_zone", 0)
+                        for key in keys} - {0})
     for title, kind in (
             ("The frame each exported function sets up itself, in bytes: what every call "
              "pays, whatever decides it.", "entry"),
             ("The deepest chain of frames below each exported function, its own frame "
              "included, in bytes: an upper bound on the stack the library itself needs "
-             "for a call.", "chain")):
+             "for a call."
+             + (f" Where the ABI has a red zone (x86-64 outside Windows) its "
+                f"{red_zones[0]} bytes are included." if red_zones else ""), "chain")):
         lines += ["", title, "",
                   "| configuration | " + " | ".join(f"`{short(name)}`" for name in exported) + " |",
                   "|---|" + "--:|" * len(exported)]
@@ -131,6 +135,23 @@ def today(file):
             entry = configurations[key]
             lines.append(f"| `{key}` | " + " | ".join(
                 marked(file, f"frame.{kind}.{name}", entry) for name in exported) + " |")
+    ranks = range(1, budgets.RANKED_FRAMES + 1)
+    lines += ["", f"The {budgets.RANKED_FRAMES} largest frames of each configuration by rank, "
+              "in bytes, whichever functions have them. The gate holds each rank, so a frame "
+              "that appears or grows anywhere in the library moves a number, also where no "
+              "deepest chain passes.", "",
+              "| configuration | " + " | ".join(str(rank) for rank in ranks) + " |",
+              "|---|" + "--:|" * len(ranks)]
+    for key in keys:
+        entry = configurations[key]
+        lines.append(f"| `{key}` | " + " | ".join(
+            marked(file, "frame.largest" if rank == 1 else f"frame.rank.{rank:02}", entry)
+            for rank in ranks) + " |")
+    lines += ["", "The functions that have them, in that order:", ""]
+    for key in keys:
+        names = configurations[key].get("largest_frames")
+        if names:
+            lines.append(f"- `{key}`: " + ", ".join(f"`{display_name(name)}`" for name in names))
     notes = [note for note in file.get("notes", [])]
     if notes:
         lines.append("")
@@ -147,6 +168,8 @@ def today(file):
             continue
         chain = entry["deepest_chain"]
         steps = " → ".join(f"`{display_name(name)}` {number(size)}" for name, size in chain["frames"])
+        if chain.get("red_zone"):
+            steps += f", and the red zone {number(chain['red_zone'])}"
         total = entry["metrics"][f"frame.chain.{chain['below']}"]["recorded"]
         lines.append(f"- `{key}`, below `{chain['below']}`: {steps}; together {number(total)}")
     header = file["header"]
@@ -246,6 +269,8 @@ def versions(file):
         lines += ["", "Two versions of one major release, on one target: "
                   + "; ".join(pairs) + f". The largest difference in code is "
                   f"{100 * largest:.2f}%."]
+    if recorded.get("note"):
+        lines += ["", recorded["note"]]
     return "\n".join(lines) + "\n"
 
 

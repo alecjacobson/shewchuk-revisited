@@ -240,7 +240,7 @@ Besides the time of its calls, a program pays for the library with code to
 link and with stack to call it on. Both are recorded per compiler and held
 by a test on every pull request ([budgets.md](budgets.md)); the table is
 generated from those records. The configurations are those of the CI legs
-of the table above and of the development machine.
+of the table above.
 
 <!-- budgets-consumer:begin -->
 | configuration | code, bytes | stack below a call, bytes: `orient2d` | `orient3d` | `incircle` | `insphere` |
@@ -254,8 +254,6 @@ of the table above and of the development machine.
 | `clang-21/linux-x86-64/avx2+fma` | 224,919 | 3,792 | 7,984 | 26,440 | 233,848 |
 | `gcc-15/linux-x86-64/avx2+fma` | 321,201 | 4,272 | 8,792 | 26,280 | 213,976 |
 | `apple-clang-21/darwin-arm64/baseline` | 151,696 | 3,520 | 7,664 | 26,336 | 233,584 |
-| `clang-22/darwin-arm64/baseline` | 151,264 | 3,520 | 7,664 | 26,400 | 233,584 |
-| `gcc-16/darwin-arm64/baseline` | 191,484 | 3,600 | 8,016 | 26,112 | 214,032 |
 | `msvc-19/windows-x86-64/baseline` | 302,437 | 4,224 | 8,240 | 22,176 | 164,304 |
 | `msvc-19/windows-x86-64/avx2` | 309,007 | 4,192 | 8,272 | 22,224 | 164,304 |
 | `msvc-19/windows-x86-64/baseline+fp-strict` | 304,580 | 4,256 | 8,272 | 22,288 | 164,096 |
@@ -264,12 +262,15 @@ of the table above and of the development machine.
 The code is all of the archive: every tier of the integer stage and the
 stages of 1996, whichever a program's inputs reach. The stack is an upper
 bound on what the library's own functions take below a call, the larger of
-the two forms of each predicate, without what the C library's `memset` or a
-stack probe takes below that ([budgets.md](budgets.md#what-is-measured) says
-how it is derived and what it leaves out). A thread, a coroutine or a
-handler that calls `insphere` needs that much stack; it is this large
-because the exact stage of 1996 keeps its expansions in local arrays (issue
-#50).
+the two forms of each predicate: the frames of the deepest path of the call
+graph, and on x86-64 outside Windows the 128 bytes below the stack pointer
+that the ABI lets the last function use without a frame (the red zone). It
+is without what the C library's `memset` or a stack probe takes below that
+([budgets.md](budgets.md#what-is-measured) says how it is derived and what
+it leaves out). A thread, a coroutine or a handler that calls `insphere`
+needs that much stack for the library, and whatever those functions of the
+C library take; it is this large because the exact stage of 1996 keeps its
+expansions in local arrays (issue #50).
 
 The header `<shewchuk/predicates.h>` includes no other header. It declares
 the nine exported functions, in C++ also the namespace `shewchuk`, and

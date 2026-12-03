@@ -12,12 +12,15 @@ With --control the tool measures a library in miniature that the build has
 compiled with the flags of the shipped library (tests/budgets/control.cpp),
 whose frames, calls and symbols are known by construction. The measurement
 must find them: the planted frame, the function that takes nothing from the
-stack, the chain below the entry, and the three things that make a chain
-meaningless (a call through a pointer, an address taken, recursion). Then the
-gate is run on the measured numbers against budgets that fit, that are too
-small, that are too large and that name other symbols, and must pass the
-first and fail the others. So every leg shows that the measuring code reads
-this compiler's output, and that the gate can fail.
+stack, the function that keeps its locals in the red zone where the ABI has
+one (and no reach below the stack pointer where it has none), the chain
+below the entry, the call out of the library, and the three things that make
+a chain meaningless (a call through a pointer, in a register or kept in a
+variable; an address taken; recursion). Then the gate is run on the measured
+numbers against budgets that fit, that are too small, that are too large and
+that name other symbols, and on a frame that grows where no chain passes,
+and must pass the first and fail the others. So every leg shows that the
+measuring code reads this compiler's output, and that the gate can fail.
 """
 import contextlib
 import copy
@@ -40,7 +43,7 @@ HEADER = {language: {"lines": 15, "bytes": 827, "names": ["f"], "macros": ["M"]}
 
 def configuration(key="gcc-15/linux-x86-64/baseline", version="15.2.0", build_type="Release",
                   sanitize=""):
-    family = re.sub(r"-\d+$", "", key.split("/")[0])
+    family = re.sub(r"-[\d.]+$", "", key.split("/")[0])
     system, arch = key.split("/")[1].split("-", 1)
     return {"key": key, "family": family, "version": version, "system": system, "arch": arch,
             "isa": key.split("/")[2], "build_type": build_type, "flags": "-O3 -DNDEBUG",
@@ -48,7 +51,7 @@ def configuration(key="gcc-15/linux-x86-64/baseline", version="15.2.0", build_ty
 
 
 def measurement(code=100000, entry=48, chain=5000, largest=4000, **changes):
-    made = {"schema": 1, "configuration": configuration(), "gated": True,
+    made = {"schema": budgets.SCHEMA, "configuration": configuration(), "gated": True,
             "not_gated_reason": None,
             "objects": {"predicates": {"code": code, "read_only": 16, "unwind": 0, "data": 0,
                                        "zero": 0}},
@@ -56,6 +59,8 @@ def measurement(code=100000, entry=48, chain=5000, largest=4000, **changes):
             "exported": ["shewchuk_f"], "exported_data": [], "undefined": ["memset"],
             "frames": {"available": True, "source": "made up", "functions": 3, "edges": 2,
                        "indirect_jumps": 0, "external": ["memset"], "notes": [], "problems": [],
+                       "all": {"shewchuk_f": entry, "inner": largest, "small": 32},
+                       "red_zone": 0, "below_stack_pointer": {},
                        "largest": {"function": "inner", "bytes": largest},
                        "entry": {"shewchuk_f": entry},
                        "chain": {"shewchuk_f": {"bytes": chain, "path": [["shewchuk_f", entry],
@@ -67,8 +72,9 @@ def measurement(code=100000, entry=48, chain=5000, largest=4000, **changes):
 
 def recorded(made, notes=()):
     """A budget file with the entry `record` writes for a measurement."""
-    file = {"schema": 1, "policy": POLICY, "notes": list(notes), "exported": made["exported"],
-            "header": copy.deepcopy(made["header"]), "configurations": {}}
+    file = {"schema": budgets.SCHEMA, "policy": POLICY, "notes": list(notes),
+            "exported": made["exported"], "header": copy.deepcopy(made["header"]),
+            "configurations": {}}
     file["configurations"][made["configuration"]["key"]] = budgets.entry_of(file, made)
     return file
 
@@ -250,6 +256,77 @@ LBB1_2:
         scan = budgets.scan_assembly(text, "x86-64", {"entry"}, set(), underscore=False)
         self.assertEqual((scan["indirect_jumps"], scan["indirect_calls"]), (1, []))
 
+    def test_memory_below_the_stack_pointer(self):
+        # What shewchuk_fp_environment() does on x86-64: no frame, and four
+        # bytes below the stack pointer. A leaf that keeps its locals there.
+        # An allocation written as an lea, and a positive offset, are neither.
+        text = ("environment:\n\tstmxcsr\t-4(%rsp)\n\tmovl\t-0x4(%rsp), %ecx\n\tret\n"
+                "leaf:\n\tmovq\t%rsi, -128(%rsp)\n\tmovl\t%edi, -8(%rsp,%rax,4)\n"
+                "\tleaq\t-24(%rsp), %rdi\n\tret\n"
+                "allocates:\n\tleaq\t-136(%rsp), %rsp\n\tmovq\t%rdi, 8(%rsp)\n"
+                "\tmovq\t-8(%rbp), %rax\n\tret\n")
+        scan = budgets.scan_assembly(text, "x86-64", {"environment", "leaf", "allocates"}, set(),
+                                     underscore=False)
+        self.assertEqual(scan["below"], {"environment": 4, "leaf": 128})
+        text = "f:\n\tleal\t-12(%esp), %esp\n\tmovl\t%eax, -4(%esp)\n\tret\n"
+        scan = budgets.scan_assembly(text, "x86-32", {"f"}, set(), underscore=False)
+        self.assertEqual(scan["below"], {"f": 4})
+        # arm64: a store that moves sp to where it stores is an allocation.
+        # (GCC writes the offsets without the #.)
+        text = ("f:\n\tstp\tx29, x30, [sp, #-16]!\n\tstr\tx0, [sp, #8]\n\tret\n"
+                "g:\n\tstur\tx0, [sp, #-8]\n\tret\n"
+                "h:\n\tstp\tx29, x30, [sp, -32]!\n\tstr\tx0, [sp, -24]\n\tret\n")
+        scan = budgets.scan_assembly(text, "arm64", {"f", "g", "h"}, set(), underscore=False)
+        self.assertEqual(scan["below"], {"g": 8, "h": 24})
+
+    def test_a_call_through_a_pointer_that_is_kept_in_a_variable(self):
+        # `hook` is a variable outside the library that holds a pointer. Every
+        # form a compiler gives the call is a call through a pointer, and
+        # `hook` is among what the function refers to.
+        for arch, underscore, text in (
+                ("x86-64", False, "f:\n\tcall\t*hook(%rip)\n\tret\n"),
+                ("x86-64", False, "f:\n\tmovq\thook@GOTPCREL(%rip), %rax\n\tcall\t*(%rax)\n"),
+                ("x86-64", False, "f:\n\tmovq\thook(%rip), %rax\n\tcall\t*%rax\n\tret\n"),
+                ("x86-64", True, "f:\n\tmovq\t_hook@GOTPCREL(%rip), %rax\n\tcallq\t*(%rax)\n"),
+                ("x86-32", False, "f:\n\tmovl\thook@GOT(%ebx), %ecx\n\tcalll\t*(%ecx)\n"),
+                ("x86-32", False, "f:\n\tmovl\thook@GOTOFF(%ebx), %eax\n\tcall\t*%eax\n"),
+                ("arm64", False, "f:\n\tadrp\tx0, hook\n\tldr\tx0, [x0, :lo12:hook]\n\tblr\tx0\n"),
+                ("arm64", False, "f:\n\tadrp\tx0, hook\n\tldr\tx0, [x0, #:lo12:hook]\n\tblr\tx0\n"),
+                ("arm64", False, "f:\n\tadrp\tx8, :got:hook\n\tldr\tx8, [x8, :got_lo12:hook]\n"
+                                 "\tldr\tx8, [x8]\n\tblr\tx8\n"),
+                ("arm64", True, "f:\n\tadrp\tx8, _hook@PAGE\n\tldr\tx8, [x8, _hook@PAGEOFF]\n"
+                                "\tblr\tx8\n"),
+                ("arm64", True, "f:\n\tadrp\tx8, _hook@GOTPAGE\n"
+                                "\tldr\tx8, [x8, _hook@GOTPAGEOFF]\n\tldr\tx8, [x8]\n\tblr\tx8\n")):
+            scan = budgets.scan_assembly(text, arch, {"f"}, {"hook"}, underscore=underscore,
+                                         tables_are_named=True)
+            self.assertEqual(len(scan["indirect_calls"]), 1, text)
+            self.assertEqual(scan["edges"]["f"], {"hook": "address"}, text)
+        # A tail call through such a pointer is a jump.
+        scan = budgets.scan_assembly("f:\n\tjmp\t*hook(%rip)\n", "x86-64", {"f"}, {"hook"},
+                                     underscore=False, tables_are_named=True)
+        self.assertEqual(len(scan["indirect_calls"]), 1)
+
+    def test_a_call_through_the_address_of_a_function_is_a_call_of_it(self):
+        # The address of `puts` in a register, or its entry in the global
+        # offset table: the call is a call of puts, and no pointer.
+        for arch, underscore, text in (
+                ("x86-64", False, "f:\n\tcall\t*puts@GOTPCREL(%rip)\n\tret\n"),
+                ("x86-64", False, "f:\n\tmovq\tputs@GOTPCREL(%rip), %rax\n\tcall\t*%rax\n"),
+                ("x86-64", False, "f:\n\tleaq\tputs(%rip), %rax\n\tcall\t*%rax\n\tret\n"),
+                ("x86-64", False, "f:\n\tjmp\t*puts@GOTPCREL(%rip)\n"),
+                ("x86-32", False, "f:\n\tcalll\t*puts@GOT(%ebx)\n\tret\n"),
+                ("arm64", False, "f:\n\tadrp\tx16, :got:puts\n"
+                                 "\tldr\tx16, [x16, :got_lo12:puts]\n\tblr\tx16\n"),
+                ("arm64", False, "f:\n\tadrp\tx16, puts\n\tadd\tx16, x16, :lo12:puts\n"
+                                 "\tblr\tx16\n"),
+                ("arm64", True, "f:\n\tadrp\tx16, _puts@GOTPAGE\n"
+                                "\tldr\tx16, [x16, _puts@GOTPAGEOFF]\n\tblr\tx16\n")):
+            scan = budgets.scan_assembly(text, arch, {"f"}, {"puts"}, underscore=underscore,
+                                         tables_are_named=True)
+            self.assertEqual(scan["indirect_calls"], [], text)
+            self.assertEqual(list(scan["edges"]["f"]), ["puts"], text)
+
 
 class Chains(unittest.TestCase):
     FRAMES = {"a": 16, "b": 100, "c": 4000, "d": 8, "r": 8, "s": 8}
@@ -272,6 +349,131 @@ class Chains(unittest.TestCase):
         chains, cycles = budgets.deepest_chains(self.FRAMES, {"a": {"a": "call"}}, ["a"])
         self.assertEqual(chains, {})
         self.assertIn("recursion: a -> a", cycles[0])
+
+
+class Analysis(unittest.TestCase):
+    """analyze_frames() on a stack-usage record and an assembly file that are made up."""
+
+    USAGE = "unit.cpp:1:environment\t0\tstatic\nunit.cpp:5:entry\t16\tstatic\n" \
+            "unit.cpp:9:leaf\t0\tstatic\n"
+    X86 = ("environment:\n\tstmxcsr\t-4(%rsp)\n\tmovl\t-4(%rsp), %ecx\n\tret\n"
+           "entry:\n\tsubq\t$16, %rsp\n\tcallq\tleaf\n\taddq\t$16, %rsp\n\tret\n"
+           "leaf:\n\tmovq\t%rsi, -128(%rsp)\n\tret\n")
+    ARM = ("environment:\n\tmrs\tx8, FPCR\n\tret\n"
+           "entry:\n\tsub\tsp, sp, #16\n\tbl\tleaf\n\tadd\tsp, sp, #16\n\tret\n"
+           "leaf:\n\tret\n")
+
+    def analyze(self, arch, object_format, assembly, usage=USAGE, family="clang"):
+        names = [line.split("\t")[0].rsplit(":", 1)[-1] for line in usage.splitlines()]
+        parsed = {"format": object_format, "arch": arch, "sections": [], "symbols": [
+            {"name": name, "defined": True, "external": name != "leaf", "function": True,
+             "section": 1, "value": 0} for name in names]}
+        with tempfile.TemporaryDirectory() as directory:
+            record = os.path.join(directory, "unit.su")
+            listing = os.path.join(directory, "unit.s")
+            with open(record, "w") as file:
+                file.write(usage)
+            with open(listing, "w") as file:
+                file.write(assembly)
+            return budgets.analyze_frames({"unit": parsed}, {"unit": record}, {"unit": listing},
+                                          family)
+
+    def test_the_red_zone_is_in_every_chain_of_x86_64(self):
+        # What the library's shewchuk_fp_environment() is with clang for
+        # x86-64: no frame, and four bytes below the stack pointer. Its chain
+        # must be at least the 12 bytes the call touches.
+        for object_format in ("elf", "macho"):
+            frames = self.analyze("x86-64", object_format, self.X86)
+            self.assertEqual(frames["all"], {"entry": 24, "environment": 8, "leaf": 8})
+            self.assertEqual(frames["red_zone"], 128)
+            self.assertEqual(frames["below_stack_pointer"], {"environment": 4, "leaf": 128})
+            self.assertEqual(frames["chain"]["environment"]["bytes"], 8 + 128)
+            # entry -> leaf: the return address, 16 bytes, the return address
+            # of the call, and the 128 bytes leaf() writes below that.
+            self.assertEqual(frames["chain"]["entry"]["bytes"], 24 + 8 + 128)
+            self.assertEqual([step for step, _ in frames["chain"]["entry"]["path"]],
+                             ["entry", "leaf"])
+            self.assertEqual(frames["problems"], [])
+
+    def test_no_red_zone_elsewhere(self):
+        frames = self.analyze("arm64", "elf", self.ARM)
+        self.assertEqual((frames["red_zone"], frames["below_stack_pointer"]), (0, {}))
+        self.assertEqual(frames["chain"]["entry"]["bytes"], 16)
+        self.assertEqual(frames["problems"], [])
+
+    def test_a_reach_below_the_stack_pointer_where_no_red_zone_is_known_fails(self):
+        # The same code in a COFF object (the Windows ABI has no red zone),
+        # and an arm64 function that stores below sp.
+        frames = self.analyze("x86-64", "coff", self.X86)
+        self.assertEqual(frames["red_zone"], 0)
+        self.assertEqual(len(frames["problems"]), 2)
+        self.assertIn("leaf addresses memory 128 bytes below the stack pointer, and the tool "
+                      "knows of no red zone for x86-64 coff", frames["problems"][1])
+        frames = self.analyze("arm64", "macho", self.ARM.replace(
+            "leaf:\n", "leaf:\n\tstur\tx0, [sp, #-8]\n"))
+        self.assertEqual(len(frames["problems"]), 1)
+        self.assertIn("leaf addresses memory 8 bytes below the stack pointer",
+                      frames["problems"][0])
+
+    def test_a_reach_beyond_the_red_zone_fails(self):
+        frames = self.analyze("x86-64", "elf", self.X86.replace("-128(%rsp)", "-136(%rsp)"))
+        self.assertEqual(len(frames["problems"]), 1)
+        self.assertIn("beyond the red zone of 128 bytes", frames["problems"][0])
+
+    def test_the_largest_frames_by_rank(self):
+        frames = self.analyze("x86-64", "elf", self.X86)
+        self.assertEqual(budgets.ranked_frames(frames),
+                         [("entry", 24), ("environment", 8), ("leaf", 8)])
+        made = measurement()
+        made["frames"]["all"] = {f"f{index:02}": 16 * index for index in range(40)}
+        metrics = budgets.metrics_of(made)
+        ranks = [metric for metric in metrics if metric.startswith("frame.rank.")]
+        self.assertEqual(ranks, [f"frame.rank.{rank:02}" for rank in range(2, 17)])
+        self.assertEqual((metrics["frame.rank.02"], metrics["frame.rank.16"]), (16 * 38, 16 * 24))
+
+
+def coff_object(code, relocations, symbols):
+    """An x64 COFF object with one code section.
+
+    relocations: [(offset in the code, index of the symbol)];
+    symbols: [(name, value, section number or 0, whether a function)], all external."""
+    code_at = 20 + 40
+    relocations_at = code_at + len(code)
+    symbols_at = relocations_at + 10 * len(relocations)
+    table, strings = b"", b""
+    for name, value, section, function in symbols:
+        raw = name.encode()
+        if len(raw) > 8:
+            field = struct.pack("<II", 0, 4 + len(strings))
+            strings += raw + b"\0"
+        else:
+            field = raw.ljust(8, b"\0")
+        table += field + struct.pack("<IhHBB", value, section, 0x20 if function else 0, 2, 0)
+    data = struct.pack("<HHIIIHH", 0x8664, 1, 0, symbols_at, len(symbols), 0, 0)
+    data += b".text".ljust(8, b"\0") + struct.pack(
+        "<IIIIIIHHI", 0, 0, len(code), code_at, relocations_at, 0, len(relocations), 0, 0x60500020)
+    data += code
+    for offset, index in relocations:
+        data += struct.pack("<IIH", offset, index, 4)
+    return data + table + struct.pack("<I", 4 + len(strings)) + strings
+
+
+class Relocations(unittest.TestCase):
+    def test_msvc_a_call_through_what_is_stored_at_a_symbol(self):
+        # f: call [rip+hook]; ret          hook: a variable outside the library
+        # g: call [rip+__imp_puts]; ret    the import pointer of a function
+        # h: call f; ret
+        code = bytes.fromhex("ff1500000000c3" "ff1500000000c3" "e800000000c3")
+        parsed = budgets.parse_object(coff_object(
+            code, [(2, 3), (9, 4), (15, 0)],
+            [("f", 0, 1, True), ("g", 7, 1, True), ("h", 14, 1, True),
+             ("shewchuk_test_hook", 0, 0, False), ("__imp_puts", 0, 0, False)]))
+        frames, scan = budgets.coff_stack_analysis(parsed)
+        self.assertEqual(frames, {"f": 8, "g": 8, "h": 8})
+        self.assertEqual(scan["indirect_calls"], [
+            ("f", "a call or jump through the pointer stored in shewchuk_test_hook")])
+        self.assertEqual(scan["edges"], {"f": {"shewchuk_test_hook": "address"},
+                                         "g": {"__imp_puts": "call"}, "h": {"f": "call"}})
 
 
 class Header(unittest.TestCase):
@@ -308,6 +510,12 @@ class Header(unittest.TestCase):
     def test_what_it_cannot_read_is_an_error(self):
         with self.assertRaises(budgets.Problem):
             budgets.global_names("int (void);")
+
+    def test_an_operator_on_a_type_is_no_name(self):
+        # What <stddef.h> declares in C++: the name is nullptr_t, not decltype.
+        self.assertEqual(budgets.global_names(
+            "typedef decltype(nullptr) nullptr_t; typedef __typeof__(sizeof(int)) size_t;"
+            " int f(void);"), ["f", "nullptr_t", "size_t"])
 
     def test_lines_and_macros(self):
         lines = budgets.normalized('# 1 "x.h"\n\n  int   f(void);\t\n\n#pragma once\nint g;\n')
@@ -518,6 +726,155 @@ class Gate(unittest.TestCase):
         self.assertEqual(len(problems), 1)
         self.assertIn("floor and budget of code.total", problems[0])
 
+    def test_a_frame_off_the_deepest_chains_moves_a_rank(self):
+        # A function on no deepest chain gets a frame of 64 KB. The largest
+        # frame, the entry's frame and the chain below it stay what they
+        # were; the second largest frame does not.
+        made = measurement(largest=213952, chain=214000)
+        made["frames"]["all"].update({"guard_failed": 32, "tier": 2080})
+        file = recorded(made)
+        grown = copy.deepcopy(made)
+        grown["frames"]["all"]["guard_failed"] = 65568
+        verdict, text = self.verdict(file, grown)
+        self.assertEqual(verdict, "failed", text)
+        self.assertIn("frame.rank.02 is 65,568, over its budget of 2,122 (recorded: 2,080)", text)
+        for metric in ("frame.largest", "frame.entry.shewchuk_f", "frame.chain.shewchuk_f"):
+            self.assertNotIn(metric + " is", text)
+        # A frame that goes away is seen the same way.
+        smaller = copy.deepcopy(made)
+        smaller["frames"]["all"]["tier"] = 64
+        verdict, text = self.verdict(file, smaller)
+        self.assertEqual(verdict, "failed", text)
+        self.assertIn("frame.rank.02 is 64, below the floor of 2,038", text)
+
+    def test_what_the_ranks_do_not_see(self):
+        # The stated limit: a frame below the sixteenth largest, on no deepest chain.
+        made = measurement(largest=213952, chain=214000)
+        made["frames"]["all"].update({f"f{index:02}": 4096 - 128 * index for index in range(20)})
+        file = recorded(made)
+        self.assertEqual(file["configurations"]["gcc-15/linux-x86-64/baseline"]["metrics"]
+                         ["frame.rank.16"]["recorded"], 4096 - 128 * 14)
+        grown = copy.deepcopy(made)
+        grown["frames"]["all"]["small"] = 1024
+        self.assertEqual(self.verdict(file, grown)[0], "passed")
+        grown["frames"]["all"]["small"] = 4096 - 128 * 14 + 128
+        self.assertEqual(self.verdict(file, grown)[0], "failed")
+
+    def test_a_build_that_is_not_gated_is_compared_with_nothing(self):
+        file = recorded(measurement())
+        debug = configuration(build_type="RelWithDebInfo")
+        made = measurement(code=90000, configuration=debug, gated=False,
+                           not_gated_reason=budgets.not_gated_reason(debug))
+        verdict, text = self.verdict(file, made, required=True)
+        self.assertEqual(verdict, "skipped", text)
+        for words in ("BELOW THE FLOOR", "OVER THE BUDGET", "floor", "98,000"):
+            self.assertNotIn(words, text)
+        self.assertIn("code.total", text)
+        self.assertIn("compared with nothing", text)
+
+    def test_the_interface_is_compared_in_every_build(self):
+        file = recorded(measurement())
+        debug = configuration(build_type="Debug")
+        sanitized = configuration(build_type="RelWithDebInfo", sanitize="address")
+
+        def made(changed, **header):
+            one = measurement(configuration=changed, gated=False,
+                              not_gated_reason=budgets.not_gated_reason(changed))
+            one["header"]["cxx"].update(header)
+            return one
+
+        # The header does not depend on how the library is built.
+        for changed in (debug, sanitized):
+            verdict, text = self.verdict(file, made(changed, names=["f", "size_t"]))
+            self.assertEqual(verdict, "failed", text)
+            self.assertIn("the header as C++: names are not the recorded ones; 1 new (size_t)", text)
+            self.assertIn("which are compared in every build", text)
+            self.assertIn("NOT GATED", text)
+            self.assertIn("--accept-interface", text)
+        # Nor do the exported functions; a sanitizer may add its own.
+        more = made(debug)
+        more["exported"] = ["shewchuk_f", "shewchuk_extra"]
+        verdict, text = self.verdict(file, more)
+        self.assertEqual(verdict, "failed", text)
+        self.assertIn("new: shewchuk_extra", text)
+        more = made(sanitized)
+        more["exported"] = ["shewchuk_f", "shewchuk_extra"]
+        verdict, text = self.verdict(file, more)
+        self.assertEqual(verdict, "skipped", text)
+        self.assertIn("finding, not compared in this build: the exported functions", text)
+        # A Release build of a compiler without an entry, where budgets are not required.
+        other = measurement(configuration=configuration("gcc-16/linux-x86-64/baseline", "16.1.0"))
+        other["header"]["c"]["lines"] = 19
+        verdict, text = self.verdict(file, other, required=False)
+        self.assertEqual(verdict, "failed", text)
+        self.assertIn("the header as C: lines 19, recorded 15", text)
+        self.assertIn("no budget is recorded for the configuration", text)
+
+    def test_a_note_belongs_to_the_recorded_number(self):
+        # GCC's entry of insphere is recorded as 160 bytes. If it becomes
+        # 214 KB that is a regression, and not what the note is about.
+        note = {"mark": "89", "metric": "frame.entry.shewchuk_f", "at_least": 100000,
+                "text": "not accepted"}
+        file = recorded(measurement(entry=160, chain=5160), [note])
+        verdict, text = self.verdict(file, measurement(entry=213952, chain=217952,
+                                                       largest=213952))
+        self.assertEqual(verdict, "failed")
+        self.assertIn("frame.entry.shewchuk_f is 213,952, over its budget of 176", text)
+        self.assertNotIn("[89]", text)
+        self.assertNotIn("not accepted", text)
+
+    def test_the_symbols_outside_the_library_must_be_the_recorded_ones(self):
+        file = recorded(measurement())
+        more = measurement()
+        more["frames"]["external"] = ["malloc", "memset", "shewchuk_test_hook"]
+        verdict, text = self.verdict(file, more)
+        self.assertEqual(verdict, "failed")
+        self.assertIn("the symbols outside the library that its code refers to are not the "
+                      "recorded ones; 2 new (malloc, shewchuk_test_hook); 0 gone", text)
+        fewer = measurement()
+        fewer["frames"]["external"] = []
+        verdict, text = self.verdict(file, fewer)
+        self.assertIn("0 new; 1 gone (memset)", text)
+
+    def test_the_version_that_belongs_to_a_configuration(self):
+        self.assertEqual(budgets.compiler_generation("gcc", "15.2.0"), "15")
+        self.assertEqual(budgets.compiler_generation("apple-clang", "21.0.0.21000101"), "21")
+        # MSVC has been 19 since Visual Studio 2015: the minor version counts.
+        self.assertEqual(budgets.compiler_generation("msvc", "19.52.37029.0"), "19.52")
+        old = measurement(configuration=configuration("msvc-19.44/windows-x86-64/baseline",
+                                                      "19.44.35222.0"))
+        new = measurement(configuration=configuration("msvc-19.52/windows-x86-64/baseline",
+                                                      "19.52.37029.0"))
+        self.assertEqual(new["configuration"]["family"], "msvc")
+        verdict, text = self.verdict(recorded(old), new, required=True)
+        self.assertEqual(verdict, "failed")
+        self.assertIn("no budget is recorded for the configuration "
+                      "msvc-19.52/windows-x86-64/baseline. One is recorded for "
+                      "msvc-19.44/windows-x86-64/baseline: the same compiler and target in "
+                      "another version", text)
+
+    def test_the_configuration_of_an_msvc_build(self):
+        manifest = {"kind": "msvc", "cxx_id": "MSVC", "cxx_version": "19.52.37029.0",
+                    "system": "Windows", "config": "Release", "cxx_flags": "/DWIN32 /EHsc",
+                    "cxx_flags_release": "/O2"}
+        probe, budgets.instruction_set = budgets.instruction_set, lambda manifest: "avx2"
+        try:
+            self.assertEqual(budgets.configuration_of(manifest, "x86-64")["key"],
+                             "msvc-19.52/windows-x86-64/avx2")
+        finally:
+            budgets.instruction_set = probe
+
+    def test_the_gate_takes_no_part_in_the_mutation_table(self):
+        # tools/mutation.py runs the quick tier on every mutant and counts a
+        # test that fails as a kill. A mutant that makes a frame or the code
+        # larger is not a wrong result: the harness leaves the gate out.
+        import mutation
+        excluded = re.compile(mutation.EXCLUDED_TESTS)
+        self.assertTrue(excluded.search("library.budgets"))
+        for name in ("library.symbols", "library.budgets_of_something", "budgets.tool",
+                     "budgets.report", "negative_control.budgets", "differential.library"):
+            self.assertFalse(excluded.search(name), name)
+
 
 class Record(unittest.TestCase):
     def setUp(self):
@@ -570,13 +927,96 @@ class Record(unittest.TestCase):
         self.assertEqual(status, 0)
         self.assertEqual(list(file["configurations"]), ["clang-21/linux-arm64/baseline"])
 
+    def test_a_changed_header_is_refused_without_accept_interface(self):
+        changed = measurement(code=120000)
+        changed["header"]["c"]["lines"] += 4
+        changed["header"]["c"]["names"].append("size_t")
+        status, file = self.record(changed)
+        self.assertEqual(status, 1)
+        printed = self.printed.getvalue()
+        self.assertIn("NOT RECORDED", printed)
+        self.assertIn("the header as C: lines 19, recorded 15", printed)
+        self.assertIn("the header as C: names are not the recorded ones; 1 new (size_t)", printed)
+        self.assertIn("--accept-interface", printed)
+        # Nothing of the measurement was recorded: not the header, not a number.
+        self.assertEqual(file["header"]["c"]["lines"], 15)
+        self.assertEqual(file["configurations"]["gcc-15/linux-x86-64/baseline"]["metrics"]
+                         ["code.total"]["recorded"], 100000)
+        status, file = self.record(changed, extra=["--accept-interface"])
+        self.assertEqual(status, 0, self.printed.getvalue())
+        self.assertEqual(file["header"]["c"]["lines"], 19)
+        self.assertEqual(file["header"]["c"]["names"], ["f", "size_t"])
+        self.assertEqual(budgets.judge(file, changed, True)[0], "passed")
+
+    def test_accept_interface_records_one_interface(self):
+        # Two legs that do not agree about the header: the first is taken,
+        # the second is refused and says which one it differs from.
+        first = measurement()
+        first["header"]["cxx"]["bytes"] = 2400
+        second = measurement(configuration=configuration("clang-21/linux-arm64/baseline", "21.1"))
+        status, file = self.record(first, second, extra=["--accept-interface"])
+        self.assertEqual(status, 1)
+        self.assertIn("differs from the interface taken from", self.printed.getvalue())
+        self.assertEqual(file["header"]["cxx"]["bytes"], 2400)
+        self.assertNotIn("clang-21/linux-arm64/baseline", file["configurations"])
+
+    def test_names_that_differ_from_one_build_to_the_next(self):
+        # MSVC names an anonymous namespace by a hash of the source's path.
+        def msvc(hash_of_path):
+            made = measurement(configuration=configuration("msvc-19.52/windows-x86-64/baseline",
+                                                           "19.52.37029.0"))
+            inner = f"?insphereexact@?A0x{hash_of_path}@@YANPEBN0000@Z"
+            made["frames"]["all"] = {"shewchuk_f": 48, inner: 4000}
+            made["frames"]["largest"]["function"] = inner
+            made["frames"]["chain"]["shewchuk_f"]["path"] = [["shewchuk_f", 48], [inner, 4000]]
+            return made
+
+        status, file = self.record(msvc("3cd068e2"))
+        self.assertEqual(status, 0)
+        with open(self.file) as written:
+            first = written.read()
+        self.assertIn("?insphereexact@?A0x@@YANPEBN0000@Z", first)
+        self.assertNotIn("3cd068e2", first)
+        status, file = self.record(msvc("9fd2798b"))
+        self.assertEqual(status, 0)
+        with open(self.file) as written:
+            self.assertEqual(written.read(), first)
+        self.assertIn("msvc-19.52/windows-x86-64/baseline: the entry is unchanged",
+                      self.printed.getvalue())
+
+    def test_what_record_says_changed(self):
+        made = measurement(code=120000)
+        made["frames"]["all"]["new"] = 40
+        made["frames"]["external"] = ["bzero"]
+        status, file = self.record(made)
+        self.assertEqual(status, 0)
+        printed = self.printed.getvalue()
+        self.assertIn("code.total 100,000 -> 120,000", printed)
+        self.assertIn("frame.rank.03 32 -> 40", printed)
+        self.assertIn("frame.rank.04 32 (new)", printed)
+        self.assertIn("besides the numbers: calls_out_of_the_library, largest_frames", printed)
+
+    def test_a_measurement_of_another_version_of_the_tool_is_refused(self):
+        # A chain of schema 1 had no red zone: the numbers are not comparable.
+        old = measurement(code=120000)
+        old["schema"] = 1
+        status, file = self.record(old)
+        self.assertEqual(status, 1)
+        self.assertIn("measured by another version of this tool (schema 1, this is "
+                      f"{budgets.SCHEMA})", self.printed.getvalue())
+        self.assertEqual(file["configurations"]["gcc-15/linux-x86-64/baseline"]["metrics"]
+                         ["code.total"]["recorded"], 100000)
+
 
 # --- The control: a real measurement of tests/budgets/control.cpp ----------------
 
-EXPORTED = ["shewchuk_budget_control_address", "shewchuk_budget_control_entry",
-            "shewchuk_budget_control_recursion", "shewchuk_budget_control_switch",
-            "shewchuk_budget_control_tail", "shewchuk_budget_control_through_pointer"]
+EXPORTED = ["shewchuk_budget_control_address", "shewchuk_budget_control_calls_out",
+            "shewchuk_budget_control_entry", "shewchuk_budget_control_recursion",
+            "shewchuk_budget_control_red_zone", "shewchuk_budget_control_switch",
+            "shewchuk_budget_control_tail", "shewchuk_budget_control_through_pointer",
+            "shewchuk_budget_control_through_variable"]
 PLANTED = 100000
+RED_ZONE_LOCALS = 48
 
 
 def control(manifest_path):
@@ -584,7 +1024,7 @@ def control(manifest_path):
     manifest["work"] = os.path.join(manifest["work"], "control")
     os.makedirs(manifest["work"], exist_ok=True)
     result, arch = budgets.measure_library(manifest, "control_")
-    made = {"schema": 1, "configuration": budgets.configuration_of(manifest, arch),
+    made = {"schema": budgets.SCHEMA, "configuration": budgets.configuration_of(manifest, arch),
             "gated": True, "not_gated_reason": None}
     made.update(result)
     made["header"] = budgets.measure_header(manifest)
@@ -596,15 +1036,20 @@ def control(manifest_path):
         if not condition:
             failed.append(text)
 
-    print(f"control: {made['configuration']['key']}, build type "
-          f"{made['configuration']['build_type']}")
+    key = made["configuration"]["key"]
+    msvc = made["configuration"]["family"] == "msvc"
+    print(f"control: {key}, build type {made['configuration']['build_type']}")
+    if msvc:
+        check(re.match(r"msvc-\d+\.\d+/", key) is not None,
+              "the configuration of MSVC has the minor version (the major has been 19 since "
+              f"2015): {key}")
     if not frames.get("available"):
         # A sanitizer build, whose runtime also adds symbols of its own, or a
         # compiler whose frames the tool cannot read.
         print(f"SKIPPED: frames are not measured in this build: {frames.get('reason')}")
         return budgets.EXIT_SKIPPED
     check(made["exported"] == EXPORTED and not made["exported_data"],
-          f"the exported functions are the six of the control: {made['exported']}"
+          f"the exported functions are the nine of the control: {made['exported']}"
           + (f", and objects: {made['exported_data']}" if made["exported_data"] else ""))
     check(made["code"]["total"] > 0, f"code: {made['code']['total']} bytes")
     print(f"frames: {frames['source']}")
@@ -641,44 +1086,96 @@ def control(manifest_path):
     else:
         check(every[leaf] <= word + 64, f"the frame of the leaf is small: {every[leaf]} "
               "(not optimized: not required to be the return address alone)")
+
+    # The red zone: 128 bytes below the stack pointer that the System V ABI
+    # of x86-64 gives a function, and that no frame counts.
+    zone, below = frames["red_zone"], frames["below_stack_pointer"]
+    expected = 128 if arch == "x86-64" and made["configuration"]["system"] != "windows" else 0
+    check(zone == expected, f"the red zone of this target is {expected} bytes: {zone}")
+    red = "shewchuk_budget_control_red_zone"
+    if msvc:
+        print("note    no assembly is read for this compiler; its ABI has no red zone")
+    elif zone and optimized:
+        check(every[red] == word,
+              f"a function that calls nothing keeps its {RED_ZONE_LOCALS} bytes of locals in "
+              f"the red zone: the compiler's frame is the return address alone, {word} bytes: "
+              f"{every[red]}")
+        check(RED_ZONE_LOCALS <= below.get(red, 0) <= zone,
+              f"and the tool sees it reach below the stack pointer, by {RED_ZONE_LOCALS} to "
+              f"{zone} bytes: {below.get(red, 0)}")
+    elif zone:
+        print(f"note    not optimized: the locals of the leaf may be anywhere (frame "
+              f"{every[red]}, seen below the stack pointer: {below.get(red, 0)})")
+    else:
+        check(not below, "no function reaches below the stack pointer on a target without a "
+              f"red zone: {below or 'none'}")
+        check(every[red] >= RED_ZONE_LOCALS + word,
+              f"the {RED_ZONE_LOCALS} bytes of locals of the leaf are in its frame: {every[red]}")
+    check(frames["chain"].get(red, {}).get("bytes") == every[red] + zone,
+          f"the chain below that function is its frame and the red zone: "
+          f"{frames['chain'].get(red, {}).get('bytes')} = {every[red]} + {zone}")
     entry = "shewchuk_budget_control_entry"
     chain = frames["chain"].get(entry, {"bytes": None, "path": []})
     check([step for step, _ in chain["path"]] == [entry, big, leaf],
           f"the chain below the entry is entry -> big -> leaf: "
           f"{' -> '.join(step for step, _ in chain['path'])}")
-    check(chain["bytes"] == every[entry] + every[big] + every[leaf],
-          f"and as deep as the three frames together: {chain['bytes']} = "
-          f"{every[entry]} + {every[big]} + {every[leaf]}")
+    check(chain["bytes"] == every[entry] + every[big] + every[leaf] + zone,
+          f"and as deep as the three frames together"
+          + (" and the red zone" if zone else "") + f": {chain['bytes']} = "
+          f"{every[entry]} + {every[big]} + {every[leaf]}" + (f" + {zone}" if zone else ""))
+
+    # What makes a chain meaningless.
     findings = [problem for problem in frames["problems"]
                 if release or "byte for byte" not in problem]
     problems = "\n".join(findings)
     for problem in findings:
         print("  finding: " + problem)
-    if made["configuration"]["family"] == "msvc":
+    planted = {
+        "register": "a call through a pointer in shewchuk_budget_control_through_pointer",
+        "tail": "a call through a pointer in shewchuk_budget_control_tail",
+        "stored": "a call through a pointer in shewchuk_budget_control_address",
+        "variable": "a call through a pointer in shewchuk_budget_control_through_variable",
+        "address": f"the address of {other} is taken",
+        "recursion": "recursion: "}
+    hook = "shewchuk_budget_control_hook"
+    if msvc:
         print("note    a call through a register has no relocation: this compiler's objects "
               "do not show it (docs/budgets.md)")
+        # Through memory at a symbol there is a relocation, if the compiler
+        # writes the call that way; if it loads the pointer first, the load
+        # names the variable.
+        check(planted["variable"] in problems or hook in frames["external"],
+              "the call through a pointer kept in a variable outside the library is reported, "
+              f"or the variable is among the symbols outside the library: "
+              f"{'reported' if planted['variable'] in problems else 'the variable is listed'}")
     else:
-        check("a call through a pointer in shewchuk_budget_control_through_pointer" in problems,
-              "the call through a pointer is found")
-        check("a call through a pointer in shewchuk_budget_control_tail" in problems,
+        check(planted["register"] in problems, "the call through a pointer is found")
+        check(planted["tail"] in problems,
               "and so is the tail call through a pointer, in the assembly a jump through a "
               "register")
+        check(planted["stored"] in problems,
+              "and the call through a pointer kept in a variable of the library")
+        check(planted["variable"] in problems,
+              "and the call through a pointer kept in a variable outside the library")
+        check(hook in frames["external"],
+              "which is then among the symbols outside the library that the code refers to")
     check("shewchuk_budget_control_switch" not in problems,
           f"a switch is no call through a pointer ({frames['indirect_jumps']} of its jumps "
           "go through a table in this build)")
-    check(f"the address of {other} is taken" in problems, "the address taken is found")
-    check("recursion: " in problems and even in problems and odd in problems,
+    check(planted["address"] in problems, "the address taken is found")
+    check(planted["recursion"] in problems and even in problems and odd in problems,
           "the recursion is found")
     check("shewchuk_budget_control_recursion" not in frames["chain"],
           "and the function that reaches it has no chain")
-    # through_pointer and tail: one finding each; address: the call through
-    # `pointer` and the address in data; recursion: one. (MSVC: no calls
-    # through pointers.)
-    expected = 2 if made["configuration"]["family"] == "msvc" else 5
+    others = [problem for problem in findings
+              if not any(text in problem for text in planted.values())]
     if optimized:
-        check(len(findings) == expected, f"the planted findings and no other: {len(findings)}")
+        check(not others, f"no finding besides the planted ones: {others or 'none'}")
     else:
-        check(len(findings) >= expected, "at least the planted findings")
+        print(f"note    not optimized: {len(others)} findings besides the planted ones")
+    check("shewchuk_budget_control_outside" in frames["external"],
+          "a function outside the library that the code calls is among the symbols outside "
+          f"the library: {', '.join(frames['external'])}")
 
     # The gate, on these numbers.
     def verdict(file, measured, required=True):
@@ -693,15 +1190,17 @@ def control(manifest_path):
             clean["header"][language]["macros"] = []
 
     def file_for(measured):
-        file = {"schema": 1, "policy": policy, "notes": [], "exported": measured["exported"],
-                "header": copy.deepcopy(measured["header"]), "configurations": {}}
+        file = {"schema": budgets.SCHEMA, "policy": policy, "notes": [],
+                "exported": measured["exported"], "header": copy.deepcopy(measured["header"]),
+                "configurations": {}}
         file["configurations"][measured["configuration"]["key"]] = budgets.entry_of(file, measured)
         return file
 
-    key = clean["configuration"]["key"]
     result, text = verdict(file_for(clean), clean)
     check(result == "passed", f"the gate passes the budgets recorded from this measurement: "
           f"{result}")
+    check(re.search(r"\?A0x[0-9a-f]{8}", json.dumps(file_for(clean))) is None,
+          "no name recorded for this build carries the hash of a path")
     result, text = verdict(file_for(clean), made)
     check(result == "failed" and "recursion" in text,
           "with the findings in the measurement it fails")
@@ -716,7 +1215,9 @@ def control(manifest_path):
     for metric, value, expected in (
             ("frame.largest", 1000, "OVER THE BUDGET"),
             ("frame.largest", 3 * PLANTED, "BELOW THE FLOOR"),
+            ("frame.rank.02", 4096, "BELOW THE FLOOR"),
             (f"frame.chain.{entry}", 1000, "OVER THE BUDGET"),
+            (f"frame.chain.{red}", every[red] + zone + 64, "BELOW THE FLOOR"),
             (f"frame.entry.{entry}", every[entry] + 4096, "BELOW THE FLOOR"),
             ("code.total", clean["code"]["total"] // 2, "OVER THE BUDGET"),
             ("code.total", clean["code"]["total"] * 2, "BELOW THE FLOOR")):
@@ -724,10 +1225,25 @@ def control(manifest_path):
         row = [line for line in text.splitlines() if line.startswith(metric + " ")]
         check(result == "failed" and row and expected in row[0],
               f"a budget recorded for {metric} = {value:,} fails: {' '.join(row[0].split()) if row else text}")
+    # A frame of 8 KB in a function that no chain of an exported function
+    # passes: no chain and no entry frame moves, the ranks do.
+    grown = copy.deepcopy(clean)
+    grown["frames"]["all"][other] = 8192
+    result, text = verdict(file_for(clean), grown)
+    rows = [" ".join(line.split()) for line in text.splitlines() if "OVER THE BUDGET" in line]
+    check(result == "failed" and rows and all(row.startswith("frame.rank.") for row in rows),
+          f"a frame that grows where no chain passes fails, on the ranks alone: {rows[:1]}")
+    file = file_for(clean)
+    file["configurations"][key]["calls_out_of_the_library"] = [
+        name for name in file["configurations"][key]["calls_out_of_the_library"]
+        if name != "shewchuk_budget_control_outside"]
+    result, text = verdict(file, clean)
+    check(result == "failed" and "1 new (shewchuk_budget_control_outside)" in text,
+          "a symbol outside the library that is referred to and not recorded fails")
     file = file_for(clean)
     file["exported"] = EXPORTED[:-1]
     result, text = verdict(file, clean)
-    check(result == "failed" and "new: shewchuk_budget_control_through_pointer" in text,
+    check(result == "failed" and "new: shewchuk_budget_control_through_variable" in text,
           "a function that is exported and not recorded fails")
     file = file_for(clean)
     file["header"]["c"]["lines"] += 1
@@ -735,6 +1251,7 @@ def control(manifest_path):
     result, text = verdict(file, clean)
     check(result == "failed" and "the header as C: lines" in text and
           "the header as C++: names" in text, "a header that is not the recorded one fails")
+    other_header = file
     file = file_for(clean)
     del file["configurations"][key]
     result, text = verdict(file, clean, required=True)
@@ -746,8 +1263,12 @@ def control(manifest_path):
     debug["not_gated_reason"] = budgets.not_gated_reason(debug["configuration"])
     debug["gated"] = False
     result, text = verdict(with_recorded("frame.largest", 1000), debug)
-    check(result == "skipped" and "NOT GATED" in text,
-          "a build that is not Release is not gated: skipped, whatever its numbers")
+    check(result == "skipped" and "NOT GATED" in text and "OVER THE BUDGET" not in text,
+          "a build that is not Release is not gated: skipped, whatever its numbers, and "
+          "compared with nothing")
+    result, text = verdict(other_header, debug)
+    check(result == "failed" and "compared in every build" in text,
+          "but the header is compared in every build: another one fails there too")
     if failed:
         print(f"FAILED: {len(failed)} check(s)")
         return 1

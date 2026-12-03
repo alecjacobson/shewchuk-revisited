@@ -3,21 +3,27 @@
 # translation unit, the symbols it exports. tools/budgets.py measures them and
 # compares them with tools/budgets.json; docs/budgets.md is the report.
 #
-#   library.budgets           the gate. Compared only in a Release build without
-#                             sanitizers; any other build prints its numbers
-#                             and reports itself as skipped. A Release build
-#                             whose configuration has no entry in the file is
-#                             skipped too, and fails if the environment
-#                             variable SHEWCHUK_BUDGETS_REQUIRED is set, as it
-#                             is in the CI workflow.
+#   library.budgets           the gate. The numbers are compared only in a
+#                             Release build without sanitizers; any other
+#                             build prints its numbers and reports itself as
+#                             skipped. A Release build whose configuration has
+#                             no entry in the file is skipped too, and fails
+#                             if the environment variable
+#                             SHEWCHUK_BUDGETS_REQUIRED is set, as it is in
+#                             the CI workflow. The header is compared in every
+#                             build, and the exported functions in every build
+#                             without sanitizers.
 #   negative_control.budgets  the same measurement on a library in miniature
 #                             (control.cpp) whose frames, calls and symbols
 #                             are known by construction: it must find the
 #                             planted frame, the chain below the entry, the
-#                             call through a pointer, the address taken and
-#                             the recursion, and the gate must fail on budgets
-#                             that are too small, too large, or for other
-#                             symbols.
+#                             locals that a function keeps in the red zone
+#                             where the ABI has one, the calls through a
+#                             pointer, the call out of the library, the
+#                             address taken and the recursion, and the gate
+#                             must fail on budgets that are too small, too
+#                             large, or for other symbols, and on a frame
+#                             that grows where no chain passes.
 #   budgets.report            docs/budgets.md and the block of docs/building.md
 #                             are what `tools/budgets.py report` makes of
 #                             tools/budgets.json and bench/results, and the

@@ -2,13 +2,15 @@
 """Budgets for what the shipped library costs besides time. Standard library only.
 
     tools/budgets.py check --manifest FILE      the gate (ctest: library.budgets)
-    tools/budgets.py control --manifest FILE    its negative control (negative_control.budgets)
     tools/budgets.py measure --manifest FILE    print what the gate measures, judge nothing
     tools/budgets.py record BUILD_DIR ...       rewrite tools/budgets.json from builds
     tools/budgets.py record --run ID            ... from the measurements of a CI run (needs gh)
     tools/budgets.py report [--check]           write docs/budgets.md and the block in
                                                 docs/building.md (ctest: budgets.report)
     tools/budgets.py history --cxx C++ --cc CC  measure the old revisions named in the file
+
+(The negative control of the gate is tools/test_budgets.py --control FILE,
+ctest: negative_control.budgets.)
 
 What is measured, of the static library the project's CMake builds
 (shewchuk_predicates: src/predicates.cpp and src/fp_environment.cpp), in a
@@ -27,6 +29,10 @@ Release build without sanitizers:
            information of the object (the stack allocation and the pushes of
            the prologue, plus the return address); a function without unwind
            information is a leaf that allocates nothing.
+           Besides the largest frame and the frame of each exported function,
+           the sixteen largest frames are held by their rank, whichever
+           functions have them: a frame that appears or grows anywhere in the
+           library moves a rank, also where no deepest chain passes.
   chains   for each exported function, the deepest chain of frames below it:
            the largest sum of frames over all paths of the call graph that
            start there. The call graph is every reference from the code of
@@ -37,9 +43,13 @@ Release build without sanitizers:
            take, and a tail call is counted like a call. It is a bound only if
            the library has no recursion, no call through a pointer and no
            function whose address is taken; the tool checks all three and the
-           gate fails otherwise. What the C library needs below the library's
-           own calls into it (memset and the like) is not known and not
-           counted; those functions are listed.
+           gate fails otherwise. On x86-64 with the System V ABI a function
+           may also use 128 bytes below the stack pointer without moving it
+           (the red zone), which no frame counts: a chain there is the sum of
+           its frames plus those 128 bytes. What the C library needs below
+           the library's own calls into it (memset and the like) is not known
+           and not counted; the symbols outside the library that its code
+           refers to are listed, and must be the recorded ones.
   header   a translation unit that includes only <shewchuk/predicates.h>,
            preprocessed as C and as C++: its lines that are not empty, their
            bytes with runs of white space as one space, the names it declares
@@ -47,16 +57,20 @@ Release build without sanitizers:
   symbols  the external symbols the archive defines
 
 The gate compares these with tools/budgets.json, which has one entry per
-configuration: compiler family and major version, operating system and
+configuration: compiler family and version (the major version; of MSVC, whose
+major version has been 19 since 2015, major.minor), operating system and
 architecture, instruction set. Each number has the value that was recorded,
 a budget (the recorded value plus the tolerance of the file's policy) and a
 floor (minus the same): the test fails above the budget and below the floor,
-so that a budget follows an improvement. Symbols, names and macros must be
-exactly the recorded ones. A build that is not Release or has sanitizers is
-not gated and the test reports itself as skipped. A Release build whose
-configuration has no entry is skipped too, unless the environment variable
+so that a budget follows every change larger than the tolerance, in both
+directions. Symbols, names and macros must be exactly the recorded ones; the
+header and, without sanitizers, the exported functions are compared in every
+build, because they do not depend on how the library is compiled. The
+numbers of a build that is not Release or has sanitizers are not compared,
+and the test reports itself as skipped. A Release build whose configuration
+has no entry is skipped too, unless the environment variable
 SHEWCHUK_BUDGETS_REQUIRED is set (the CI workflow sets it): then it fails,
-and the message says whether an entry for another major version of the same
+and the message says whether an entry for another version of the same
 compiler exists, which is what an update of a hosted image looks like.
 
 Nothing but `record` writes tools/budgets.json. docs/budgets.md says what
@@ -79,7 +93,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BUDGET_FILE = os.path.join(ROOT, "tools", "budgets.json")
 REPORT_FILE = os.path.join("docs", "budgets.md")
 BUILDING_FILE = os.path.join("docs", "building.md")
-SCHEMA = 1
+# Of tools/budgets.json and of a measurement. 2: a chain includes the red
+# zone where the ABI has one; the largest frames are held by rank; the
+# configuration of MSVC has its minor version.
+SCHEMA = 2
 EXIT_SKIPPED = 77
 REQUIRED_VARIABLE = "SHEWCHUK_BUDGETS_REQUIRED"
 RECORD_COMMAND = "python3 tools/budgets.py record"
@@ -409,6 +426,56 @@ INDIRECT_CALLS_ARM = {"blr", "blraa", "blraaz", "blrab", "blrabz"}
 INDIRECT_JUMPS_ARM = {"br", "braa", "braaz", "brab", "brabz"}
 JUMPS_ARM = {"b", "cbz", "cbnz", "tbz", "tbnz"}
 REGISTER = re.compile(r"^(?:[xw]\d+|[re]?[abcd]x|[re]?[sd]i|[re]?[sb]p|r\d+d?)$")
+# An operand that addresses memory below the stack pointer: -24(%rsp),
+# -8(%rsp,%rax,4); [sp, #-16] (GCC writes [sp, -16]) without the `!` that
+# moves sp to it.
+BELOW_SP_X86 = re.compile(r"(?<![\w.$)])-(0x[0-9a-fA-F]+|\d+)\(%[re]sp\b")
+BELOW_SP_ARM = re.compile(r"\[\s*sp\s*,\s*#?-(0x[0-9a-fA-F]+|\d+)\s*\](?!\s*!)")
+
+
+def red_zone_bytes(object_format, arch):
+    """What a function may use below the stack pointer without moving it.
+
+    The System V ABI for x86-64 (Linux, macOS, the BSDs) gives every function
+    128 bytes there, and compilers keep the locals of a function that calls
+    nothing in them. Neither a stack-usage record nor a prologue shows that
+    use, so no frame counts it. The Windows x64 ABI has no such area (MSVC
+    and MinGW write COFF objects), nor has 32-bit x86, nor the ABI of arm64
+    as GCC and clang use it. Where this returns 0, scan_assembly() still
+    looks, and analyze_frames() reports a function that reaches below the
+    stack pointer: the frames would understate."""
+    return 128 if arch == "x86-64" and object_format in ("elf", "macho") else 0
+
+
+def reach_below_stack_pointer(mnemonic, operands, arch):
+    """How far below the stack pointer an instruction addresses memory, in bytes (0: not)."""
+    if arch == "arm64":
+        found = BELOW_SP_ARM.findall(operands)
+    else:
+        # leaq -128(%rsp), %rsp moves the stack pointer: an allocation.
+        if mnemonic.startswith("lea") and operands.rstrip().endswith(("%rsp", "%esp")):
+            return 0
+        found = BELOW_SP_X86.findall(operands)
+    return max((int(number, 16) if number.lower().startswith("0x") else int(number)
+                for number in found), default=0)
+
+
+# A symbol's entry in the global offset table as an x86 operand: sym@GOT(%ebx),
+# sym@GOTPCREL(%rip). Not sym@GOTOFF(%ebx), which is the symbol itself.
+GOT_ENTRY = re.compile(r"@GOT(?:PCREL\w*)?\(")
+
+
+def loads_address(mnemonic, operands, arch):
+    """Whether an instruction that names a symbol puts the symbol's address
+    into a register, and not what is stored at the symbol."""
+    if arch == "arm64":
+        # adrp x8, sym@PAGE / add x8, x8, sym@PAGEOFF; adrp x8, :got:sym /
+        # ldr x8, [x8, :got_lo12:sym]; sym@GOTPAGE / sym@GOTPAGEOFF. But
+        # ldr x8, [x8, :lo12:sym] and ldr x8, [x8, sym@PAGEOFF] load from sym.
+        return mnemonic in ("adrp", "adr", "add") or "got" in operands.lower()
+    # (An address as an immediate, movq $sym, %rax, is not read as one: a call
+    # through that register is then reported as a call through a pointer.)
+    return mnemonic.startswith("lea") or GOT_ENTRY.search(operands) is not None
 
 
 def scan_assembly(text, arch, functions, external, underscore, tables_are_named=False):
@@ -425,7 +492,19 @@ def scan_assembly(text, arch, functions, external, underscore, tables_are_named=
       indirect_jumps  how many other jumps through a register or memory
       address_taken   [(where, function)]: a function named by something that
                       is not a call or a jump to it, or by data
+      below           {function: bytes}: how far below the stack pointer the
+                      function addresses memory through %rsp, %esp or sp (the
+                      red zone of x86-64, where there is one). A function
+                      that reaches it through a frame pointer is not seen.
       seen            the functions whose label was found
+
+    A call through a pointer that is kept in a named variable, inside or
+    outside the library, is a call through a pointer: call *hook(%rip), or a
+    load of what is stored at `hook` into a register and a call through that
+    register. Only the ADDRESS of a symbol in a register (lea, a load of the
+    symbol's entry in the global offset table, adrp with add) makes the call
+    a call of that symbol. `hook` is then also among the symbols outside the
+    library, which the gate compares with the recorded ones.
 
     A jump through a register is the dispatch of a `switch` through a table,
     or a tail call through a pointer. clang names its tables (a label with
@@ -436,7 +515,7 @@ def scan_assembly(text, arch, functions, external, underscore, tables_are_named=
     comment = re.compile(r"//|;" if arch == "arm64" else r"#")
     edges = {name: {} for name in functions}
     result = {"edges": edges, "indirect_calls": [], "indirect_jumps": 0, "address_taken": [],
-              "seen": set()}
+              "below": {}, "seen": set()}
     current, loaded, recent = None, {}, []
 
     def symbol(token):
@@ -479,6 +558,9 @@ def scan_assembly(text, arch, functions, external, underscore, tables_are_named=
             continue
         if current is None:
             continue
+        reach = reach_below_stack_pointer(mnemonic, operands, arch)
+        if reach:
+            result["below"][current] = max(result["below"].get(current, 0), reach)
         if arch == "arm64":
             is_call = mnemonic in CALLS
             is_jump = mnemonic in JUMPS_ARM or mnemonic.startswith("b.")
@@ -493,29 +575,31 @@ def scan_assembly(text, arch, functions, external, underscore, tables_are_named=
         targets = [name for name, token in zip(named, tokens)
                    if name in functions or token in external]
         registers = [token for token in tokens if REGISTER.match(token)]
-        if indirect_call:
+        if indirect_call or indirect_jump:
             # A call through a register that was just loaded with the address
             # of a known symbol is a call of that symbol (Apple clang calls
-            # ___chkstk_darwin this way); so is a call through a memory operand
-            # that names one.
-            explained = targets or [loaded[r] for r in registers[:1] if r in loaded]
-            if not explained:
-                result["indirect_calls"].append((current, " ".join(line.split())))
-            for name in explained:
-                edges[current].setdefault(name, "call")
-            loaded = {}
-            continue
-        if indirect_jump:
-            explained = targets or [loaded[r] for r in registers[:1] if r in loaded]
-            through_table = any("JTI" in token for earlier in recent[-8:] for token in earlier) \
+            # ___chkstk_darwin this way), and so is one through the symbol's
+            # own entry in the global offset table. Through any other memory
+            # (call *hook(%rip), call *(%rax), call *16(%rax)) it is a call
+            # through a pointer that is stored there.
+            operand = operands.lstrip()[1:].lstrip()
+            if arch != "arm64" and not operand.startswith("%"):
+                explained = targets if GOT_ENTRY.search(operand) else []
+            else:
+                explained = [loaded[r] for r in registers[:1] if r in loaded]
+            through_table = indirect_jump and (
+                any("JTI" in token for earlier in recent[-8:] for token in earlier)
                 or any(token.startswith((".L", "L")) and not REGISTER.match(token)
-                       for token in TOKEN.findall(operands))
+                       for token in TOKEN.findall(operands)))
             for name in explained:
-                edges[current].setdefault(name, "jump")
-            if tables_are_named and not explained and not through_table:
-                result["indirect_calls"].append((current, " ".join(line.split())))
-            elif not explained:
-                result["indirect_jumps"] += 1
+                edges[current].setdefault(name, "call" if indirect_call else "jump")
+            if not explained:
+                for name in targets:  # what it names is still referred to
+                    edges[current].setdefault(name, "address")
+                if indirect_call or (tables_are_named and not through_table):
+                    result["indirect_calls"].append((current, " ".join(line.split())))
+                else:
+                    result["indirect_jumps"] += 1
             loaded = {}
             continue
         recent.append(TOKEN.findall(operands))
@@ -530,8 +614,16 @@ def scan_assembly(text, arch, functions, external, underscore, tables_are_named=
                 edges[current].setdefault(name, "address")
                 if name in functions:
                     result["address_taken"].append((current, name))
-                for register in registers:
-                    loaded[register] = name
+                # Only an instruction that puts the ADDRESS of the symbol into
+                # a register makes a later call through that register a call
+                # of the symbol. One that loads what is stored at the symbol
+                # (a pointer kept in a variable) does not.
+                if loads_address(mnemonic, operands, arch):
+                    for register in registers:
+                        loaded[register] = name
+                else:
+                    for register in registers:
+                        loaded.pop(register, None)
         if is_call:
             loaded = {}
         elif not targets:
@@ -620,28 +712,40 @@ def coff_stack_analysis(parsed):
         owners = sorted(by_section.get(number, []))
         for offset, index, _ in coff_relocations(parsed, section):
             target = by_index.get(index)
-            if target is None or not (target["function"] or
-                                      (not target["defined"] and target["external"])):
+            if target is None:
                 continue
             name = target["name"]
+            owner = None
+            if section["kind"] == "code":
+                for start, candidate in owners:
+                    if start <= offset:
+                        owner = candidate
+            before = data[section["offset"] + offset - 1] if offset else 0
+            before2 = data[section["offset"] + offset - 2] if offset > 1 else 0
+            # call or jmp through what is stored at a symbol (FF 15, FF 25).
+            # At __imp_name that is the import pointer of a function in a DLL;
+            # at anything else, a pointer that is kept in a variable, of the
+            # library or outside it.
+            through_memory = owner is not None and before2 == 0xFF and before in (0x15, 0x25)
+            if through_memory and not name.startswith("__imp_"):
+                result["indirect_calls"].append(
+                    (owner, f"a call or jump through the pointer stored in {stable_name(name)}"))
+            if not (target["function"] or (not target["defined"] and target["external"])):
+                continue
             if section["kind"] != "code":
                 if name in functions:
                     result["address_taken"].append(("data", name))
                 continue
-            owner = None
-            for start, candidate in owners:
-                if start <= offset:
-                    owner = candidate
             if owner is None:
                 continue
-            before = data[section["offset"] + offset - 1] if offset else 0
-            before2 = data[section["offset"] + offset - 2] if offset > 1 else 0
             if before == 0xE8:
                 kind = "call"
             elif before == 0xE9 or (before2 == 0x0F and 0x80 <= before <= 0x8F):
                 kind = "jump"
-            elif before2 == 0xFF and before in (0x15, 0x25):  # through an import pointer
+            elif through_memory and name.startswith("__imp_"):
                 kind = "call"
+            elif through_memory:
+                kind = "address"
             else:
                 kind = "address"
                 if name in functions:
@@ -706,8 +810,10 @@ def analyze_frames(members, records, assembly, family):
     frames, edges, external, problems = {}, {}, set(), []
     indirect_jumps, how = 0, {}
     notes = []
+    red_zone, below = 0, {}
     for stem, parsed in sorted(members.items()):
         arch = parsed["arch"]
+        red_zone = red_zone_bytes(parsed["format"], arch)
         defined = {without_cold_suffix(s["name"]) for s in parsed["symbols"]
                    if s["function"] and s["defined"]}
         undefined = {s["name"] for s in parsed["symbols"] if not s["defined"]}
@@ -778,6 +884,15 @@ def analyze_frames(members, records, assembly, family):
         for where, name in sorted(set(scan["address_taken"])):
             problems.append(f"{stem}: the address of {name} is taken ({where}): a call or jump "
                             "through a pointer could reach it, and the chains do not follow that")
+        # MSVC: no assembly is read, and the Windows ABI has no red zone.
+        for name, reach in sorted(scan.get("below", {}).items()):
+            below[name] = reach
+            if reach > red_zone:
+                problems.append(
+                    f"{stem}: {name} addresses memory {reach} bytes below the stack pointer, "
+                    + (f"beyond the red zone of {red_zone} bytes" if red_zone else
+                       f"and the tool knows of no red zone for {arch} {parsed['format']}")
+                    + ": no frame counts that, and the chains would not be bounds")
     exported = sorted(s["name"] for parsed in members.values() for s in parsed["symbols"]
                       if s["defined"] and s["external"] and s["function"] and s["name"] in frames)
     external = sorted(name for name in external if name not in frames)
@@ -785,16 +900,28 @@ def analyze_frames(members, records, assembly, family):
               "bounded_adjustments": sum(kind == "dynamic,bounded" for kind in how.values()),
               "edges": sum(len(targets) for targets in edges.values()),
               "indirect_jumps": indirect_jumps, "external": external, "notes": notes,
-              "all": {name: frames[name] for name in sorted(frames)}}
+              "all": {name: frames[name] for name in sorted(frames)},
+              "red_zone": red_zone, "below_stack_pointer": below}
     chains, cycles = deepest_chains(frames, edges, exported)
     problems.extend(cycles)
     largest = max(sorted(frames), key=lambda name: frames[name]) if frames else None
     result["largest"] = {"function": largest, "bytes": frames.get(largest, 0)}
     result["entry"] = {name: frames[name] for name in exported}
-    result["chain"] = {name: {"bytes": total, "path": [[step, frames[step]] for step in path]}
+    # Whichever function a path ends in may use the red zone: once per chain.
+    result["chain"] = {name: {"bytes": total + red_zone,
+                              "path": [[step, frames[step]] for step in path]}
                        for name, (total, path) in chains.items()}
     result["problems"] = problems
     return result
+
+
+RANKED_FRAMES = 16
+
+
+def ranked_frames(frames):
+    """[(function, bytes)] of the largest frames, the largest first (ties: by name)."""
+    return sorted(frames.get("all", {}).items(), key=lambda item: (-item[1], item[0]))[
+        :RANKED_FRAMES]
 
 
 # --- The public header ----------------------------------------------------------
@@ -881,9 +1008,10 @@ def is_name(token):
 def declared_names(declaration):
     """The names one declaration at namespace scope declares (see global_names)."""
     items, index = [], 0
-    while index < len(declaration):   # attributes say nothing about names
+    while index < len(declaration):   # attributes and type operators say nothing about names
         item = declaration[index]
-        if item in ("__attribute__", "__declspec", "alignas", "_Alignas", "__asm__", "asm"):
+        if item in ("__attribute__", "__declspec", "alignas", "_Alignas", "__asm__", "asm",
+                    "decltype", "__decltype", "typeof", "__typeof__", "__typeof"):
             index = skip_group_in(declaration, index + 1)
             continue
         items.append(item)
@@ -1096,6 +1224,19 @@ def instruction_set(manifest):
     return "+".join(found)
 
 
+def compiler_generation(family, version):
+    """The part of a compiler's version that belongs to the configuration.
+
+    For GCC and clang the major version: a new one is a new optimizer, and
+    the releases within one moved no frame and less than 0.1% of the code
+    (docs/budgets.md, "Compilers and their versions"). MSVC's major version
+    says nothing: it has been 19 from Visual Studio 2015 to 2026. There the
+    minor version is what changes with a toolset (19.44 is toolset 14.44),
+    so both are taken."""
+    parts = version.split(".")
+    return ".".join(parts[:2]) if family == "msvc" else parts[0]
+
+
 def configuration_of(manifest, arch):
     family = "clang-cl" if manifest["kind"] == "clang-cl" else \
         FAMILIES.get(manifest["cxx_id"], manifest["cxx_id"].lower())
@@ -1105,7 +1246,7 @@ def configuration_of(manifest, arch):
     config = manifest["config"]
     flags = " ".join((manifest["cxx_flags"] + " " +
                       manifest.get("cxx_flags_" + config.lower(), "")).split())
-    return {"key": f"{family}-{version.split('.')[0]}/{system}-{arch}/{isa}",
+    return {"key": f"{family}-{compiler_generation(family, version)}/{system}-{arch}/{isa}",
             "family": family, "version": version, "system": system, "arch": arch, "isa": isa,
             "build_type": config, "flags": flags, "sanitize": manifest.get("sanitize", "")}
 
@@ -1232,6 +1373,11 @@ def metrics_of(measurement):
     frames = measurement["frames"]
     if frames.get("available"):
         metrics["frame.largest"] = frames["largest"]["bytes"]
+        # The largest frames by rank, whichever functions have them: a frame
+        # that appears or grows where no deepest chain passes moves a rank.
+        # (The first is frame.largest.)
+        for rank, (_, size) in enumerate(ranked_frames(frames)[1:], 2):
+            metrics[f"frame.rank.{rank:02}"] = size
         for name, size in frames["entry"].items():
             metrics[f"frame.entry.{name}"] = size
         for name, chain in frames["chain"].items():
@@ -1255,6 +1401,15 @@ def applicable_notes(budgets, metric, value):
             if note["metric"] == metric and value >= note.get("at_least", 0)]
 
 
+def stable_name(symbol):
+    """A symbol as the committed file names it.
+
+    MSVC names an anonymous namespace by a hash of the path of the source
+    file (?A0x3cd068e2), which is another one in every checkout and on every
+    runner. The numbers do not depend on it; the names in the file must not."""
+    return re.sub(r"\?A0x[0-9a-f]{8}", "?A0x", symbol)
+
+
 def entry_of(budgets, measurement):
     """What to record for a measurement: the entry of its configuration."""
     configuration = measurement["configuration"]
@@ -1270,19 +1425,26 @@ def entry_of(budgets, measurement):
     if frames.get("available"):
         entry["frames_from"] = frames["source"]
         entry["functions"] = frames["functions"]
-        entry["largest_frame"] = frames["largest"]["function"]
+        entry["largest_frame"] = stable_name(frames["largest"]["function"])
+        # The functions of frame.largest and frame.rank.02 to .16, in that
+        # order. For the reader of a diff: the gate compares the numbers.
+        entry["largest_frames"] = [stable_name(name) for name, _ in ranked_frames(frames)]
         deepest = max(sorted(frames["chain"]), key=lambda name: frames["chain"][name]["bytes"])
-        entry["deepest_chain"] = {"below": deepest, "frames": frames["chain"][deepest]["path"]}
+        entry["deepest_chain"] = {
+            "below": deepest,
+            "frames": [[stable_name(step), size]
+                       for step, size in frames["chain"][deepest]["path"]],
+            "red_zone": frames.get("red_zone", 0)}
     else:
         entry["frames_not_measured"] = frames.get("reason", "")
     return entry
 
 
 def same_compiler_other_version(budgets, configuration):
-    """Keys of entries for the same compiler family and target with another major version."""
+    """Keys of entries for the same compiler family and target in another version."""
     def family_and_target(key):
         compiler, target = key.split("/", 1)
-        return re.sub(r"-\d+$", "", compiler), target
+        return re.sub(r"-[\d.]+$", "", compiler), target
 
     wanted = family_and_target(configuration["key"])
     return sorted(key for key in budgets["configurations"]
@@ -1293,13 +1455,56 @@ def thousands(number):
     return f"{number:,}"
 
 
+def names_changed(have, want, limit=8):
+    """'; 2 new (a, b); 1 gone (c)' for two lists of names."""
+    new, gone = sorted(set(have) - set(want)), sorted(set(want) - set(have))
+    return (f"; {len(new)} new" + (f" ({', '.join(new[:limit])}"
+                                   f"{', ...' if len(new) > limit else ''})" if new else "")
+            + f"; {len(gone)} gone" + (f" ({', '.join(gone[:limit])}"
+                                       f"{', ...' if len(gone) > limit else ''})" if gone else ""))
+
+
+def interface_differences(budgets, measurement):
+    """(functions, header): how the exported functions and the public header
+    of a measurement differ from the recorded ones, as sentences.
+
+    Neither depends on the compiler, the optimization level or the target:
+    the file records them once, and they are compared in every build."""
+    functions, header = [], []
+    if measurement["exported"] != budgets["exported"]:
+        extra = sorted(set(measurement["exported"]) - set(budgets["exported"]))
+        missing = sorted(set(budgets["exported"]) - set(measurement["exported"]))
+        functions.append("the exported functions are not the recorded ones"
+                         + (f"; new: {', '.join(extra)}" if extra else "")
+                         + (f"; gone: {', '.join(missing)}" if missing else ""))
+    for language, label in (("c", "C"), ("cxx", "C++")):
+        for field in ("lines", "bytes", "names", "macros"):
+            have = measurement["header"][language][field]
+            want = budgets["header"][language][field]
+            if have is None or have == want:      # None: macros this compiler cannot list
+                continue
+            if isinstance(have, list):
+                header.append(f"the header as {label}: {field} are not the recorded ones"
+                              + names_changed(have, want))
+            else:
+                header.append(f"the header as {label}: {field} {have}, recorded {want}")
+    return functions, header
+
+
 def judge(budgets, measurement, required):
-    """(verdict, lines): verdict is passed, failed or skipped."""
+    """(verdict, lines): verdict is passed, failed or skipped.
+
+    The numbers are compared in a gated build (Release, no sanitizer) whose
+    configuration has an entry. The header is compared in every build, and
+    the exported functions in every build without sanitizers."""
     configuration = measurement["configuration"]
     lines, failures = [], []
     frames = measurement["frames"]
     metrics = metrics_of(measurement)
+    gated = measurement["gated"]
     entry = budgets["configurations"].get(configuration["key"])
+    # What the numbers are compared with: nothing, in a build that is not gated.
+    compared = entry if gated else None
     lines.append(f"configuration: {configuration['key']}  ({describe(configuration)}; "
                  f"{configuration['build_type']}; flags: {configuration['flags'] or 'none'})")
     if frames.get("available"):
@@ -1313,12 +1518,21 @@ def judge(budgets, measurement, required):
                          "a bounded amount that the number includes")
         for note in frames.get("notes", []):
             lines.append("  " + note)
+        below = frames.get("below_stack_pointer", {})
+        if frames.get("red_zone"):
+            lines.append(
+                f"red zone: the ABI of this target lets a function use {frames['red_zone']} "
+                "bytes below the stack pointer without moving it. No frame counts them; every "
+                f"chain does, once. {len(below)} functions of this build are seen to use them"
+                + (f", up to {max(below.values())} bytes" if below else "") + ".")
     else:
         lines.append(f"frames: not measured: {frames.get('reason', '')}")
     lines.append("")
     width = max(len(metric) for metric in metrics) + 2
-    lines.append(f"{'':{width}}{'measured':>10}{'floor':>10}{'budget':>10}")
-    recorded = entry["metrics"] if entry else {}
+    lines.append(f"{'':{width}}{'measured':>10}"
+                 + (f"{'floor':>10}{'budget':>10}" if compared else ""))
+    recorded = compared["metrics"] if compared else {}
+    notes = []
     for metric, value in metrics.items():
         row = f"{metric:{width}}{thousands(value):>10}"
         if metric in recorded:
@@ -1336,79 +1550,87 @@ def judge(budgets, measurement, required):
                     f"{thousands(limits['floor'])} (recorded: {thousands(limits['recorded'])}): "
                     "an improvement, which the budget has to follow so that it cannot hide "
                     "the next regression")
-        elif entry:
+            # A note belongs to the number that was recorded, not to whatever
+            # this build measures: a regression must not be printed as noted.
+            for note in applicable_notes(budgets, metric, limits["recorded"]):
+                row += f"  [{note['mark']}]"
+                if note not in notes:
+                    notes.append(note)
+        elif compared:
             row += "  NO BUDGET"
             failures.append(f"{metric} has no budget in the entry of this configuration")
-        for note in applicable_notes(budgets, metric, value):
-            row += f"  [{note['mark']}]"
         lines.append(row)
     for metric in recorded:
         if metric not in metrics:
             failures.append(f"{metric} has a budget and was not measured")
-    notes = [note for metric, value in metrics.items()
-             for note in applicable_notes(budgets, metric, value)]
     for note in notes:
         lines.append(f"[{note['mark']}] {note['text']}")
     lines.append("")
-    # What must be exactly as recorded, whatever the configuration.
-    if measurement["exported"] != budgets["exported"]:
-        extra = sorted(set(measurement["exported"]) - set(budgets["exported"]))
-        missing = sorted(set(budgets["exported"]) - set(measurement["exported"]))
-        failures.append("the exported functions are not the recorded ones"
-                        + (f"; new: {', '.join(extra)}" if extra else "")
-                        + (f"; gone: {', '.join(missing)}" if missing else ""))
-    else:
+    # What does not depend on the configuration, and is compared in every
+    # build: the header, and the exported functions unless a sanitizer may
+    # have added its own.
+    functions, header = interface_differences(budgets, measurement)
+    interface = header + ([] if configuration["sanitize"] else functions)
+    if not functions:
         lines.append(f"exported functions: {len(measurement['exported'])}, the recorded ones")
-    if entry is not None and measurement["exported_data"] != entry["exported_objects"]:
-        failures.append("the external objects the archive defines are not the recorded ones: "
-                        f"{', '.join(measurement['exported_data']) or 'none'}, recorded "
-                        f"{', '.join(entry['exported_objects']) or 'none'}")
-    elif measurement["exported_data"]:
-        lines.append("external objects, as recorded: " + ", ".join(measurement["exported_data"]))
-    header, wanted = measurement["header"], budgets["header"]
-    for language in ("c", "cxx"):
-        for field in ("lines", "bytes", "names", "macros"):
-            have, want = header[language][field], wanted[language][field]
-            if have is None and field == "macros":
-                lines.append(f"header as {language}: macros not listed by this compiler")
-            elif have != want and isinstance(have, list):
-                new, gone = sorted(set(have) - set(want)), sorted(set(want) - set(have))
-                failures.append(
-                    f"the header as {'C' if language == 'c' else 'C++'}: {field} are not the "
-                    f"recorded ones; {len(new)} new" + (f" ({', '.join(new[:8])}"
-                                                        f"{', ...' if len(new) > 8 else ''})"
-                                                        if new else "")
-                    + f"; {len(gone)} gone" + (f" ({', '.join(gone[:8])})" if gone else ""))
-            elif have != want:
-                failures.append(f"the header as {'C' if language == 'c' else 'C++'}: {field} "
-                                f"{have}, recorded {want}")
-        lines.append(f"header as {'C' if language == 'c' else 'C++'}: "
-                     f"{header[language]['lines']} lines, {header[language]['bytes']} bytes, "
-                     f"{len(header[language]['names'])} names in the global namespace")
-    for problem in frames.get("problems", []):
-        failures.append(problem)
+    for language, label in (("c", "C"), ("cxx", "C++")):
+        text = measurement["header"][language]
+        lines.append(f"header as {label}: {text['lines']} lines, {text['bytes']} bytes, "
+                     f"{len(text['names'])} names in the global namespace"
+                     + ("" if text["macros"] is not None else
+                        "; its macros are not listed by this compiler"))
+    # What belongs to the entry of the configuration.
+    if compared is not None:
+        if measurement["exported_data"] != compared["exported_objects"]:
+            failures.append("the external objects the archive defines are not the recorded "
+                            f"ones: {', '.join(measurement['exported_data']) or 'none'}, "
+                            f"recorded {', '.join(compared['exported_objects']) or 'none'}")
+        elif measurement["exported_data"]:
+            lines.append("external objects, as recorded: "
+                         + ", ".join(measurement["exported_data"]))
+        if frames.get("available") and frames["external"] != compared["calls_out_of_the_library"]:
+            failures.append(
+                "the symbols outside the library that its code refers to are not the recorded "
+                "ones" + names_changed(frames["external"], compared["calls_out_of_the_library"])
+                + ": what a function outside the library takes from the stack is in no chain, "
+                "and a pointer kept in a variable outside the library can be called through")
+    findings = failures + (functions if configuration["sanitize"] else []) + \
+        list(frames.get("problems", []))
     lines.append("")
-    if not measurement["gated"]:
-        lines.append("NOT GATED: " + measurement["not_gated_reason"] + ". The numbers above "
-                     "are those of this build and are compared with nothing.")
-        return "skipped", lines
-    if entry is None:
-        others = same_compiler_other_version(budgets, configuration)
-        message = f"no budget is recorded for the configuration {configuration['key']}."
-        if others:
-            message += (f" One is recorded for {', '.join(others)}: the same compiler and "
-                        "target with another major version. If the compiler of this machine "
-                        "or of the hosted image was updated, this is that update and nothing "
-                        "in the library: record the new compiler's numbers "
-                        f"({RECORD_COMMAND} --run <CI run>, or with a build directory) in a "
-                        "pull request of its own, and remove the old entry with --drop.")
-        lines.extend("finding: " + failure for failure in failures)
+    if not gated or entry is None:
+        if not gated:
+            reason = ("NOT GATED: " + measurement["not_gated_reason"] + ". The numbers above "
+                      "are those of this build and are compared with nothing.")
+        else:
+            others = same_compiler_other_version(budgets, configuration)
+            reason = f"no budget is recorded for the configuration {configuration['key']}."
+            if others:
+                reason += (f" One is recorded for {', '.join(others)}: the same compiler and "
+                           "target in another version. If the compiler of this machine or of "
+                           "the hosted image was updated, this is that update and nothing in "
+                           "the library: record the new compiler's numbers "
+                           f"({RECORD_COMMAND} --run <CI run>, or with a build directory) in a "
+                           "pull request of its own, and remove the old entry with --drop.")
+        lines.extend("finding, not compared in this build: " + finding for finding in findings)
+        if interface:
+            lines.append(f"FAILED: {len(interface)} finding(s) about the header or the "
+                         "exported functions, which are compared in every build")
+            lines.extend("  - " + finding for finding in interface)
+            lines.append(("" if not gated else "Also: ") + reason)
+            lines.append(f"If the interface is meant to change: `{RECORD_COMMAND} "
+                         "--accept-interface` with a Release build or a CI run "
+                         "(CONTRIBUTING.md, docs/budgets.md).")
+            return "failed", lines
+        if not gated:
+            lines.append(reason)
+            return "skipped", lines
         if required:
-            lines.append("FAILED: " + message + f" ({REQUIRED_VARIABLE} is set: a Release "
+            lines.append("FAILED: " + reason + f" ({REQUIRED_VARIABLE} is set: a Release "
                          "build without a budget is a failure here.)")
             return "failed", lines
-        lines.append("SKIPPED: " + message)
+        lines.append("SKIPPED: " + reason)
         return "skipped", lines
+    failures = failures + interface + list(frames.get("problems", []))
     if failures:
         lines.append(f"FAILED: {len(failures)} finding(s)")
         lines.extend("  - " + failure for failure in failures)
@@ -1425,8 +1647,9 @@ def judge(budgets, measurement, required):
             "A number that moves is a decision. If it is meant to move: "
             f"`{RECORD_COMMAND} <build directory>` for the compilers at hand and "
             f"`{RECORD_COMMAND} --run <CI run>` for those of the CI rewrite tools/budgets.json "
-            "and docs/budgets.md; the pull request says which numbers moved and why "
-            "(CONTRIBUTING.md, docs/budgets.md).")
+            "and docs/budgets.md (with --accept-interface if the header or the exported "
+            "functions are meant to change); the pull request says which numbers moved and "
+            "why (CONTRIBUTING.md, docs/budgets.md).")
         return "failed", lines
     lines.append("PASSED: every number is between its floor and its budget")
     return "passed", lines
@@ -1554,29 +1777,61 @@ def command_record(options):
             shutil.rmtree(temporary, ignore_errors=True)
     if not measurements and not options.drop:
         raise Problem("nothing to record: give build directories, measurement files or --run")
-    recorded, status = set(), 0
+    recorded, status, accepted_from, moved = set(), 0, None, False
+    # The exported functions and the header are one record for every
+    # configuration. With --accept-interface they are taken from the first
+    # measurement that can be recorded; every measurement must then agree
+    # with them, as it must agree with the recorded ones without the option.
+    for source, measurement in measurements:
+        if measurement.get("schema") != SCHEMA:
+            # Its numbers may mean something else: schema 1 had no red zone in a chain.
+            print(f"NOT RECORDED: {source}: measured by another version of this tool (schema "
+                  f"{measurement.get('schema')}, this is {SCHEMA}): build and measure again, "
+                  "or take a CI run of the tree as it is now")
+            status = 1
+    measurements = [(source, measurement) for source, measurement in measurements
+                    if measurement.get("schema") == SCHEMA]
+    if options.accept_interface:
+        for source, measurement in measurements:
+            if not measurement["gated"] or measurement["frames"].get("problems"):
+                continue
+            functions, header = interface_differences(budgets, measurement)
+            budgets["exported"] = measurement["exported"]
+            for language in ("c", "cxx"):
+                for field, value in measurement["header"][language].items():
+                    if value is not None:
+                        budgets["header"][language][field] = value
+            accepted_from = source
+            print(f"interface, as measured in {source}:"
+                  + ("" if functions + header else " the recorded one"))
+            for difference in functions + header:
+                print("    " + difference)
+            break
     for source, measurement in measurements:
         key = measurement["configuration"]["key"]
         if not measurement["gated"]:
             print(f"not recorded: {source}: {key}: {measurement['not_gated_reason']}")
             continue
         problems = list(measurement["frames"].get("problems", []))
-        if measurement["exported"] != budgets["exported"] and not options.accept_interface:
-            problems.append("the exported functions are not the recorded ones (" +
-                            ", ".join(measurement["exported"]) + "): --accept-interface records "
-                            "them and the header")
+        functions, header = interface_differences(budgets, measurement)
+        if functions + header:
+            # Refused, so that the gate is not left failing on an interface
+            # that nobody accepted.
+            problems += functions + header
+            problems.append(
+                "the exported functions and the header are recorded once, for every "
+                "configuration: " + (
+                    f"this measurement differs from the interface taken from {accepted_from}"
+                    if accepted_from is not None else
+                    f"if they are meant to change, `{RECORD_COMMAND} --accept-interface` "
+                    "records them as measured (give every configuration's measurement in "
+                    "the same command)"))
         if problems:
             print(f"NOT RECORDED: {source}: {key}:")
             for problem in problems:
                 print("  - " + problem)
             status = 1
             continue
-        if options.accept_interface:
-            budgets["exported"] = measurement["exported"]
-            for language in ("c", "cxx"):
-                for field, value in measurement["header"][language].items():
-                    if value is not None:
-                        budgets["header"][language][field] = value
         entry = entry_of(budgets, measurement)
         if key in recorded and budgets["configurations"][key]["metrics"] != entry["metrics"]:
             print(f"NOT RECORDED: {source}: a second measurement of {key} with other numbers "
@@ -1586,13 +1841,23 @@ def command_record(options):
         old = budgets["configurations"].get(key)
         budgets["configurations"][key] = entry
         recorded.add(key)
-        moved = [f"{metric} {old['metrics'][metric]['recorded']:,} -> {limits['recorded']:,}"
-                 for metric, limits in entry["metrics"].items()
-                 if old and metric in old["metrics"]
-                 and old["metrics"][metric]["recorded"] != limits["recorded"]]
-        print(f"recorded: {key}" + ("" if old else " (new)")
-              + ("".join("\n    " + line for line in moved) if moved else
-                 ("" if not old else ": the recorded numbers are unchanged")))
+        if old is None:
+            print(f"recorded: {key} (new)")
+            continue
+        changes = [f"{metric} {old['metrics'][metric]['recorded']:,} -> {limits['recorded']:,}"
+                   for metric, limits in entry["metrics"].items()
+                   if metric in old["metrics"]
+                   and old["metrics"][metric]["recorded"] != limits["recorded"]]
+        moved = moved or bool(changes)
+        changes += [f"{metric} {limits['recorded']:,} (new)"
+                    for metric, limits in entry["metrics"].items() if metric not in old["metrics"]]
+        changes += [f"{metric} (gone)" for metric in old["metrics"] if metric not in entry["metrics"]]
+        fields = sorted(field for field in set(entry) | set(old)
+                        if field != "metrics" and entry.get(field) != old.get(field))
+        if fields:
+            changes.append("besides the numbers: " + ", ".join(fields))
+        print(f"recorded: {key}" + ("".join("\n    " + line for line in changes) if changes
+                                    else ": the entry is unchanged"))
     for key in options.drop or []:
         if budgets["configurations"].pop(key, None) is None:
             raise Problem(f"--drop {key}: no such entry")
@@ -1600,6 +1865,10 @@ def command_record(options):
     kept = sorted(set(budgets["configurations"]) - recorded)
     if kept:
         print("kept as they were (no measurement given): " + ", ".join(kept))
+        if moved:
+            print("  Numbers moved in what was recorded. If the library changed, the entries "
+                  "that were kept are out of date: measure them as well, or remove them "
+                  "(--drop) if no CI leg has that compiler.")
     save_budgets(budgets, options.budgets)
     if options.budgets == BUDGET_FILE:
         import budgets_report

@@ -28,9 +28,10 @@ by `tools/budgets.py`:
 |---|---|---|
 | code | the bytes of the executable sections of each member of the archive, and of both together | the section headers of the archive's members; the tool reads `ar` archives, ELF, Mach-O and COFF itself |
 | frame of a function | the bytes of stack the function takes for itself, with the return address that a call pushes on x86 | the compiler: clang's `-fstack-usage`, GCC's `-fcallgraph-info=su`; with MSVC the unwind information of the object |
-| largest frame | the largest of them | |
+| largest frames | the sixteen largest of them, by rank, whichever functions have them; the first is "the largest frame" | |
 | own frame of an exported function | what every call of that function pays, whatever decides it | |
-| deepest chain below an exported function | the largest sum of frames over all paths of the call graph that start at the function: an upper bound on the stack the library itself needs for one call | the call graph is read from the compiler's assembly output (GCC, clang) or from the relocations of the code (MSVC) |
+| deepest chain below an exported function | the largest sum of frames over all paths of the call graph that start at the function, plus the red zone where the ABI has one: an upper bound on the stack the library itself needs for one call | the call graph is read from the compiler's assembly output (GCC, clang) or from the relocations of the code (MSVC) |
+| symbols outside the library | the functions and objects that the library's code refers to and does not define: what it calls in the C library | the same reading of the assembly or the relocations |
 | header | a translation unit that includes only `<shewchuk/predicates.h>`, preprocessed as C and as C++: lines, bytes, the names it declares in the global namespace, the macros it defines | the compiler's preprocessor, with the flags of the build |
 | exported symbols | the external symbols the archive defines | the symbol tables of the members |
 
@@ -60,18 +61,49 @@ pointer in its body by an amount known at compile time (arguments pushed on
 bound for the whole; that bound is the number used. A frame with no bound,
 as an `alloca` gives, fails the gate.
 
+**What a frame does not count: the red zone.** On x86-64 the System V ABI
+(Linux, macOS) lets a function use the 128 bytes below the stack pointer
+without moving it, and a function that calls nothing keeps its locals
+there. Neither compiler counts that, and no prologue shows it: with clang,
+`shewchuk_fp_environment()` has a frame of 8 bytes, the return address, and
+stores the control register 4 bytes below the stack pointer; one tier of the
+integer stage has a frame of 896 bytes and writes 128 bytes below it. So a
+frame on such a target is what the function moves the stack pointer by, and
+**every chain there has 128 bytes added, once**: whichever function a path
+ends in may use them. That is the ABI's limit, not what was seen. The tool
+also reads the assembly for memory addressed below the stack pointer
+(`-24(%rsp)`), prints how many functions do it and how far, and fails if one
+reaches beyond 128 bytes. A build with frame pointers reaches the red zone
+through `%rbp`, which this reading does not see; the 128 bytes do not depend
+on it. The Windows x64 ABI has no red zone, nor has 32-bit x86, and GCC and
+clang use none on arm64. There the same reading must find no function that
+addresses memory below the stack pointer, or the gate fails: the frames
+would understate. With MSVC no assembly is read.
+
+One more thing a frame of clang's does not count, on a target without an
+entry: for x86-64 macOS Apple clang saves a register around the call of the
+stack probe (`pushq %rax` … `popq %rax`), so for one instruction the stack
+pointer of such a function is 8 bytes below its frame. The chains are bounds
+all the same: no call into the library is made at that instruction, and the
+128 bytes of the red zone are more.
+
 **What a chain is, and when it is a bound.** The call graph has an edge
 wherever the code of one function names another function: a call, a jump (a
 tail call, counted like a call although the caller's frame is gone by then),
 or anything else. The chain below a function is the path with the largest
-sum of frames. Not every path of the graph is a path a call can take (the
-tier dispatch of the integer stage takes one branch, not all), so the number
-is an upper bound and can be well above what any input reaches. It is a
-bound at all only if the library has no recursion, makes no call through a
-pointer and takes the address of none of its functions. The tool checks all
-three, and each fails the gate. (A call through a register that was loaded
-with the address of a named symbol in the same block counts as a call of
-that symbol: Apple clang calls its stack probe `___chkstk_darwin` that way.)
+sum of frames, plus the red zone. Not every path of the graph is a path a
+call can take (the tier dispatch of the integer stage takes one branch, not
+all), so the number is an upper bound and can be well above what any input
+reaches. It is a bound at all only if the library has no recursion, makes no
+call through a pointer and takes the address of none of its functions. The
+tool looks for all three, and each fails the gate. What it takes for a call
+through a pointer: a call through a register, unless the instructions before
+it in the same block put the address of a named symbol into that register
+(Apple clang calls its stack probe `___chkstk_darwin` that way); and a call
+through memory, unless the memory is the entry of a named symbol in the
+global offset table. So a call through a pointer that is kept in a variable
+(`call *hook(%rip)`, or a load of what is stored at `hook` and a call
+through the register) is one, whether the variable is the library's or not.
 
 A tail call through a pointer is a jump through a register in the assembly,
 and so is the dispatch of a `switch` through a table. clang names its tables
@@ -85,9 +117,11 @@ compiler measured.
 **What a chain leaves out.** The functions of the C library that the code
 calls: `memset` or `bzero`, the stack probes (`__chkstk`,
 `___chkstk_darwin`), the stack-protector's failure path. Their frames are
-not known and not counted; the table lists them per configuration. Signal
-handlers and whatever else the platform puts on a thread's stack are not
-the library's.
+not known and not counted. The table lists them per configuration, and the
+gate requires the list to be the recorded one: a call of `malloc` or of
+anything else outside the library that was not there before fails, because
+its stack is in no chain. Signal handlers and whatever else the platform
+puts on a thread's stack are not the library's.
 
 **MSVC** has no option that reports frames. Its static analysis has a
 warning for functions with large locals (C6262, `/analyze:stacksize`), which
@@ -100,9 +134,14 @@ records of each function, summed) and adds the return address; a function
 without unwind information is a leaf that allocates nothing. The calls come
 from the relocations of the code sections: one behind a `call` or `jmp`
 opcode is a call or a jump, any other reference to a function takes its
-address. A call through a register has no relocation, so with MSVC the tool
-cannot see one; it does see every function of the library whose address is
-taken, which is what such a call would need to reach the library's own code.
+address. A call through what is stored at a symbol (`call QWORD PTR hook`)
+has a relocation and is reported as a call through a pointer, unless the
+symbol is the import pointer of a function in a DLL (`__imp_…`). A call
+through a register has no relocation, so with MSVC the tool cannot see one;
+it does see every function of the library whose address is taken, which is
+what such a call would need to reach the library's own code, and the load
+of a pointer from a variable outside the library names that variable, which
+is then among the symbols outside the library.
 
 **The header.** The lines counted are those that are not empty, and the
 bytes are theirs with every run of white space as one space, so that the
@@ -123,10 +162,12 @@ first if the header ever included another, and they are deterministic.
 
 `library.budgets` measures the build it runs in and compares the result
 with the entry of its configuration in `tools/budgets.json`. A configuration
-is a compiler family with its major version, an operating system with an
+is a compiler family with its version, an operating system with an
 architecture, and the instruction set the build's flags select, for example
-`gcc-15/linux-x86-64/baseline`. Each number of an entry is the value that
-was recorded, a budget and a floor:
+`gcc-15/linux-x86-64/baseline`. The version is the major version; of MSVC,
+whose major version has been 19 from Visual Studio 2015 to 2026, it is
+major and minor (`msvc-19.52`), which is what changes with a toolset. Each
+number of an entry is the value that was recorded, a budget and a floor:
 
 - the test fails if the number is **above its budget**;
 - it fails if the number is **below its floor**: an improvement, which the
@@ -134,31 +175,48 @@ was recorded, a budget and a floor:
   the same size;
 - the exported functions, the names the header declares and its macros must
   be **exactly** the recorded ones, and so must the header's lines and
-  bytes, and the external objects the archive defines (none, except one
-  with MSVC, [below](#what-each-budget-is-for));
+  bytes, the external objects the archive defines (none, except one with
+  MSVC, [below](#what-each-budget-is-for)), and the symbols outside the
+  library that its code refers to;
 - recursion, a call through a pointer, a function whose address is taken, a
-  frame without a bound (an `alloca`), a function without a record: each
-  fails, because a chain would no longer be a bound.
+  frame without a bound (an `alloca`), a function without a record, memory
+  addressed below the stack pointer where the tool knows of no red zone:
+  each fails, because a chain would no longer be a bound.
 
 Budget and floor are the recorded value plus and minus the tolerance of the
 file's `policy`: 2% for code, at least 64 bytes; 2% for a frame or a chain,
 at least 16 bytes. The tolerance is what lets a compiler update of a runner
-image pass ([below](#compilers-and-their-versions)); a pull request that
-adds a tier, an exported function or a frame is far outside it.
+image pass ([below](#compilers-and-their-versions)). Inside it nothing is
+asked: code that grows by 1%, or the largest frame by 4 KB, passes. So "a
+budget follows an improvement" holds for changes beyond the tolerance, and
+a number can creep by less than that from one recording to the next;
+`record` prints every number that moved, and the diff of the file shows it.
+A tier or an exported function is far outside the tolerance. A new frame
+is seen where it changes the frame of an exported function, a deepest
+chain, or one of the sixteen largest frames: the ranks are there because a
+function that is on no deepest chain could otherwise grow by the difference
+to the deepest one, about 190 KB below `insphere` with GCC, without moving
+a number. What remains unseen is a frame smaller than the sixteenth largest
+(about 0.8 to 1.3 KB today) on no deepest chain.
 
-What is not compared:
+What is compared in which build:
 
-- **Any build that is not Release, and any sanitizer build.** The test
-  prints the numbers of that build, says that they are compared with
-  nothing, and reports itself as skipped. (`-O2` and `-O0` builds have other
-  code and other frames. The budgets are those of the configuration that the
-  benchmarks measure and the README describes.)
+- **The header in every build, the exported functions in every build
+  without sanitizers.** Neither depends on the compiler or on its flags, and
+  the file records them once. A header that declares another name fails the
+  test in a Debug build as in a Release build.
+- **The numbers in a Release build without sanitizers whose configuration
+  has an entry.** Any other build prints its numbers, says that they are
+  compared with nothing, and the test reports itself as skipped, unless the
+  header or the exported functions failed it. (`-O2` and `-O0` builds have
+  other code and other frames. The budgets are those of the configuration
+  that the benchmarks measure and the README describes.)
 - **A Release build whose configuration has no entry**: a compiler nobody
   recorded. Skipped, with the numbers printed. If the environment variable
   `SHEWCHUK_BUDGETS_REQUIRED` is set, as it is for every job of the CI
   workflow, this is a failure instead: there every Release leg has an entry,
-  and a leg without one means that the image got another major version of
-  its compiler. The message then names the entry of the old version and says
+  and a leg without one means that the image got another version of its
+  compiler. The message then names the entry of the old version and says
   what to do.
 
 When the gate fails and the compiler's version is not the one the entry was
@@ -169,15 +227,29 @@ these numbers, and a pull request that touches neither `src/` nor
 Three more tests belong to it. `negative_control.budgets` runs the same
 measurement on a library in miniature (`tests/budgets/control.cpp`) built
 with the library's flags, whose frames and calls are known by construction:
-a frame of 100,000 bytes, a function that takes nothing from the stack, the
-chain below an entry, a call through a pointer, an address taken, a
-recursion. Each must be found, and the gate must fail against budgets that
-are too small, too large, for other symbols or for another header. It runs
-on every leg, so what the tool reads of each compiler's output is checked
-against something known there. `budgets.tool` runs the readers and the
-rules on made-up input. `budgets.report` checks the generated parts of this
-page and of [building.md](building.md) against the files, and that every
-floor and budget of `tools/budgets.json` is what its policy gives.
+a frame of 100,000 bytes, a function that takes nothing from the stack, a
+function that calls nothing and has 48 bytes of locals (in the red zone
+where there is one: its frame must then be the return address alone, the
+tool must see it reach below the stack pointer, and its chain must count
+the 128 bytes; on every other target no function may be seen to reach below
+the stack pointer), the chain below an entry, a call through a pointer in a
+register, one through a pointer kept in a variable of the library and one
+through a pointer kept in a variable outside it, a call of a function that
+is defined nowhere, an address taken, a recursion. Each must be found, and
+the gate must fail against budgets that are too small, too large, for other
+symbols or for another header, and on a frame that grows where no chain
+passes. It runs on every leg, so what the tool reads of each compiler's
+output is checked against something known there. `budgets.tool` runs the
+readers and the rules on made-up input. `budgets.report` checks the
+generated parts of this page and of [building.md](building.md) against the
+files, and that every floor and budget of `tools/budgets.json` is what its
+policy gives.
+
+The mutation table ([mutation.md](mutation.md)) runs the quick tier on every
+mutant and leaves `library.budgets` out. A mutant whose code or frames have
+another size would fail it, which is not a test that saw a wrong result:
+`var.operand.copied`, a mutant that is correct and copies an operand, moves
+the chain below `orient2d` from 3,504 to 4,128 bytes with Apple clang.
 
 ## The numbers of today
 
@@ -195,8 +267,6 @@ Code, in bytes of the executable sections, and the largest frame of any function
 | `clang-21/linux-x86-64/avx2+fma` | clang 21.1.8 | 224,859 | 60 | 224,919 | 214,032 [#50] | `shewchuk_insphere` | `memset` |
 | `gcc-15/linux-x86-64/avx2+fma` | GCC 15.2.0 | 321,088 | 113 | 321,201 | 213,792 [#50] | `insphereadapt` | `__stack_chk_fail` |
 | `apple-clang-21/darwin-arm64/baseline` | Apple clang 21.0.0 | 151,620 | 76 | 151,696 | 213,952 [#50] | `shewchuk_insphere` | `__chkstk_darwin`, `__stack_chk_fail`, `__stack_chk_guard`, `bzero` |
-| `clang-22/darwin-arm64/baseline` | clang 22.1.5 | 151,192 | 72 | 151,264 | 213,952 [#50] | `shewchuk_insphere` | `__stack_chk_fail`, `__stack_chk_guard`, `bzero` |
-| `gcc-16/darwin-arm64/baseline` | GCC 16.2.0 | 191,416 | 68 | 191,484 | 213,840 [#50] | `insphereadapt` | `memset` |
 | `msvc-19/windows-x86-64/baseline` | MSVC 19.52.37029 | 302,282 | 155 | 302,437 | 137,488 [#50] | `insphereexact` | `__chkstk`, `__security_check_cookie`, `__security_cookie`, `memcpy`, `memset` |
 | `msvc-19/windows-x86-64/avx2` | MSVC 19.52.37029 | 308,851 | 156 | 309,007 | 137,472 [#50] | `insphereexact` | `__chkstk`, `__security_check_cookie`, `__security_cookie`, `memcpy`, `memset` |
 | `msvc-19/windows-x86-64/baseline+fp-strict` | MSVC 19.52.37029 | 304,425 | 155 | 304,580 | 137,360 [#50] | `insphereexact` | `__chkstk`, `__security_check_cookie`, `__security_cookie`, `fabs`, `memcpy`, `memset` |
@@ -214,8 +284,6 @@ The frame each exported function sets up itself, in bytes: what every call pays,
 | `clang-21/linux-x86-64/avx2+fma` | 8 | 56 | 16 | 214,032 [#89] | 16 | 8 | 16 | 24 | 16 |
 | `gcc-15/linux-x86-64/avx2+fma` | 32 | 56 | 80 | 128 | 16 | 8 | 16 | 24 | 32 |
 | `apple-clang-21/darwin-arm64/baseline` | 0 | 0 | 16 | 213,952 [#89] | 16 | 0 | 16 | 0 | 16 |
-| `clang-22/darwin-arm64/baseline` | 0 | 0 | 16 | 213,952 [#89] | 16 | 0 | 16 | 0 | 16 |
-| `gcc-16/darwin-arm64/baseline` | 0 | 0 | 16 | 176 | 16 | 0 | 16 | 0 | 16 |
 | `msvc-19/windows-x86-64/baseline` | 8 | 224 | 48 | 448 | 64 | 80 | 96 | 224 | 48 |
 | `msvc-19/windows-x86-64/avx2` | 8 | 240 | 48 | 512 | 64 | 80 | 112 | 256 | 48 |
 | `msvc-19/windows-x86-64/baseline+fp-strict` | 8 | 256 | 48 | 368 | 64 | 160 | 160 | 256 | 48 |
@@ -233,11 +301,30 @@ The deepest chain of frames below each exported function, its own frame included
 | `clang-21/linux-x86-64/avx2+fma` | 8 | 26,424 | 26,440 | 233,832 | 233,848 | 3,784 | 3,792 | 7,968 | 7,984 |
 | `gcc-15/linux-x86-64/avx2+fma` | 32 | 26,256 | 26,280 | 213,960 | 213,976 | 4,264 | 4,272 | 8,784 | 8,792 |
 | `apple-clang-21/darwin-arm64/baseline` | 0 | 26,320 | 26,336 | 233,568 | 233,584 | 3,504 | 3,520 | 7,648 | 7,664 |
-| `clang-22/darwin-arm64/baseline` | 0 | 26,384 | 26,400 | 233,568 | 233,584 | 3,504 | 3,520 | 7,648 | 7,664 |
-| `gcc-16/darwin-arm64/baseline` | 0 | 26,096 | 26,112 | 214,016 | 214,032 | 3,584 | 3,600 | 8,000 | 8,016 |
 | `msvc-19/windows-x86-64/baseline` | 8 | 22,128 | 22,176 | 164,240 | 164,304 | 4,208 | 4,224 | 8,192 | 8,240 |
 | `msvc-19/windows-x86-64/avx2` | 8 | 22,176 | 22,224 | 164,240 | 164,304 | 4,160 | 4,192 | 8,224 | 8,272 |
 | `msvc-19/windows-x86-64/baseline+fp-strict` | 8 | 22,240 | 22,288 | 164,032 | 164,096 | 4,256 | 4,256 | 8,224 | 8,272 |
+
+The 16 largest frames of each configuration by rank, in bytes, whichever functions have them. The gate holds each rank, so a frame that appears or grows anywhere in the library moves a number, also where no deepest chain passes.
+
+| configuration | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 |
+|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| `clang-18/linux-arm64/baseline` | 214,160 [#50] | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured |
+| `gcc-13/linux-arm64/baseline` | 213,872 [#50] | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured |
+| `clang-21/linux-x86-32/baseline` | 214,080 [#50] | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured |
+| `gcc-15/linux-x86-32/baseline` | 213,808 [#50] | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured |
+| `clang-21/linux-x86-64/baseline` | 214,032 [#50] | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured |
+| `gcc-15/linux-x86-64/baseline` | 213,744 [#50] | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured |
+| `clang-21/linux-x86-64/avx2+fma` | 214,032 [#50] | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured |
+| `gcc-15/linux-x86-64/avx2+fma` | 213,792 [#50] | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured |
+| `apple-clang-21/darwin-arm64/baseline` | 213,952 [#50] | 26,240 | 17,296 | 10,272 | 6,560 | 4,624 | 2,768 | 2,592 | 2,080 | 2,080 | 1,232 | 1,072 | 992 | 960 | 944 | 768 |
+| `msvc-19/windows-x86-64/baseline` | 137,488 [#50] | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured |
+| `msvc-19/windows-x86-64/avx2` | 137,472 [#50] | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured |
+| `msvc-19/windows-x86-64/baseline+fp-strict` | 137,360 [#50] | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured |
+
+The functions that have them, in that order:
+
+- `apple-clang-21/darwin-arm64/baseline`: `shewchuk_insphere`, `incircleadapt`, `integer_stage::wide_insphere`, `integer_stage::wide_incircle`, `integer_stage::wide_orient3d`, `orient3dadapt`, `integer_stage::wide_orient2d`, `integer_stage::Tier<5>::insphere`, `integer_stage::Tier<4>::insphere`, `integer_stage::insphere`, `integer_stage::OutOfLine<5>::incircle`, `integer_stage::incircle`, `integer_stage::OutOfLine<4>::incircle`, `integer_stage::orient3d`, `integer_stage::OutOfLine<5>::orient3d`, `integer_stage::Tier<2>::insphere`
 
 - **[#89]** Not an accepted budget: the state of today, recorded so that it is seen and cannot grow unnoticed. With clang the exact stage of 1996 is inlined into shewchuk_insphere(), which therefore sets up this frame on every call, also on the calls its first filter decides. Issue #89 puts that stage out of line; the pull request that does it records the new number and removes this note.
 - **[#50]** The frame of the exact stage of insphere as the 1996 code has it (its expansions are local arrays). Recorded as the state of today: issue #50 is about these frames, and the experiment of issue #81 would delete the stage.
@@ -253,8 +340,6 @@ The deepest chain of each configuration, frame by frame:
 - `clang-21/linux-x86-64/avx2+fma`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 214,032 → `insphere_guard_failed` 16 → `integer_stage::insphere` 80 → `integer_stage::insphere` 2,304 → `integer_stage::beyond_tier_3_insphere` 8 → `integer_stage::wide_insphere` 17,312 → `integer_stage::mul_limbs` 80; together 233,848
 - `gcc-15/linux-x86-64/avx2+fma`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 128 → `insphereadapt` 213,792 → `fast_expansion_sum_zeroelim` 40; together 213,976
 - `apple-clang-21/darwin-arm64/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 213,952 → `insphere_guard_failed` 32 → `integer_stage::insphere` 144 → `integer_stage::insphere` 2,080 → `integer_stage::beyond_tier_3_insphere` 0 → `integer_stage::wide_insphere` 17,296 → `integer_stage::mul_limbs` 64; together 233,584
-- `clang-22/darwin-arm64/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 213,952 → `insphere_guard_failed` 32 → `integer_stage::insphere` 144 → `integer_stage::insphere` 2,096 → `integer_stage::beyond_tier_3_insphere` 0 → `integer_stage::wide_insphere` 17,280 → `integer_stage::mul_limbs` 64; together 233,584
-- `gcc-16/darwin-arm64/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 176 → `insphereadapt` 213,840 → `scale_expansion_zeroelim` 0; together 214,032
 - `msvc-19/windows-x86-64/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 64 → `shewchuk_insphere` 448 → `insphereadapt` 26,192 → `insphereexact` 137,488 → `scale_expansion_zeroelim` 112; together 164,304
 - `msvc-19/windows-x86-64/avx2`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 64 → `shewchuk_insphere` 512 → `insphereadapt` 26,128 → `insphereexact` 137,472 → `scale_expansion_zeroelim` 128; together 164,304
 - `msvc-19/windows-x86-64/baseline+fp-strict`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 64 → `shewchuk_insphere` 368 → `insphereadapt` 26,192 → `insphereexact` 137,360 → `scale_expansion_zeroelim` 112; together 164,096
@@ -300,6 +385,18 @@ What stood out when these numbers were first recorded (3 December 2026):
   are local arrays (issue #50).
 - **The largest frame.** The one function to look at first when a chain is
   too deep.
+- **The sixteen largest frames, by rank.** A chain is the deepest path of a
+  graph, and most calls take a shallower one: with GCC the deepest path below
+  `insphere` is the exact stage of 1996 with its 214 KB, and the integer
+  stage, which decides the near-degenerate calls, is a path of about 20 KB.
+  A frame of 64 KB added to that path changes the stack such calls really
+  take and no chain. It changes the second largest frame. The ranks carry no
+  names, so that a function that is renamed, split or inlined moves a number
+  only if a frame moved.
+- **The symbols outside the library.** What the library calls there
+  (`memset`, a stack probe) takes stack that no chain counts, and the
+  library promises to allocate nothing. A new name in that list is a
+  decision.
 - **The header.** That including it stays free: no other header, no names
   besides the exported functions and the namespace `shewchuk`, no macros
   besides its own.
@@ -369,6 +466,8 @@ From one run of a workflow on GitHub-hosted runners (run 47044773536, 3 December
 | `linux-x86-64/baseline` | clang 21.1.8 | ubuntu-26.04 | 207,381 | 214,032 | 214,032 | 3,784 | 7,944 | 26,424 | 233,696 |
 
 Two versions of one major release, on one target: GCC 13.3.0 and 13.4.0: code 310,717 and 310,973, every frame and chain the same; GCC 14.2.0 and 14.3.0: code 301,661 and 301,725, every frame and chain the same; clang 18.1.3 and 18.1.8: code 210,181 and 210,181, every frame and chain the same. The largest difference in code is 0.08%.
+
+The chains of this table are sums of frames, as the tool computed them when the experiment ran. The tables of today add the 128 bytes of the red zone to the chains of the x86-64 configurations outside Windows; these rows are without them. What the table is for, the difference between two versions, is the same either way.
 <!-- budgets-versions:end -->
 
 What it shows, and what the gate makes of it:
@@ -386,7 +485,16 @@ What it shows, and what the gate makes of it:
   configuration: an image that gets a new one has no entry, and where
   budgets are required the test fails with a message that names the entry
   of the old version and says that this is a compiler update. The entry is
-  then recorded for the new version in a pull request of its own.
+  then recorded for the new version in a pull request of its own. The legs
+  build on `ubuntu-latest`, `macos-latest` and `windows-latest`, so this
+  happens without a commit to the repository, and until that pull request
+  is merged every pull request has those legs red. That is the price of a
+  gate that an image update cannot switch off.
+- **MSVC** was not part of the experiment: the image has one. Its major
+  version says nothing (19 since 2015), so the configuration has the minor
+  version too, which is the toolset (19.44 is toolset 14.44). Every new
+  toolset of the image is then a configuration without an entry, with the
+  message above. How much a toolset moves the numbers is not known.
 - **Another compiler** is another library: GCC's code for x86-64 is half as
   large again as clang's, and the frame `shewchuk_insphere()` sets up is
   214 KB with every clang from 16 to 22 and 128 to 288 bytes with every GCC.
@@ -442,24 +550,44 @@ python3 tools/budgets.py record --run <id of a CI run of the pull request>
 ```
 
 `record` rewrites the entries it has a measurement for, keeps the others and
-says which, and regenerates the tables of this page and of
-[building.md](building.md). It refuses a build that is not Release, a
-measurement with one of the findings above, two legs of one configuration
-with different numbers, and, without `--accept-interface`, a change of the
-exported functions or of the header. `--drop <configuration>` removes an
-entry, for a compiler version that no leg has any more.
+says which, prints every number that moved, and regenerates the tables of
+this page and of [building.md](building.md). It refuses a build that is not
+Release, a measurement with one of the findings above, a measurement made by
+another version of the tool, two legs of one configuration with different
+numbers, and a measurement whose exported functions or header are not the
+recorded ones. If those are meant to change, `--accept-interface` records
+them as the first measurement has them, and every other measurement of the
+command must agree with it. `--drop <configuration>` removes an entry, for
+a compiler version that no leg has any more.
 
 The order for a pull request that changes the library: push; the legs whose
 numbers left their window fail and print the numbers; `record --run` with
-that run, `record` for the local compilers; commit the file and the pages;
-say in the pull request which numbers moved, by how much and why. Entries of
-configurations that no CI leg has (GCC 16 and LLVM 22 on the development
-machine) are only as current as the last time someone built with them.
+that run; commit the file and the pages; say in the pull request which
+numbers moved, by how much and why.
+
+**Every entry of the file is the configuration of a CI leg**, so every entry
+is held on every pull request and `record --run` rewrites all of them. A
+developer can record an entry for another compiler (`record <build
+directory>`) to have the gate at hand, but an entry that no leg has is only
+as current as its last recording, and the first change of the library whose
+author does not have that compiler leaves it wrong: with it committed, the
+test would fail on `main` for whoever has that compiler. `record` says so
+when numbers moved and it kept an entry it had no measurement for. The
+numbers of GCC 16 and LLVM 22 on the development machine were recorded in
+the first version of this page and were removed for that reason; there the
+test reports itself as skipped and prints its numbers.
 
 A note in the file (`notes`) marks a recorded number that is not an accepted
 budget, like the 214 KB of `shewchuk_insphere()` with clang. `budgets.report`
 fails when a note applies to no recorded number any more, so the pull
-request that removes the frame removes the note.
+request that removes the frame removes the note. A note is printed where the
+number it belongs to is recorded, not where a build happens to measure such
+a number.
+
+`budgets.report` also fails when the committed benchmark results change,
+because [the table of the most expensive calls](#the-most-expensive-call-that-was-measured)
+is made from `bench/results`: a pull request that commits new measurements
+runs `python3 tools/budgets.py report` as it runs `tools/readme_chart.py`.
 
 ## What the gate does not see
 
@@ -472,6 +600,22 @@ request that removes the frame removes the note.
 - **Link-time changes.** The numbers are those of the archive. A linker that
   drops unused functions or folds identical ones gives a program less code
   than the archive has.
-- **Calls through pointers with MSVC**, as said above, and the frames of the
-  C library's functions everywhere.
-- **Time.** Not the time of a call and not the time to compile.
+- **A change inside the tolerance**, and a number that creeps by less than
+  the tolerance from one recording to the next. Only the diff of the file
+  shows the second.
+- **A frame smaller than the sixteenth largest that is on no deepest
+  chain.** The sixteenth is between 768 and 1,824 bytes in the
+  configurations of today.
+- **A number edited by hand together with its floor and its budget.** The
+  file does not say who wrote it. The leg of that configuration fails if the
+  measured number is outside the edited window, and the diff shows the
+  edit; nothing else does.
+- **Calls through a register with MSVC**, as said above, and the frames of
+  the C library's functions everywhere.
+- **The red zone as it is used.** A chain on x86-64 has the 128 bytes the
+  ABI allows, whether a function uses 4 of them or all.
+- **Time.** Not the time of a call and not the time to compile. Issue #24
+  also asks for the worst-case latency of each predicate: it is not here.
+  [What was measured](#the-most-expensive-call-that-was-measured) is the
+  most expensive workload of the standard suite, which is not the worst
+  case, and the worst case has not been timed.
