@@ -81,9 +81,10 @@ functions of that name) or its macro, and the text of the lines or of the
 condition, without comments and with white space collapsed. Where that text
 stands more than once in the function, "occurrence" says which one is meant
 (1 for the first). An edit elsewhere in the file, also of an equal line in
-another function, leaves an entry valid; an edit of the line itself, or of
-the declaration, makes the entry one that names nothing, and `verify` (the
-test coverage.list, in every build) fails: it looks for the text of an item
+another function, leaves an entry valid; an edit of the line itself, of the
+name of the function or, where the item has a "signature", of the
+declaration makes the entry one that names nothing, and `verify` (the test
+coverage.list, in every build) fails: it looks for the text of an item
 between the braces of the function the item names, which it finds in the
 text of the file without a compiler.
 

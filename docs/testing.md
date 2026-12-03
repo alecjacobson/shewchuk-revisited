@@ -1852,10 +1852,11 @@ CI it is the leg `linux clang coverage`, which takes about three minutes;
   and they are not part of the gate.
 - **The functions that the compiler makes no code for.** clang writes
   counters for the functions it makes code for, and a record without counts
-  for a plain function that it does not emit. For a function template or a
-  member of a class template that nothing instantiates, and for a lambda
-  that nothing calls, it writes neither: llvm-cov has no count for their
-  lines and does not know that they exist. So the script finds the function
+  for a plain function that it does not emit. For a function template that
+  nothing instantiates, for a member of a class template that no code needs
+  (also a copy constructor whose every copy the compiler leaves out) and for
+  a lambda that nothing calls, it writes neither: llvm-cov has no count for
+  their lines and does not know that they exist. So the script finds the function
   bodies itself, in the tokens clang reads for the compile command of each
   object (`-Xclang -dump-tokens`: what the preprocessor keeps, with the
   macros expanded), and a body without a record of llvm-cov is an item of
@@ -1904,11 +1905,12 @@ of the lines or of the condition, without comments and with white space
 collapsed. Where that text stands more than once in the function,
 `"occurrence"` says which one is meant. So an edit elsewhere in the file
 leaves every entry valid, also the edit of an equal line in another
-function. An edit of a listed line, or of the declaration of its function,
-leaves an entry that names nothing: `coverage.list` fails in every leg,
-without a compiler, and says which entry. It looks for the text of an item
-between the braces of the function that the item names; it finds that
-function in the text of the file, in every branch of every `#if`.
+function. An edit of a listed line or condition, of the name of its
+function or, where the entry has a `"signature"`, of the declaration leaves
+an entry that names nothing: `coverage.list` fails in every leg, without a
+compiler, and says which entry. It looks for the text of an item between
+the braces of the function that the item names; it finds that function in
+the text of the file, in every branch of every `#if`.
 
 An entry has an id, a category, a reason and one or more items; an entry
 with `"platforms"` holds on those platforms only. The categories:
@@ -2074,9 +2076,10 @@ entry holds on both.
   forms it knows are those of `tools/test_coverage_gate.py`. The functions
   that one macro writes count as one function, as the instantiations of a
   template do.
-- **Outcomes, not combinations, and not per instantiation.** Every listed
-  condition has been true and false somewhere; which combinations occurred
-  together is not measured (clang's MC/DC mode is not used). An outcome that
+- **Outcomes, not combinations, and not per instantiation.** A condition
+  that is evaluated and has no item on the list has been true and false
+  somewhere; which combinations occurred together is not measured (clang's
+  MC/DC mode is not used). An outcome that
   one instantiation of a template, or one use of a macro, never has while
   another has it is not an item: the result file of a run lists those
   (`in_one_instantiation_or_expansion_only`), and their number can grow
@@ -2094,8 +2097,9 @@ entry holds on both.
   right is for a reader to check against the code and the proofs; the gate
   only guarantees that the entry fails as soon as a test contradicts it.
 - **`coverage.list` compares text.** A mutant of `tools/mutants.json` that
-  edits a listed line or condition fails it, which says nothing about the
-  mutant.
+  edits a listed line, condition or declaration fails it, which says nothing
+  about the mutant. The mutation harness therefore leaves the tests
+  `coverage.*` out of the tier it runs.
 
 ## Sanitizers
 

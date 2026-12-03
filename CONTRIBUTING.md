@@ -146,9 +146,10 @@ execute, and fails unless they are exactly the items of that list
   that was removed or changed and was the only one to reach something;
 - an entry of the list whose code is executed fails it: the entry goes;
 - an entry names its code by the text of the source, inside the function it
-  names. After an edit of a listed line, or of the declaration of its
-  function, the entry names the new text; `coverage.list` checks that in
-  every leg, without a compiler.
+  names. After an edit of a listed line or condition, or of the name of its
+  function (of its declaration, where the entry has a `"signature"`), the
+  entry names the new text; `coverage.list` checks that in every leg,
+  without a compiler.
 
 `python3 tools/coverage_gate.py run --build <coverage tree> --update` writes
 the list as the measurement has it, with a new entry for each new item. A new
