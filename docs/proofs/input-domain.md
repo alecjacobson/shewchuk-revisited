@@ -694,8 +694,9 @@ lifted coordinate at or beyond 2^(2j - 1), and true wherever the header
 says it is. That ties the code that applies the guard at run time, which no
 `static_assert` evaluates, to the statement that the proof is about, as
 `tests/width.h` does for the domain and the tiers. Every mutant of a
-floor, of a power of D or of the limit for the coordinates fails it, the
-lowered floors of the table above included, and so do the two mutants that
+floor of these three guards, of a power of D or of the limit for the
+coordinates fails it, the lowered floors of the three guards in the table
+above included, and so do the two mutants that
 allow the coordinates one binade more than the theorem does, for which
 nobody has an input of a predicate ([mutation.md](../mutation.md)). The
 test restates the floors and the powers; like the counts, that pins them

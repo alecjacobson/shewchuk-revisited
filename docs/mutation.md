@@ -487,7 +487,8 @@ is regenerated.
   coordinates one binade more than the proof does pass every test that calls
   a predicate, in the quick tier and in the deep tier, and the fuzzer did
   not find them either. What kills them, and the other three, and every
-  mutant of a floor or of a power of D, is a test of the guard on its own.
+  mutant of a floor or of a power of D of the three guards, is a test of the
+  guard on its own.
   `library.filter_guard` calls `holds()` and `holds_for_squares()` directly,
   for every exponent an error bound can have and for values on both sides of
   the limit, and compares what they return with step 2 of Theorem 1, stated
@@ -498,7 +499,10 @@ is regenerated.
   theorem needs the coordinate below 2^-1, and `holds_for_squares()` is true
   for 2^-683 and a lifted coordinate of 2^-1. That test fails for 24
   of the 34 mutants of this group, and for four of them it is the only
-  one. It compares the code with the statement of the proof and restates the
+  one. (The ten for which it passes are about the window of `orient2d`,
+  which is applied in `src/predicates.cpp`, about the coordinates that
+  `orient3d` hands to its guard, and two constants of the derivation.) It
+  compares the code with the statement of the proof and restates the
   floors and the powers of D; whether that statement is enough is the
   proof's matter, and no input is known on which a guard between the two
   returns a wrong sign.
