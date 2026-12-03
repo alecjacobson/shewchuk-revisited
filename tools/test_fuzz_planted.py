@@ -108,15 +108,16 @@ class PlantedList(unittest.TestCase):
         # after a change to the library is noticed here, not on a runner.
         with open(os.path.join(ROOT, fuzz_planted.PLANTED_FILE), encoding="utf-8") as file:
             own = json.load(file)["planted"]
-        self.assertEqual(len(own), 6)
+        self.assertGreaterEqual(len(own), 6)
 
         def read(file):
             return mutation.read_text(os.path.join(ROOT, file))
 
         for entry in own:
             mutated = mutation.mutate(entry, read)
-            self.assertEqual(list(mutated), ["src/predicates.cpp"], entry["id"])
-            self.assertNotEqual(mutated["src/predicates.cpp"], read("src/predicates.cpp"))
+            self.assertTrue(mutated, entry["id"])
+            for file, text in mutated.items():
+                self.assertNotEqual(text, read(file), entry["id"])
 
     def lists(self, planted):
         scratch = tempfile.TemporaryDirectory()
@@ -167,10 +168,28 @@ class RequiredViolation(unittest.TestCase):
             self.record("route-gate-only", True, 0, "NO SEED TAKES THE ROUTE: insphere, C"),
             self.record("sanitizer", True, 0, "ERROR: AddressSanitizer: stack-buffer-overflow"),
             self.record("undefined", True, 0, "integer_stage.h:1:2: runtime error: shift"),
+            # Seeds violated the property, then a sanitizer stopped the replay
+            # before it had counted them (what `wide.32-limbs` does).
+            self.record("violation-then-sanitizer", True, 0, "ROUTE NOT ALLOWED for this input"),
+            self.record("unknown-stop", True, 0, "stopped without a message that is known"),
+            self.record("corpus-too-large", True, 0,
+                        "THE SEED CORPUS IS TOO LARGE: at most 256 files and 102400 bytes"),
             {"id": "not-built", "error": "does not compile: x"},
         ]
         self.assertEqual(fuzz_planted.unseen_by_the_seeds(records),
-                         ["passes", "route-gate-only", "not-built"])
+                         ["passes", "route-gate-only", "unknown-stop", "corpus-too-large",
+                          "not-built"])
+
+    def test_the_messages_about_the_corpus_are_the_ones_of_the_replay(self):
+        # unseen_by_the_seeds() tells them by how they begin: the driver must
+        # still print them that way.
+        with open(os.path.join(ROOT, "tests", "fuzz", "fuzz_replay.cpp"), encoding="utf-8") as file:
+            driver = file.read()
+        for message in ("NO SEED TAKES THE ROUTE", "NO SEED on which", "NO SEED that the guard",
+                        "NO SEED of any predicate", "NO SEED NEEDS", "NOT IN NORMAL FORM",
+                        "THE SAME CALL AS ANOTHER SEED", "THE SEED CORPUS IS TOO LARGE"):
+            self.assertIn('"' + message, driver)
+            self.assertTrue(message.startswith(fuzz_planted.ABOUT_THE_CORPUS), message)
 
 
 if __name__ == "__main__":

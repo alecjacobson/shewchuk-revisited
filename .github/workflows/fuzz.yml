@@ -81,8 +81,7 @@ jobs:
     name: fuzz ${{ matrix.sanitize }}, from ${{ matrix.start }}
     runs-on: ubuntu-latest
     # The fuzzing itself stops after `minutes`, and the step that does it has
-    # a limit of its own, after which the steps behind it still run: this one
-    # is for a job that hangs elsewhere.
+    # a limit of its own: this one is for a job that hangs elsewhere.
     timeout-minutes: 150
     strategy:
       fail-fast: false
@@ -129,7 +128,9 @@ jobs:
         run: build/tests/fuzz/fuzz_replay --seeds tests/fuzz/corpus
       - name: Fuzz
         # 120 minutes at most, and the time the processes need to end. A step
-        # that this stops has failed, and the steps below run.
+        # that its limit stops has failed, and the steps below are marked
+        # `if: always()`, which GitHub documents to run after a failed step.
+        # (That has not been tried here: no run of this file has hung.)
         timeout-minutes: 135
         run: |
           processes=$(nproc)

@@ -88,8 +88,9 @@ Tests of the library (`src/predicates.cpp`):
 | `negative_control.no_fma_vector` | the other half counts exactly six fused multiply-adds in an object written to contain six, all in vector forms (`tests/fma_vector.c`: `fmla` and `fmls` on two lanes, by element and scalar by element on arm64; `vfmadd..pd`, `vfmsub..pd`, `vfnmadd..pd`, `vfnmsub..pd` on x86). These are the forms a contracted build of the library's two-lane code would have, a disassembler does not write them the way it writes the scalar ones (`fmla.2d` for a Mach-O object), and `negative_control.no_fma` is caught by its scalar ones alone. With MSVC it is the only control that reads `dumpbin`'s disassembly |
 | `mutation.table` | the published mutation table ([mutation.md](mutation.md)) is what `tools/mutation.py report` makes of the committed results, both name exactly the mutants of `tools/mutants.json`, and each mutant has the edits it was run with. It does not run the mutants, and it does not check that they still apply to the source (`tools/mutation.py verify` does): see [What the suite notices](#what-the-suite-notices-and-what-it-cannot) |
 | `mutation.harness` | the mutation harness itself (`tools/test_mutation.py`; not registered on Windows or without git): it refuses a work directory that it did not make, the repository and everything that contains it; a test run that one of its caps cut off is an error and never "killed"; a test that ctest stopped at its time limit is not counted as failed; `merge` and `report` refuse such results and results of mutants whose edits changed; SIGTERM also stops the build it waits for. It builds nothing of the project |
-| `fuzz.seed_corpus` | every checked-in seed of the fuzz target (`tests/fuzz/corpus`, 196 calls) holds the property of the fuzz target, in this build and without a fuzzing engine: the exact sign from both forms of the predicate, the same double from the test-only and the portable build, a route the proofs allow, every trusted filter evaluation within its error bound, NaN and `SHEWCHUK_SIGN_NOT_FINITE` for a coordinate that is not finite. The seeds are bit patterns (no generator and no C library call lies between the file and the call), no two are the same call, and together they take every route of every predicate: the first test, the recheck, stages B, Bx, C and D, each fast integer tier inside and outside the floating-point domain, the wide tier with its smallest and its largest number of limbs (and each of the 28 numbers for some predicate); and for every predicate there are calls that the guard of the first test stopped, among them calls on which that test had passed a wrong sign. Prints the route table. See [Fuzzing](#fuzzing) |
-| `negative_control.fuzz_property` | the value half of that property (a finite value with the exact sign) IS violated by the pristine 1996 code on the same seeds: it must return a wrong sign on at least 5 of them and a value that is not finite on at least 5 (it does on 24 and on 32 of the 196) |
+| `fuzz.seed_corpus` | every checked-in seed of the fuzz target (`tests/fuzz/corpus`, 202 calls) holds the property of the fuzz target, in this build and without a fuzzing engine: the exact sign from both forms of the predicate, the same double from the test-only and the portable build, a route the proofs allow, every trusted filter evaluation within its error bound, NaN and `SHEWCHUK_SIGN_NOT_FINITE` for a coordinate that is not finite. The seeds are bit patterns (no generator and no C library call lies between the file and the call), no two are the same call, and together they take every route of every predicate: the first test, the recheck, stages B, Bx, C and D, each fast integer tier inside and outside the floating-point domain, and the wide tier with its smallest and its largest number of limbs, 6 and 33. Of the 26 numbers of limbs between those two, every second one (7, 9, ..., 31) must have a seed of some predicate; the other 13 need none, and eight of them have none. For every predicate there are calls that the guard of the first test stopped, among them calls on which that test had passed a wrong sign; for every recorded filter a seed needs at least a fixed share of the error bound; and the corpus has at most 256 files and 100 KB. Prints the route table and how much of that limit is used. See [Fuzzing](#fuzzing) |
+| `negative_control.fuzz_property` | the value half of that property (a finite value with the exact sign) IS violated by the pristine 1996 code on the same seeds: it must return a wrong sign on at least 5 of them and a value that is not finite on at least 5 (it does on 24 and on 32 of the 202) |
+| `fuzz.planted_tool` | the script that plants defects for the fuzzer, itself (`tools/test_fuzz_planted.py`; not registered on Windows or without git): `tools/fuzz_planted.py` refuses as its work directory the repository, everything that contains it and a directory inside it that git does not ignore; every defect of its own list (`tools/fuzz_planted.json`) is found exactly once in the source as it is, so that a change to the library that such a defect no longer applies to is noticed; an id names one defect of that list and `tools/mutants.json` together; and a replay that fails only because a required route has lost its seed is not counted as a seed that shows the defect. It builds nothing and runs no fuzzer: see [Planted defects](#planted-defects) |
 
 Tests of third-party code ([comparators.md](comparators.md)), registered with
 `-DSHEWCHUK_BUILD_COMPARATORS=ON` (`comparator.gmp_rational` whenever GMP is
@@ -611,7 +612,9 @@ doubles. There the test compares the test-only build, bit for bit, with the
   `fuzz_case.*`: the mapping from bytes to a call, and the mutator.
   `fuzz_property.*`: the property and the route table. `fuzz_predicates.cpp`:
   the libFuzzer target. `fuzz_replay.cpp`: the plain driver. `corpus/`: the
-  seeds. `tools/fuzz_planted.py`: the timing of planted defects.
+  seeds. `tools/fuzz_planted.py`: the timing of planted defects, with
+  `tools/fuzz_planted.json`, the defects it can plant that are not mutants
+  of `tools/mutants.json`, and its own test, `tools/test_fuzz_planted.py`.
 
 ## Fuzzing
 
@@ -735,7 +738,8 @@ predicates. A second part of the table counts the calls that the guard of
 the first test stopped, and those among them on which that test had passed
 a wrong sign.
 
-From an empty corpus the fuzzer takes every route within seconds. On hosted
+From an empty corpus the fuzzer takes every route within a minute, in most
+processes within seconds. On hosted
 runners (x86-64, clang 21, a pull-request run of 60 seconds per process) each
 of the 12 processes that started from nothing had taken all 186 routes after
 3 to 17 seconds. Per group of routes, the seconds until the last route of
@@ -759,10 +763,15 @@ coordinates that are still inside the floating-point domain. In a run of 30
 minutes per process the 12 processes from nothing had every route after 2 to
 17 seconds, and in an earlier one, before the mutator drew exponents for
 that route, after 3 to 63: after 10 minutes there is nothing left to reach.
-On the development machine (LLVM 22,
-arm64, one process at background priority, about 900 executions per second)
-a run of 60 seconds had all 186 routes after 59 seconds, a run of 5 minutes
-after 24 seconds.
+Those runs all had the same twelve engine seeds
+([On hosted runners](#on-hosted-runners)), so that they are one sample of
+twelve processes and not several. In three later runs with seeds of their
+own (36 processes from nothing, of 1, 2 and 30 minutes) every route had been
+taken after 1.3 to 43.6 seconds, and the last one was again the recheck of
+`orient3d` or of `incircle`. On the development machine (LLVM 22, arm64, one
+process at background priority, about 900 executions per second) a run of
+60 seconds had all 186 routes after 59 seconds, a run of 5 minutes after 24
+seconds.
 
 No route of the table is one that the fuzzer does not reach. What it never
 executes was looked for with source coverage (LLVM's, `fuzz_replay` over
@@ -784,7 +793,7 @@ both).
 
 ### The seed corpus
 
-`tests/fuzz/corpus` holds 196 seeds, 15,756 bytes in all. 177 of them are
+`tests/fuzz/corpus` holds 202 seeds, 16,322 bytes in all. 177 of them are
 chosen by `fuzz_replay --select` from the corpora of hosted runs, each
 minimized by the engine (`-merge=1`):
 
@@ -801,33 +810,49 @@ minimized by the engine (`-merge=1`):
 - per filter, the call that needs the largest share of the filter's error
   bound.
 
-The other 19 are findings: calls on which the fuzzer stopped when a defect
-was planted that the 177 do not show ([Planted defects](#planted-defects)).
-A finding of the fuzzer in the library itself would be added in the same
-way.
+The other 25 are there for defects that the 177 do not show
+([Planted defects](#planted-defects)): 19 calls on which the fuzzer stopped
+when a mutant of `tools/mutants.json` was planted (`...-found-on-...`), and
+six calls that were searched for, one for each error bound that the property
+sees only through a wrong sign (`...-wrong-estimate-in-b`, `-in-c`;
+[below](#the-error-bounds-that-have-no-record)).
+
+A finding of the fuzzer in the library itself is added in the same way. The
+message of a violated property ends with the call as the bytes of its normal
+form, in hexadecimal, and those bytes are the seed:
+`echo <the bytes> | xxd -r -p > tests/fuzz/corpus/<predicate>-found-on-<what>`.
+(`fuzz_replay --select` is not the way: it chooses among the files that hold
+the property. The file `crash-<hash>` that the engine writes is the same
+call, but not always in normal form.) The replay accepts at most 256 files
+and 100 KB, and prints how much of that is used: with 202 files and 16 KB
+there is room for some fifty more seeds before `MAX_SEEDS` in
+`tests/fuzz/fuzz_replay.cpp` has to be raised, which is then a decision and
+not an accident. The corpus is meant to stay at about 200 files.
 
 Each file is in normal form and is named after its predicate and what it was
 chosen for. The seeds are one call per route, not a cover of the library's
-branches. By LLVM's source coverage they execute 1,904 of the 2,097 lines
-with code of `src/predicates.cpp`, and the minimized corpora of the hosted
-runs 2,033 (the rest is code of the build without the integer stage, which
-the property does not call, compile-time and test-only code, and the five
-returns above). What the seeds leave out are branches inside the stages D of
-1996, which the corpus of the differential tests takes in every build.
+branches. By LLVM's source coverage the first 196 of them (measured before
+the six for the later error bounds were added) execute 1,904 of the 2,097
+lines with code of `src/predicates.cpp`, and the minimized corpora of the
+hosted runs 2,033 (the rest is code of the build without the integer stage,
+which the property does not call, compile-time and test-only code, and the
+five returns above). What the seeds leave out are branches inside the stages
+D of 1996, which the corpus of the differential tests takes in every build.
 
 `fuzz.seed_corpus` (`fuzz_replay --seeds`) runs every seed through the
 property in every build of the CI (GCC, clang, Apple clang and MSVC; x86-64,
 32-bit x86 and arm64; the sanitizer builds) and requires what the table at
-the top says; it takes a few hundredths of a second (0.2 seconds under
-ThreadSanitizer). This is also the regression corpus of the suite: a finding
-of the fuzzer becomes a seed, and a route that is added to the library
-needs one. `negative_control.fuzz_property` gives the
-value half of the property the 1996 code on the same seeds, and requires
-that it is caught.
+the top says; it takes a few hundredths of a second, and 0.2 to 0.3 seconds
+in the sanitizer builds and on macOS. This is also the regression corpus of
+the suite: a finding of the fuzzer becomes a seed, and a route that is added
+to the library needs one. `negative_control.fuzz_property` gives the value
+half of the property the 1996 code on the same seeds, and requires that it
+is caught.
 
 What the seeds add to a fuzzing run is small: a process that starts from
-them has every route after 2 to 4 seconds, one that starts from nothing
-after 2 to 17. What they add to the suite is the replay: the routes outside
+them has every route after 1 to 8 seconds, one that starts from nothing
+after 1 to 44 (36 processes each, in the three runs with seeds of their
+own). What they add to the suite is the replay: the routes outside
 the floating-point domain, the calls that the guard stops and the calls
 closest to the error bounds, in every build, without an engine. How close
 the seeds come to each bound, as the largest share of its error bound that a
@@ -851,13 +876,38 @@ of at least 0.99, 0.999, 0.54, 0.84, 0.75 and 0.56), so a filter whose bound
 is smaller than that share of the true one fails `fuzz.seed_corpus`, and one
 that is smaller by less passes it.
 
+Two things to know about these six requirements.
+
+Four of the six calls are not near-degenerate. For the first filters of
+`orient3d`, `incircle` and `insphere` and for stage C of `orient2d` the
+estimate is 2^49 to 2^51 times its error bound, and the filter certifies by
+that margin. What comes close to the bound there is the rounding error of
+the estimate (for `insphere` 0.63 of the bound: about 10 ε of the permanent
+against the constant's 16 ε), which is what the constant is derived from. So
+`FILTER UNSOUND` on one of these seeds says that the bound no longer covers
+the error of the estimate; it does not say that the library returned a wrong
+sign on that call, and it did not. (The two for the first test and for stage
+B of `orient2d` are near-degenerate: there the estimate is as large as the
+bound.)
+
+Each requirement rests on one seed and on the arithmetic of its filter as it
+is now: without `incircle-closest-to-the-bound-of-a` the seeds get to 0.26
+of that bound, not 0.75. A change to the order of the operations of a filter
+changes its rounding errors, and the seed found for the old order may then
+need less than the required share. `fuzz.seed_corpus` then fails although
+nothing is wrong, and says what to do: fuzz again, take the new
+`...-closest-to-the-bound-of-...` file that `fuzz_replay --select` writes,
+and set `REQUIRED_SHARE` in `tests/fuzz/fuzz_replay.cpp` to what it reaches.
+
 ### Planted defects
 
 `tools/fuzz_planted.py` applies mutants of `tools/mutants.json` to a copy of
 the tree, one at a time, replays the seeds and runs the fuzzer three times
 from an empty corpus and three times from the seeds, for at most 60 seconds
 each (the workflow `Fuzz, planted defects`; a build with AddressSanitizer
-and UndefinedBehaviorSanitizer on a hosted runner). The four kinds of
+and UndefinedBehaviorSanitizer on a hosted runner). The three runs of a
+start have the engine seeds 1, 2 and 3 for every defect: the timings can be
+repeated, and they are three samples, not more. The four kinds of
 defect that a pull request is asked to plant, with the medians over the
 three runs from an empty corpus:
 
@@ -890,7 +940,14 @@ guard floors and requests of the integer stage that only change which route
 a seed takes. The other way round, the fuzzer found more than 20 mutants
 that the seeds as `--select` had chosen them did not show; the calls on
 which it stopped are the 19 seeds that were then added, and with them the
-replay fails on every mutant that a fuzzing run found.
+replay fails on every mutant of the list that a fuzzing run found. That is a
+statement about the 156 mutants of the list, and the list has none of the
+error bounds behind the first filter of `orient3d`, `incircle` and
+`insphere`: see [the next section](#the-error-bounds-that-have-no-record).
+(These numbers are of the corpus as it was then, 195 and 196 seeds. With the
+202 seeds of now the replay alone was run again over all 156: it fails on
+the same 135 and passes on the same 21, and 27 mutants are shown by one to
+seven seeds more than before, none by fewer.)
 
 Six of the 17 mutants that no other test of the quick tier kills
 ([mutation.md](mutation.md), "Mutants the tests do not kill") are found:
@@ -912,35 +969,156 @@ on an exact tie (`cmp.orient2d.A.strict`, `.B.strict`, `.C.strict`,
 and `guard.limit.squares.one-binade`. Other tests kill the first four of
 those; the two guard limits are held by the proof alone.
 
+### The error bounds that have no record
+
+The test-only build records the estimate and the error bound of stage A of
+every predicate and of stages B and C of `orient2d`, and the property checks
+each of those evaluations against the exact determinant. Stages B and C of
+`orient3d`, `incircle` and `insphere` have no such record
+(`src/test_hooks.h`), and `tools/mutants.json` has no mutant of their six
+bounds. For these six filters the property sees a bound that is too small
+only through a wrong sign: on a call whose estimate in that stage has the
+wrong sign and is still above the bound that is too small.
+
+A review of the fuzz target planted them, each bound divided by 1024. They
+are now the list `tools/fuzz_planted.json` (`bound.<predicate>.B.1024th` and
+`.C.1024th`), which `tools/fuzz_planted.py` takes next to the mutants. With
+the 196 seeds of that time the replay **passed** for the three bounds of
+stage C; for the three of stage B it failed only because seeds of a required
+route were now decided one stage earlier, and no seed violated the property.
+The fuzzer finds all six, each in every run (a hosted runner, medians of
+three runs from an empty corpus; the replay is of the 202 seeds of now):
+
+| planted defect | replay of the seeds | fuzzer from nothing |
+|---|---|---|
+| `bound.orient3d.B.1024th` | fails on 1 seed, wrong sign | every run; 5,590 executions, 1.4 s |
+| `bound.incircle.B.1024th` | fails on 2 seeds, wrong sign | every run; 10,465 executions, 2.5 s |
+| `bound.insphere.B.1024th` | fails on 2 seeds, wrong sign | every run; 5,673 executions, 1.0 s |
+| `bound.orient3d.C.1024th` | fails on 1 seed, wrong sign | every run; 2,437 executions, 0.5 s |
+| `bound.incircle.C.1024th` | fails on 1 seed, wrong sign | every run; 45,833 executions, 11.2 s |
+| `bound.insphere.C.1024th` | fails on 1 seed, wrong sign | every run; 6,356 executions, 1.5 s |
+
+The corpus now has a seed for each of the six
+(`<predicate>-wrong-estimate-in-b`, `-in-c`): a call on which the estimate
+of that stage has the wrong sign and is as large a share of its error bound
+as a search found. A build in which the bound is smaller than that share of
+the true one returns a wrong sign on the seed:
+
+| filter | the estimate of the seed has the wrong sign and is this share of the bound | the replay fails if the bound is too small by a factor of |
+|---|--:|--:|
+| `orient3d` B | 0.480 | 2.1 or more |
+| `incircle` B | 0.226 | 4.5 or more |
+| `insphere` B | 0.189 | 5.3 or more |
+| `orient3d` C | 0.086 | 11.6 or more |
+| `incircle` C | 0.051 | 19.5 or more |
+| `insphere` C | 0.049 | 20.5 or more |
+
+(Measured on the development machine in a copy of the library whose six
+bounds take a factor at run time, by bisection of the factor.) A bound that
+is half of the true one passes for each of the six. How close a wrong-signed
+estimate can come to these bounds at all is not known here: the numbers are
+where the search stood after four processes of 280 seconds.
+
+The fuzz target as it is checked in cannot make that search: it has no
+record of these estimates, and so no feature that leads the engine towards
+them. It finds a wrong sign for a bound divided by 1024 within 12 seconds (the
+table above), and, in single runs on the development machine from the 196
+seeds: for a bound divided by 16, in stage B after 5,289 to 13,838 calls and
+in stage C of `orient3d` after 181,458, not in stage C of `incircle` and
+`insphere` within 150 seconds; for a bound divided by 4, in stage B of
+`orient3d` after 217,901 calls, and not in stage B of the other two or in
+stage C of `orient3d` within 200 seconds; for half a bound in stage B,
+nothing within 150 seconds. The six seeds come from a copy of the
+tree, not in the repository, in which the test-only build records the six
+estimates as well and the target marks, as a feature, the share of its bound
+that a wrong-signed estimate is (2.1 million executions; the patch is in the
+pull request that added the seeds, #101).
+
+Nothing in the quick tier can require these six seeds, because what they
+are for shows only in a build of the library with the defect. The workflow
+`Fuzz, planted defects` does it: on a pull request that changes the seeds,
+the script or its list it plants each defect of `tools/fuzz_planted.json`,
+replays the seeds and fails unless a seed violates the property
+(`--require-violation`; a required route that has lost its seed does not
+count). In the quick tier `fuzz.planted_tool` checks that the six defects
+still apply to the source.
+
+What would close the gap is a record of these six evaluations in the
+test-only build: a change to the hooks of `src/predicates.cpp` that leaves
+the shipped object code as it is. The filter check would then apply to every
+evaluation of them, as it does for `orient2d`, and the engine would climb
+towards their bounds as it does for the others. It is not done here.
+
 ### On hosted runners
 
 `.github/workflows/fuzz.yml` (`Fuzz`) builds the target with the three
 sanitizer combinations and runs it from the seeds and from an empty corpus:
 six jobs, each with as many processes as the runner has processors. It is
-started by hand with the number of minutes, and it runs for one minute per
-job on a pull request that changes `src/`, `include/` or `tests/fuzz/`. A
-violated property or a sanitizer report fails the job; the input is in the
-job's artifact, with the logs and the minimized corpus, and the job's
-summary has the route table. There is no scheduled run.
+started by hand with the number of minutes (1 to 120; anything else stops
+the jobs before they build), and it runs for one minute per job on a pull
+request that changes the library or anything the fuzz target is built from:
+`src/`, `include/`, `tests/fuzz/`, the headers and the sources of the test
+support library (the oracle, the width, the filter check, the generators,
+the table of implementations), the reference and the CMake files. A violated
+property or a sanitizer report fails the job; the input is in the job's
+artifact, with the logs and the minimized corpus, and the job's summary has
+the route table. There is no scheduled run.
 
-A run of 30 minutes per job (24 processes, 12 hours of fuzzing; clang 21.1
-on `ubuntu-latest`, x86-64) found nothing:
+**The seeds of the engine.** With one seed the engine repeats itself: two
+runs of an unchanged target from the same start make the same calls. (On the
+development machine two runs of 6,000 executions with `-seed=1001` left the
+same 791 files and the same route counts. On hosted runners, two
+pull-request runs of the same target with the seeds 2001 to 2004 had the
+same sequence of engine events in three of four processes for the whole of
+the shorter run, 137,000 to 153,000 executions, and in the fourth for its
+first 5,066 executions.) The workflow first gave process `i` of job `j` the
+fixed seed `1000 (j + 1) + i`, so every run of it started as the one before.
+Now each process gets a seed that is a checksum of a text, its job and its
+own number, and the text is
+
+- for a run started by hand: the id and the attempt of the run, so that no
+  two runs, and no two runs of a schedule, make the same calls;
+- for a run started by hand with the input `seed`: that text, which repeats
+  the run that printed it (the summary of every job prints its text);
+- on a pull request: the commit. A job that is run again repeats itself, so
+  that a failure does not go away by running it again, and every new commit
+  is fuzzed with other calls.
+
+A run that was given the seed text of an earlier one (two minutes per
+process) had the same 24 seeds and found the same inputs in the same order:
+in 23 processes event for event over the whole of the shorter of the two, in
+the 24th with the count of executions one higher. So a run can be repeated,
+and the repetition is not exact in every case. It was not between the older
+runs either: in some pairs the engine's count of features differed by one,
+and the two then went different ways. Why is not known.
+
+The runs made before this change all had the same 24 seeds. Where target and
+start were the same, a later run was the beginning of an earlier one again:
+the one-minute runs on pull requests were, for the most part, the first
+minute of a 30-minute run. They are not counted below.
+
+Two runs of 30 minutes per job (24 processes and 12 hours of fuzzing each;
+clang 21.1 on `ubuntu-latest`, x86-64) of the target as it is found nothing.
+The later one has seeds of its own and the corpus as it is now:
 
 | sanitizers, start | executions | per second and process | peak memory |
 |---|--:|--:|--:|
-| address,undefined, from the seeds | 19,451,764 | 2,621 to 2,812 | 121 MB |
-| address,undefined, from nothing | 19,318,509 | 2,559 to 2,748 | 122 MB |
-| undefined, from the seeds | 42,033,308 | 5,558 to 5,988 | 42 MB |
-| undefined, from nothing | 34,302,528 | 4,664 to 4,947 | 43 MB |
-| none, from the seeds | 58,465,366 | 7,226 to 8,952 | 42 MB |
-| none, from nothing | 61,457,548 | 7,816 to 8,993 | 43 MB |
+| address,undefined, from the seeds | 17,647,369 | 2,396 to 2,518 | 121 MB |
+| address,undefined, from nothing | 33,591,270 | 4,563 to 4,758 | 125 MB |
+| undefined, from the seeds | 41,020,746 | 5,381 to 5,996 | 42 MB |
+| undefined, from nothing | 34,453,818 | 4,682 to 4,912 | 43 MB |
+| none, from the seeds | 58,919,634 | 7,875 to 8,405 | 42 MB |
+| none, from nothing | 52,927,564 | 7,209 to 7,586 | 42 MB |
 
-235 million executions in all, and 237 million in a run of the same length
-of an earlier commit, which found nothing either. What the engine counts as
+239 million executions in all. The earlier one, with the fixed seeds and the
+188 seeds of then, made 235 million, and a run of the same length of an
+earlier state of the target 237 million. (The rate is that of the processor
+a job happens to get: the two jobs with AddressSanitizer differ by a factor
+of two here, and did not in the earlier run.) What the engine counts as
 covered (instrumented edges of the three builds, and the features of the
-target) was 12,539 to 12,597 at the end of a process with a sanitizer and
-12,976 to 13,015 without; a process is within half a percent of that after
-one minute.
+target) was 12,538 to 12,597 at the end of a process with a sanitizer and
+12,972 to 13,015 without; after one minute a process is at 12,504 to 12,579
+and at 12,942 to 12,992.
 
 ### What it can and cannot show
 
@@ -964,6 +1142,16 @@ what its mutator makes: the generator families and edits of them.
   passes, and so does `ccwerrboundA` one unit in the last place smaller.
   That each constant is large enough for every input rests on the
   derivations, as it does for every other test of the suite.
+- **The six error bounds without a record.** The filter check sees stage A
+  of every predicate and stages B and C of `orient2d`. It does not see
+  stages B and C of `orient3d`, `incircle` and `insphere`: the property
+  notices a bound of theirs that is too small only when the library returns
+  a wrong sign, and the replay only on the six seeds that were searched for
+  that. The fuzzer finds such a bound when it is 1024 times too small, and
+  in some runs when it is 16 or 4 times too small; the seeds find it from
+  2.1 to 20.5 times too small on
+  ([above](#the-error-bounds-that-have-no-record)). A bound of these six
+  that is half of the true one passes everything here.
 - **Thresholds of the guard and of the domain.** Where the suite restates
   a limit (the edges of the floating-point domain and the widths of the
   tiers in `tests/width.h`, the window of `orient2d` in
@@ -998,7 +1186,9 @@ what its mutator makes: the generator families and edits of them.
   than the default one ([above](#the-floating-point-environment)), threads,
   speed.
 - **A run that finds nothing proves nothing.** The hosted runs reported
-  here made about 500 million calls; `insphere` alone has 2^960 of them.
+  here made about 750 million calls that are not another run's again (runs
+  with one fixed seed repeat each other, and were first counted as if they
+  did not); `insphere` alone has 2^960 of them.
 
 ## Sanitizers
 

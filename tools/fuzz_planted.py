@@ -231,6 +231,13 @@ class Builds:
         return mutation.read_text(os.path.join(self.source, file))
 
 
+# What a replay can fail with that is about the corpus as a whole and not
+# about one seed, as what_was_found() reports it; and its answer when it
+# knows no message.
+ABOUT_THE_CORPUS = ("NO SEED", "NOT IN NORMAL FORM", "THE SAME CALL",
+                    "THE SEED CORPUS IS TOO LARGE", "stopped without a message")
+
+
 def what_was_found(output):
     """One line about why a run of the fuzzer or of the replay stopped."""
     found = re.search(r"PROPERTY VIOLATED: (.*)", output)
@@ -499,10 +506,12 @@ def unseen_by_the_seeds(records):
     passes, or it fails only because of what is required of the corpus as a
     whole (a required route has no seed any more), or the defect was not
     built. A seed shows a defect if it violates the property or a sanitizer
-    stops the replay on it."""
+    stops the replay on it. (A replay that a sanitizer stops has printed no
+    count of the seeds that violate the property, so the count alone does
+    not tell: what the replay stopped on does.)"""
     def shown(replay):
-        return replay["fails"] and (replay["violating"] > 0 or "Sanitizer" in replay["found"]
-                                    or "runtime error:" in replay["found"])
+        return replay["fails"] and (replay["violating"] > 0 or
+                                    not replay["found"].startswith(ABOUT_THE_CORPUS))
     return [record["id"] for record in records
             if record["id"] != UNMUTATED and not (record.get("replay") and shown(record["replay"]))]
 
