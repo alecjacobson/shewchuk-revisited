@@ -13,7 +13,7 @@
     {
       "id": "later",
       "title": "Error bounds of stages B and C of orient3d, incircle and insphere",
-      "text": "PLACEHOLDER"
+      "text": "The filters behind the first one of these three predicates (stages B and C of 1996), which the shipped library reaches only when its integer stage declines a call. The test-only build records no estimate for them, so no test compares one of their estimates with its bound: a bound that is too small shows as a wrong sign on an input that needs more of it, or as a call that is decided one stage earlier than the 1996 code decides it."
     },
     {
       "id": "guard",
@@ -231,7 +231,7 @@
           "replace": "errbound = ccwerrboundC * detsum;"
         }
       ],
-      "note": "The term is `resulterrbound * |det|`, about 3ε times a `det` that is of the size of the bound itself here, so the two bounds differ by about three parts in 2^53 and the mutant decides differently only for a `det` that close to the threshold. No input of the suite is. The term is part of the 1996 bound of stage C ([exactness.md](exactness.md), \"Stages\"), inherited from the paper and not re-derived; nothing else holds it."
+      "note": "The term is `resulterrbound * |det|`, about 3ε times a `det` that is of the size of the bound itself here, so the two bounds differ by about three parts in 2^53 and the mutant decides differently only for a `det` that close to the threshold. No call of the shipped flow in the suite is; one test, `library.orient2d_forced_stages`, makes stage C see every case of the corpus, and among those some are, so that test alone kills the mutant. The term is part of the 1996 bound of stage C ([exactness.md](exactness.md), \"Stages\"), inherited from the paper and not re-derived."
     },
     {
       "id": "bound.orient3d.A.half",
@@ -316,7 +316,7 @@
           "replace": "(guard::bits_of(det) & guard::magnitude_mask) > bound"
         }
       ],
-      "note": "The two comparisons differ only if `|det|` equals the error bound bit for bit, and then the mutant is the cautious one: it goes on to stage B. So no sign can be wrong; the deciding stage and the returned value would change, on inputs no generator produces. The case the ledger gives as the reason for `>=`, two zero products, is outside the window in the shipped library and leaves by a branch of its own; the build without the guard keeps its `>=` in a line this mutant does not touch."
+      "note": "The two comparisons differ only if `|det|` equals the error bound bit for bit, and then the mutant is the cautious one: it goes on to stage B. So no sign can be wrong; the deciding stage and the returned value change, on an input no generator produces. The suite has one that was made by hand for this comparison (`FILTER_TIES` in `tests/filter_extremes.h`: estimate and bound are both 2^-51), and `library.filter_soundness`, which requires that the stage whose recorded values certify decides the call, is the one test that kills the mutant. The case the ledger gives as the reason for `>=`, two zero products, is outside the window in the shipped library and leaves by a branch of its own; the build without the guard keeps its `>=` in a line this mutant does not touch."
     },
     {
       "id": "cmp.orient2d.A.always",
@@ -342,7 +342,7 @@
           "replace": "if (magnitude > guard::bits_of(errbound)) {"
         }
       ],
-      "note": "As `cmp.orient2d.A.strict`: a difference only if the estimate equals the bound bit for bit, where the mutant goes on to stages Bx and C. No sign can be wrong, and no input of the suite is such a tie."
+      "note": "As `cmp.orient2d.A.strict`: a difference only if the estimate equals the bound bit for bit, where the mutant goes on to stages Bx and C. No sign can be wrong. The tie made by hand for stage B (`FILTER_TIES`) is what `library.filter_soundness` and `library.orient2d_forced_stages` fail on."
     },
     {
       "id": "cmp.orient2d.B.always",
@@ -369,7 +369,7 @@
           "replace": "if (std::fabs(det) > errbound) {"
         }
       ],
-      "note": "As `cmp.orient2d.A.strict`: a difference only if the estimate equals the bound bit for bit, where the mutant goes on to the integer stage. No sign can be wrong, and no input of the suite is such a tie."
+      "note": "As `cmp.orient2d.A.strict`: a difference only if the estimate equals the bound bit for bit, where the mutant goes on to the integer stage. No sign can be wrong. The tie made by hand for stage C (`FILTER_TIES`) is what `library.filter_soundness` and `library.orient2d_forced_stages` fail on."
     },
     {
       "id": "cmp.orient2d.C.always",
@@ -641,7 +641,7 @@
           "replace": "return (e >= floor_bits);"
         }
       ],
-      "note": "The guard of `insphere` is then `errbound >= 2^-683` whatever the size of the coordinates. Theorem 1 does not cover that: its step 2 needs `errbound >= 2^-683 D³` with D a bound on the differences ([proofs/input-domain.md](proofs/input-domain.md), section 3). The same mutant of `orient3d` and `incircle`, `guard.no-coordinate-test`, returns wrong results in `library.input_domain`; section 10 of the proof lists the two together as one mutant. For `insphere` the quick tier has no input on which an underflowed product is amplified by large differences past an error bound above the floor. The deep tier has: `deep.library.input_domain` finds wrong signs in its larger sample of the spikes family (coordinates near 2^-539 next to coordinates near 2^256). So this half of the guard is held by the proof and by the deep tier, not by the quick tier."
+      "note": "The guard of `insphere` is then `errbound >= 2^-683` whatever the size of the coordinates. Theorem 1 does not cover that: its step 2 needs `errbound >= 2^-683 D³` with D a bound on the differences ([proofs/input-domain.md](proofs/input-domain.md), section 3). The same mutant of `orient3d` and `incircle`, `guard.no-coordinate-test`, returns wrong results in `library.input_domain`. For `insphere` that test has no input in the quick tier on which an underflowed product is amplified by large differences past an error bound above the floor (its deep tier has: a larger sample of the spikes family). Two tests that were added later kill the mutant in the quick tier. `library.metamorphic.insphere` finds four violated relations on two constructed cases of the family `scaled_vectors_one_ulp_off` (a point with 2^-1074 on one axis next to coordinates near 2^188 or 2^248): two calls whose signs cannot both be exact. And `fuzz.seed_corpus` has a seed on which the fuzzer stopped with this mutant planted, a call whose first filter is trusted beyond its error bound. Both hang on few inputs: two cases of 2.8 million comparisons, and one seed."
     },
     {
       "id": "guard.no-floor-test",
@@ -749,7 +749,7 @@
           "replace": "insphere_guard = {-783, 3}"
         }
       ],
-      "note": "The proof stops at 2^-683: one less and the bound of an unclean `permanent` is not below the guard's (Theorem 1; `needed_floor()` in `src/filter_guard.h`). No test sees a floor 100 binary orders of magnitude lower: on every input of the suite the signs stay exact, as section 10 of the proof reports for all three guards, and for `insphere` the count of calls per route, which kills the same mutant of `orient3d` and `incircle`, stays above its threshold."
+      "note": "The proof stops at 2^-683: one less and the bound of an unclean `permanent` is not below the guard's (Theorem 1; `needed_floor()` in `src/filter_guard.h`). No test sees a wrong sign with a floor 100 binary orders of magnitude lower, and the count of rechecked calls of `library.input_domain`, which kills the same mutant of `orient3d` and `incircle`, stays above its threshold for `insphere` (173 of the 100 required; 339 with the true floor). What kills it is the seed corpus of the fuzz target, which requires a seed for every route: with the lower floor the first filter decides seeds that the guard had stopped, and two requirements of the corpus are no longer met (a seed of `insphere` in the wide tier with 6 limbs; a seed that the guard stopped and that a fast tier outside the floating-point domain decides). `fuzz.seed_corpus` fails on a route, not on a result."
     },
     {
       "id": "guard.insphere.floor-1022",
@@ -814,7 +814,7 @@
           "replace": "incircle_guard = {-852, 1}"
         }
       ],
-      "note": "The guard `errbound >= 2^-852 D` in place of `2^-852 D²`, stopped by `sound()`, which requires the power of D to be at least the derived one (Theorem 1). No test has an input on which the difference decides a sign; see `guard.incircle.no-halving`, the same error where no assertion reaches."
+      "note": "The guard `errbound >= 2^-852 D` in place of `2^-852 D²`, stopped by `sound()`, which requires the power of D to be at least the derived one (Theorem 1). With the assertions disabled one test fails: `fuzz.seed_corpus` has a seed on which the fuzzer stopped when `guard.incircle.no-halving`, the same error where no assertion reaches, was planted. On that call the first filter is trusted with an estimate that is further from the determinant than its error bound allows; its sign is still the exact one. No test has an input on which the difference decides a sign."
     },
     {
       "id": "guard.insphere.power-2",
@@ -827,7 +827,7 @@
           "replace": "insphere_guard = {-683, 2}"
         }
       ],
-      "note": "As `guard.incircle.power-1`, for `insphere`: D² in place of D³, stopped by `sound()`."
+      "note": "As `guard.incircle.power-1`, for `insphere`: D² in place of D³, stopped by `sound()`; with the assertions disabled the seed that the fuzzer found for this mutant fails `fuzz.seed_corpus`, on a filter evaluation beyond its error bound."
     },
     {
       "id": "guard.incircle.no-halving",
@@ -840,7 +840,7 @@
           "replace": "((e - floor_bits) >> 0)"
         }
       ],
-      "note": "The guard then accepts `errbound >= 2^-852 D` where the proof needs `2^-852 D²` (Theorem 1, step 2: D = 2^floor(q / 2)). The same wrong guard written in the constant, `guard.incircle.power-1`, is stopped by `sound()`. Written in the expression that turns the error bound into the limit for the coordinates it compiles, because no `static_assert` evaluates that expression, and neither the quick nor the deep tier has an input between the two bounds on which an underflowed product decides the sign."
+      "note": "The guard then accepts `errbound >= 2^-852 D` where the proof needs `2^-852 D²` (Theorem 1, step 2: D = 2^floor(q / 2)). The same wrong guard written in the constant, `guard.incircle.power-1`, is stopped by `sound()`. Written in the expression that turns the error bound into the limit for the coordinates it compiles, because no `static_assert` evaluates that expression. One input of the suite is between the two bounds: a seed of the fuzz target, the call on which the fuzzer stopped with this mutant planted. There the first filter is trusted with an estimate beyond its error bound (`fuzz.seed_corpus`); the sign it returns is still the exact one, and no test has an input on which an underflowed product decides the sign."
     },
     {
       "id": "guard.insphere.no-third",
@@ -853,7 +853,7 @@
           "replace": "return q;"
         }
       ],
-      "note": "As `guard.incircle.no-halving`, for `insphere`: `2^-683 D` where the proof needs `2^-683 D³` (D = 2^floor(q / 3)). Written in the constant, `guard.insphere.power-2`, a too small power of D is stopped by `sound()`. The quick tier does not see this one; the deep tier does, with wrong signs in the spikes family of `deep.library.input_domain`."
+      "note": "As `guard.incircle.no-halving`, for `insphere`: `2^-683 D` where the proof needs `2^-683 D³` (D = 2^floor(q / 3)). Written in the constant, `guard.insphere.power-2`, a too small power of D is stopped by `sound()`. Two seeds of the fuzz target fail `fuzz.seed_corpus` with it, on filter evaluations beyond their error bound; the deep tier also sees wrong signs, in the spikes family of `deep.library.input_domain`."
     },
     {
       "id": "guard.insphere.fourth",
@@ -2237,7 +2237,7 @@
           "replace": "det = ((B3 + B2) + B1) + B0;"
         }
       ],
-      "note": "A gap in the tests, recorded on issue #7: no input of the corpus or of the other tests makes the two orders of summation round differently, so not even the value hashes see it. It is not known to be equivalent. The order is that of the 1996 `estimate()`, which adds from the smallest component up and for which the bound of stage B is stated; `library.expansions` pins the function `estimate()`, but `orient2dadapt()` has the sum written out. A generator whose stage-B expansion rounds differently in the two orders would close it."
+      "note": "Behind a first test that did not certify, the expansion of stage B has at most two nonzero components, so in the shipped flow the two orders of summation give the same double: no test of the shipped flow can see this mutant, the value hashes included (the argument is in `tests/test_orient2d_stage_b_estimate.cpp`, which checks it exhaustively in small formats). That test also forces stage B onto calls on which the two orders differ and compares the result with the 1996 `orient2dadapt()`; it is the one test that kills the mutant. The order is that of the 1996 `estimate()`, from the smallest component up, which is what the bound on the rounding of the estimate is derived for ([proofs/stage-b-estimate.md](proofs/stage-b-estimate.md))."
     },
     {
       "id": "o2d.pair.b-not-swapped",

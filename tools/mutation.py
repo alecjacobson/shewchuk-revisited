@@ -21,9 +21,12 @@ tree, never to the working tree, and records for each one
      ("killed", with the first such test in ctest's order), or that none
      does ("survives"); and of the failing tests, which saw a predicate
      return a wrong result (a sign that is not the exact one, or a value
-     that is not finite) and which crashed. A test can also fail because a
-     value, a route, a count or a restated constant is not what it expects,
-     which pins the code without showing that the mutant is wrong. Only a
+     that is not finite: by the oracle, or by a relation between two
+     results that cannot both be exact) and which crashed. A test can also
+     fail because a value, a route, a count or a restated constant is not
+     what it expects, or because a filter is beyond its error bound on a
+     call whose sign is right, which pins the code or its bounds without
+     showing a wrong result of the mutant. Only a
      test that ran to its end and that ctest reported as failed counts. A
      test that ctest stopped at the test's own time limit is recorded apart,
      and a mutant on which that happens and no test fails has no verdict;
@@ -1341,8 +1344,9 @@ def render(data, document):
         f"| killed by the tests | {len(killed)} |",
         f"| &nbsp;&nbsp;of those, a test saw a wrong result | {len(killed_wrong)} |",
         f"| &nbsp;&nbsp;of those, no wrong result seen, but a test crashed | {len(killed_crash)} |",
-        "| &nbsp;&nbsp;of those, neither (another value, another route, a count, a restated "
-        f"constant, a check of the integer stage on its own) | "
+        "| &nbsp;&nbsp;of those, neither (another value, another route, a count, a seed that "
+        "is required for a route, a restated constant, a filter beyond its error bound on a "
+        f"call whose sign is right, a check of the integer stage on its own) | "
         f"{len(killed) - len(killed_wrong) - len(killed_crash)} |",
         f"| not killed by any test | {len(alive)} |",
         f"| &nbsp;&nbsp;of those, stopped by a `static_assert` | {len(alive_stopped)} |",

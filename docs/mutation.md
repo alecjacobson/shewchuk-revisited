@@ -42,16 +42,24 @@ from that for a change to such code is in [CONTRIBUTING.md](../CONTRIBUTING.md).
   the mutant list does not have to delete assertions by hand.
 - **Wrong results, or not.** A killed mutant is marked `wrong results` if a
   failing test saw a predicate return, for finite coordinates, a sign that is
-  not the exact one or a value that is not finite: a disagreement with the
-  oracle in `differential.*`, `library.input_domain`,
-  `library.orient2d_first_test` or `library.lto_fast_math_caller`. Those
-  tests are in bold in the table. Otherwise it is marked `crash` if a test
-  process died, and `no wrong result` if the tests failed for other reasons
-  only: a returned value that is not the one the 1996 reference fixes, a
-  call that took another route or stage than the tests expect, a count of
-  calls per route, a constant the tests restate, a failed check of the
-  integer stage on its own. Such a test pins the code to what it is; it does
-  not show that the mutant is wrong.
+  not the exact one or a value that is not finite. That is: a disagreement
+  with the oracle in `differential.*`, `library.input_domain`,
+  `library.orient2d_first_test` or `library.lto_fast_math_caller`; a seed of
+  the fuzz target on which the library returns a wrong sign or a value that
+  is not finite (`fuzz.seed_corpus`); or a violated relation between results
+  in `library.metamorphic.<predicate>`, where no oracle is asked and what is
+  seen is two results that cannot both be exact (or one that contradicts
+  what is known by construction). Those tests are in bold in the table.
+  Otherwise the mutant is marked `crash` if a test process died, and `no
+  wrong result` if the tests failed for other reasons only: a returned value
+  that is not the one the 1996 reference fixes, a call that took another
+  route or stage than the tests expect, a count of calls per route, a seed
+  that the fuzz corpus requires for a route, a constant the tests restate, a
+  filter evaluation that is further from the determinant than its error
+  bound allows on a call whose sign is right, a failed check of the integer
+  stage on its own. Such a test pins the code to what it is, or shows that a
+  bound no longer covers an error; it does not show a wrong result of the
+  mutant.
 - **Same object code.** The object file of the shipped library is byte for
   byte the unmutated one: the mutant is in code that this compiler does not
   put into the library (the portable limb arithmetic, the scalar form of
@@ -616,10 +624,11 @@ refused. `clean` removes what the harness put there, and only that.
 A mutant takes one to several minutes, so only a sample is run on the
 development machine. **The whole list runs on hosted runners**: the workflow
 `Mutation` (`.github/workflows/mutation.yml`, started by hand from the
-Actions page) cuts the list into twelve parts, one job each of 20 to 34
-minutes with clang, and its `table` job joins them (`tools/mutation.py
-merge`), writes this page (`tools/mutation.py report`) and uploads it with
-`mutation-results.json`. Committing those two files publishes the run. The
+Actions page) cuts the list into sixteen parts, one job each of
+PART_MINUTES minutes with clang, and its `table` job joins them
+(`tools/mutation.py merge`), writes this page (`tools/mutation.py report`)
+and uploads it with `mutation-results.json`. Committing those two files
+publishes the run. The
 workflow can also be given a compiler (clang or GCC), a selection of mutants
 and the deep tier; a selection writes no table.
 
@@ -632,8 +641,11 @@ the mutants still apply to the source: `tools/mutation.py verify` does, and
 the workflow runs it first. The test `mutation.harness`
 (`tools/test_mutation.py`) is about the harness itself: the work
 directories it refuses, what it makes of a test run that was cut off or of
-a test that ctest stopped, which results `merge` and `report` accept. It
-builds nothing of the project and runs no mutant.
+a test that ctest stopped, which lines of a failing test's output say
+"wrong result" and which do not, which results `merge` and `report` accept.
+It also runs `verify`, so that a change to a line that a mutant edits fails
+the quick tier until the mutant is brought up to date. It builds nothing of
+the project and runs no mutant.
 
 ## The list
 
@@ -675,14 +687,18 @@ stage, the thresholds at which it enters a tier and the dispatch that asks
 for them; the routing conditions; the carries, the sign handling and the
 conversion of the limb arithmetic; the wide tier's operations, the copies of
 its integers, and the labels and statistics of the checked build; stages B
-to D of `orient2d`, with the summation order of the stage-B estimate. It is
-seeded with the mutants of
-[proofs/input-domain.md](proofs/input-domain.md), section 10, and of the
-pull requests #60, #71, #75, #76, #77 and #92, which were made by hand.
+to D of `orient2d`, with the summation order of the stage-B estimate; and
+the error bounds of stages B and C of `orient3d`, `incircle` and `insphere`
+where they are used, each 1024 times too small and halved. It is seeded with
+the mutants of [proofs/input-domain.md](proofs/input-domain.md), section 10,
+and of the pull requests #60, #71, #75, #76, #77, #92 and #101, which were
+made by hand. `tools/fuzz_planted.py`, which times the fuzz target on
+planted defects, plants the mutants of this list.
 
-What is not: stages B to D of `orient3d`, `incircle` and `insphere`, their
-constants (`o3derrboundB` and the like) and the expansion routines only they
-use, because that code may be retired (issue #81). Two mutants of #60 that
+What is not: the rest of stages B to D of `orient3d`, `incircle` and
+`insphere` (their comparisons, their constants as constants, `o3derrboundB`
+and the like, their arithmetic) and the expansion routines only they use,
+because that code may be retired (issue #81). Two mutants of #60 that
 removed one limb from a single intermediate are not expressible as an edit
 of the present code, in which every tier is an instance of one template; the
 mutants "tier D computes with D - 1 limbs" stand in for them.
@@ -704,11 +720,19 @@ mutants "tier D computes with D - 1 limbs" stand in for them.
   also where the suite has a test that stops it in a sanitizer build: the
   two copies of a wide-tier integer that read limbs which were never written
   (`var.copy.all-storage`, `var.copy.defaulted`).
-- Whether a failing test saw a wrong result is read from four lines of test
+- Whether a failing test saw a wrong result is read from six lines of test
   output (`WRONG_RESULT_MARKS` in `tools/mutation.py`). `verify` fails when a
   test no longer prints its line, so that the reading cannot go stale
   unnoticed. A failed check of `integer_stage.*`, which calls the integer
-  stage directly, is not counted as a wrong result of a predicate.
+  stage directly, is not counted as a wrong result of a predicate. Two of
+  the six lines say less than a disagreement with the oracle does. A
+  violated relation of a metamorphic test says that one of two results is
+  wrong, not which; relations about another entry point (`interfaces`) and
+  about coordinates that are not finite (`not-finite`) are not counted. The
+  replay of the fuzz seeds names, for each seed, the first check of its
+  property that fails, and the checks of the shipped library's sign come
+  first; a wrong sign of the portable build on a seed that also takes a
+  route that is not allowed is not seen.
 - Disabling `static_assert` disables the tests' own assertions as well (the
   ones that tie the limits restated in `tests/width.h` and
   `tests/test_orient2d_first_test.cpp` to the library's). Their run-time

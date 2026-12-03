@@ -636,15 +636,21 @@ What the tests add (`library.input_domain`, see [testing.md](../testing.md)):
   check does fire far outside the domain.
 
 **A sign test cannot validate a threshold.** Mutants of the guard and of the
-routing, each built and run against the tests that could notice (the mutants
-are not in the tree). "Wrong results" means that `library.input_domain` or
-`library.orient2d_first_test` saw the mutant return a wrong sign, or a NaN
-or an infinity for a finite input.
+routing, each built and run against the tests that could notice. "Wrong
+results" means that `library.input_domain` or `library.orient2d_first_test`
+saw the mutant return a wrong sign, or a NaN or an infinity for a finite
+input, in the quick tier. The table was made by hand. The mutants are now
+entries of `tools/mutants.json`, and [mutation.md](../mutation.md) has what
+a run of the whole quick tier makes of each of them and of some 180 others.
+Three rows said something else than that run and were wrong; they are
+corrected here, each split in two (the lift test of `insphere`, the floor of
+the `insphere` guard, the wide tier with 32 limbs).
 
 | Mutant | Wrong results seen | What else fails |
 |---|---|---|
 | guard removed from the first filter of `orient3d`, `incircle`, `insphere` (1996 test, finite `det`) | **yes** | |
-| the coordinate / lift test dropped from the guard (floor kept, i.e. `D = 1`) | **yes** (spikes) | |
+| the coordinate test dropped from the guard of `orient3d` and `incircle` (floor kept, i.e. `D = 1`) | **yes** (spikes) | |
+| the test of the lifted coordinates dropped from the guard of `insphere` (floor kept, i.e. `D = 1`) | **no** in the quick tier; **yes** in the deep tier (the larger sample of the spikes) | in the quick tier, tests that were added later: a relation between two results of `insphere` is violated (`library.metamorphic.insphere`), and on a seed of the fuzz target the first filter is trusted beyond its error bound (`fuzz.seed_corpus`) |
 | `orient3d`'s guard reads the x coordinates instead of z | **yes** (spikes) | |
 | `det` not required to be finite in the first filter | **yes** (NaN for finite input) | |
 | `orient2d`: window removed (any finite error bound) | **yes** | |
@@ -653,8 +659,10 @@ or an infinity for a finite input.
 | floating-point domain: every input counts as inside | **yes** | route check |
 | floating-point domain: largest exponent 210 or 260 instead of 201 | **yes** (not finite) | route check |
 | floating-point domain: `d L >= -1200` instead of -914 | **yes** | route check |
-| wide tier replaced by tier 3; wide tier with 32 limbs | **yes** | |
-| floors of the three guards lowered by 100 (2^-953, 2^-952, 2^-783) | **no** | only a count: fewer than 100 "rechecked" calls per predicate |
+| wide tier replaced by tier 3 | **yes** | |
+| wide tier with 32 limbs in place of 33 | **yes**, or a crash before a test sees one | the mutant writes past its storage, so what it returns is not a property of the mutant: which tests see a wrong sign and which die depends on the build and has changed with the code around it ([mutation.md](../mutation.md)) |
+| floors of the guards of `orient3d` and `incircle` lowered by 100 (2^-953, 2^-952) | **no** | only a count: fewer than 100 "rechecked" calls of the predicate |
+| floor of the guard of `insphere` lowered by 100 (2^-783) | **no** | nothing in these two tests: 173 calls of `insphere` are still rechecked (339 with the true floor), and 100 are required. A test that was added later fails: two of the seeds of the fuzz target take another route (`fuzz.seed_corpus`) |
 | floors lowered to 2^-1021, and to 2^-1022 | **no** | the same count |
 | `orient2d` window floor 2^-800, 2^-1000 or 2^-1022 instead of 2^-600 | **no** | the route check of `library.orient2d_first_test`, which restates the window; for the last two also a count |
 | `orient2d` window ceiling 2^1024 instead of 2^950 | **no** | the same route check |
@@ -668,8 +676,10 @@ the bit arithmetic allows, still return the exact sign on every case
 tried; so do a window floor at 2^-1022, a window without a ceiling, and a
 domain without the margin for the error-bound constants. Those mutants fail
 only because the tests count how often each route is taken, or compare the
-route with their own copy of the constant: that pins the constants, it does
-not justify them.
+route with their own copy of the constant, or require a seed for a route:
+that pins the constants, it does not justify them. And a count sees only
+what moves it far enough: the floor of the `insphere` guard lowered by 100
+moves no count of these tests below its threshold.
 
 That is expected. The derivation is deliberately pessimistic in one place:
 Lemma S charges a factor 2^56 for every addition that follows an unclean
