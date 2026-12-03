@@ -44,9 +44,11 @@ CHART_FILES = {
 # one, which is the page's own colour where the page shows the variant of its
 # colour scheme. "border" is the hairline around the surface; "series" has one
 # colour per compiler or implementation, each at least 3:1 against the
-# surface; "text" and "muted" are the inks of all text, at least 4.5:1;
-# "grid" and "axis" are the rules. tools/test_figures.py checks the contrasts
-# in the files that are written (docs/benchmarking.md, "Figures").
+# surface (which is why the light variant has the darker orange, aqua and
+# magenta of the dark one, and a yellow darkened further at the same hue);
+# "text" and "muted" are the inks of all text, at least 4.5:1; "grid" and
+# "axis" are the rules. tools/test_figures.py checks the contrasts in the
+# files that are written (docs/benchmarking.md, "Figures").
 THEMES = {
     "light": {"surface": "#ffffff", "border": "#d1d9e0",
               "series": ["#257de0", "#e76624", "#00a888", "#c48601", "#e24d8b"],

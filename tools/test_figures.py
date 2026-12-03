@@ -24,7 +24,7 @@ Exempt from the two contrast rules, by what they are and not by their colour:
   - grid lines and axis lines: a straight horizontal or vertical line with a
     stroke at most RULE_WIDTH user units wide. They are decoration; the
     figures write every value next to its mark;
-  - the border of the surface, which is the stroke of that rectangle.
+  - the border of the surface, which is the stroke of that rectangle, as thin.
 
 For every Markdown file: an image that is a file of the repository is one of
 these figures and is shown through a <picture> element with a <source> for
@@ -117,6 +117,7 @@ def is_straight(tag, own):
 def svg_problems(text, name):
     """What keeps one SVG file from being legible on a page of any colour: a list of sentences."""
     problems = []
+    faint = {}      # text colour below TEXT_RATIO: the texts that have it
 
     def problem(sentence):
         if f"{name}: {sentence}" not in problems:
@@ -162,7 +163,7 @@ def svg_problems(text, name):
             return
         own = properties(element)
         declared(tag, own)
-        state = dict(inherited, **{key: own[key] for key in INHERITED if key in own})
+        state = {**inherited, **{key: own[key] for key in INHERITED if key in own}}
         if tag in TEXT:
             characters = (element.text or "") + "".join(child.tail or "" for child in element)
             characters = " ".join(characters.split())
@@ -176,8 +177,7 @@ def svg_problems(text, name):
                 if state["stroke"].strip() != "none":
                     problem(f"{what} has a stroke: this test does not evaluate outlined text")
                 if below(fill, surface, TEXT_RATIO):
-                    problem(f"{what} is {fill}, {contrast(fill, surface):.2f}:1 against the "
-                            f"surface {surface}: text needs {TEXT_RATIO:g}:1")
+                    faint.setdefault(fill, []).append(shown)
         elif tag in SHAPES:
             stroke = paint(state["stroke"], f"the stroke of a <{tag}>")
             try:
@@ -223,13 +223,17 @@ def svg_problems(text, name):
     else:
         own = properties(drawn[0])
         declared("rect", own)
-        mine = dict(state, **{key: own[key] for key in INHERITED if key in own})
+        mine = {**state, **{key: own[key] for key in INHERITED if key in own}}
         surface = paint(mine["fill"], "the fill of the surface")
         if mine["fill"].strip() == "none":
             problem("the surface (the first element drawn) has no fill")
         border = paint(mine["stroke"], "the border of the surface")
         try:
             half = float(mine["stroke-width"]) / 2 if border is not None else 0.0
+            if 2 * half > RULE_WIDTH:
+                problem(f"the border of the surface is {2 * half:g} wide, more than "
+                        f"{RULE_WIDTH:g}: it is not the colour that text and marks are "
+                        "measured against")
             x, y = float(own.get("x", "0")), float(own.get("y", "0"))
             wide, high = float(own["width"]), float(own["height"])
             radius = max(float(own.get("rx", own.get("ry", "0"))),
@@ -251,6 +255,10 @@ def svg_problems(text, name):
     # Everything else. A first <rect> was judged as the surface, whatever it is.
     for child in drawn[1 if drawn and drawn[0].tag == SVG + "rect" else 0:]:
         visit(child, state, surface)
+    for colour, texts in faint.items():
+        others = f" and {len(texts) - 1} more" if len(texts) > 1 else ""
+        problem(f'text in {colour} ("{texts[0]}"{others}) has {contrast(colour, surface):.2f}:1 '
+                f"against the surface {surface}: text needs {TEXT_RATIO:g}:1")
     return problems
 
 
@@ -443,10 +451,24 @@ def markdown_problems(root):
 class Repository(unittest.TestCase):
     """The figures and the pages of this repository keep the rule."""
 
+    def committed(self):
+        """{file name: text} of the committed figures; skips the test if they have problems."""
+        problems, _ = figure_problems(ROOT)
+        if problems:
+            self.skipTest("the committed figures have problems: the other test lists them")
+        directory = os.path.join(ROOT, *FIGURES.split("/"))
+        texts = {}
+        for name in sorted(os.listdir(directory)):
+            if name.endswith(".svg"):
+                with open(os.path.join(directory, name), encoding="utf-8") as file:
+                    texts[name] = file.read()
+        return texts
+
     def test_every_figure_is_legible_on_its_own_surface(self):
         problems, files = figure_problems(ROOT)
         self.assertGreater(files, 0, f"no figure found under {FIGURES}: nothing was checked")
-        self.assertEqual(problems, [], "\n" + "\n".join(problems))
+        if problems:
+            self.fail("\n" + "\n".join(problems))
         print(f"{files} files under {FIGURES} checked")
 
     def test_every_page_shows_figures_through_a_picture_with_both_sources(self):
@@ -455,31 +477,22 @@ class Repository(unittest.TestCase):
         self.assertIn("README.md", pages)
         self.assertIn("docs/benchmarking.md", pages)
         self.assertGreater(pictures, 0, "no <picture> element found: nothing was checked")
-        self.assertEqual(problems, [], "\n" + "\n".join(problems))
+        if problems:
+            self.fail("\n" + "\n".join(problems))
         print(f"{pictures} <picture> elements in {len(pages)} Markdown files checked")
 
     def test_a_committed_figure_without_its_surface_fails(self):
         """Each committed figure, with its first drawn element removed, is refused."""
         ElementTree.register_namespace("", NAMESPACE)
-        for name in sorted(os.listdir(os.path.join(ROOT, *FIGURES.split("/")))):
-            if not name.endswith(".svg"):
-                continue
-            with open(os.path.join(ROOT, *FIGURES.split("/"), name), encoding="utf-8") as file:
-                root = ElementTree.fromstring(file.read())
-            surface = next(child for child in root if child.tag[len(SVG):] not in NOT_DRAWN)
-            root.remove(surface)
+        for name, text in self.committed().items():
+            root = ElementTree.fromstring(text)
+            root.remove(next(child for child in root if child.tag[len(SVG):] not in NOT_DRAWN))
             problems = svg_problems(ElementTree.tostring(root, encoding="unicode"), name)
             self.assertTrue(any("no surface" in problem for problem in problems), (name, problems))
 
     def test_a_committed_figure_on_the_other_surface_fails(self):
         """Each committed figure, drawn on the surface of its other variant, has unreadable text."""
-        directory = os.path.join(ROOT, *FIGURES.split("/"))
-        texts = {}
-        for name in sorted(os.listdir(directory)):
-            if name.endswith(".svg"):
-                with open(os.path.join(directory, name), encoding="utf-8") as file:
-                    texts[name] = file.read()
-        self.assertTrue(texts)
+        texts = self.committed()
         surface = {name: re.search(r'<rect [^>]*fill="(#[0-9a-f]{6})"', text).group(1)
                    for name, text in texts.items()}
         for name, text in texts.items():
@@ -565,8 +578,12 @@ class BrokenFigures(unittest.TestCase):
                      "currentColor")
         self.refused('fill="#ffffff" stroke="#d1d9e0"', 'fill="white" stroke="#d1d9e0"', "#rrggbb")
 
-    def test_corners_rounded_too_far(self):
+    def test_corners_rounded_too_far_or_a_wide_border(self):
         self.refused('rx="6"', 'rx="40"', "rounded by 40")
+        self.refused('x="-15.5" y="-15.5" width="231" height="131" rx="6" fill="#ffffff" '
+                     'stroke="#d1d9e0"',
+                     'x="4" y="4" width="192" height="92" rx="6" fill="#ffffff" '
+                     'stroke="#d1d9e0" stroke-width="40"', "the border of the surface is 40 wide")
 
     def test_text_with_too_little_contrast(self):
         # 4.48:1 against white: just below.
@@ -583,7 +600,8 @@ class BrokenFigures(unittest.TestCase):
         dark = GOOD.replace('fill="#ffffff" stroke="#d1d9e0"', 'fill="#0d1117" stroke="#3d444d"')
         dark = dark.replace(' fill="#666666">series', ">series")
         problems = svg_problems(dark, "made-up.svg")
-        self.assertTrue(any('"series" is #000000' in problem for problem in problems), problems)
+        self.assertTrue(any('text in #000000 ("series")' in problem for problem in problems),
+                        problems)
 
     def test_text_that_takes_its_colour_from_the_page(self):
         self.refused('fill="#666666">series', 'fill="currentColor">series', "currentColor")
