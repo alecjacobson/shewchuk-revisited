@@ -400,13 +400,38 @@ the linker had put `shewchuk_orient2d`: a pull request that touched nothing
 of it could move its rows by 20%.
 
 - **The processor takes in a call's instructions in runs.** A run is at most
-  16 consecutive instructions (64 bytes); it ends at a taken branch, and at
-  every address that is a multiple of 4096; one run enters per cycle. That
-  is a model: it predicts every placement measured below, and which part of
-  the processor does it was not examined. The first test of `orient2d` is
-  28 instructions without a taken branch with the two clangs (27 with GCC),
-  which is two runs; the timed loop of the harness is two more (up to the
-  call, and from the return to the loop's branch): four cycles per call.
+  16 consecutive instructions (64 bytes), or 15 if it starts 4 bytes past a
+  multiple of 8; it ends at a taken branch, and at every address that is a
+  multiple of 4096; one run enters per cycle. That is a model: it predicts
+  every placement measured below, and which part of the processor does it
+  was not examined. The first test of `orient2d` is 28 instructions without
+  a taken branch with the two clangs (27 with GCC), which is two runs
+  wherever it starts (16 and 12, or 15 and 13); the timed loop of the
+  harness is two more (up to the call, and from the return to the loop's
+  branch): four cycles per call.
+- **The 15 matters for code of other lengths**, which is why the scans of
+  this function did not show it. Straight-line functions of `nop`s that end
+  in `ret`, called in a loop of their own, with the entry at each of the 16
+  instruction slots of a 64-byte line and no 4 KiB boundary near (cycles
+  per call, the two of the loop included; every slot of every one of five
+  processes within 0.01 of these):
+
+  | instructions | entry on a multiple of 8 (8 slots) | entry 4 bytes past one (8 slots) |
+  |--:|--:|--:|
+  | 8, 15 | 3.02 | 3.02 |
+  | 16 | 3.02 | 4.02 |
+  | 17, 24, 28, 30, 31 | 4.02 | 4.02 |
+  | 32 | 4.02 | 5.02 |
+  | 33 | 5.02 | 5.02 |
+
+  So 16 instructions are one run or two, and 32 are two or three, depending
+  on the entry modulo 8, and 31 are two anywhere (15 and 16: only the first
+  run of a function can start in the middle of a pair). A function of 17 to
+  31 instructions is two runs at every entry, which is the case of the
+  first test. The model is for code that the front end limits: functions of
+  47 and of 48 instructions took 5.36 cycles, and 5.52 or 6.02, which no
+  count of runs gives (about ten instructions per cycle, the loop's
+  included).
 - **A 4 KiB boundary inside the test makes it three runs**, five cycles,
   unless it cuts the test into two parts of at most 16 instructions. With
   the entry moved in steps of one instruction (Apple clang; LLVM 22 emits
@@ -426,7 +451,9 @@ of it could move its rows by 20%.
   compiler (GCC: with the entry in the middle of a line; none with the entry
   at the start of one).
 - **What it is not.** Not the entry's offset in its 64-byte line: at all 16
-  offsets, away from a 4 KiB boundary, `uniform` took 4.11 to 4.18. Not the
+  offsets, away from a 4 KiB boundary, `uniform` took 4.11 to 4.18 (for
+  this function; one of 16 or of 32 instructions would alternate, as
+  above). Not the
   distance between the caller and the function: with 4, 8, 12, 16 and 64 KiB
   more between them a fast placement stayed at 4.11 to 4.17 and a slow one
   at 5.01 to 5.02. Not where the caller lies: moving the harness along with
@@ -1588,9 +1615,11 @@ the results.
   cycles. The condition was found afterwards ([Link placement](#link-placement)):
   a 4 KiB boundary lay 68 bytes behind that entry and cut the 28
   instructions of the first test into 17 and 11. When these files were
-  measured nothing in the build decided which of the two a binary got; the
-  library's entries are aligned since, so that no link puts a boundary
-  there.
+  measured nothing in the build decided which of the two a binary got.
+  Since then `shewchuk_orient2d()`, and only that function, starts on a
+  64-byte boundary. A link can still put a 4 KiB boundary inside its first
+  test, but only 64 bytes behind the entry, which cuts the test into 16
+  instructions and 12 and costs nothing.
 - **Latency on this processor.** The first latency files of this section
   were measured with the inputs stored back to back. The processor then let
   the calls overlap in some rows and not in others (see
@@ -1661,8 +1690,12 @@ on it. `bench.placement_scan_unit` (`tools/test_placement_scan.py`) gives
 must stand in front of the library or of everything and nothing else may
 change, and a placement in which the padding moved, or the code did not
 follow it, must be refused. `bench.placement_scan_smoke` lets the tool link
-three placements of the build it runs in and run each once (not on Windows;
-the smoke test needs a Makefile or Ninja generator). `bench.readme_chart`,
+three placements of the build it runs in (0, 64 and 4096 bytes of padding)
+and run each once, and then reads the addresses in the file the tool wrote:
+the entry of `orient2d` must lie somewhere else in each placement, 4096
+bytes further in the third, so that a tool whose rows are all the same
+placement fails whatever it says about itself (not on Windows; the smoke
+test needs a Makefile or Ninja generator). `bench.readme_chart`,
 `bench.comparator_table`, `bench.hosted_table` and `bench.delaunay_table`
 check that the generated charts and tables agree with the committed result
 files. Nothing in CI judges performance; the
