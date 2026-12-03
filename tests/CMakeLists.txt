@@ -832,6 +832,10 @@ if(SHEWCHUK_SH AND NOT WIN32 AND EXISTS "${ci_workflow}")
     -P "${PROJECT_SOURCE_DIR}/cmake/CheckCiAllLegs.cmake")
 endif()
 
+# --- The fuzz target, its seed corpus and the test that replays the seeds
+# (tests/fuzz/CMakeLists.txt). A block of its own, in a file of its own.
+add_subdirectory(fuzz)
+
 # --- The filters against their error bounds, and the stages of orient2d on
 # every case (docs/testing.md, "The filters and their error bounds"). A block
 # of its own: executables, one more test-only build of the library, tests and

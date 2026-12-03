@@ -27,6 +27,19 @@ option(SHEWCHUK_BUILD_COMPARATORS
   "Download and build third-party exact predicates as comparators (docs/comparators.md)" OFF)
 set(SHEWCHUK_SANITIZE "" CACHE STRING
   "Sanitizers for the library and the tests, e.g. address,undefined or thread")
+option(SHEWCHUK_BUILD_FUZZER
+  "Build the fuzz target (tests/fuzz): a build tree for fuzzing; needs clang with libFuzzer" OFF)
+if(SHEWCHUK_BUILD_FUZZER AND NOT SHEWCHUK_BUILD_TESTS)
+  message(FATAL_ERROR "SHEWCHUK_BUILD_FUZZER needs SHEWCHUK_BUILD_TESTS: the fuzz target is "
+    "built from the test suite")
+endif()
+# A fuzzing build has AddressSanitizer and UndefinedBehaviorSanitizer unless it
+# names other sanitizers, or "none".
+if(SHEWCHUK_BUILD_FUZZER AND SHEWCHUK_SANITIZE STREQUAL "")
+  set(SHEWCHUK_SANITIZE "address,undefined")
+elseif(SHEWCHUK_SANITIZE STREQUAL "none")
+  set(SHEWCHUK_SANITIZE "")
+endif()
 
 list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
 include(StrictFloatingPoint)
