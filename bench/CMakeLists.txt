@@ -92,6 +92,38 @@ if(Python3_FOUND AND NOT WIN32)
   endif()
 endif()
 
+# --- Single functions of the library at other addresses
+# (tools/placement_functions.py; docs/benchmarking.md, "Link placement"). No
+# timing is judged.
+#   bench.placement_functions_unit   the tool on made-up assembly, symbol
+#                                    tables and commands: nothing is compiled;
+#   bench.placement_functions_smoke  the tool on this build: it compiles the
+#                                    library to assembly once more, requires
+#                                    that assembly to give the build's object
+#                                    byte for byte, puts 0, 64 and 4096 bytes
+#                                    in front of shewchuk_orient3d and runs
+#                                    each placement once at a tiny scale, then
+#                                    moves that function alone. The test reads
+#                                    the file the tool wrote and fails unless
+#                                    the function, and what stands behind it,
+#                                    lie where the paddings put them.
+# As the scan above: not on Windows, and the smoke test needs a Makefile or
+# Ninja build. It also needs a compiler whose assembly output gives the
+# object it compiles directly: GCC and clang do.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND AND NOT WIN32)
+  add_test(NAME bench.placement_functions_unit COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/test_placement_functions.py")
+  set_tests_properties(bench.placement_functions_unit PROPERTIES TIMEOUT 120)
+  if(NOT CMAKE_CONFIGURATION_TYPES AND CMAKE_GENERATOR MATCHES "Makefiles|Ninja"
+      AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+    add_test(NAME bench.placement_functions_smoke COMMAND "${Python3_EXECUTABLE}"
+      "${PROJECT_SOURCE_DIR}/tools/test_placement_functions.py" --smoke "${PROJECT_BINARY_DIR}"
+      "${CMAKE_CURRENT_BINARY_DIR}/placement_functions_smoke")
+    set_tests_properties(bench.placement_functions_smoke PROPERTIES TIMEOUT 600)
+  endif()
+endif()
+
 # --- The census of the Delaunay replay workloads (no timing)
 add_executable(delaunay_streams delaunay_streams.cpp delaunay_stream.cpp workloads.cpp)
 target_link_libraries(delaunay_streams PRIVATE shewchuk_test_support)

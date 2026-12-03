@@ -1,0 +1,249 @@
+#!/usr/bin/env python3
+"""Tests of tools/check_row_alignment.py on made-up input. Standard library only.
+
+    test_check_row_alignment.py        ctest: library.row_alignment_tool
+
+Nothing is compiled or linked: the symbol tables and the disassemblies are
+written here, in the two dialects the script has to read (LLVM's objdump,
+as on macOS, and GNU's), and their verdicts are known by construction. This
+is the negative control of the script that needs no compiler; the one that
+has a compiler is negative_control.row_alignment.
+"""
+import unittest
+
+import check_row_alignment as check
+
+PREFIX = "__ZN8shewchuk6detail12_GLOBAL__N_113integer_stage"
+SUFFIX = "ENS2_3IntIXplT_T0_EEERKNS4_IXT_EEERKNS4_IXT0_EEE"
+
+
+def product(n, m):
+    return f"{PREFIX}15mul_out_of_lineILi{n}ELi{m}EE{SUFFIX}"
+
+
+def symbols(entries):
+    """`nm -n` output for {address: symbol}; the end of the code follows the last one."""
+    lines = [f"{address:016x} t {symbol}" for address, symbol in sorted(entries.items())]
+    last = max(entries)
+    return "\n".join(lines + [f"{last + 0x1000:016x} T _the_end", "0000000100200000 d _data"])
+
+
+def row(entry, loads, branch, target, dialect="llvm", tail=None):
+    """The disassembly of a function at `entry`: a load at each offset of `loads`, a
+    conditional branch at offset `branch` back to offset `target`, then a return; other
+    instructions are additions. `tail` = (offset, target offset): a branch back behind the
+    return, to a block that the paths share."""
+    lines = [f"{entry:016x} <f>:"]
+    last = (tail[0] if tail else branch) + 8
+    for offset in range(0, last, 4):
+        address = entry + offset
+        where = f"{address:x}:" if dialect == "llvm" else f"    {address:x}:\t"
+        if offset in loads:
+            text = "ldp\tx20, x21, [x3, #-0x28]" if offset % 8 else "ldr\tx6, [x1, x10, lsl #3]"
+        elif offset == branch:
+            label = f"0x{entry + target:x} <f+0x{target:x}>" if dialect == "llvm" else (
+                f"{entry + target:x} <f+0x{target:x}>  // b.any")
+            text = f"b.ne\t{label}"
+        elif offset == branch + 4:
+            text = "ret"
+        elif tail and offset == tail[0]:
+            label = f"0x{entry + tail[1]:x} <f+0x{tail[1]:x}>" if dialect == "llvm" else (
+                f"{entry + tail[1]:x} <f+0x{tail[1]:x}>")
+            text = f"tbz\tx8, #63, {label}" if dialect == "gnu" else f"tbz\tx8, #0x3f, {label}"
+        else:
+            text = "adds\tx7, x20, x7"
+        lines.append(f"{where} \t{text}")
+    return "\n".join(lines) + "\n"
+
+
+class Reading(unittest.TestCase):
+    def test_functions_end_where_the_next_one_starts(self):
+        functions = check.parse_functions(symbols({0x1000: "_a", 0x1400: "_b"}))
+        self.assertEqual(functions[0], (0x1000, 0x1400, "_a"))
+        self.assertEqual(functions[1], (0x1400, 0x2400, "_b"))
+        self.assertEqual(functions[2], (0x2400, None, "_the_end"))  # data is no end of code
+
+    def test_products_are_found_by_their_symbols(self):
+        functions = check.parse_functions(symbols({
+            0x1000: product(5, 10), 0x2000: product(10, 10), 0x3000: product(8, 8),
+            0x4000: PREFIX + "9mul_limbsEPyPKyiS5_i", 0x5000: PREFIX + "8orient3dEPKdS4_S4_S4_"}))
+        names = [name for _, _, _, name in check.products(functions)]
+        self.assertEqual(names, ["mul_out_of_line<5, 10>", "mul_out_of_line<10, 10>",
+                                 "mul_out_of_line<8, 8>", "mul_limbs"])
+
+    def test_both_dialects_give_the_same_instructions(self):
+        for dialect in ("llvm", "gnu"):
+            text = row(0x100056400, {0x38, 0x138}, 0x160, 0x38, dialect)
+            instructions = check.parse_disassembly(text)
+            self.assertEqual(len(instructions), 0x168 // 4, dialect)
+            loads = [address for address, mnemonic, _ in instructions
+                     if check.LOAD.match(mnemonic)]
+            self.assertEqual(loads, [0x100056438, 0x100056538], dialect)
+            branches = [(address, target) for address, _, target in instructions if target]
+            self.assertEqual(branches, [(0x100056560, 0x100056438)], dialect)
+
+    def test_a_disassembly_with_the_bytes_is_refused(self):
+        with self.assertRaises(check.CheckError):
+            check.parse_disassembly("100056438: f86a7826    \tldr\tx6, [x1, x10, lsl #3]\n")
+
+    def test_what_is_a_load(self):
+        for mnemonic in ("ldr", "ldp", "ldur", "ldrsw", "ldrb", "ldpsw"):
+            self.assertTrue(check.LOAD.match(mnemonic), mnemonic)
+        for mnemonic in ("str", "stp", "lsl", "add", "bl", "ldadd_no"):
+            self.assertFalse(check.LOAD.match(mnemonic), mnemonic)
+
+
+class Pairs(unittest.TestCase):
+    def pairs(self, entry, loads, branch=0x160, target=0x38, **more):
+        text = row(entry, set(loads), branch, target, **more)
+        end = entry + (more["tail"][0] if more.get("tail") else branch) + 8
+        return [(first - entry, second - entry) for first, second, _ in
+                check.colliding_pairs(check.parse_disassembly(text), entry, end)]
+
+    def test_two_loads_256_bytes_apart_in_a_loop(self):
+        self.assertEqual(self.pairs(0x1000, [0x38, 0x44, 0x138]), [(0x38, 0x138)])
+
+    def test_other_distances_are_no_pair(self):
+        self.assertEqual(self.pairs(0x1000, [0x38, 0x13c]), [])           # 260 bytes
+        self.assertEqual(self.pairs(0x1000, [0x38, 0x134]), [])           # 252 bytes
+        self.assertEqual(self.pairs(0x1000, [0x38, 0x238], branch=0x260), [])  # 512 bytes
+        self.assertEqual(self.pairs(0x1000, [0x38, 0x438], branch=0x460), [])  # 1024 bytes
+
+    def test_768_bytes_apart_is_a_pair(self):
+        self.assertEqual(self.pairs(0x1000, [0x38, 0x338], branch=0x360), [(0x38, 0x338)])
+
+    def test_loads_outside_the_loop_do_not_count(self):
+        # The first load stands in front of the loop's first instruction.
+        self.assertEqual(self.pairs(0x1000, [0x34, 0x134]), [])
+        # The second stands behind the branch that closes the loop.
+        self.assertEqual(self.pairs(0x1000, [0x38, 0x138], branch=0x130), [])
+
+    def test_a_branch_back_to_a_shared_block_is_no_loop(self):
+        # A return lies between the target and the branch: straight-line code
+        # that some path jumps back into, not a loop.
+        self.assertEqual(
+            self.pairs(0x1000, [0x170, 0x270], branch=0x160, target=0x38, tail=(0x280, 0x150)), [])
+
+
+class Verdicts(unittest.TestCase):
+    def verdict(self, layout, copies=1):
+        """`layout` = {entry: (symbol, loads, branch)}; returns (refused, passed, text)."""
+        functions = check.parse_functions(symbols({entry: symbol
+                                                   for entry, (symbol, _, _) in layout.items()}))
+        printed = []
+
+        def disassemble(start, end):
+            symbol, loads, branch = layout[start]
+            return row(start, set(loads), branch, 0x38)
+
+        refused, passed, self.with_pairs = check.check(functions, disassemble, copies,
+                                                       printed.append)
+        return refused, passed, "\n".join(printed)
+
+    def aligned(self, first=0x100056400, second=0x10005de00):
+        return {first: (product(5, 10), [0x38, 0x138], 0x160),
+                second: (product(10, 10), [0x38, 0x138], 0x160),
+                0x100060004: (product(8, 8), [0x40, 0xe4], 0x124)}
+
+    def test_the_library_as_it_is(self):
+        refused, passed, text = self.verdict(self.aligned())
+        self.assertTrue(passed, text)
+        self.assertEqual(refused, {0x100056400: [], 0x10005de00: []})
+
+    def test_a_product_that_lost_its_alignment(self):
+        # As in the library of the revision before: 288 bytes behind a boundary.
+        refused, passed, text = self.verdict(self.aligned(first=0x100056120))
+        self.assertFalse(passed)
+        self.assertEqual(len(refused[0x100056120]), 2, text)   # the address, and the pair
+        self.assertIn("288 bytes behind a 512-byte boundary", text)
+        self.assertIn("+0x38 and +0x138", text)
+        self.assertEqual(refused[0x10005de00], [])
+
+    def test_an_alignment_to_256_bytes_is_not_enough(self):
+        refused, passed, _ = self.verdict(self.aligned(second=0x10005df00))
+        self.assertFalse(passed)
+        self.assertTrue(refused[0x10005df00])
+
+    def test_a_pair_in_the_second_half_of_a_block_is_refused_although_aligned(self):
+        # A compiler that puts the two loads 256 bytes further on: the first
+        # then lies 312 bytes behind the boundary, and bit 9 decides.
+        layout = self.aligned()
+        layout[0x100056400] = (product(5, 10), [0x138, 0x238], 0x260)
+        refused, passed, text = self.verdict(layout)
+        self.assertFalse(passed)
+        self.assertIn("the first lies 312 bytes behind one", text)
+
+    def test_a_pair_768_bytes_apart_is_safe_in_the_second_half_only(self):
+        layout = self.aligned()
+        layout[0x100056400] = (product(5, 10), [0x38, 0x338], 0x360)
+        self.assertFalse(self.verdict(layout)[1])
+        layout[0x100056400] = (product(5, 10), [0x138, 0x438], 0x460)
+        self.assertTrue(self.verdict(layout)[1])
+
+    def test_a_pair_in_a_product_that_is_not_aligned(self):
+        # Another product whose loop has such a pair: reported, to be measured.
+        layout = self.aligned()
+        layout[0x100060004] = (product(8, 8), [0x40, 0x140], 0x170)
+        refused, passed, text = self.verdict(layout)
+        self.assertFalse(passed)
+        self.assertEqual(refused, {0x100056400: [], 0x10005de00: []})  # the two are fine
+        self.assertIn("mul_out_of_line<8, 8>", text)
+        self.assertIn("the function is not on a 512-byte boundary", text)
+
+    def test_a_program_without_the_products_checks_nothing_and_fails(self):
+        layout = {0x100060004: (product(8, 8), [0x30, 0xe4], 0x124)}
+        refused, passed, text = self.verdict(layout)
+        self.assertFalse(passed)
+        self.assertEqual(refused, {})
+        self.assertIn("0 copies of mul_out_of_line<5, 10>, expected 1", text)
+
+    def test_what_a_negative_control_has_to_show(self):
+        failed = check.control_failed_as_it_must
+        # The library as it is: nothing is refused, so the control did not fail.
+        refused, _, _ = self.verdict(self.aligned())
+        self.assertFalse(failed(refused, self.with_pairs))
+        # Both products without their alignment, each with its pair: refused.
+        refused, _, _ = self.verdict(self.aligned(first=0x100056120, second=0x10005da18))
+        self.assertTrue(failed(refused, self.with_pairs))
+        # One of the two still aligned: it has a pair and is not refused.
+        refused, _, _ = self.verdict(self.aligned(first=0x100056120))
+        self.assertFalse(failed(refused, self.with_pairs))
+        # Code without such pairs (another compiler's): refused for the
+        # address alone, and one copy that a link put on a boundary by
+        # accident does not make the control fail.
+        layout = {0x100056120: (product(5, 10), [0x38], 0x160),
+                  0x10005de00: (product(10, 10), [0x38], 0x160)}
+        refused, _, _ = self.verdict(layout)
+        self.assertEqual([bool(reasons) for reasons in refused.values()], [True, False])
+        self.assertTrue(failed(refused, self.with_pairs))
+        # ... but both on a boundary: nothing shows that the alignment is gone.
+        layout = {0x100056400: (product(5, 10), [0x38], 0x160),
+                  0x10005de00: (product(10, 10), [0x38], 0x160)}
+        refused, _, _ = self.verdict(layout)
+        self.assertFalse(failed(refused, self.with_pairs))
+
+    def test_the_last_function_of_a_program_is_read_to_the_end(self):
+        # A small program whose last function is a product: `nm` gives it
+        # no end. Its pair is found all the same.
+        functions = [(0x100056120, None, product(5, 10))]
+        seen = []
+
+        def disassemble(start, end):
+            seen.append(end)
+            return row(start, {0x38, 0x138}, 0x160, 0x38)
+
+        refused, passed, _ = check.check(functions, disassemble, 0, lambda text: None)
+        self.assertEqual(seen, [None])
+        self.assertFalse(passed)
+        self.assertEqual(len(refused[0x100056120]), 2)
+
+    def test_the_number_of_copies(self):
+        self.assertFalse(self.verdict(self.aligned(), copies=2)[1])
+        layout = self.aligned()
+        layout[0x100156400] = layout[0x100056400]
+        layout[0x10015de00] = layout[0x10005de00]
+        self.assertTrue(self.verdict(layout, copies=2)[1])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -53,6 +53,10 @@
 //   SHEWCHUK_INTEGER_STAGE_CHECKED     verify the proof's bounds at run time
 //                                      and count violations (test only)
 //   SHEWCHUK_INTEGER_STAGE_TEST_HOOKS  record the width and tier of each call
+//   SHEWCHUK_INTEGER_STAGE_UNALIGNED_PRODUCTS  leave the two products by ten
+//                                      limbs where the compiler puts them
+//                                      (test only: the negative control of
+//                                      tools/check_row_alignment.py)
 //
 // Private header: not installed, not part of the public interface.
 #pragma once
@@ -518,6 +522,52 @@ SHEWCHUK_INTEGER_STAGE_NOINLINE Int<N + M> mul_out_of_line(const Int<N>& a,
                                                            const Int<M>& b) noexcept {
   return mul(a, b);
 }
+
+// The two products by a factor of ten limbs (tier 5: a difference by a 2 x 2
+// minor for orient3d, a lift by a minor for incircle) start on a 512-byte
+// boundary with clang on arm64, wherever the linker puts this code. Code
+// placement only: no instruction of any function changes, and no other
+// function gets an attribute.
+//
+// clang keeps the loop over the limbs of `a` for these two and writes the row
+// of ten limbs out: 75 instructions, of which the first loads a[i] and the
+// 65th, 256 bytes behind it, loads the top limb that the row before stored
+// last. On the Apple M4 two loads share what the processor has learnt about
+// waiting for earlier stores if their addresses differ in bit 8 and in bit 9
+// and in no other bit: 256 bytes apart, the first one in the second quarter
+// of a 1 KiB block. The load of a[i] then waits for the last store of the row
+// before, as the load of the top limb has to, and a row starts only when the
+// row before it is finished: about one cycle more per limb and row, 42 cycles
+// per product, and orient3d on coordinates with wide exponent ranges took
+// 56.5 cycles per call instead of 52.0, in one link out of four. Behind a
+// 512-byte boundary the first of the two loads lies in the first half of a
+// 512-byte block and the second in the other half: they differ in bit 8 and
+// not in bit 9. Measured with tools/placement_functions.py
+// (docs/benchmarking.md, "Link placement", has the measurements and what is
+// a model in this description); tools/check_row_alignment.py checks the
+// addresses and the two loads in a linked program.
+//
+// Only clang, only arm64, only these two functions. GCC's code for them has
+// no such pair of loads (GCC 16 on arm64 unrolls the one and keeps the row of
+// the other in registers), no other product of clang's has two loads of one
+// loop 256 bytes apart, and no other processor was measured. The attribute
+// places these two functions and nothing else: not a copy that a compiler
+// inlines somewhere, and not the wide tier's mul_limbs().
+#if defined(__clang__) && defined(__aarch64__) && \
+    !defined(SHEWCHUK_INTEGER_STAGE_UNALIGNED_PRODUCTS)
+#define SHEWCHUK_INTEGER_STAGE_ROW_OF_TEN_ALIGNED __attribute__((aligned(512)))
+template <>
+[[maybe_unused]] SHEWCHUK_INTEGER_STAGE_NOINLINE SHEWCHUK_INTEGER_STAGE_ROW_OF_TEN_ALIGNED
+Int<5 + 10> mul_out_of_line<5, 10>(const Int<5>& a, const Int<10>& b) noexcept {
+  return mul(a, b);
+}
+template <>
+[[maybe_unused]] SHEWCHUK_INTEGER_STAGE_NOINLINE SHEWCHUK_INTEGER_STAGE_ROW_OF_TEN_ALIGNED
+Int<10 + 10> mul_out_of_line<10, 10>(const Int<10>& a, const Int<10>& b) noexcept {
+  return mul(a, b);
+}
+#undef SHEWCHUK_INTEGER_STAGE_ROW_OF_TEN_ALIGNED
+#endif
 
 // -1, 0 or +1.
 template <int N>

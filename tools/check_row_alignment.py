@@ -1,0 +1,276 @@
+#!/usr/bin/env python3
+"""The products by a factor of ten limbs start on a 512-byte boundary, and no loop of a
+multi-limb product has two loads that share a record of the processor.
+
+    tools/check_row_alignment.py --nm NM --objdump OBJDUMP [--run] [--copies N] [--must-fail]
+        PROGRAM
+
+src/integer_stage.h promises the first (mul_out_of_line<5, 10> and <10, 10>,
+clang on arm64) and says why: on the Apple M4 two loads share what the
+processor has learnt about waiting for earlier stores if their addresses
+differ in bit 8 and in bit 9 and in no other bit, and a loop that has such a
+pair runs its iterations one after the other where it could overlap them
+(docs/benchmarking.md, "Link placement"). This script reads a linked
+program that contains the library and checks, for every copy of the
+library's source in it:
+
+  1. the two products start on a multiple of 512 bytes;
+  2. in every multi-limb product (mul_out_of_line<N, M>, mul_limbs), no
+     loop has two loads that some link of the library can give such
+     addresses. Two loads of a loop lie d bytes apart wherever the function
+     is linked, and they can only differ in exactly the bits 8 and 9 if d
+     is 256 (the bits are 01 and 10) or 768 (00 and 11). Where the function
+     starts on a multiple of 512, bit 8 of every address in it is the same
+     in every link, so a pair 256 bytes apart is safe if the first load
+     lies less than 256 bytes behind a 512-byte boundary, and a pair 768
+     bytes apart if it lies 256 bytes or more behind one. Where the function
+     does not start on such a boundary, a link decides, and the pair is
+     reported.
+
+A "loop" is what lies between a branch and its target when the target is
+at a lower address in the same function and nothing in between ends the
+straight line (a return, an unconditional branch): a compiler also branches
+back to a block that several paths share, which is no loop. A pair of loads
+is reported whether or not the second one waits for a store: the check
+cannot know which loads do. So a failure of rule 2 in a function that rule 1
+does not name means: measure that function (tools/placement_functions.py
+--only). It does not mean that the function is slow.
+
+--run          run the program first; it must exit with status 0 (a program
+               that does not run is not read as one that does)
+--copies N     the program must contain N copies of each of the two products
+               (default 1: one build of the library)
+--must-fail    for a negative control, a build without the alignment: succeed
+               only if every copy of the two products that has such a pair
+               of loads is refused, and at least one copy (a copy without a
+               pair can only be refused for its address, which one link in
+               128 puts on a boundary by accident)
+
+Exit status: 0 the check passed (with --must-fail: it failed as it has to);
+1 it did not; 2 the program could not be read.
+"""
+import argparse
+import re
+import subprocess
+import sys
+
+ALIGNMENT = 512
+PRODUCT = re.compile(r"mul_out_of_lineILi(\d+)ELi(\d+)EEE")
+WIDE_PRODUCT = re.compile(r"\d+mul_limbsE")
+# The products the source aligns: (limbs of the first factor, of the second).
+ALIGNED_PRODUCTS = [(5, 10), (10, 10)]
+# arm64 mnemonics that load from memory, and those that branch to a label.
+LOAD = re.compile(r"ld(r|p|ur|rs?[bhw]|urs?[bhw]|psw|np|xr|ar|axr|xp|axp)$")
+BRANCH = re.compile(r"(b|b\.\w+|cbz|cbnz|tbz|tbnz)$")
+# ... and those behind which the next instruction is not executed next.
+END_OF_LINE = re.compile(r"(b|br|ret|braa|brab|braaz|brabz|retaa|retab|udf|brk)$")
+# Two loads can share a record only at these distances (see above).
+COLLIDING_DISTANCES = (256, 768)
+
+
+class CheckError(Exception):
+    """The program could not be read."""
+
+
+def run(command):
+    try:
+        process = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    except OSError as error:
+        raise CheckError(f"cannot run {command[0]}: {error}")
+    if process.returncode != 0:
+        raise CheckError(f"command failed: {' '.join(command)}\n{process.stderr[-2000:]}")
+    return process.stdout
+
+
+def parse_functions(nm_output):
+    """[(address, end, symbol)] of the functions that `nm -n` lists, by address.
+
+    A function ends where the next symbol of the code starts; the last one
+    has no end (None).
+    """
+    symbols = []
+    for line in nm_output.splitlines():
+        fields = line.split()
+        if len(fields) == 3 and fields[1] in "Tt":
+            symbols.append((int(fields[0], 16), fields[2]))
+    symbols.sort()
+    functions = []
+    for index, (address, symbol) in enumerate(symbols):
+        later = [other for other, _ in symbols[index + 1:] if other > address]
+        functions.append((address, later[0] if later else None, symbol))
+    return functions
+
+
+def products(functions):
+    """[(address, end, symbol, name)] of the multi-limb products among `functions`."""
+    found = []
+    for address, end, symbol in functions:
+        product = PRODUCT.search(symbol)
+        if product:
+            found.append((address, end, symbol, f"mul_out_of_line<{product.group(1)}, "
+                                                f"{product.group(2)}>"))
+        elif WIDE_PRODUCT.search(symbol):
+            found.append((address, end, symbol, "mul_limbs"))
+    return found
+
+
+def parse_disassembly(text):
+    """[(address, mnemonic, branch target or None)] of the instructions in the output of
+    `objdump -d --no-show-raw-insn`, GNU or LLVM."""
+    instructions = []
+    for line in text.splitlines():
+        found = re.match(r"\s*([0-9a-fA-F]+):\s+(\S+)(.*)$", line)
+        if not found:
+            continue
+        mnemonic, operands = found.group(2), found.group(3)
+        if re.fullmatch(r"[0-9a-fA-F]{8}", mnemonic):
+            raise CheckError("the disassembly shows the bytes of the instructions: it has to be "
+                             "made with --no-show-raw-insn")
+        target = None
+        if BRANCH.match(mnemonic):
+            # The last address of the operands: `b.ne 0x1234 <f+0x38>` (LLVM),
+            # `b.ne 1234 <f+0x38>` (GNU), `tbz x8, #63, 0x1234 <...>`.
+            label = re.search(r"(?:0x)?([0-9a-fA-F]+)(?:\s+<[^\n]*>)?\s*(?://.*)?$", operands)
+            if label:
+                target = int(label.group(1), 16)
+        instructions.append((int(found.group(1), 16), mnemonic, target))
+    return instructions
+
+
+def colliding_pairs(instructions, entry, end):
+    """[(first load, second load, branch)]: the pairs of loads of one loop of a function at
+    [entry, end) that lie 256 or 768 bytes apart, with the branch that closes the loop."""
+    ends = [address for address, mnemonic, _ in instructions if END_OF_LINE.match(mnemonic)]
+    loops = [(target, address) for address, mnemonic, target in instructions
+             if target is not None and entry <= target < address and (end is None or address < end)
+             and not any(target <= stop < address for stop in ends)]
+    loads = sorted(address for address, mnemonic, _ in instructions if LOAD.match(mnemonic))
+    pairs = {}
+    for target, branch in loops:
+        inside = [address for address in loads if target <= address <= branch]
+        for first in inside:
+            for distance in COLLIDING_DISTANCES:
+                if first + distance in inside:
+                    pairs.setdefault((first, first + distance), branch)
+    return [(first, second, branch) for (first, second), branch in sorted(pairs.items())]
+
+
+def pair_is_safe(entry, first, second):
+    """Whether no link can make the loads at `first` and `second` share a record, given that
+    the function starts at `entry` in this one."""
+    if entry % ALIGNMENT:
+        return False
+    behind_boundary = (first - entry) % ALIGNMENT
+    if second - first == 256:
+        return behind_boundary < 256
+    return behind_boundary >= 256
+
+
+def check(functions, disassemble, copies=1, out=print):
+    """The verdict on the products among `functions`: {address: [reasons it is refused]} for
+    the copies of the two products the source aligns, whether the whole check passed, and
+    {address: whether that copy has a pair of loads 256 or 768 bytes apart in a loop}.
+
+    `disassemble(start, end)` returns the disassembly of that range (`end`
+    is None for the last function of the program: up to the end of the code).
+    """
+    found = products(functions)
+    refused, passed, with_pairs = {}, True, {}
+    for limbs in ALIGNED_PRODUCTS:
+        name = f"mul_out_of_line<{limbs[0]}, {limbs[1]}>"
+        count = sum(1 for _, _, _, product in found if product == name)
+        if count < copies:
+            out(f"FAILED: the program has {count} copies of {name}, expected {copies}: the "
+                "check would check less than it is meant to")
+            passed = False
+    aligned_names = {f"mul_out_of_line<{n}, {m}>" for n, m in ALIGNED_PRODUCTS}
+    for entry, end, _, name in found:
+        # The last function of a program has no end here (None): everything
+        # behind its entry is read, and only what lies between a branch and
+        # its target counts.
+        reasons = []
+        behind = entry % ALIGNMENT
+        promised = name in aligned_names
+        if promised and behind:
+            reasons.append(f"it starts {behind} bytes behind a {ALIGNMENT}-byte boundary")
+        pairs = colliding_pairs(parse_disassembly(disassemble(entry, end)), entry, end)
+        for first, second, branch in pairs:
+            if not pair_is_safe(entry, first, second):
+                where = ("the function is not on a 512-byte boundary" if behind else
+                         f"the first lies {(first - entry) % ALIGNMENT} bytes behind one")
+                reasons.append(
+                    f"the loads at +{first - entry:#x} and +{second - entry:#x} of the loop that "
+                    f"the branch at +{branch - entry:#x} closes are {second - first} bytes apart, "
+                    f"and {where}: a link can put them where they differ in bit 8 and bit 9 only")
+        out(f"  {name:28s} ...{entry % 4096:03x}  {behind:3d} bytes behind a {ALIGNMENT}-byte "
+            f"boundary, {len(pairs)} pair{'' if len(pairs) == 1 else 's'} of loads 256 or 768 "
+            f"bytes apart in a loop" + ("" if not reasons else "  <-- REFUSED"))
+        for reason in reasons:
+            out(f"      {reason}")
+        if promised:
+            refused[entry] = reasons
+            with_pairs[entry] = bool(pairs)
+        if reasons:
+            passed = False
+    return refused, passed, with_pairs
+
+
+def control_failed_as_it_must(refused, with_pairs):
+    """Whether check() refused a build without the alignment as it has to.
+
+    A copy of the two products that has a pair of loads in a loop is refused
+    wherever it lies, so each of those must be refused. A copy without one
+    (another compiler's code) can only be refused for its address, which one
+    link in 128 puts on a boundary by accident: such a copy may pass, as
+    long as some copy is refused.
+    """
+    return any(refused.values()) and all(
+        refused[entry] for entry in refused if with_pairs[entry])
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("program", help="a linked program that contains the library")
+    parser.add_argument("--nm", required=True)
+    parser.add_argument("--objdump", required=True)
+    parser.add_argument("--run", action="store_true")
+    parser.add_argument("--copies", type=int, default=1)
+    parser.add_argument("--must-fail", action="store_true")
+    options = parser.parse_args(argv)
+
+    def disassemble(start, end):
+        stop = [] if end is None else [f"--stop-address={end:#x}"]
+        return run([options.objdump, "-d", "--no-show-raw-insn", f"--start-address={start:#x}",
+                    *stop, options.program])
+
+    try:
+        if options.run:
+            print(run([options.program]).strip())
+        functions = parse_functions(run([options.nm, "-n", options.program]))
+        print(f"the multi-limb products of {options.program}:")
+        refused, passed, with_pairs = check(functions, disassemble, options.copies)
+    except CheckError as error:
+        print(f"ERROR: {error}", file=sys.stderr)
+        return 2
+    if options.must_fail:
+        count = sum(1 for reasons in refused.values() if reasons)
+        if not control_failed_as_it_must(refused, with_pairs):
+            print(f"FAILED: a negative control, and {count} of the {len(refused)} functions "
+                  "that are one of the two products were refused: every one that has a pair of "
+                  "loads has to be, and at least one")
+            return 1
+        print(f"OK: a negative control, and {count} of the {len(refused)} functions that are "
+              "one of the two products were refused")
+        return 0
+    if not passed:
+        print("FAILED")
+        return 1
+    print(f"OK: the {len(refused)} functions that are one of the two products start on a "
+          f"{ALIGNMENT}-byte boundary, and no loop of a multi-limb product has two loads that a "
+          "link can make share a record")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

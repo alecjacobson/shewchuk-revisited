@@ -936,3 +936,14 @@ Not arithmetic:
   the library's object is byte for byte the one without the attribute, and
   with GCC 16 every function has the instructions it has without it. The
   reason is speed ([benchmarking.md](benchmarking.md#link-placement)).
+- The two products of the integer stage by a factor of ten limbs,
+  `mul_out_of_line<5, 10>()` and `<10, 10>()`, start on a 512-byte boundary
+  with clang on arm64 (an attribute on two explicit specializations in
+  `src/integer_stage.h`, each of which is the one line of the template it
+  specializes). Where code lies, not what it is: the assembly that Apple
+  clang 21 and LLVM 22 write for the library differs from that of the
+  revision before in the two alignment directives and in nothing else, the
+  machine code of every function is the same word for word, and for every
+  other compiler and target the source is what it was after preprocessing
+  (GCC 16's object is the same byte for byte). The reason is speed
+  ([benchmarking.md](benchmarking.md#two-loads-256-bytes-apart)).

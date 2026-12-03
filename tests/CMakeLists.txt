@@ -543,6 +543,49 @@ if(CMAKE_NM AND NOT MSVC AND NOT SHEWCHUK_SANITIZE)
     -DPREFIX=shewchuk_ -DEXPECTED_COUNT=9 -P "${PROJECT_SOURCE_DIR}/cmake/CheckSymbolPrefix.cmake")
 endif()
 
+# --- The two products by a factor of ten limbs start on a 512-byte boundary
+# (src/integer_stage.h, mul_out_of_line<5, 10> and <10, 10>; clang on arm64),
+# and no loop of a multi-limb product of the library has two loads that a link
+# can give addresses which differ in bit 8 and bit 9 and in no other bit: on
+# the Apple M4 the first then waits for the store the second waits for
+# (docs/benchmarking.md, "Link placement"). tools/check_row_alignment.py reads
+# the symbols and the disassembly of a program that contains one build of the
+# library and nothing else of the project.
+#   library.row_alignment           the shipped library;
+#   negative_control.row_alignment  the same source built without the
+#                                   alignment: the check must refuse both
+#                                   products;
+#   library.row_alignment_tool      the script on made-up symbol tables and
+#                                   disassemblies, every leg, no compiler.
+# The first two exist where the source aligns, clang on arm64, without a
+# sanitizer (which may put data of its own in front of a function), and they
+# need Python, nm and an objdump.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+  add_test(NAME library.row_alignment_tool COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/test_check_row_alignment.py")
+  set_tests_properties(library.row_alignment_tool PROPERTIES TIMEOUT 120)
+endif()
+if(Python3_FOUND AND CMAKE_NM AND CMAKE_OBJDUMP AND NOT MSVC AND NOT SHEWCHUK_SANITIZE
+    AND CMAKE_CXX_COMPILER_ID MATCHES "Clang"
+    AND target_arch MATCHES "^(aarch64|arm64|ARM64)$")
+  add_executable(row_alignment_program row_alignment_program.c)
+  target_link_libraries(row_alignment_program PRIVATE shewchuk_predicates)
+  shewchuk_add_test(library.row_alignment "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/check_row_alignment.py" "--nm=${CMAKE_NM}"
+    "--objdump=${CMAKE_OBJDUMP}" --run "$<TARGET_FILE:row_alignment_program>")
+
+  shewchuk_add_library_variant(shewchuk_predicates_unaligned_products shewchuk_unaligned_
+    SHEWCHUK_INTEGER_STAGE_UNALIGNED_PRODUCTS)
+  add_executable(row_alignment_control row_alignment_program.c)
+  target_compile_definitions(row_alignment_control PRIVATE
+    ROW_ALIGNMENT_PREFIX=shewchuk_unaligned_)
+  target_link_libraries(row_alignment_control PRIVATE shewchuk_predicates_unaligned_products)
+  shewchuk_add_test(negative_control.row_alignment "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/check_row_alignment.py" "--nm=${CMAKE_NM}"
+    "--objdump=${CMAKE_OBJDUMP}" --run --must-fail "$<TARGET_FILE:row_alignment_control>")
+endif()
+
 # --- Budgets for code size, stack frames, the header and the exported symbols
 # (tests/budgets/CMakeLists.txt; tools/budgets.py; docs/budgets.md).
 add_subdirectory(budgets)
