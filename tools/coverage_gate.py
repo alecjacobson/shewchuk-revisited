@@ -2105,9 +2105,11 @@ def command_run(arguments):
             print("  %s\n%s" % (r["name"], "\n".join(
                 "      " + line for line in r["output"].split("\n")[-25:] if line.strip())))
         if any(not r["name"].startswith("coverage.") for r in failed):
-            print("  A test of the object code itself (its symbols, its size, its layout) "
-                  "fails here because the counters change that code: name it in "
-                  "\"excluded_tests\" of the list, with the reason.")
+            print("  If a test of the object code itself (its symbols, its layout) fails here "
+                  "because the counters change that code, name it in \"excluded_tests\" of "
+                  "the list, with the reason. (library.budgets compares no size and no frame "
+                  "in this tree: if it is the one that failed, read what it says of the "
+                  "header and of the exported functions.)")
     if unknown:
         status = 1
         print()

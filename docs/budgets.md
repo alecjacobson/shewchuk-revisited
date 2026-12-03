@@ -219,6 +219,22 @@ What is compared in which build:
   header or the exported functions failed it. (`-O2` and `-O0` builds have
   other code and other frames. The budgets are those of the configuration
   that the benchmarks measure and the README describes.)
+- **No number in a coverage tree** (`-DSHEWCHUK_COVERAGE=ON`,
+  [testing.md](testing.md#source-coverage)), whatever its build type and
+  its compiler. The two objects of the library carry the counters of
+  clang's source-based coverage there, so the code is not the code that
+  ships (about twice its size with Apple clang 21) and neither are the
+  frames. The build does not compile the library a second time, so no frame
+  is measured; the test prints the size of the instrumented code, says why
+  it is compared with nothing and reports itself as skipped, also where
+  `SHEWCHUK_BUDGETS_REQUIRED` is set: the CI leg that builds such a tree
+  has the compiler and the target of a Release leg, and so a configuration
+  with an entry. The header and the exported functions are compared there
+  as in every build without sanitizers: the symbols that the counters add
+  are hidden from other linked images, and the tool takes for exported only
+  what is not (the CI leg requires that it finds the nine).
+  `negative_control.budgets` runs in full: its library in miniature is not
+  instrumented. `record` takes no entry from such a tree.
 - **A Release build whose configuration has no entry**: a compiler nobody
   recorded. Skipped, with the numbers printed. If the environment variable
   `SHEWCHUK_BUDGETS_REQUIRED` is set, as it is for every job of the CI

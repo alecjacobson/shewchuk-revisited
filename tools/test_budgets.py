@@ -42,12 +42,12 @@ HEADER = {language: {"lines": 15, "bytes": 827, "names": ["f"], "macros": ["M"]}
 
 
 def configuration(key="gcc-15/linux-x86-64/baseline", version="15.2.0", build_type="Release",
-                  sanitize=""):
+                  sanitize="", coverage=""):
     family = re.sub(r"-[\d.]+$", "", key.split("/")[0])
     system, arch = key.split("/")[1].split("-", 1)
     return {"key": key, "family": family, "version": version, "system": system, "arch": arch,
             "isa": key.split("/")[2], "build_type": build_type, "flags": "-O3 -DNDEBUG",
-            "sanitize": sanitize}
+            "sanitize": sanitize, "coverage": coverage}
 
 
 def measurement(code=100000, entry=48, chain=5000, largest=4000, **changes):
@@ -879,15 +879,129 @@ class Gate(unittest.TestCase):
     def test_the_gate_takes_no_part_in_the_mutation_table(self):
         # tools/mutation.py runs the quick tier on every mutant and counts a
         # test that fails as a kill. A mutant that makes a frame or the code
-        # larger is not a wrong result: the harness leaves the gate out.
+        # larger is not a wrong result: the harness leaves the gate out. It
+        # also leaves out the tests of the coverage list, which compare that
+        # list with the text of the source and fail for a mutant that edits a
+        # listed line, whatever the mutant computes. One expression holds
+        # both, and neither takes the other's place.
         import mutation
         command = mutation.ctest_command("build", 2)
         excluded = re.compile(command[command.index("-E") + 1])
-        self.assertTrue(excluded.search("library.budgets"))
-        self.assertTrue(excluded.search("mutation.report"))
+        for name in ("library.budgets", "mutation.report", "mutation.table", "mutation.harness",
+                     "coverage.list", "coverage.gate_selftest",
+                     "coverage.gate_selftest_compiled"):
+            self.assertTrue(excluded.search(name), name)
         for name in ("library.symbols", "library.budgets_of_something", "budgets.tool",
-                     "budgets.report", "negative_control.budgets", "differential.library"):
+                     "budgets.report", "negative_control.budgets", "differential.library",
+                     "stages.coverage", "deep.stages.coverage", "library.coverage"):
             self.assertFalse(excluded.search(name), name)
+
+    def test_a_coverage_tree_is_not_gated(self):
+        # -DSHEWCHUK_COVERAGE=ON: the objects of the library carry the
+        # counters of clang's source-based coverage. The CI job that builds
+        # such a tree has the compiler, the target and the build type of a
+        # Release leg, so its configuration has an entry, and it has
+        # SHEWCHUK_BUDGETS_REQUIRED like every job. Its numbers are those of
+        # other code than the library that ships: compared with nothing,
+        # whatever they are, and the test reports itself as skipped.
+        file = recorded(measurement())
+        tree = configuration(coverage="ON")
+        self.assertIn(tree["key"], file["configurations"])
+        reason = budgets.not_gated_reason(tree)
+        self.assertIn("a coverage tree (SHEWCHUK_COVERAGE)", reason)
+        made = measurement(code=205000, configuration=tree, gated=False, not_gated_reason=reason,
+                           frames={"available": False, "reason": "a coverage tree"})
+        for required in (False, True):
+            verdict, text = self.verdict(file, made, required=required)
+            self.assertEqual(verdict, "skipped", text)
+            self.assertIn("NOT GATED: a coverage tree (SHEWCHUK_COVERAGE)", text)
+            self.assertIn("compared with nothing", text)
+            self.assertIn("frames: not measured: a coverage tree", text)
+            self.assertIn("code.total", text)
+            self.assertIn("205,000", text)
+            self.assertIn("exported functions: 1, the recorded ones", text)
+            for words in ("OVER THE BUDGET", "floor", "102,000", "FAILED", "has a budget"):
+                self.assertNotIn(words, text)
+        # The same measurement, not marked: this is what the job would get.
+        verdict, text = self.verdict(file, measurement(code=205000))
+        self.assertEqual(verdict, "failed", text)
+        # A coverage tree of another build type is a coverage tree first.
+        self.assertEqual(budgets.not_gated_reason(configuration(build_type="Debug",
+                                                                coverage="ON")), reason)
+        # A measurement without the key, as every one made before it existed,
+        # is not one of a coverage tree.
+        old = configuration()
+        del old["coverage"]
+        self.assertIsNone(budgets.not_gated_reason(old))
+        self.assertIsNone(budgets.not_gated_reason(configuration()))
+
+    def test_the_interface_is_compared_in_a_coverage_tree(self):
+        # The counters add no exported function (their symbols are private to
+        # the linked image) and nothing to the header: both are held there as
+        # in every build without sanitizers.
+        file = recorded(measurement())
+        tree = configuration(coverage="ON")
+
+        def made():
+            return measurement(code=205000, configuration=tree, gated=False,
+                               not_gated_reason=budgets.not_gated_reason(tree),
+                               frames={"available": False, "reason": "a coverage tree"})
+
+        more = made()
+        more["exported"] = ["shewchuk_f", "shewchuk_extra"]
+        verdict, text = self.verdict(file, more, required=True)
+        self.assertEqual(verdict, "failed", text)
+        self.assertIn("new: shewchuk_extra", text)
+        self.assertIn("which are compared in every build", text)
+        self.assertIn("NOT GATED: a coverage tree", text)
+        other = made()
+        other["header"]["c"]["names"] = ["f", "size_t"]
+        verdict, text = self.verdict(file, other, required=True)
+        self.assertEqual(verdict, "failed", text)
+        self.assertIn("the header as C: names are not the recorded ones; 1 new (size_t)", text)
+
+    def test_the_manifest_says_that_a_tree_is_a_coverage_tree(self):
+        # tests/budgets/CMakeLists.txt writes coverage=ON into the manifest of
+        # such a tree, and nothing behind the name in any other.
+        manifest = {"kind": "gnu", "cxx_id": "Clang", "cxx_version": "21.1.8", "system": "Linux",
+                    "config": "Release", "cxx_flags": "-march=x86-64",
+                    "cxx_flags_release": "-O3 -DNDEBUG", "sanitize": "", "coverage": "ON"}
+        probe, budgets.instruction_set = budgets.instruction_set, lambda manifest: "baseline"
+        try:
+            tree = budgets.configuration_of(manifest, "x86-64")
+            # The key is the one of the leg "linux clang Release", which has an entry.
+            self.assertEqual(tree["key"], "clang-21/linux-x86-64/baseline")
+            self.assertIn("a coverage tree", budgets.not_gated_reason(tree))
+            for other in ({"coverage": ""}, {}):
+                plain = {key: value for key, value in manifest.items() if key != "coverage"}
+                plain.update(other)
+                self.assertIsNone(budgets.not_gated_reason(
+                    budgets.configuration_of(plain, "x86-64")))
+        finally:
+            budgets.instruction_set = probe
+
+    def test_the_library_of_a_coverage_tree_has_no_frames(self):
+        # The build of a coverage tree compiles the library no second time
+        # (its manifest names no object with stack-usage records), and the
+        # measurement says why it has no frames. The library here is one
+        # object with a header and no section.
+        empty = b"\x7fELF\x02\x01\x01" + bytes(9) + struct.pack(
+            "<HHIQQQIHHHHHH", 1, 62, 1, 0, 0, 0, 0, 64, 0, 0, 64, 0, 0)
+        with tempfile.TemporaryDirectory() as directory:
+            path = os.path.join(directory, "libshewchuk_predicates.a")
+            with open(path, "wb") as file:
+                file.write(archive([("predicates.cpp.o", empty)], "gnu"))
+            manifest = {"library": path, "kind": "gnu", "cxx_id": "Clang",
+                        "frames_unavailable": "", "coverage": "ON"}
+            result, arch = budgets.measure_library(manifest)
+            self.assertEqual(arch, "x86-64")
+            self.assertEqual(result["code"], {"predicates": 0, "total": 0})
+            self.assertFalse(result["frames"]["available"])
+            self.assertIn("a coverage tree: the build makes no second compilation of the "
+                          "library", result["frames"]["reason"])
+            manifest["coverage"] = ""
+            result, arch = budgets.measure_library(manifest)
+            self.assertNotIn("coverage", result["frames"]["reason"])
 
 
 class Record(unittest.TestCase):
