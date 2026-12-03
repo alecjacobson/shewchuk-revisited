@@ -3,6 +3,7 @@
 
     tools/placement_scan.py --build-dir BUILD [--pads 0:4096:64] [--where library]
         [--pred orient2d] [--workload uniform,stage_A0,stage_A,mix_easy] [--rounds 3]
+        [--cell total] [--discard-binaries]
 
 What a call costs can depend on where the linker happens to put the function
 (docs/benchmarking.md, "Link placement"). This tool measures that. It takes
@@ -35,6 +36,22 @@ the table, per workload: the range of the medians over the placements, and
 the range of the fastest round of each placement, which one disturbed
 process in three does not move. Without a cycle counter the tool measures
 wall-clock nanoseconds and says so; such numbers are not evidence.
+
+    --cell total          a process counts with the total of its kept chunks,
+                          which is the number the harness reports. The default.
+    --cell chunk-median   a process counts with the median of its kept chunks.
+                          A few disturbed chunks do not move it, so a scan on
+                          a busy machine stays readable. For a workload whose
+                          calls all take the same path (uniform, stage_A0,
+                          stage_A) it is the total of a quiet machine; for a
+                          mixture it is another number than the harness
+                          reports, and good only for comparing placements.
+
+Every placement is one more copy of bench_predicates in the work directory
+(about 1 MB each: 64 MB for the default scan), named bench_predicates.padN.
+They stay there, so that tools/compare_revs.py --binary-a can measure one
+against another build; --discard-binaries deletes them, and the padding
+objects, once the scan has run.
 
 Exit status: 0 the scan ran; 2 error (also: the linker did not put the
 padding where the scan needs it, which the tool checks in every placement).
@@ -103,11 +120,18 @@ def parse_arguments():
     parser.add_argument("--seed", type=int, default=0, help="seed of the input streams")
     parser.add_argument("--rounds", type=int, default=3,
                         help="fresh processes per placement (default 3)")
+    parser.add_argument("--cell", default="total", choices=["total", "chunk-median"],
+                        help="what a process counts with: the total of its kept chunks (the "
+                             "harness's number, the default) or their median (for a busy machine)")
     parser.add_argument("--no-run", action="store_true",
                         help="link and print the addresses, measure nothing")
     parser.add_argument("--work-dir",
                         help="where the placements are linked (default: placement-scan in "
-                             "the build directory); the binaries stay there")
+                             "the build directory); the binaries stay there, about 1 MB per "
+                             "placement, unless --discard-binaries is given")
+    parser.add_argument("--discard-binaries", action="store_true",
+                        help="delete the linked placements and their padding objects when "
+                             "the scan is done")
     parser.add_argument("--json", help="write every measurement here")
     return parser.parse_args()
 
@@ -235,9 +259,14 @@ def placement_command(tokens, where, pad_object, output):
     return command
 
 
-def make_padding(compiler, flags, work, name, size):
+def placement_files(work, pad):
+    """(binary, padding source, padding object): the files a placement leaves in `work`."""
+    return (os.path.join(work, f"bench_predicates.pad{pad}"),
+            os.path.join(work, f"padding_{pad}.s"), os.path.join(work, f"padding_{pad}.o"))
+
+
+def make_padding(compiler, flags, source, target, size):
     """An object file with `size` bytes of text between two global labels, and nothing else."""
-    source, target = os.path.join(work, name + ".s"), os.path.join(work, name + ".o")
     with open(source, "w") as file:
         file.write(f"\t.text\n\t.globl\t{PADDING_MARKER}\n{PADDING_MARKER}:\n"
                    + (f"\t.space\t{size}\n" if size else "")
@@ -246,7 +275,6 @@ def make_padding(compiler, flags, work, name, size):
             # ELF: say that this object needs no executable stack.
             file.write('\t.section\t.note.GNU-stack,"",%progbits\n')
     run([compiler, *flags, "-c", source, "-o", target])
-    return target
 
 
 def symbol_addresses(nm, binary, names):
@@ -299,14 +327,29 @@ def check_moved(placements, symbols):
                     "padding does not stand in front of the code it was meant to move")
 
 
-def summarize(samples):
+def sample_of(benchmark, metric):
+    """What one process measured on one workload, per call.
+
+    "value" is the harness's number: the total over the kept chunks.
+    "chunk_median" is the median over the kept chunks (0.0 without one).
+    """
+    counts = benchmark["chunk_cycles" if metric == "cycles" else "chunk_ns"]
+    kept = [count for count, ok in zip(counts, benchmark["chunk_kept"]) if ok]
+    chunk_median = benchlib.median(kept) / benchmark["chunk_calls"] if kept else 0.0
+    return {"value": benchmark["cycles" if metric == "cycles" else "real_time"],
+            "chunk_median": chunk_median, "valid": benchmark["valid"],
+            "chunks_kept": benchmark["chunks_kept"]}
+
+
+def summarize(samples, key="value"):
     """(median, fastest, mark) of the valid rounds of one cell, or (None, None, "").
 
-    A round the harness calls invalid (too few undisturbed chunks) is left
-    out and marked `!`; rounds that differ by more than SPREAD_MARK are
-    marked `?`.
+    `key` is what a round counts with: "value" or "chunk_median" (see
+    sample_of). A round the harness calls invalid (too few undisturbed
+    chunks) is left out and marked `!`; rounds that differ by more than
+    SPREAD_MARK are marked `?`.
     """
-    values = [sample["value"] for sample in samples if sample["valid"] and sample["value"] > 0]
+    values = [sample[key] for sample in samples if sample["valid"] and sample[key] > 0]
     if not values:
         return None, None, ""
     median = benchlib.median(values)
@@ -319,6 +362,25 @@ def summarize(samples):
 def describe(address):
     """Where an entry lies: its offset in a 4 KiB page and in a 64-byte line."""
     return f"{address % 4096:4d} ({address % 64:2d})"
+
+
+def left_behind(work, pads):
+    """(number of files, their bytes) that the placements `pads` have in `work`."""
+    sizes = [os.path.getsize(path) for pad in pads for path in placement_files(work, pad)
+             if os.path.isfile(path)]
+    return len(sizes), sum(sizes)
+
+
+def discard(work, pads):
+    """Delete the files of the placements `pads`, and `work` itself if nothing else is in it."""
+    for pad in pads:
+        for path in placement_files(work, pad):
+            if os.path.isfile(path):
+                os.unlink(path)
+    try:
+        os.rmdir(work)
+    except OSError:  # something else is in it: not this scan's to delete
+        pass
 
 
 def main():
@@ -344,8 +406,8 @@ def main():
         flags = target_flags(tokens)
         placements = []
         for pad in pads:
-            pad_object = make_padding(tokens[0], flags, work, f"padding_{pad}", pad)
-            binary = os.path.join(work, f"bench_predicates.pad{pad}")
+            binary, pad_source, pad_object = placement_files(work, pad)
+            make_padding(tokens[0], flags, pad_source, pad_object, pad)
             run(placement_command(tokens, options.where, pad_object, binary), cwd=directory)
             placements.append({"pad": pad, "binary": binary, "addresses": symbol_addresses(
                 nm, binary, symbols + [PADDING_MARKER, PADDING_END_MARKER])})
@@ -368,24 +430,32 @@ def main():
                     result = benchlib.run_bench(placement["binary"], arguments)
                     context = context or result["context"]
                     metric = benchlib.metric_of(result["context"])[0]
-                    key = "cycles" if metric == "cycles" else "real_time"
                     for benchmark in result["benchmarks"]:
                         name = benchmark["predicate"] + "/" + benchmark["workload"]
                         if name not in columns:
                             columns.append(name)
                         placement.setdefault("samples", {}).setdefault(name, []).append(
-                            {"value": benchmark[key], "valid": benchmark["valid"],
-                             "chunks_kept": benchmark["chunks_kept"]})
+                            sample_of(benchmark, metric))
         load_after = benchlib.load_average()
     except benchlib.BenchError as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 2
 
+    # --- What the scan leaves in the work directory (after an error: everything)
+    files, size = left_behind(work, pads)
+    if options.discard_binaries:
+        discard(work, pads)
+        print(f"deleted the {len(pads)} placements ({files} files, {size / 1e6:.1f} MB) in {work}",
+              file=sys.stderr)
+    else:
+        print(f"the {len(pads)} placements ({files} files, {size / 1e6:.1f} MB) stay in {work}; "
+              "--discard-binaries deletes them", file=sys.stderr)
+
     # --- Every measurement, before anything is made of it
     if options.json:
         with open(options.json, "w") as file:
             json.dump({"build_dir": os.path.basename(build_dir), "where": options.where,
-                       "implementation": options.impl,
+                       "implementation": options.impl, "cell": options.cell,
                        "rounds": 0 if options.no_run else options.rounds, "context": context,
                        "load_avg_1min": [load_before, load_after],
                        "placements": [{key: value for key, value in placement.items()
@@ -399,8 +469,10 @@ def main():
     if context:
         metric, metric_label = benchlib.metric_of(context)
         print(f"Compiler: {context['c_compiler']}; implementation `{options.impl}`  ")
+        of_a_process = ("" if options.cell == "total" else
+                        "; of each process the median of its kept chunks, not their total")
         print(f"Metric: {metric_label} per call, median of {options.rounds} fresh processes per "
-              "placement  ")
+              f"placement{of_a_process}  ")
         load = "" if load_before is None else f", load average {load_before:.1f} to {load_after:.1f}"
         print(f"Machine: {context['cpu']} ({context['hardware_model']}), {context['os']}{load}")
     print()
@@ -410,11 +482,12 @@ def main():
     print("| " + " | ".join(header) + " |")
     print("|" + "--:|" * len(header))
     cells = {name: [] for name in columns}  # per column: (padding, median, fastest round)
+    cell_key = "value" if options.cell == "total" else "chunk_median"
     for placement in placements:
         row = [str(placement["pad"])]
         row += [describe(placement["addresses"][symbol]) for symbol in symbols]
         for name in columns:
-            median, fastest, mark = summarize(placement["samples"][name])
+            median, fastest, mark = summarize(placement["samples"][name], cell_key)
             if median is None:
                 row.append("invalid")
             else:

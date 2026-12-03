@@ -70,7 +70,11 @@ set_tests_properties(bench.kernel PROPERTIES TIMEOUT 60)
 #                               of the library (0, 64 and 4096 bytes of
 #                               padding), checks that the padding stands where
 #                               it put it and the library behind it, and runs
-#                               each once at a tiny scale.
+#                               each once at a tiny scale. The test then reads
+#                               the file the tool wrote and fails unless the
+#                               entry of orient2d lies somewhere else in each
+#                               placement (4096 bytes further in the third),
+#                               so a tool that scans nothing does not pass.
 # The tool is for linkers with a GCC-style command line that lay their input
 # out in the order of that line: not registered on Windows. The smoke test
 # needs the link command that a Makefile or Ninja generator leaves in the
@@ -82,10 +86,8 @@ if(Python3_FOUND AND NOT WIN32)
   set_tests_properties(bench.placement_scan_unit PROPERTIES TIMEOUT 120)
   if(NOT CMAKE_CONFIGURATION_TYPES AND CMAKE_GENERATOR MATCHES "Makefiles|Ninja")
     add_test(NAME bench.placement_scan_smoke COMMAND "${Python3_EXECUTABLE}"
-      "${PROJECT_SOURCE_DIR}/tools/placement_scan.py" --build-dir "${PROJECT_BINARY_DIR}"
-      --pads 0,64,4096 --rounds 1 --scale 0.002
-      --work-dir "${CMAKE_CURRENT_BINARY_DIR}/placement_scan_smoke"
-      --json "${CMAKE_CURRENT_BINARY_DIR}/placement_scan_smoke.json")
+      "${PROJECT_SOURCE_DIR}/tools/test_placement_scan.py" --smoke "${PROJECT_BINARY_DIR}"
+      "${CMAKE_CURRENT_BINARY_DIR}/placement_scan_smoke")
     set_tests_properties(bench.placement_scan_smoke PROPERTIES TIMEOUT 600)
   endif()
 endif()
