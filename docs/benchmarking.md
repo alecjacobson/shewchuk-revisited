@@ -3,12 +3,14 @@
 How speed is measured in this project, and the rule a change must pass to be
 called faster. Exactness comes first and is covered in [testing.md](testing.md).
 
+<p>
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="img/comparators-dark.svg">
   <source media="(prefers-color-scheme: light)" srcset="img/comparators-light.svg">
   <img src="img/comparators-light.svg" width="872"
        alt="Bar chart: this library, Indirect_Predicates, Geogram PCK, CGAL EPICK and GeometricPredicates, each as times faster or slower than the 1996 code, per predicate and workload. The numbers are in the table of the Comparators section.">
 </picture>
+</p>
 
 The chart summarizes the comparison with other exact implementations for one
 compiler; the numbers for two compilers are in the table under
@@ -1816,12 +1818,21 @@ later:
   test compares the files with what the tool writes (`bench.readme_chart`,
   `bench.comparator_table`). The colours of both charts are in
   `tools/readme_chart.py` (`THEMES`).
-- **Checked by a test.** `bench.figures` (`tools/test_figures.py`) checks
-  the two points above for every SVG under `docs/img/` and every Markdown
-  file. It computes the contrast ratios from the colour values in the
-  files, it fails for a file with something it cannot evaluate (a style
-  sheet, a gradient, a colour not written as `#rrggbb`), and made-up
-  figures and pages in it show that each rule can fail.
+- **Checked by a test, in part.** `bench.figures` (`tools/test_figures.py`)
+  reads every SVG under `docs/img/` and every Markdown file that git tracks.
+  It requires the two files of a figure; in each an opaque surface over the
+  whole image, light in the light variant and dark in the dark one; the two
+  contrast ratios, computed from the colour values in the files; nothing
+  that takes its colour from the page; and the `<picture>` element with its
+  two sources and its alt text. It fails for a file with something it cannot
+  evaluate (a style sheet, a gradient, a colour not written as `#rrggbb`),
+  and made-up figures and pages in it show that each rule can fail.
+  It does not check which light and which dark colour the surface has,
+  whether it has a border and rounded corners, or whether text keeps to the
+  two inks: text in the colour of a series passes where it has 4.5:1. It
+  cannot tell a file that was edited by hand: the test of the tool that
+  writes the figure does that, and a figure added later needs such a test
+  of its own.
 
 Why each file needs its own surface although the page chooses the variant:
 the choice is only made inside a page that honours the `<picture>` sources.
@@ -1831,12 +1842,14 @@ a viewer that ignores the sources shows the `<img>`. With a transparent
 background the dark variant was near-white text on white there (1.15:1) and
 the light variant near-black text on a dark page (1.08:1). Where the page
 does show the variant of its colour scheme, the surface is the page's own
-colour and only the border is seen.
+colour in GitHub's light and dark themes (white, `#0d1117`) and only the
+border is seen; in its dimmed dark theme (`#22272e`) the dark surface is a
+little darker than the page.
 
 The test cannot see a rendering. After changing a figure, look at both
 files on a white and on a dark page, at the width the page shows them and
 at half of it: labels that collide, text at the rounded corners or over a
-mark, and a border that disappears pass the test.
+mark, text that is too small and a border that disappears pass the test.
 
 ## Adding an implementation
 

@@ -167,7 +167,9 @@ if(Python3_FOUND)
   # text and its marks, and the Markdown files show a figure through a
   # <picture> element with a source for the dark and one for the light colour
   # scheme. Made-up figures and pages show that each rule can fail. Reads
-  # files only.
+  # files, asks git which Markdown files it tracks (where there is no git it
+  # searches the tree), and makes one small git repository in a temporary
+  # directory.
   add_test(NAME bench.figures COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/test_figures.py")
   set_tests_properties(bench.figures PROPERTIES TIMEOUT 60)
