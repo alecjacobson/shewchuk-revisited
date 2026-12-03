@@ -107,8 +107,11 @@
 //     clang's -fno-honor-nans alone (the same loss) and -fno-honor-infinities
 //     alone (no result changed). Clang defines nothing for them, and warns
 //     where a NaN or an infinity is tested for under them: the two lines
-//     below do that, with the warning made an error. Clang 18 and newer;
-//     -w on the command line silences it.
+//     below do that, with the warning made an error. They declare two names
+//     for an array type and nothing else; not static_asserts, which the
+//     mutation harness defines away in one of its builds. Clang 18 and
+//     newer; -w on the command line silences it. To get past either line,
+//     take the option away from this file or put -fno-fast-math behind it.
 //   NOT seen: no macro and no diagnostic. Only the test suite, run on that
 //   build, notices (the value hashes, library.no_fma).
 //     -ffp-contract=fast and =on, and clang's -ffp-model=precise, which is
@@ -139,8 +142,8 @@
 #if __has_warning("-Wnan-infinity-disabled")
 #pragma clang diagnostic push
 #pragma clang diagnostic error "-Wnan-infinity-disabled"
-static_assert(__builtin_isnan(__builtin_nan("")), "-fno-honor-nans: put -fno-fast-math behind it");
-static_assert(__builtin_isinf(__builtin_inf()), "-fno-honor-infinities: put -fno-fast-math behind");
+using shewchuk_refuses_fno_honor_nans = char[__builtin_isnan(__builtin_nan("")) ? 1 : -1];  // -fno-honor-nans is refused: take the option away from this file, or put -fno-fast-math behind it
+using shewchuk_refuses_fno_honor_infinities = char[__builtin_isinf(__builtin_inf()) ? 1 : -1];  // -fno-honor-infinities is refused: take the option away from this file, or put -fno-fast-math behind it
 #pragma clang diagnostic pop
 #endif
 #endif

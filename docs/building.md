@@ -186,7 +186,7 @@ to do about it.
 | `-ffast-math`, `-Ofast` (GCC, clang) | `__FAST_MATH__` | `library.refuses_fast_math` |
 | MSVC `/fp:fast` | `_M_FP_FAST` (and `FLT_EVAL_METHOD`, which is -1 there) | `library.refuses_fast_math` |
 | `-ffinite-math-only` (GCC, clang); clang's `-fno-honor-nans` together with `-fno-honor-infinities` | `__FINITE_MATH_ONLY__` is not 0 | `library.refuses_finite_math` |
-| clang's `-fno-honor-nans` alone, `-fno-honor-infinities` alone | no macro: clang's diagnostic `-Wnan-infinity-disabled`, which the source makes an error for two lines that test for a NaN and for an infinity. Clang 18 and newer; not with `-w` on the command line, which silences it | `library.refuses_finite_math` |
+| clang's `-fno-honor-nans` alone, `-fno-honor-infinities` alone | no macro: clang's diagnostic `-Wnan-infinity-disabled`, which the source makes an error for two lines that test for a NaN and for an infinity (two names for an array type; no `static_assert`, which the mutation harness defines away in one of its builds). Clang 18 and newer; not with `-w` on the command line, which silences it | `library.refuses_finite_math` |
 | MSVC `/fp:contract` | `_M_FP_CONTRACT` | `library.refuses_fast_math` |
 | x87 arithmetic: GCC with `-mfpmath=387`, which is its default for 32-bit x86 (`-m32`, also `-m32 -msse2`) unless `-mfpmath=sse` is given; clang's `-ffp-eval-method=double` and `=extended` | `FLT_EVAL_METHOD != 0` | `library.refuses_x87` (GCC on x86, with `-mfpmath=387`) |
 | a `double` that is not IEEE 754 binary64 | `FLT_RADIX`, `DBL_MANT_DIG` | none |
@@ -243,7 +243,7 @@ bit patterns.
 | clang's `-fno-honor-nans` alone | none | **refused**, through clang's diagnostic | as the row above: -1 on all 5,256,724 calls |
 | clang's `-fno-honor-infinities` alone | none | **refused**, through clang's diagnostic | other object code, and no result differs |
 | `-fassociative-math -fno-signed-zeros -fno-trapping-math` | GCC: `__ASSOCIATIVE_MATH__`; clang: none | GCC: **refused**; clang: **compiles** | **wrong signs**: 66,345 of the 920,000 corpus cases (every clang), 67,194 (every GCC) |
-| `-funsafe-math-optimizations`; `-ffp-model=fast` of clang 21 and newer | GCC: `__ASSOCIATIVE_MATH__`, `__RECIPROCAL_MATH__`; clang for arm64: `__ARM_FP_FAST`; clang for x86-64: none that tells it from `-fno-math-errno` | GCC and clang for arm64: **refused**; clang for x86-64: **compiles** | **wrong signs**: 66,345 (clang 21.1, baseline x86-64) to 67,194 |
+| `-funsafe-math-optimizations`; `-ffp-model=fast` of clang 21 and newer | GCC: `__ASSOCIATIVE_MATH__`, `__RECIPROCAL_MATH__`; clang for arm64: `__ARM_FP_FAST`; clang for x86-64: none (`-ffp-model=fast` there: only `__NO_MATH_ERRNO__`, as under `-fno-math-errno`) | GCC and clang for arm64: **refused**; clang for x86-64: **compiles** | **wrong signs**: 66,345 (clang 21.1, baseline x86-64) to 67,194 |
 | `-ffp-contract=fast` | none | **compiles** | with FMA, GCC: **wrong signs** for 34,293 of the 920,000 corpus cases (13.3, 14.2, 15.2, 16.2); clang 21.1 for x86-64-v3: **wrong signs** for 502; clang for arm64: 92,574 to 93,338 other values and no wrong sign. Without FMA: the same object code |
 | `-ffp-contract=on`; clang's `-ffp-model=precise`, which means it | none | compiles | with FMA: 71,397 other values (GCC 14.2, 15.2, 16.2) or 94,416 (clang), no wrong sign; GCC 13.3 reads `on` as `off` |
 | `-fno-signed-zeros` | GCC: `__NO_SIGNED_ZEROS__`; clang: none | compiles | 31 of the 920,000 values are a zero of the other sign; no sign changes (every compiler) |

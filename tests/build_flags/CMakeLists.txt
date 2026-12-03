@@ -71,7 +71,9 @@ endif()
 # The source without its guards, so that an option the guards refuse can be
 # built and measured too: every #error directive and the pragma that turns
 # clang's diagnostic into an error are replaced by nothing, line for line.
-# Made again whenever the source changes.
+# (The two lines behind that pragma stay: without it they are two names for
+# a type, and under clang's two options a warning.) Made again whenever the
+# source changes.
 set(scan_dir "${CMAKE_CURRENT_BINARY_DIR}/scan")
 file(MAKE_DIRECTORY "${scan_dir}/unguarded")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
