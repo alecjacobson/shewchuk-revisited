@@ -70,6 +70,8 @@ Tests of the library (`src/predicates.cpp`):
 | `library.orient2d_forced_stages` | every stage of `orient2d` on every case: stage D as the sole decider returns the oracle's sign; stages B, Bx and C, which the force-stage switch of the test-only build makes see every case, decide only with the oracle's sign and stay within what their error bounds allow, and the first test and stages B and C report "would decide" exactly if the estimate and the bound they recorded pass the comparison. Outside the floating-point domain, where no stage is entitled to decide, stage D alone is wrong on about half of the cases |
 | `library.orient2d_stage_b_estimate` | stage B of `orient2d` returns the double that the 1996 `orient2dadapt()` returns on inputs for which adding the four components of its expansion in the other order gives a different one. Only a forced stage B sees such inputs: behind a first test that did not certify, the expansion has at most two nonzero components, which the test also checks |
 | `library.input_domain` | **the exact sign for every finite input.** See below |
+| `library.filter_guard` | the guard of the first filter of `orient3d`, `incircle` and `insphere` at run time, on its own: `holds()` and `holds_for_squares()` of `src/filter_guard.h`, called directly, return what step 2 of Theorem 1 of [proofs/input-domain.md](proofs/input-domain.md) says the guard is. The statement is made on the exponents of the doubles, without the bit arithmetic of the header, and with the floors and the powers of D of the proof's table restated: the guard is never true for an error bound below the floor; never true with a coordinate at or beyond 2^(j - 1) or a lifted coordinate at or beyond 2^(2j - 1), which is all the theorem needs of the two functions; true wherever the header says it is, so that the guard is not stricter than the one that was derived; and the same whatever the position of a value among the arguments. For every exponent an error bound can have, each with four fractions, and for the smallest and the largest double of the eight binades around the limit: 5.4 million evaluations, and no call of a predicate. `third(q)` is floor(q / 3) for every q an exponent field can give, which the header asserts at compile time. No `static_assert` evaluates the two functions, and the tests that call the predicates have no input on which a limit that is one binade too high returns a wrong sign ([mutation.md](mutation.md)) |
+| `negative_control.filter_guard` | those checks ARE failed by five wrong guards written in the test, each the guard as the theorem states it with one thing wrong, and each by exactly the checks it is wrong about: a floor one binary order of magnitude lower is true below the floor and beyond the limit; a power of D one lower, and values halved before they are compared (a limit one binade too high), are true beyond the limit; a floor one higher, and values doubled (a limit one binade too low), refuse what the guard must accept. The guard as the theorem states it passes every check. The control does not call the header: it is about the checks, and it passes whatever the header is |
 | `library.fp_environment.<mode>` | what the predicates do when the caller has changed the floating-point environment, one test per mode: `default`, `round_up`, `round_down`, `round_toward_zero`, `flush_to_zero`, `denormals_are_zero`, `flush_to_zero_and_denormals_are_zero`. The integer stage called alone is exact in every mode; the 1996 code is caught returning wrong signs under directed rounding; six fixed known-wrong calls are pinned, among them one per predicate that returns the opposite nonzero sign under flush-to-zero. A mode this test has no way to set on the platform is reported as skipped; a mode it sets and that does not show is a failure on x86, arm64 and MSVC for x86-64. See [below](#the-floating-point-environment) |
 | `library.fp_environment_function.<what>` | `shewchuk_fp_environment()`, the exported function that reports the floating-point environment of the calling thread, returns exactly the bits of the environment it is called in, and 0 before and after: one test per environment, set by the code of the test above. `default`; the six other modes of the test above; `traps` (each exception made to trap, and all of them); `alternate_handling` (arm64: `FPCR.FIZ`, `FPCR.AH`, `FPCR.NEP`); `combined` (a rounding mode, flush-to-zero and a trap at once); `register_rounding` (the rounding mode changed by one write to the control register, in the function that asks: on x86 `MXCSR` alone, without the x87 control word); `threads` (two threads in different environments at the same time). The function writes nothing (the thread's control and status registers are the same before and after each call, made once with every exception flag raised and once with none raised), and the environment is the default one again afterwards. An environment the test cannot set on the platform is reported as skipped; one it sets and that does not show is a failure where the way of setting it is known to work. See [below](#the-function-that-reports-the-environment) |
 | `library.fp_environment_function.portable` | the same for the code that the function is on a target whose control register the library cannot read (`src/fp_environment.cpp` compiled a second time, with `SHEWCHUK_FP_ENVIRONMENT_PORTABLE`): it never returns 0, always sets `SHEWCHUK_FP_UNKNOWN`, and sets the rounding bit where the rounding mode is not the default |
@@ -85,8 +87,10 @@ Tests of the library (`src/predicates.cpp`):
 | `negative_control.metamorphic` | those relations ARE violated, every one of them for every predicate, by the same determinants evaluated with the Leibniz formula in double arithmetic |
 | `negative_control.metamorphic_scale_1996` | the relation that scales a case to the largest exponent and into the subnormal range IS violated by the pristine 1996 code, for every predicate |
 | `negative_control.metamorphic_negated` | the library with every sign negated violates the four fixed calls whose sign the header states, and no relation between two calls: that is the limit of what such relations can see |
-| `metamorphic.draw_order` | no statement of the sources of those tests (`tests/metamorphic_cases.h`, `tests/metamorphic_cases.cpp`, `tests/test_metamorphic.cpp`) makes two draws from a random stream in an order that C++ leaves to the compiler: two operands of an operator, two arguments of a call. The recorded hashes see such a pair only where two compilers choose differently. `tools/check_draw_order.py` reads the text; registered where there is Python 3. See [Relations that need no oracle](#relations-that-need-no-oracle) |
-| `negative_control.metamorphic_draw_order` | that check reports each of 23 snippets it must report, the two lines that stood in those sources among them, none of 21 whose order is fixed, most of them written there, and fails on 3 that it cannot read |
+| `metamorphic.draw_order` | no statement of the sources of those tests (`tests/metamorphic_cases.h`, `tests/metamorphic_cases.cpp`, `tests/test_metamorphic.cpp`) makes two draws from a random stream in an order that C++ leaves to the compiler: two operands of an operator, two arguments of a call. The recorded hashes see such a pair only where two compilers choose differently. `tools/check_draw_order.py` reads the text; registered where there is Python 3. See [Relations that need no oracle](#relations-that-need-no-oracle). (`tests.draw_order`, below, reads these three files too, among all the others) |
+| `negative_control.metamorphic_draw_order` | that check reports each of 39 snippets it must report (the two lines that stood in those sources among them, and the statements that stood in `tests/test_integer_stage.cpp`, `tests/test_input_domain.cpp`, `tests/search_filter_extremes.cpp` and `tests/fuzz/fuzz_case.cpp`), none of 35 whose order is fixed, most of them written in the sources, fails on 3 that it cannot read, and on four sets of files takes a name for a stream only where it is declared as one or in a file that includes the declaration, knows a function whose body draws by its name in another file, and knows the second stream class |
+| `tests.draw_order` | the same check for every C++ source of the tests and of the benchmarks: no statement of `tests/*.cpp`, `tests/*.h`, `tests/fuzz/` and `bench/` (the directories are read when the test runs, 78 files now) makes two draws from a random stream in an order that C++ leaves to the compiler. See [The order of random draws](#the-order-of-random-draws) |
+| `negative_control.tests_draw_order` | that check, on the same files and two statements planted among them (two draws in two arguments of one call; one stream handed to both operands of a sum), reports those two statements and nothing else |
 | `library.symbols` | the library exports the four `shewchuk_` predicates, each in its two forms, `shewchuk_fp_environment`, and nothing else (9 symbols) |
 | `library.budgets` | what the shipped library costs besides time is what `tools/budgets.json` records for this compiler, each number between its floor and its budget: the code size of each object of the archive, the sixteen largest stack frames by rank (so that a frame that grows on no deepest chain is seen), the frame each exported function sets up itself, and the deepest chain of frames below each, which on x86-64 outside Windows includes the 128 bytes of the red zone; and the exported functions, the names the public header declares, its macros and the symbols outside the library that its code refers to are exactly the recorded ones. The chains are bounds only without recursion, calls through pointers and functions whose address is taken, so each of those fails the test as well, and so does an external object in the archive that is not recorded. The numbers are compared in a Release build without sanitizers that is not a coverage tree; any other build prints its numbers and reports itself as skipped. The header is compared in every build, and the exported functions in every build without sanitizers: there a difference fails the test whatever the build type. A Release build with a compiler that has no entry is skipped too, except where `SHEWCHUK_BUDGETS_REQUIRED` is set, as in the CI workflow: there it fails, so that an updated runner image cannot switch the gate off. A coverage tree (`-DSHEWCHUK_COVERAGE=ON`), whose library carries counters and whose build measures no frames of it, is skipped there too, with or without an entry for its compiler; a tree that says it is one and whose library has no counters (configured with the option and not built since) fails. Not run by the mutation harness, where a mutant of another size would count as killed. See [budgets.md](budgets.md) |
 | `negative_control.budgets` | the same measurement IS able to see what it looks for, and the gate to fail: on a library in miniature built with the library's flags (`tests/budgets/control.cpp`) it finds the planted frame of 100,000 bytes, a function that takes nothing from the stack but its return address, a function that calls nothing and keeps 48 bytes of locals below the stack pointer where the ABI has a red zone (its frame is then the return address alone, the tool must see the reach, and its chain must count 128 bytes; on a target without a red zone no function may be seen to reach below the stack pointer), the chain below the entry frame by frame, a call through a pointer in a register (also where it is a tail call, in the assembly a jump through a register like the dispatch of a `switch`, which it must not report), a call through a pointer kept in a variable, of the library or outside it, a call of a function that is defined nowhere among the symbols outside the library, an address taken and a recursion; and against budgets that are too small, too large, for other symbols or for another header, and on a frame of 8 KB in a function that no chain passes, the gate fails, each time on the row in question. Skipped where the frames are not measured (a sanitizer build) |
@@ -105,11 +109,11 @@ Tests of the library (`src/predicates.cpp`):
 | `ci.all_legs` | the aggregate job of the CI workflow, `all-legs`, needs every other job of `.github/workflows/ci.yml` (`tools/check_ci_all_legs.sh`, which is also the first step of that job). Registered where there is a POSIX shell, not on Windows |
 | `negative_control.ci_all_legs` | that check rejects copies of the workflow with a job `all-legs` does not need: a new job in front of it, behind it, with a comment behind its key, with a quoted key; a job removed from `needs`; a name in `needs` that is no job; `needs` written as a block list. It accepts a new job that is needed |
 | `negative_control.no_fma_vector` | the other half counts exactly six fused multiply-adds in an object written to contain six, all in vector forms (`tests/fma_vector.c`: `fmla` and `fmls` on two lanes, by element and scalar by element on arm64; `vfmadd..pd`, `vfmsub..pd`, `vfnmadd..pd`, `vfnmsub..pd` on x86). These are the forms a contracted build of the library's two-lane code would have, a disassembler does not write them the way it writes the scalar ones (`fmla.2d` for a Mach-O object), and `negative_control.no_fma` is caught by its scalar ones alone. With MSVC it is the only control that reads `dumpbin`'s disassembly |
-| `mutation.table` | the published mutation table ([mutation.md](mutation.md)) is what `tools/mutation.py report` makes of the committed results, both name exactly the mutants of `tools/mutants.json`, and each mutant has the edits it was run with. It does not run the mutants, and it does not check that they still apply to the source (`tools/mutation.py verify` does): see [What the suite notices](#what-the-suite-notices-and-what-it-cannot) |
-| `mutation.harness` | the mutation harness itself (`tools/test_mutation.py`; not registered on Windows or without git): it refuses a work directory that it did not make, the repository and everything that contains it; a test run that one of its caps cut off is an error and never "killed"; a test that ctest stopped at its time limit is not counted as failed; `merge` and `report` refuse such results and results of mutants whose edits changed; SIGTERM also stops the build it waits for. It builds nothing of the project |
+| `mutation.table` | the published mutation table ([mutation.md](mutation.md)) is what `tools/mutation.py report` makes of the committed results, both name exactly the mutants of `tools/mutants.json`, and each mutant has the edits it was run with. It does not run the mutants, and it does not check that they still apply to the source (the next test does): see [What the suite notices](#what-the-suite-notices-and-what-it-cannot) |
+| `mutation.harness` | the mutation harness itself (`tools/test_mutation.py`; not registered on Windows or without git): it refuses a work directory that it did not make, the repository and everything that contains it; a test run that one of its caps cut off is an error and never "killed"; a test that ctest stopped at its time limit is not counted as failed; of the lines a failing test prints, the ones that say that a predicate returned a wrong result are told from the others, for each test whose output the harness reads (a disagreement with the oracle; a violated relation of the metamorphic tests, but not one about another entry point or about coordinates that are not finite; a seed of the fuzz corpus with a wrong sign or a value that is not finite, but not a filter beyond its bound, a route or a missing seed), and each of those lines is still in the source of its test; `merge` and `report` refuse results that are no verdict and results of mutants whose edits changed; SIGTERM also stops the build it waits for. And every mutant of `tools/mutants.json` applies to the source as it is (`tools/mutation.py verify`): a line that a mutant edits cannot be rewritten without the mutant. It builds nothing of the project |
 | `fuzz.seed_corpus` | every checked-in seed of the fuzz target (`tests/fuzz/corpus`, 202 calls) holds the property of the fuzz target, in this build and without a fuzzing engine: the exact sign from both forms of the predicate, the same double from the test-only and the portable build, a route the proofs allow, every trusted filter evaluation within its error bound, NaN and `SHEWCHUK_SIGN_NOT_FINITE` for a coordinate that is not finite. The seeds are bit patterns (no generator and no C library call lies between the file and the call), no two are the same call, and together they take every route of every predicate: the first test, the recheck, stages B, Bx, C and D, each fast integer tier inside and outside the floating-point domain, and the wide tier with its smallest and its largest number of limbs, 6 and 33. Of the 26 numbers of limbs between those two, every second one (7, 9, ..., 31) must have a seed of some predicate; the other 13 need none, and eight of them have none. For every predicate there are calls that the guard of the first test stopped, among them calls on which that test had passed a wrong sign; for every recorded filter a seed needs at least a fixed share of the error bound; and the corpus has at most 256 files and 100 KB. Prints the route table and how much of that limit is used. See [Fuzzing](#fuzzing) |
 | `negative_control.fuzz_property` | the value half of that property (a finite value with the exact sign) IS violated by the pristine 1996 code on the same seeds: it must return a wrong sign on at least 5 of them and a value that is not finite on at least 5 (it does on 24 and on 32 of the 202) |
-| `fuzz.planted_tool` | the script that plants defects for the fuzzer, itself (`tools/test_fuzz_planted.py`; not registered on Windows or without git): `tools/fuzz_planted.py` refuses as its work directory the repository, everything that contains it and a directory inside it that git does not ignore; every defect of its own list (`tools/fuzz_planted.json`) is found exactly once in the source as it is, so that a change to the library that such a defect no longer applies to is noticed; an id names one defect of that list and `tools/mutants.json` together; and a replay that fails only because a required route has lost its seed is not counted as a seed that shows the defect. It builds nothing and runs no fuzzer: see [Planted defects](#planted-defects) |
+| `fuzz.planted_tool` | the script that plants defects for the fuzzer, itself (`tools/test_fuzz_planted.py`; not registered on Windows or without git): `tools/fuzz_planted.py` refuses as its work directory the repository, everything that contains it and a directory inside it that git does not ignore; the defects it can plant are the mutants of `tools/mutants.json`, and the six error bounds for which the corpus has a seed each (`--later-bounds`) are among them, each with its seed; and a replay that fails only because a required route has lost its seed is not counted as a seed that shows the defect. It builds nothing and runs no fuzzer: see [Planted defects](#planted-defects). (That the mutants apply to the source is checked by `mutation.harness`, not here: this test also runs in the copies of the tree in which the mutation harness has planted a mutant) |
 | `coverage.list` | the list of what the quick tier does not execute of the shipped library (`tests/coverage/uncovered.json`) is well formed: every entry has one of six categories and a reason, no item is named twice, every item names text that stands in the source between the braces of the function it names (or in the macro it names), an item of the category `compile-time` is a `constexpr` function, and a function listed as one the compiler makes no code for is a template or a lambda. It measures nothing. The measurement is the CI leg `linux clang coverage` (`tools/coverage_gate.py run` in a tree built with `-DSHEWCHUK_COVERAGE=ON`), which fails if the quick tier leaves a function, a line or an outcome of a condition unexecuted that is not on the list, or executes one that is. See [Source coverage](#source-coverage) |
 | `coverage.gate_selftest` | the script of that gate, on the committed output of llvm-cov and of clang's token dump for a small made-up library (`tests/coverage/selftest`): the items it makes of them are those of that library's list, among them the five functions that the compiler makes no code for and llvm-cov says nothing about (a template that nothing instantiates, an unused member and an elided copy constructor of a class template, two lambdas that nothing calls); and the comparison fails as it must: with an entry removed, with an entry for a line that is executed, with an entry for the first of two equal lines where the second is meant, with an entry whose text is not in the function it names, with an entry of another platform, with llvm-cov's records of a template taken away. `--update` adds a new item without a reason, and the result is not a valid list until the reason is written. The check of `coverage.list` against the sources fails for copies of that list in which a line, a condition, a name or a declaration is no longer what the source has, and for copies of the sources in which a listed line is edited while the same line still stands in another function. Which braces are a function body is checked on a snippet for each form the scan knows. A tool that fails or warns, an empty profile, profiles of another build and a platform without a recorded list end a run as "not measured", not as a finding. In a coverage tree, `coverage.gate_selftest_compiled` repeats it on what that tree's compiler and tools make of the same library |
 
@@ -206,7 +210,9 @@ What it requires:
   of every family.
 
 What these tests cannot do is validate the guard's thresholds; see the
-mutation table in [proofs/input-domain.md](proofs/input-domain.md).
+mutation table in [proofs/input-domain.md](proofs/input-domain.md). That
+the code applies the thresholds as the proof states them is the subject of
+a test that makes no call of a predicate, `library.filter_guard`.
 
 ## The floating-point environment
 
@@ -557,8 +563,9 @@ parser of brackets and statements, not a compiler. It reports what is in
 doubt (the two sides of an assignment, `<<`), it fails on what it cannot
 read, and a draw it does not recognize it does not see: one made through a
 callback that is handed no stream, or in a function of a file it was not
-given. It is registered for the sources of these tests only; the other
-sources that draw from a stream are not held to it.
+given. It was first registered for the sources of these tests only; it now
+reads every source of the tests and of the benchmarks
+([The order of random draws](#the-order-of-random-draws)).
 
 **The hashes also depend on the corpus.** They were recorded for one corpus,
 the one whose hash `tests/corpus.h` records, and with another the test fails
@@ -659,7 +666,8 @@ library:
 
 What follows was measured with the mutation harness on hosted runners
 (x86-64 Linux, Clang 21.1.8, Release, quick tier), on the test as described
-above: every mutant of `tools/mutants.json`, and fifteen defects planted for
+above: every mutant that `tools/mutants.json` had then, 156 of them, and
+fifteen defects planted for
 these tests (a tier of the integer stage that returns the opposite sign; two
 points exchanged on the way to the integer stage, to the 1996 stages, or
 behind a failed guard; a sign-returning function that negates, or that
@@ -676,11 +684,13 @@ the opposite sign, the dropped carry of the fast tiers and that of the wide
 tier, and `guard.no-lift-test`.
 
 **They can fail, and they add one kill, which hangs on two cases.** Of the
-156 mutants the suite kills 140 with these tests in it, and 139 of those
+156 mutants the suite killed 140 with these tests in it, and 139 of those
 without them. The one more is `guard.no-lift-test` (the test of the lifted
-coordinates dropped from the guard of `insphere`), which
-[mutation.md](mutation.md), written before these tests existed, lists as
-surviving the quick tier and killed by the deep one. Two constructed cases
+coordinates dropped from the guard of `insphere`), which the mutation table
+of that time, made before these tests existed, listed as surviving the
+quick tier and killed by the deep one. ([mutation.md](mutation.md) is now
+made with these tests in the tier and has the mutant as killed, with a wrong
+result seen, by `library.metamorphic.insphere`.) Two constructed cases
 of the family `scaled_vectors_one_ulp_off` violate `permutation`, `scale`
 and `mirror-and-swap` under it, in 4 of the 2.8 million comparisons of the
 `insphere` test: in both, one point has 2^-1074 on one axis and zero on the
@@ -770,17 +780,87 @@ of the table and, for the anchors, by the negated control.
 
 - *A bound that is too small.* With the error bound of the first filter of
   `orient3d`, of `incircle` or of `insphere` halved, no relation is violated
-  in 14.8 million comparisons, and no test with the oracle sees a wrong sign
-  either. With that of `orient2d` halved, 20 are. Relations are no better
-  than the oracle at validating a constant.
-- *A change that moves no sign.* 45 mutants (tier limits one bit too wide,
-  guard floors, a domain limit, routes) are killed only by tests that pin a
-  value, a route or a constant; 16 survive every test, these included.
+  in 14.8 million comparisons, and in that run no test with the oracle saw
+  a wrong sign either. (Since then `library.filter_soundness` has inputs
+  that were constructed for those bounds, and on one of them each the
+  halved bound of `orient3d` and of `incircle` returns a wrong sign:
+  [mutation.md](mutation.md). The relations still see none.) With that of
+  `orient2d` halved, 20 are. Relations are no better than the oracle at
+  validating a constant.
+- *A change that moves no sign.* In that run 45 mutants (tier limits one bit
+  too wide, guard floors, a domain limit, routes) were killed only by tests
+  that pin a value, a route or a constant; 16 survived every test, these
+  included.
 - *A defect that respects the relations.* The library with every sign
   negated violates the four anchors and nothing else.
 - *The other builds.* The portable limb arithmetic and the scalar code of
   `orient2d` are not called.
 - *Magnitudes.* Only signs are compared, except in `forms` and `interfaces`.
+
+## The order of random draws
+
+The inputs of the tests and of the benchmarks come from deterministic
+streams: the `Rng` of `tests/generators.h`, and a `Random` of its own in the
+search for the constructed filter inputs. C++ leaves open the order in which
+the arguments of one call and the operands of most operators are evaluated,
+so a statement that makes a draw in each of two such places stands for two
+programs, and which of them a build runs is the compiler's choice. The
+inputs of such a test depend on the compiler: a failure cannot be reproduced
+with another one, and a count that a document quotes is true for the
+compiler it was counted with. `tests/generators.h` states the rule (no
+expression makes two generator calls whose order is unspecified), and the
+generators of the corpus keep it.
+
+`tests.draw_order` holds every source to it. `tools/check_draw_order.py`,
+the reader of text described under
+[Relations that need no oracle](#relations-that-need-no-oracle), is given
+the directories `tests/`, `tests/fuzz/` and `bench/` and reads every `.cpp`
+and `.h` file in them when the test runs, so a new source is covered
+without a change to the build. `negative_control.tests_draw_order` runs it
+on the same files with two statements planted among them and requires that
+exactly those two are reported.
+
+When the check was first run on all of them (issue #108) it reported
+statements in four sources, and each was rewritten as statements of their
+own, one per draw:
+
+| source | what stood there |
+|---|---|
+| `tests/test_integer_stage.cpp` | five calls with draws in two or three of their arguments (the exponent and the significand of `std::ldexp` in the scaling test; the bit pattern and the anchor of a worst-case input, twice; the lowest exponent, the pattern and the anchor of `extreme_case()`, twice); two assignments with a draw on each side; and, whose order was fixed but which the check does not read, two declarations of two variables each and ten lines of calls separated by the comma operator, all next to template arguments |
+| `tests/test_input_domain.cpp` | one assignment with a draw on each side (the full-range family: which coordinate is copied to which) |
+| `tests/search_filter_extremes.cpp` | two draws in the two operands of a sum, and of `<<` |
+| `tests/fuzz/fuzz_case.cpp` | the mutator of the fuzz target: two draws in the two operands of a sum, in three statements |
+
+The draws are now made in the order of the old line from left to right; for
+an assignment the right side first, which is the order C++17 fixes. That is
+the order Apple clang 21 and GCC 16 had chosen on arm64 macOS for every
+statement that a printed number depends on: the complete output of the ten
+tests that are built from these sources (`integer_stage.*`,
+`library.input_domain`, `library.filter_extremes_search` and `_refine` with
+their negative control, `fuzz.seed_corpus` with its negative control) is the
+same before and after the change, byte for byte, for each of the two
+compilers, and the same for both. The comparison can see a changed order:
+with the draws of the five calls and of the assignment in
+`tests/test_input_domain.cpp` made in the opposite order, the negative
+control of `integer_stage.unit` reports other counts (745 for 759 of 4,000
+signs wrong, and so on in all sixteen lines) and `library.input_domain`
+other counts for its full-range family and its routes. Where no printed
+number depends on a statement (the scaling test, the wide tier with every
+number of limbs), the output says nothing about its order, and the order
+written is that of the source. For the mutator, which the replay does not
+call, a hash of 800,000 edits and of 400,000 steps drawn from fixed streams
+is the same before and after for both compilers (a scratch program, not in
+the tree). What the compilers of the x86-64 legs had made of the old lines
+was not measured; the metamorphic tests had such a line that GCC and clang
+evaluated differently there (above).
+
+What the check does not see is what its header says: a draw made through a
+callback that is handed no stream, in a function of a file it was not given,
+or from a generator that is neither of the two classes (the triangulator of
+`tests/delaunay.cpp` steps a counter of its own, in a statement of its own).
+A function whose body draws is known by its name in every file, so two
+functions of one name count as one; a variable is a stream only where it is
+declared as one, or in a file that includes the declaration.
 
 ## What the suite notices, and what it cannot
 
@@ -895,8 +975,12 @@ its bound can be off by more than the bound, because the 1996 bounds leave
 the rounding of the last operation to the comparison. Where a filter does
 not certify, the claim is the simple one. (For stage B the check first used
 `r` = 3ε + 8ε², the constant the 1996 code has for the rounding of an
-estimate. The 2ε is inherited from the paper and observed, not derived in
-this repository. The paper says of stage B's bound that it "takes advantage
+estimate. The 2ε is the paper's, and for the calls on which the library
+trusts stage B it is derived in
+[proofs/stage-b-estimate.md](proofs/stage-b-estimate.md), which gets (5/3)ε
+from correct rounding and from three theorems of the paper about the
+expansion that is summed, not from the sentence of the paper that follows
+here. The paper says of stage B's bound that it "takes advantage
 of Theorem 23, which shows that" the estimate has a relative error below 2ε
 (section 4.3). Its Theorem 23 is about another procedure, COMPRESS; what
 applies to the estimate is the remark that follows it in section 2.7, which
@@ -1220,8 +1304,9 @@ doubles. There the test compares the test-only build, bit for bit, with the
   constructed inputs (zero by construction, on a known side of a circle,
   nearly degenerate with room for an exact translation), from the whole
   format. `tests/metamorphic_c_interface.c`: the public interface called
-  from C. `tools/check_draw_order.py`: reads those sources for two draws
-  from a random stream in one expression.
+  from C. `tools/check_draw_order.py`: reads those sources, and every
+  other C++ source of `tests/` and `bench/`, for two draws from a random
+  stream in one expression.
 - `tests/delaunay.*`, `tests/point_sets.*`, `tests/predicate_tap.*`: the
   Delaunay triangulators, their point-set families, and an implementation
   that hands every predicate call to an object (to count, record or replay
@@ -1231,9 +1316,9 @@ doubles. There the test compares the test-only build, bit for bit, with the
   `fuzz_case.*`: the mapping from bytes to a call, and the mutator.
   `fuzz_property.*`: the property and the route table. `fuzz_predicates.cpp`:
   the libFuzzer target. `fuzz_replay.cpp`: the plain driver. `corpus/`: the
-  seeds. `tools/fuzz_planted.py`: the timing of planted defects, with
-  `tools/fuzz_planted.json`, the defects it can plant that are not mutants
-  of `tools/mutants.json`, and its own test, `tools/test_fuzz_planted.py`.
+  seeds. `tools/fuzz_planted.py`: the timing of planted defects, which are
+  mutants of `tools/mutants.json`, and its own test,
+  `tools/test_fuzz_planted.py`.
 - `tests/coverage/`: the source-coverage gate
   ([Source coverage](#source-coverage)). `uncovered.json`: the list of what
   the quick tier does not execute of the shipped library. `CMakeLists.txt`:
@@ -1567,16 +1652,18 @@ a seed takes. The other way round, the fuzzer found more than 20 mutants
 that the seeds as `--select` had chosen them did not show; the calls on
 which it stopped are the 19 seeds that were then added, and with them the
 replay fails on every mutant of the list that a fuzzing run found. That is a
-statement about the 156 mutants of the list, and the list has none of the
-error bounds behind the first filter of `orient3d`, `incircle` and
+statement about the 156 mutants that the list had then, and it had none of
+the error bounds behind the first filter of `orient3d`, `incircle` and
 `insphere`: see [the next section](#the-error-bounds-that-have-no-record).
 (These numbers are of the corpus as it was then, 195 and 196 seeds. With the
 202 seeds of now the replay alone was run again over all 156: it fails on
 the same 135 and passes on the same 21, and 27 mutants are shown by one to
 seven seeds more than before, none by fewer.)
 
-Six of the 17 mutants that no other test of the quick tier kills
-([mutation.md](mutation.md), "Mutants the tests do not kill") are found:
+Six of the 17 mutants that no other test of the quick tier killed then
+(the mutation table of that time; [mutation.md](mutation.md) now has
+`fuzz.seed_corpus` among the tests of its tier and says which of the six it
+kills) were found:
 `guard.no-lift-test`, `guard.insphere.no-third`, `guard.incircle.no-halving`
 and, with every `static_assert` disabled, `guard.incircle.power-1` and
 `guard.insphere.power-2`, by the fuzzer and by the seeds added from it, on a
@@ -1592,8 +1679,10 @@ on an exact tie (`cmp.orient2d.A.strict`, `.B.strict`, `.C.strict`,
 `cmp.filter.nonstrict`), and six that are wrong and not found:
 `const.ccwerrboundA.ulp`, `const.resulterrbound.half`,
 `bound.orient2d.C.no-result-term`, `const.splitter`, `guard.limit.one-binade`
-and `guard.limit.squares.one-binade`. Other tests kill the first four of
-those; the two guard limits are held by the proof alone.
+and `guard.limit.squares.one-binade`. Other tests kill all six. For the two
+guard limits that is a test which was added later and calls no predicate:
+`library.filter_guard` compares the guard itself with the statement of the
+proof. No input of a predicate that tells them from the true guard is known.
 
 ### The error bounds that have no record
 
@@ -1601,14 +1690,17 @@ The test-only build records the estimate and the error bound of stage A of
 every predicate and of stages B and C of `orient2d`, and the property checks
 each of those evaluations against the exact determinant. Stages B and C of
 `orient3d`, `incircle` and `insphere` have no such record
-(`src/test_hooks.h`), and `tools/mutants.json` has no mutant of their six
-bounds. For these six filters the property sees a bound that is too small
+(`src/test_hooks.h`), and when the fuzz target was written
+`tools/mutants.json` had no mutant of their six bounds. For these six
+filters the property sees a bound that is too small
 only through a wrong sign: on a call whose estimate in that stage has the
 wrong sign and is still above the bound that is too small.
 
 A review of the fuzz target planted them, each bound divided by 1024. They
-are now the list `tools/fuzz_planted.json` (`bound.<predicate>.B.1024th` and
-`.C.1024th`), which `tools/fuzz_planted.py` takes next to the mutants. With
+are now mutants of the list (`bound.<predicate>.B.1024th` and `.C.1024th`,
+with a halved version of each), so that the mutation table has what the
+whole quick tier makes of them; they were first a list of their own,
+`tools/fuzz_planted.json`, next to it. With
 the 196 seeds of that time the replay **passed** for the three bounds of
 stage C; for the three of stage B it failed only because seeds of a required
 route were now decided one stage earlier, and no seed violated the property.
@@ -1641,7 +1733,13 @@ the true one returns a wrong sign on the seed:
 
 (Measured on the development machine in a copy of the library whose six
 bounds take a factor at run time, by bisection of the factor.) A bound that
-is half of the true one passes for each of the six. How close a wrong-signed
+is half of the true one passes the replay for each of the six. (The whole
+quick tier is another matter, and [mutation.md](mutation.md) has it. With
+half the bound of stage B of `orient3d` the library returns a wrong sign on
+two cases of the corpus, which the differential tests see. With half of any
+of the other five it returns none, and the tests notice only because they
+compare the stage and the value of every call with the 1996 code's.) How
+close a wrong-signed
 estimate can come to these bounds at all is not known here: the numbers are
 where the search stood after four processes of 280 seconds.
 
@@ -1663,11 +1761,12 @@ pull request that added the seeds, #101).
 Nothing in the quick tier can require these six seeds, because what they
 are for shows only in a build of the library with the defect. The workflow
 `Fuzz, planted defects` does it: on a pull request that changes the seeds,
-the script or its list it plants each defect of `tools/fuzz_planted.json`,
-replays the seeds and fails unless a seed violates the property
-(`--require-violation`; a required route that has lost its seed does not
-count). In the quick tier `fuzz.planted_tool` checks that the six defects
-still apply to the source.
+the script or the list of mutants it plants each of the six
+(`--later-bounds`), replays the seeds and fails unless a seed violates the
+property (`--require-violation`; a required route that has lost its seed
+does not count). In the quick tier `fuzz.planted_tool` checks that the six
+are mutants of the list, each with its seed in the corpus, and
+`mutation.harness` that they still apply to the source.
 
 What would close the gap is a record of these six evaluations in the
 test-only build: a change to the hooks of `src/predicates.cpp` that leaves
@@ -1777,14 +1876,17 @@ what its mutator makes: the generator families and edits of them.
   in some runs when it is 16 or 4 times too small; the seeds find it from
   2.1 to 20.5 times too small on
   ([above](#the-error-bounds-that-have-no-record)). A bound of these six
-  that is half of the true one passes everything here.
+  that is half of the true one passes everything here, the fuzzer and the
+  replay; what the rest of the quick tier makes of it is in
+  [mutation.md](mutation.md).
 - **Thresholds of the guard and of the domain.** Where the suite restates
   a limit (the edges of the floating-point domain and the widths of the
   tiers in `tests/width.h`, the window of `orient2d` in
   `tests/hooked_filters.h`), the fuzzer makes calls exactly at it, and a
   limit that is off by one is a route that is not allowed, within seconds.
-  The guards of the first filters of `orient3d`, `incircle` and `insphere`
-  have no such second statement. A guard that leaves out the size of the
+  For the guards of the first filters of `orient3d`, `incircle` and
+  `insphere` the property has no such second statement. A guard that leaves
+  out the size of the
   coordinates, or takes too small a power of it, lets an estimate through
   that is beyond its error bound, and the fuzzer finds such a call within
   ten seconds (also for `incircle` and `insphere`, where the quick tier has
@@ -1792,9 +1894,11 @@ what its mutator makes: the generator families and edits of them.
   that is too low by 100 binary orders of magnitude it does not find, and
   neither a limit for the coordinates that is one binade too generous: no
   call it made realizes the worst case of the derivation. The seeds notice
-  such a floor only in so far as a seed then takes another route. Those
-  constants are held by the proof
-  ([proofs/input-domain.md](proofs/input-domain.md), section 10).
+  such a floor only in so far as a seed then takes another route. The
+  values of those constants are held by the proof
+  ([proofs/input-domain.md](proofs/input-domain.md), section 10); that the
+  code applies them as the proof states is checked without a call of a
+  predicate, by `library.filter_guard`.
 - **The shipped object code.** The fuzzer runs builds of the library with
   sanitizers and coverage counters (one without sanitizers, still with the
   counters), on x86-64 Linux in the workflow. What it finds there the seeds

@@ -21,9 +21,12 @@ tree, never to the working tree, and records for each one
      ("killed", with the first such test in ctest's order), or that none
      does ("survives"); and of the failing tests, which saw a predicate
      return a wrong result (a sign that is not the exact one, or a value
-     that is not finite) and which crashed. A test can also fail because a
-     value, a route, a count or a restated constant is not what it expects,
-     which pins the code without showing that the mutant is wrong. Only a
+     that is not finite: by the oracle, or by a relation between two
+     results that cannot both be exact) and which crashed. A test can also
+     fail because a value, a route, a count or a restated constant is not
+     what it expects, or because a filter is beyond its error bound on a
+     call whose sign is right, which pins the code or its bounds without
+     showing a wrong result of the mutant. Only a
      test that ran to its end and that ctest reported as failed counts. A
      test that ctest stopped at the test's own time limit is recorded apart,
      and a mutant on which that happens and no test fails has no verdict;
@@ -94,9 +97,23 @@ BEGIN, END = "<!-- mutation-table:begin -->", "<!-- mutation-table:end -->"
 # 2: "failed" holds only the tests that ctest reported as failed; a test that
 # ctest stopped at its time limit is in "timed_out"; a test run that a cap of
 # the harness stopped is an error, not a record.
-HARNESS_VERSION = 2
-# Files that take no part in the build or in a test the harness runs: a
-# change to them leaves recorded results valid.
+# 3: "wrong_results" also holds a metamorphic test that reported a violated
+# relation between results for finite coordinates, the replay of the fuzz
+# seeds if a seed returned a wrong sign or a value that is not finite, and
+# the check of the filters if the test-only build returned a wrong sign
+# (WRONG_RESULT_MARKS). A record of version 2 lists such a test as failed
+# without a wrong result.
+HARNESS_VERSION = 3
+# Files that take no part in the build of the library and of the tests: a
+# change to them leaves the recorded results of the mutants valid. A test
+# that the harness runs may still read one of them (ci.all_legs reads the
+# workflow under .github/, fuzz.planted_tool the list of mutants and this
+# file). No mutant of src/ changes what such a test says, but a change to
+# the file can make it fail on the unmutated tree, and it would then "kill"
+# every mutant that is judged afterwards. So the record that the unmutated
+# tree passes its tests is kept under a digest of every file of the tree,
+# these included (Scratch.load_state): after a change to any of them the
+# tests of the unmutated tree are run again before a mutant is judged.
 NOT_BUILT_PREFIXES = ("docs/", ".github/")
 NOT_BUILT_FILES = (MUTANTS_FILE, "tools/mutation.py", "tools/test_mutation.py")
 # The work directory: the file that says the harness made it, the file that
@@ -116,18 +133,83 @@ POLL_SECONDS = 2.0
 # How a test says that a predicate returned a WRONG RESULT for finite
 # coordinates (a sign that is not the exact one, or a value that is not
 # finite), as opposed to another value, another route, a count or a restated
-# constant. Each entry: the file that prints the line, the text as it stands
-# in that file (`verify` fails if it is not there any more, so that a reworded
-# test cannot silently stop being read), and the pattern in the test's output.
+# constant. Each entry: the pattern in the test's output, and the texts the
+# pattern rests on, each with the file it stands in (`verify` fails if one is
+# not there any more, so that a reworded test cannot silently stop being
+# read).
 WRONG_RESULT_MARKS = (
-    ("tests/differential.cpp", "FAIL: %ld results disagree with the exact oracle",
-     r"^FAIL: \d+ results disagree with the exact oracle"),
-    ("tests/test_input_domain.cpp", "WRONG in %s: the library returns",
-     r"^WRONG in .*: the library returns"),
-    ("tests/test_orient2d_first_test.cpp", "wrong sign: a=", r"^wrong sign: a="),
-    ("tests/test_lto_caller.cpp", "%ld cases, %ld wrong signs", r"^\d+ cases, [1-9]\d* wrong signs"),
+    (r"^FAIL: \d+ results disagree with the exact oracle",
+     (("tests/differential.cpp", "FAIL: %ld results disagree with the exact oracle"),)),
+    (r"^WRONG in .*: the library returns",
+     (("tests/test_input_domain.cpp", "WRONG in %s: the library returns"),)),
+    (r"^wrong sign: a=", (("tests/test_orient2d_first_test.cpp", "wrong sign: a="),)),
+    (r"^\d+ cases, [1-9]\d* wrong signs",
+     (("tests/test_lto_caller.cpp", "%ld cases, %ld wrong signs"),)),
+    # library.filter_soundness: besides the filters, the test compares the
+    # sign that the test-only build returns with the sign of the exact
+    # determinant, on the corpus, on the rescaled slice and on the
+    # constructed inputs, and prints how often they differ. (Its negative
+    # control, which runs a build with loosened constants, ends before that
+    # line and words its count differently.)
+    (r"^wrong signs of the test-only build: [1-9]\d*",
+     (("tests/test_filter_soundness.cpp", "wrong signs of the test-only build: %ld"),
+      ("tests/test_filter_soundness.cpp",
+       "The build under test returns a wrong sign on %ld of the %ld rows."))),
+    # library.metamorphic.<predicate>: a relation between results is violated.
+    # No oracle is asked: the signs that two calls returned for finite
+    # coordinates cannot both be exact (or the one call of an anchor, of a
+    # case that is zero by construction, or of `forms`, where the two
+    # functions of the library disagree about one input). Two relations are
+    # left out. `not-finite` is about coordinates that are not finite. Under
+    # `interfaces` two entry points returned another double or another sign,
+    # and the line does not say which: another double with the same sign is
+    # another value, not a wrong one.
+    # The test describes the first two violations of every relation, twelve
+    # in all, and a test is one predicate (--predicate), so that the two
+    # relations left out fill at most four of the twelve: if any other
+    # relation is violated, a line of it is printed. The lines are not
+    # printed by the negative controls (--expect-violations).
+    # (The name of a relation is read up to its comma, whatever characters a
+    # later relation has in its name.)
+    (r"^VIOLATION of (?!interfaces,|not-finite,)[^,\n]+, in ",
+     (("tests/test_metamorphic.cpp",
+       "VIOLATION of %s, in %s, case %lld of %s, after %lld calls: %s returned sign %d "),
+      ("tests/test_metamorphic.cpp", "if (t.violations > 2 || reports_.size() >= 12) return;"),
+      ("tests/test_metamorphic.cpp", "if (!reports_.empty() && !options_.expect_violations) {"),
+      ("tests/CMakeLists.txt", "test_metamorphic quick --predicate ${predicate})"),
+      ("tests/test_metamorphic.cpp", '"interfaces",'),
+      ("tests/test_metamorphic.cpp", '"not-finite",'))),
+    # fuzz.seed_corpus: a seed violates the property of the fuzz target with
+    # a wrong sign or with a value that is not finite, from the shipped
+    # library (either of its two forms) or from the build with the portable
+    # limb arithmetic. The other ways the replay can fail are not wrong
+    # results: a filter beyond its error bound on a call that returned the
+    # exact sign, a route that is not allowed, another value from another
+    # build, the contract for coordinates that are not finite, and what is
+    # required of the corpus as a whole (a route without a seed, no seed
+    # close enough to an error bound, a seed that is not in normal form).
+    # The property names the first of its checks that fails, and the checks
+    # of the shipped library's sign come first. (The negative control of the
+    # replay words its wrong signs differently: they are the 1996 code's.)
+    # (The name of the seed's file may hold any character, and the line may
+    # end with a carriage return.)
+    (r"^(?:[^\n]*: )?PROPERTY VIOLATED: (?:"
+     r"WRONG SIGN: the library's value does not have the exact sign|"
+     r"WRONG SIGN from the build with the portable limb arithmetic|"
+     r"the coordinates are finite and the library returns a value that is not|"
+     r"the sign-returning function does not return the exact sign)\r?$",
+     (("tests/fuzz/fuzz_property.cpp", 'std::fprintf(out, "PROPERTY VIOLATED: %s\\n'),
+      ("tests/fuzz/fuzz_replay.cpp", 'std::printf("%s: ", path.filename().string().c_str());'),
+      ("tests/fuzz/fuzz_property.cpp",
+       '"WRONG SIGN: the library\'s value does not have the exact sign"'),
+      ("tests/fuzz/fuzz_property.cpp",
+       '"WRONG SIGN from the build with the portable limb arithmetic"'),
+      ("tests/fuzz/fuzz_property.cpp",
+       '"the coordinates are finite and the library returns a value that is not"'),
+      ("tests/fuzz/fuzz_property.cpp",
+       '"the sign-returning function does not return the exact sign"'))),
 )
-WRONG_RESULT = re.compile("|".join(mark[2] for mark in WRONG_RESULT_MARKS), re.M)
+WRONG_RESULT = re.compile("|".join(mark[0] for mark in WRONG_RESULT_MARKS), re.M)
 
 
 class HarnessError(Exception):
@@ -542,10 +624,11 @@ def takes_part_in_build(file):
                 file in NOT_BUILT_FILES)
 
 
-def tree_digest(root, files):
+def tree_digest(root, files, every_file=False):
+    """A digest of the files that take part in the build, or of every file."""
     digest = hashlib.sha256()
     for file in files:
-        if takes_part_in_build(file):
+        if every_file or takes_part_in_build(file):
             with open(os.path.join(root, file), "rb") as handle:
                 data = handle.read()
             digest.update(f"{file}\0{len(data)}\0".encode() + data)
@@ -601,6 +684,8 @@ class Scratch:
             raise UsageError(f"files of the tree lie in the work directory {self.work}: "
                              + ", ".join(inside[:3]))
         self.tree = tree_digest(self.root, self.files)
+        # What the tests of the unmutated tree were run on: every file.
+        self.whole_tree = tree_digest(self.root, self.files, every_file=True)
         os.makedirs(self.logs, exist_ok=True)
         self.ready = {}
 
@@ -734,19 +819,22 @@ class Scratch:
                 state = json.load(file)
         except (OSError, ValueError):
             return {}
-        same = state.get("tree") == self.tree and state.get("configuration") == self.configuration()
+        same = (state.get("tree") == self.tree and state.get("whole_tree") == self.whole_tree
+                and state.get("configuration") == self.configuration())
         return state if same else {}
 
     def save_state(self, state):
-        state.update(tree=self.tree, configuration=self.configuration())
+        state.update(tree=self.tree, whole_tree=self.whole_tree,
+                     configuration=self.configuration())
         with open(self.state_file + ".part", "w", encoding="utf-8") as file:
             json.dump(state, file, indent=1)
         os.replace(self.state_file + ".part", self.state_file)
 
     def prepare(self, kind):
         """Configures and builds the unmutated tree in the build directory of
-        that kind and requires every test to pass (once per tree and
-        configuration; a later run trusts the record). Returns the record:
+        that kind and requires every test to pass (once per state of the
+        tree, every file of it, and configuration; a later run trusts the
+        record). Returns the record:
         {"passed": [names, in ctest's order], "skipped": [...], "object": sha256}."""
         if kind in self.ready:
             return self.ready[kind]
@@ -974,6 +1062,21 @@ def describe(result):
 # Commands
 # ---------------------------------------------------------------------------
 
+def missing_marks(read):
+    """The texts of WRONG_RESULT_MARKS that are not in their files any more,
+    as lines for a message. `read(file)` gives the text of a file of the tree."""
+    problems = []
+    for _, texts in WRONG_RESULT_MARKS:
+        for file, text in texts:
+            try:
+                found = text in read(file)
+            except OSError:
+                found = False
+            if not found:
+                problems.append(f"{file} does not have {text!r} any more")
+    return problems
+
+
 def command_verify(options):
     data = load_mutants()
     problems = []
@@ -984,9 +1087,7 @@ def command_verify(options):
             problems.append(str(error))
     if problems:
         raise HarnessError("mutants that do not apply exactly once:\n  " + "\n  ".join(problems))
-    for file, phrase, _ in WRONG_RESULT_MARKS:
-        if phrase not in read_text(os.path.join(ROOT, file)):
-            problems.append(f"{file} does not print {phrase!r} any more")
+    problems = missing_marks(lambda file: read_text(os.path.join(ROOT, file)))
     if problems:
         raise HarnessError("the harness reads these lines of the tests' output to tell a wrong "
                            "result from another failure (WRONG_RESULT_MARKS):\n  "
@@ -1287,8 +1388,9 @@ def render(data, document):
         f"| killed by the tests | {len(killed)} |",
         f"| &nbsp;&nbsp;of those, a test saw a wrong result | {len(killed_wrong)} |",
         f"| &nbsp;&nbsp;of those, no wrong result seen, but a test crashed | {len(killed_crash)} |",
-        "| &nbsp;&nbsp;of those, neither (another value, another route, a count, a restated "
-        f"constant, a check of the integer stage on its own) | "
+        "| &nbsp;&nbsp;of those, neither (another value, another route, a count, a seed that "
+        "is required for a route, a restated constant, a filter beyond its error bound on a "
+        f"call whose sign is right, a check of the guard or of the integer stage on its own) | "
         f"{len(killed) - len(killed_wrong) - len(killed_crash)} |",
         f"| not killed by any test | {len(alive)} |",
         f"| &nbsp;&nbsp;of those, stopped by a `static_assert` | {len(alive_stopped)} |",

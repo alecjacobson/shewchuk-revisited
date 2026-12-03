@@ -1045,6 +1045,70 @@ if(SHEWCHUK_DEEP_TESTS)
   endforeach()
 endif()
 
+# --- The order of random draws, in every test and benchmark source -----------
+# The inputs of the tests and of the benchmarks come from deterministic
+# streams, and a statement that makes two draws from one stream in an order
+# that C++ leaves to the compiler (two arguments of one call, two operands of
+# an operator) makes those inputs depend on the compiler: a failure cannot be
+# reproduced with another one, and a count that a document quotes is true for
+# the compiler it was counted with. tools/check_draw_order.py reads the
+# sources for such statements (docs/testing.md, "The order of random draws").
+# A block of its own; it builds nothing and depends on nothing above.
+#   tests.draw_order                    no such statement in any C++ source of
+#                                       tests/, tests/fuzz/ and bench/ (the
+#                                       directories are read when the test
+#                                       runs, so a new source is covered)
+#   negative_control.tests_draw_order   the same check on the same sources and
+#                                       two statements planted among them IS
+#                                       failed: it reports those two and
+#                                       nothing else
+# (The check on snippets whose verdict is known, --self-test, is
+# negative_control.metamorphic_draw_order, registered with the metamorphic
+# tests, whose sources this test reads as well.) Without Python 3 the two
+# tests are not registered.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+  set(draw_order_directories "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/fuzz" "${PROJECT_SOURCE_DIR}/bench")
+  shewchuk_add_test(tests.draw_order
+    "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check_draw_order.py"
+    ${draw_order_directories})
+  shewchuk_add_test(negative_control.tests_draw_order
+    "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check_draw_order.py" --planted
+    ${draw_order_directories})
+else()
+  message(STATUS "Python 3 not found: tests.draw_order and its negative control are not "
+    "registered")
+endif()
+
+# --- The guard of the first filter at run time (test_filter_guard.cpp) --------
+# holds() and holds_for_squares() of src/filter_guard.h turn the error bound
+# of a first filter into a limit for the coordinates. The static_asserts of
+# the header check the constants of the guard against their derivation; they
+# do not evaluate that code, and a test that calls the predicates sees a
+# wrong step in it only on an input that the suite does not have
+# (docs/mutation.md). The test calls the two functions directly, for every
+# exponent an error bound can have and for values on both sides of the limit,
+# and compares the verdict with step 2 of Theorem 1 of
+# docs/proofs/input-domain.md, stated on the exponents of the doubles. A
+# block of its own; it depends on nothing below it and builds no library.
+#   library.filter_guard            the guard holds only where the theorem
+#                                   needs it to (not below the floor, not
+#                                   with a value at or beyond the limit),
+#                                   and wherever the header says it does
+#   negative_control.filter_guard   those checks ARE failed by five wrong
+#                                   guards written in the test (the guard as
+#                                   the theorem states it with a wrong floor,
+#                                   a wrong power of D, or values that are
+#                                   halved or doubled): each by the checks it
+#                                   is wrong about, and by no other; and the
+#                                   guard as the theorem states it passes.
+#                                   The control does not call the header
+add_executable(test_filter_guard test_filter_guard.cpp)
+target_link_libraries(test_filter_guard PRIVATE shewchuk_test_support)
+shewchuk_add_test(library.filter_guard test_filter_guard)
+shewchuk_add_test(negative_control.filter_guard test_filter_guard --expect-violations)
+
 # --- Source coverage of the shipped library: the tree the gate measures, the
 # list of what the quick tier does not execute, and the tests of the list and
 # of the script (tests/coverage/CMakeLists.txt). A block of its own, in a file

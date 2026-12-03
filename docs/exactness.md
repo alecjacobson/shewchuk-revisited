@@ -430,8 +430,12 @@ Theorem 23. That theorem is about COMPRESS; what applies is the remark behind
 it in section 2.7, printed without a proof, that the sum of the components
 of an expansion from the smallest to the largest "errs by less than one
 ulp", which holds for the nonadjacent expansions that round-to-nearest-even
-produces. The 2ε is taken over from the paper and observed by the tests,
-not derived here). So the distance is within
+produces. For stage B of `orient2d` the claim with 2ε is derived in
+[proofs/stage-b-estimate.md](proofs/stage-b-estimate.md), without that
+remark: from correct rounding, from the paper's Theorems 7, 12 and 18, which
+make `B` a nonadjacent expansion, and from the proof that the values are
+those of arithmetic with an unbounded exponent range. The derivation gives
+(5/3)ε). So the distance is within
 `errbound` wherever a stage does not certify; where it does, the distance can
 exceed `errbound` and is still below `|det|`. Measured: in the first test of
 `orient2d` it exceeds `errbound` by up to a third on calls whose two products
@@ -461,19 +465,26 @@ when stage I declines, hence only inside the floating-point domain.
 |---|---|---|
 | A (A0 and A for `orient2d`), under its guard | The first filter's `det` is returned only if a guard on bit patterns holds. For `orient3d`, `incircle`, `insphere`: `det` is finite and the error bound is at least `2^-853 D`, `2^-852 D²`, `2^-683 D³`, with `D >= 1` a power of two that bounds the magnitudes of the coordinate differences that can amplify an underflowed value. For `orient2d`: `2^-600 <= errbound < 2^950`. Then `det`, `permanent` (`detsum`) and the error bound are bit for bit what arithmetic with an unbounded exponent range gives, and the 1996 claim for stage A applies. The same window covers stages B and C of `orient2d`. | [proofs/input-domain.md](proofs/input-domain.md), sections 3 and 4 |
 
+The floors and the powers of `D` are tied to their derivation by
+`static_assert`s. The code that applies the guard at run time is not
+evaluated by any of them; a test of that code on its own compares it with
+step 2 of Theorem 1, for every exponent an error bound can have
+(`library.filter_guard`, [testing.md](testing.md)).
+
 ### orient2d
 
 | Stage | Claim | Bound |
 |---|---|---|
 | A0 | Exact sign without a bound: the two products have opposite signs or one is zero, so their difference cannot cancel. Relies on assumptions 3 and 4 (a rounded difference or product is zero only if the exact one is); the library's guard makes sure of 3. In the library A0 and A are one comparison, see [orient2d: the merged first test](#orient2d-the-merged-first-test). | none |
 | A | Certified. `det` is the determinant in plain double arithmetic. | `ccwerrboundA * detsum`, (3ε + 16ε²)(\|detleft\| + \|detright\|) |
-| B | Certified. `B` is the exact determinant of the rounded differences; `det = estimate(B)`. | `ccwerrboundB * detsum`, (2ε + 12ε²) |
+| B | Certified. `B` is the exact determinant of the rounded differences; `det = estimate(B)`. The bound and the rounding of the estimate are derived in [proofs/stage-b-estimate.md](proofs/stage-b-estimate.md). | `ccwerrboundB * detsum`, (2ε + 12ε²) |
 | Bx | Exact. All four difference tails are zero, so the differences were exact and `B` is the exact determinant. | none |
 | C | Certified. `det` plus a first-order correction for the difference tails. | `ccwerrboundC * detsum + resulterrbound * \|det\|`, (9ε² + 64ε³) and (3ε + 8ε²) |
 | D | Exact. The full determinant as an expansion of at most 16 components; returns its most significant component. | none |
 
 The paper derives the bound for A as a worked example in section 4.3; the
-others are stated there.
+others are stated there. The bound for B is derived in
+[proofs/stage-b-estimate.md](proofs/stage-b-estimate.md).
 
 ### orient3d, incircle, insphere
 
@@ -770,7 +781,10 @@ every non-finite call of the input-domain test, by `library.input_domain`.
   [proofs/input-domain.md](proofs/input-domain.md). The latter says which of
   its parts are proofs, which rest on a premise about the 1996 code that was
   established by reading it, and what the tests can and cannot show (a sign
-  test cannot validate a threshold: loosened guard floors pass every test).
+  test cannot validate a threshold: with a loosened guard floor every sign
+  the tests see is still exact, and the tests that fail are those that
+  restate the floor, count the calls per route or require a seed for a
+  route).
 - Established by test, on the corpus and on inputs constructed to need
   nearly all of each bound: at every evaluation of a first filter and of
   stages B and C of `orient2d`, the estimate is within what the error bound
@@ -795,9 +809,12 @@ every non-finite call of the input-domain test, by `library.input_domain`.
   table, and [How much of each bound the filters
   need](#how-much-of-each-bound-the-filters-need) the counts). A constant
   that is too small by less than that still passes, and no test can show
-  that none of the inputs nobody has tried needs more than the bound. Until
-  independent derivations exist under `docs/proofs/`, the constants rest on
-  the paper and on decades of use.
+  that none of the inputs nobody has tried needs more than the bound. One
+  constant has a derivation under `docs/proofs/`: `ccwerrboundB`, the bound
+  of stage B of `orient2d`, with the rounding of its estimate
+  ([proofs/stage-b-estimate.md](proofs/stage-b-estimate.md), which inherits
+  three theorems of the paper about the expansion it sums). Until the
+  others have one, they rest on the paper and on decades of use.
 - Any future change to a constant, a filter expression, a guard, an expansion
   routine or a buffer capacity must update this ledger and add its derivation
   (issue #11). What such a change has to bring with it is in
