@@ -1349,6 +1349,12 @@ inputs it does not run.
   the negative control of `library.filter_soundness` and of the short runs
   of the search, with the error-bound constant of every recorded filter a
   little too small.
+- With clang on arm64, a build of the library without the alignment of its
+  two products by ten limbs, `shewchuk_predicates_unaligned_products`
+  (`SHEWCHUK_INTEGER_STAGE_UNALIGNED_PRODUCTS`): the negative control of
+  `library.row_alignment`. `tests/row_alignment_program.c` is the small
+  program that the check reads, linked once with the shipped library and
+  once with that build.
 - `tests/exact_determinant.h`: the exact value of a determinant and the exact
   comparison of a filter's error with its bound. `tests/hooked_filters.h`:
   the filter's claim, the rule for where it applies, the comparison of a

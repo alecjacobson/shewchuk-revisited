@@ -1023,10 +1023,16 @@ function of the object, everything behind `shewchuk_orient2d()` moves in
 steps of 64 bytes and the product stays on its boundary, 512 bytes further
 on for every 512 bytes of padding. As the benchmark of the revision before
 is linked, the product lies at a fast place with Apple clang and at a slow
-one with LLVM 22, where the row is 0.915 of what it was (57.38 to 52.44,
-95% interval 0.913 to 0.917, 12 rounds). The other 49 rows: with Apple
-clang no difference by the rule on any (12 rounds, and 24 on the six rows
-that 12 rounds could not decide).
+one with LLVM 22, where the row is 0.915 of what it was (57.15 to 52.28,
+95% interval 0.914 to 0.916, 12 rounds). The other 49 rows are no
+difference by the rule with both: with LLVM 22 in a run of 12 rounds (an
+earlier one, on a machine in other use, could not decide the rows of
+`orient2d`'s first test); with Apple clang 43 of them in a first run of
+12 rounds and 47 in a second, each of the others in the other run or in
+24 rounds (`orient2d/mix_grid` and `mix_surface`, which scatter from process
+to process and which neither run of 12 could decide: 0.997 and 1.001, 95%
+intervals 0.991 to 1.005 and 0.997 to 1.004). GCC 16's benchmark program
+is the same file byte for byte.
 
 It costs padding: 420 bytes of the library's code with Apple clang 21 and
 680 with LLVM 22 (151,764 to 152,184 and 151,336 to 152,016 bytes), at most
