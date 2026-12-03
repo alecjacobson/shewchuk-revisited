@@ -314,7 +314,7 @@ jobs:
       - name: Build
         run: cmake --build build -j 4
       - name: The quick tier executes everything that is not on the list, and nothing that is
-        run: python3 tools/coverage_gate.py run --build build --jobs 4 --result build/coverage-result.json
+        run: python3 tools/coverage_gate.py run --build build --jobs 4 --result build/coverage-result.json --who "scale<6>"
       # On the profiles of the step above, without running a test again: the
       # counts are those of llvm-cov's own line view; an entry taken off the
       # list is reported; an entry for a line that is executed is reported;

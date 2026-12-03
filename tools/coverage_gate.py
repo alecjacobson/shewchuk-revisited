@@ -740,6 +740,13 @@ def describe_item(item):
     return "%s: %s" % (where, json.dumps(item))
 
 
+def shown(path):
+    """A path as the messages print it: relative to the repository if it is
+    inside it."""
+    relative = os.path.relpath(os.path.abspath(path), ROOT)
+    return path if relative.startswith("..") else relative.replace(os.sep, "/")
+
+
 def load_list(path):
     with open(path, encoding="utf-8") as handle:
         return json.load(handle)
@@ -911,6 +918,8 @@ def missing_in_source(item, source):
         if "macro" in item:
             first, last = source.macro_range(item["macro"])
         places = places_of_lines(source, item["lines"], first, last)
+        if not places:
+            return "%s has no such lines, one behind the other" % source.relative
         if len(places) < item.get("occurrence", 1):
             return "these lines stand %d times in %s; the entry means occurrence %d" % (
                 len(places), source.relative, item.get("occurrence", 1))
@@ -1180,7 +1189,7 @@ def command_verify(arguments):
     if not errors:
         errors = check_against_sources(document, ROOT)
     if errors:
-        print("%s:" % os.path.relpath(arguments.list, ROOT))
+        print("%s:" % shown(arguments.list))
         for error in errors:
             print("  " + error)
         print("%d errors. An item names its code by the text of the source; after an edit of "
@@ -1239,7 +1248,7 @@ def command_run(arguments):
                         "or --not-tests")
     errors = check_list(document)
     if errors and not arguments.update and not arguments.report_only:
-        print("%s:" % arguments.list)
+        print("%s:" % shown(arguments.list))
         for error in errors:
             print("  " + error)
         return 1
@@ -1292,8 +1301,8 @@ def command_run(arguments):
     skipped = [r for r in results if r["status"] == "skipped"]
     contributing = [r for r in results if r["profiles"]]
     profiles = [path for r in results for path in r["profiles"]]
-    print("%d tests passed, %d reported themselves as skipped, %d failed; %d of the %d executed "
-          "the instrumented library"
+    print("%d tests passed, %d reported themselves as skipped, %d failed; %d of the %d wrote a "
+          "profile"
           % (len(results) - len(failed) - len(skipped), len(skipped), len(failed),
              len(contributing), len(results)))
     if not profiles:
@@ -1365,6 +1374,8 @@ def command_run(arguments):
         print("result: %s" % arguments.result)
     if arguments.by_test:
         print_by_test(by_test)
+    if arguments.who:
+        print_who(tree, store, contributing, arguments.who)
 
     def cost():
         print("time: %.0f s for the tests, %.0f s in all; largest process %.0f MB"
@@ -1398,7 +1409,7 @@ def command_run(arguments):
         status = 1
         print()
         print("NOT EXECUTED AND NOT ON THE LIST (%d): the quick tier does not execute this code, "
-              "and %s does not say why." % (len(unlisted), os.path.relpath(arguments.list, ROOT)))
+              "and %s does not say why." % (len(unlisted), shown(arguments.list)))
         for item, line in unlisted:
             print("  %s:%d" % (item["file"], line))
             print("    " + describe_item(item).replace("\n", "\n    "))
@@ -1430,7 +1441,7 @@ def command_run(arguments):
         write_list(proposal, arguments.list)
         missing = [e["id"] for e in proposal["entries"] if e.get("category") not in CATEGORIES]
         print()
-        print("--update: wrote %s (%d entries)." % (os.path.relpath(arguments.list),
+        print("--update: wrote %s (%d entries)." % (shown(arguments.list),
                                                     len(proposal["entries"])))
         if missing:
             print("  %d new entries have no category and no reason yet, and the list is not "
@@ -1493,6 +1504,23 @@ def attribute(tree, work, contributing, measurement, everything):
                                  if executed_by[place] == [name]), key=repr),
             })
     return {"executed_by": executed_by, "summary": summary, "measurement": measurement}
+
+
+def print_who(tree, work, contributing, text):
+    """Which tests enter the functions and instantiations whose name contains
+    `text`, and which outcomes the conditions in them have in each test."""
+    print()
+    print("WHO: the tests that enter a function or instantiation whose name contains %r, with "
+          "the outcomes of its conditions (line: true/false)." % text)
+    for r in contributing:
+        one = measure(tree, r["profiles"], work, "one")
+        for symbol, count, own in sorted(one._records):
+            if text not in symbol or count == 0:
+                continue
+            outcomes = ", ".join(
+                "%d `%s`: %d/%d" % (place[1], one.sources[place[0]].span(*place[1:])[:40],
+                                    true, false) for place, true, false in own)
+            print("  %s: %s, entered %d times\n      %s" % (r["name"], symbol, count, outcomes))
 
 
 def print_by_test(by_test):
@@ -1654,6 +1682,9 @@ def main():
                      help="rewrite the list from the measurement (new entries without a reason)")
     run.add_argument("--by-test", action="store_true",
                      help="also say what each test executes, and what it alone executes")
+    run.add_argument("--who", metavar="TEXT",
+                     help="also say which tests enter the functions whose name contains TEXT, "
+                          "and with which outcomes of their conditions")
     run.add_argument("--no-attribution", action="store_true",
                      help="do not look for the tests that execute a stale entry")
     run.add_argument("--reuse", action="store_true",

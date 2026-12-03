@@ -29,6 +29,7 @@ Options:
 | `-DSHEWCHUK_BUILD_COMPARATORS=ON` | downloads and builds third-party exact predicates and registers the `comparator.*` tests ([comparators.md](comparators.md)) |
 | `-DSHEWCHUK_SANITIZE=address,undefined` | builds the library and the tests (not the pristine reference) with these sanitizers; `thread` for ThreadSanitizer |
 | `-DSHEWCHUK_BUILD_FUZZER=ON` | a build tree for fuzzing: also builds the libFuzzer target `fuzz_predicates` ([Fuzzing](#fuzzing)). Needs LLVM's clang. The tree is built with AddressSanitizer and UndefinedBehaviorSanitizer unless `SHEWCHUK_SANITIZE` names other sanitizers, or `none` |
+| `-DSHEWCHUK_COVERAGE=ON` | a build tree for the source-coverage gate: the two objects of the shipped library, and nothing else, with clang's source-based coverage ([Source coverage](#source-coverage)). Needs clang with the `llvm-cov` and `llvm-profdata` of its version; not together with `SHEWCHUK_SANITIZE` or `SHEWCHUK_BUILD_FUZZER` |
 
 GMP (`libgmp-dev`, `brew install gmp`) and Python 3 are optional; they enable
 two extra cross-checks of the oracle.
@@ -105,6 +106,8 @@ Tests of the library (`src/predicates.cpp`):
 | `fuzz.seed_corpus` | every checked-in seed of the fuzz target (`tests/fuzz/corpus`, 202 calls) holds the property of the fuzz target, in this build and without a fuzzing engine: the exact sign from both forms of the predicate, the same double from the test-only and the portable build, a route the proofs allow, every trusted filter evaluation within its error bound, NaN and `SHEWCHUK_SIGN_NOT_FINITE` for a coordinate that is not finite. The seeds are bit patterns (no generator and no C library call lies between the file and the call), no two are the same call, and together they take every route of every predicate: the first test, the recheck, stages B, Bx, C and D, each fast integer tier inside and outside the floating-point domain, and the wide tier with its smallest and its largest number of limbs, 6 and 33. Of the 26 numbers of limbs between those two, every second one (7, 9, ..., 31) must have a seed of some predicate; the other 13 need none, and eight of them have none. For every predicate there are calls that the guard of the first test stopped, among them calls on which that test had passed a wrong sign; for every recorded filter a seed needs at least a fixed share of the error bound; and the corpus has at most 256 files and 100 KB. Prints the route table and how much of that limit is used. See [Fuzzing](#fuzzing) |
 | `negative_control.fuzz_property` | the value half of that property (a finite value with the exact sign) IS violated by the pristine 1996 code on the same seeds: it must return a wrong sign on at least 5 of them and a value that is not finite on at least 5 (it does on 24 and on 32 of the 202) |
 | `fuzz.planted_tool` | the script that plants defects for the fuzzer, itself (`tools/test_fuzz_planted.py`; not registered on Windows or without git): `tools/fuzz_planted.py` refuses as its work directory the repository, everything that contains it and a directory inside it that git does not ignore; every defect of its own list (`tools/fuzz_planted.json`) is found exactly once in the source as it is, so that a change to the library that such a defect no longer applies to is noticed; an id names one defect of that list and `tools/mutants.json` together; and a replay that fails only because a required route has lost its seed is not counted as a seed that shows the defect. It builds nothing and runs no fuzzer: see [Planted defects](#planted-defects) |
+| `coverage.list` | the list of what the quick tier does not execute of the shipped library (`tests/coverage/uncovered.json`) is well formed: every entry has one of six categories and a reason, no item is named twice, every item names text that its source file has, and an item of the category `compile-time` is a `constexpr` function. It measures nothing. The measurement is the CI leg `linux clang coverage` (`tools/coverage_gate.py run` in a tree built with `-DSHEWCHUK_COVERAGE=ON`), which fails if the quick tier leaves a function, a line or an outcome of a condition unexecuted that is not on the list, or executes one that is. See [Source coverage](#source-coverage) |
+| `coverage.gate_selftest` | the script of that gate, on the committed output of llvm-cov for a small made-up library (`tests/coverage/selftest`): the items it makes of the output are those of that library's list, and the comparison fails as it must: with an entry removed, with an entry for a line that is executed, with an entry for the first of two equal lines where the second is meant, with an entry whose text is not in the source, with an entry of another platform. `--update` adds a new item without a reason, and the result is not a valid list until the reason is written. The check of `coverage.list` fails for a copy of the project's own list in which one line is edited. In a coverage tree, `coverage.gate_selftest_compiled` repeats it on what that tree's compiler makes of the same library |
 
 Tests of third-party code ([comparators.md](comparators.md)), registered with
 `-DSHEWCHUK_BUILD_COMPARATORS=ON` (`comparator.gmp_rational` whenever GMP is
@@ -1223,6 +1226,13 @@ doubles. There the test compares the test-only build, bit for bit, with the
   seeds. `tools/fuzz_planted.py`: the timing of planted defects, with
   `tools/fuzz_planted.json`, the defects it can plant that are not mutants
   of `tools/mutants.json`, and its own test, `tools/test_fuzz_planted.py`.
+- `tests/coverage/`: the source-coverage gate
+  ([Source coverage](#source-coverage)). `uncovered.json`: the list of what
+  the quick tier does not execute of the shipped library. `CMakeLists.txt`:
+  the option `SHEWCHUK_COVERAGE` and the two tests of every build.
+  `selftest/`: a small made-up library, its list and the committed output of
+  llvm-cov for it. `tools/coverage_gate.py`: measures and compares;
+  `tools/test_coverage_gate.py`: its self-test.
 
 ## Fuzzing
 
@@ -1797,6 +1807,390 @@ what its mutator makes: the generator families and edits of them.
   here made about 750 million calls that are not another run's again (runs
   with one fixed seed repeat each other, and were first counted as if they
   did not); `insphere` alone has 2^960 of them.
+
+## Source coverage
+
+Which code of the shipped library does the quick tier never execute? The
+answer is a list, `tests/coverage/uncovered.json`: every function, line and
+outcome of a condition in `src/` that no test of the tier executes, each
+with the reason why. A gate compares the list with a measurement and fails if
+the two differ, in either direction. It is not a percentage. A percentage
+does not say which code is missing, it stays the same when one line stops
+being executed and another starts, and "98%" invites the question about the
+other 2% that the list answers.
+
+```sh
+cmake -S . -B build-coverage -DSHEWCHUK_COVERAGE=ON -DSHEWCHUK_BUILD_BENCH=OFF \
+  -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++
+cmake --build build-coverage -j 4
+python3 tools/coverage_gate.py run --build build-coverage
+```
+
+It needs clang with the `llvm-cov` and `llvm-profdata` of its own version
+(LLVM's stand next to the compiler; Apple's are found with `xcrun`). In the
+CI it is the leg `linux clang coverage`; `coverage.list` and
+`coverage.gate_selftest` run in every build.
+
+### What is measured
+
+- **The object code that ships.** `-DSHEWCHUK_COVERAGE=ON` adds clang's
+  source-based coverage (`-fprofile-instr-generate -fcoverage-mapping`) to
+  the two objects of the library, `src/predicates.cpp` and
+  `src/fp_environment.cpp`, and to nothing else: the same sources, macros,
+  optimization level and floating-point flags as the library that ships, with
+  the floating-point flags still last on the command line. The counters are
+  placed in the source, before the optimizer: an inlined function is counted
+  as the function it is in the source, and every instantiation of a template
+  has counters of its own. The test-only builds of the same source (hooked,
+  portable, expansion-only, the link-time-optimized copies) are not
+  instrumented, and neither are the tests. So what `integer_stage.unit`
+  executes of `src/integer_stage.h`, which it compiles for itself, counts
+  for nothing here: it is not the shipped object.
+- **The files**: the two sources and the four headers with code that they
+  include (`constants.h`, `filter_guard.h`, `integer_stage.h`,
+  `fp_environment_bits.h`). The inline C++ wrappers of
+  `include/shewchuk/predicates.h` are compiled into the caller, not into the
+  library; the script reports them and they are not part of the gate
+  (`library.api` and the relation `interfaces` call them).
+- **The tests**: every test of the tree, one ctest process per test with a
+  profile directory of its own, so that the script can say which test
+  executed what. Three kinds of test are left out, each named in the list
+  with its reason:
+  - `library.symbols`, which lists the symbols of the object code and fails
+    in such a tree by construction (the counters add symbols);
+  - the six tests `library.fp_environment.<mode>` that call the predicates
+    in a thread with another rounding mode or with flush-to-zero. There the
+    library is outside its contract, its error-free transformations are not
+    error-free, and what it executes only there is not tested code. One
+    outcome is executed only there ([below](#what-it-showed-about-the-tests));
+  - the benchmark harness, if the tree has it: a line that only a benchmark
+    executes is not tested.
+
+  A test that fails in the tree fails the gate. A test that reports itself as
+  skipped is printed as skipped.
+
+What it costs: on the hosted runner of the CI leg (x86-64, clang 21.1) the
+job takes 2 minutes 40 seconds. 71 seconds of it build the tree, 73 seconds
+run the 96 tests, four at a time, merge the profiles and compare, and 7
+seconds are the negative controls. The largest process had 156 MB of
+resident memory. On the development machine (LLVM clang 22, two tests at a
+time at background priority, next to other work) the tests took 4.5 minutes
+and no process more than 78 MB.
+
+### The items
+
+From the counts the script makes items, and the list has the same items:
+
+| Item | What it is |
+|---|---|
+| a function that is never called | no instantiation of it is entered. Its lines and conditions are not listed again |
+| an instantiation that is never called | one instantiation of a template, while another one is entered: a tier of the integer stage that no test reaches would be such an item |
+| lines | a run of consecutive lines with code that are never executed, in a function that is entered. A line counts as executed if **any** instantiation of its function, or any expansion of its macro, executes it. Lines without code (comments, braces, `else`) are not part of a run |
+| an outcome of a condition | a condition that is evaluated and is never true, or never false, again over all instantiations and expansions. A condition that is never evaluated stands on a line that is not executed and is not listed again |
+| a part of a line | code on an executed line that is never executed, where no condition of that line says so already (code behind a `return`) |
+
+The counts are llvm-cov's. For lines the script applies the rule of
+llvm-cov's own line view to the segments that `llvm-cov export` prints, and
+`tools/coverage_gate.py controls` compares the two for every line of a
+measurement, with the llvm-cov at hand (5,057 lines; no difference with
+clang 21.1 in the CI leg, with LLVM clang 22 and with Apple clang 21).
+
+**An item is named by text, not by a line number**: its file; its function,
+by name, and by its declaration as it stands in the source where the file
+has two functions of that name (`"signature"`), or its macro; and the text
+of the lines or of the condition, without comments and with white space
+collapsed. Where that text stands more than once in the function,
+`"occurrence"` says which one is meant. So an edit elsewhere in the file
+leaves every entry valid. An edit of a listed line, or of the declaration of
+its function, leaves an entry that names nothing: `coverage.list` fails in
+every leg, without a compiler, and says which entry.
+
+An entry has an id, a category, a reason and one or more items; an entry
+with `"platforms"` holds on those platforms only. The categories:
+
+| Category | Meaning |
+|---|---|
+| `compile-time` | evaluated by the compiler only, in a `static_assert`: the derivations as code. `coverage.list` checks that such an item is a `constexpr` function |
+| `unreachable` | no input reaches it, by an argument that the entry states |
+| `other-platform` | executed only on another processor or with another compiler |
+| `deep-tier` | reached by the deep tier and not by the quick one |
+| `defensive` | kept for a caller the library does not have, or for an invariant that holds |
+| `not-yet` | reachable, and no test of the quick tier reaches it yet: the entry says what would |
+
+### Reading a failure
+
+`run` prints the two differences and exits with status 1 if there is one.
+Each of the three examples was produced on the development machine; the
+pull request that added the gate has the whole output.
+
+**Not executed and not on the list.** New code without a test, or a test
+that was lost. With an early exit added to `shewchuk_orient3d()` that no test
+takes:
+
+```
+NOT EXECUTED AND NOT ON THE LIST (2): the quick tier does not execute this code, and tests/coverage/uncovered.json does not say why.
+  src/predicates.cpp:1517
+    src/predicates.cpp, shewchuk_orient3d(): the condition `pa[0] == 12345.678` is never true
+  src/predicates.cpp:1518
+    src/predicates.cpp, shewchuk_orient3d(): never executed:
+            return 0.0;
+```
+
+The remedy is a test that reaches the code, or an entry with the reason.
+
+No single test of the quick tier executes anything alone: each of the 2,239
+lines, 465 outcomes and 391 functions and instantiations that the tier
+executes is executed by at least three tests, and those of
+`src/predicates.cpp` and `src/integer_stage.h` by at least four. So removing
+one test does not fail the gate. Removing the four that reach the first
+filter of `incircle` returned after the recheck does
+(`--reuse --not-tests '^(fuzz\.seed_corpus|library\.input_domain|library\.metamorphic\.incircle|negative_control\.metamorphic_negated)$'`):
+
+```
+NOT EXECUTED AND NOT ON THE LIST (2): the quick tier does not execute this code, and tests/coverage/uncovered.json does not say why.
+  src/predicates.cpp:2199
+    src/predicates.cpp, incircle_guard_failed(): the condition `sign == integer_stage::refused` is never true
+  src/predicates.cpp:2200
+    src/predicates.cpp, incircle_guard_failed(): never executed:
+            SHEWCHUK_STAGE_HIT(SHEWCHUK_STAGE_A);
+            SHEWCHUK_PATH_HIT(SHEWCHUK_PATH_RECHECKED);
+            return det;
+```
+
+**On the list, and executed.** The list has to follow: an entry that says
+"no test reaches this" must not outlive the test that does. With an entry
+for those same three lines and all tests back:
+
+```
+ON THE LIST, AND NOT WHAT THE MEASUREMENT HAS (2): the list has to follow.
+  entry incircle.recheck (not-yet)
+    src/predicates.cpp, incircle_guard_failed(): the condition `sign == integer_stage::refused` is never true
+    now: src/predicates.cpp:2199: line 2199: true 1817 times, false 13619 times
+    executed by: fuzz.seed_corpus, library.input_domain, library.metamorphic.incircle, negative_control.metamorphic_negated
+  entry incircle.recheck (not-yet)
+    src/predicates.cpp, incircle_guard_failed(): never executed:
+            SHEWCHUK_STAGE_HIT(SHEWCHUK_STAGE_A);
+            SHEWCHUK_PATH_HIT(SHEWCHUK_PATH_RECHECKED);
+            return det;
+    now: src/predicates.cpp:2200: executed: line 2200 1817 times, line 2201 1817 times, line 2202 1817 times
+    executed by: fuzz.seed_corpus, library.input_domain, library.metamorphic.incircle, negative_control.metamorphic_negated
+```
+
+The line numbers are where the text stands now; the entry does not have
+them.
+
+**On the list, and not in the source.** The text of a listed line was
+edited. `coverage.list` (`tools/coverage_gate.py verify`) reports this in
+every build:
+
+```
+tests/coverage/uncovered.json:
+  entry not-finite.orient2d_exact: src/predicates.cpp has no such lines, one behind the other
+    src/predicates.cpp, orient2d_exact(): never executed:
+            SHEWCHUK_PATH_HIT(SHEWCHUK_PATH_NOT_FINITE);
+            return quiet_nan();
+```
+
+(Made with a copy of the list in which `return not_a_number();` was changed,
+which is what the list looks like after that line of the source is
+renamed.)
+
+### Updating the list
+
+```sh
+python3 tools/coverage_gate.py run --build build-coverage --update
+```
+
+rewrites `tests/coverage/uncovered.json` from the measurement: an item that
+is executed now, or that is gone from the source, is removed, and each new
+item is added as an entry of its own with an empty category and an empty
+reason. The list is then not valid: `run` and `coverage.list` reject an
+entry without a category and a reason, so that an update cannot be finished
+without saying why each new item is not executed, or adding the test that
+executes it. One file changes, and no number is recorded anywhere else: this
+page states what the list held when the gate was added, and the list itself
+is the current state (`tools/coverage_gate.py verify` prints its counts).
+
+Without clang on the machine: when the gate fails, the CI job's artifact
+`coverage` has the measurement (`coverage-result.json`) and the list as
+`--update` would write it (`coverage-result.proposed-list.json`).
+
+A change to `src/` that is merged after another one may find entries of the
+other change in its way. The rule is the same: run the gate, take what
+`--update` proposes, write the reasons.
+
+`python3 tools/coverage_gate.py run --build build-coverage --reuse` compares
+again without running a test, on the profiles of the last run; with
+`--tests EXPRESSION` or `--not-tests EXPRESSION` it says what the gate would
+say of a part of the tier; with `--by-test` it prints what each test
+executes and what it alone executes.
+
+### What is on the list
+
+When the gate was added, the quick tier executed everything in `src/` except
+41 items in the CI leg (40 on the development machine): 23 functions that
+are never called, 11 lines in 6 runs, and 12 outcomes of conditions (11).
+
+| Entries | Items | Category | What |
+|--:|--:|---|---|
+| 5 | 22 | `compile-time` | 22 `constexpr` functions that only `static_assert`s evaluate: the loop of `exactinit()` (`constants.h`), the lemmas of the guard and the check of `third()` (`filter_guard.h`, 13), the bounds of the integer stage (`integer_stage.h`, 6), the grid of the error-bound constants (`predicates.cpp`, 2) |
+| 5 | 10 | `unreachable` | the five returns for "not finite" behind code that a coordinate that is not finite cannot pass: for each, a condition that is never true and two lines |
+| 2 | 2 | `unreachable` | in the integer stage: all coordinates zero under `prefer_floating_point`, and a width that a fast tier holds under `always_exact` |
+| 1 | 1 | `unreachable` | `scale_expansion_zeroelim()`: the last component of a product zero behind a component that was written |
+| 2 | 4 | `defensive` | `holds()` for a guard of power 3 and `difference_bound_exponent()` for any other power; the functions of the integer stage that take a request, given the default one |
+| 1 | 1 | `defensive`, CI leg only | a control bit of `MXCSR` that the table does not know |
+| 1 | 1 | `other-platform`, one per platform | the table of the other processor's control register |
+
+For comparison, what llvm-cov's own report counts in the CI leg (a line of a
+function body; a region; a condition once per instantiation; a function):
+
+| File | Lines | Regions | Branches | Functions |
+|---|--:|--:|--:|--:|
+| `src/predicates.cpp` | 1,973 of 2,000 | 1,612 of 1,624 | 360 of 366 | 30 of 32 |
+| `src/integer_stage.h` | 404 of 477 | 434 of 464 | 161 of 183 | 65 of 71 |
+| `src/filter_guard.h` | 44 of 129 | 15 of 33 | 2 of 6 | 9 of 22 |
+| `src/fp_environment_bits.h` | 10 of 21 | 11 of 14 | 7 of 8 | 1 of 2 |
+| `src/fp_environment.cpp` | 7 of 7 | 1 of 1 | | 1 of 1 |
+| `src/constants.h` | 0 of 14 | 0 of 1 | | 0 of 1 |
+
+Read as percentages these say little: the 34% of `filter_guard.h` is a
+derivation that the compiler evaluates, and the 98.65% of `predicates.cpp`
+is two such functions and five returns that no input reaches.
+
+Nothing on the list is of the category `not-yet` or `deep-tier`: no line
+and no outcome of a condition that an input in the default floating-point
+environment can reach is left unexecuted by the quick tier, as far as the
+arguments of the entries go. Every instantiation of every template is
+entered: 324 instantiations of 39 templates, the six tiers of the integer
+stage for each predicate among them.
+
+### What it showed about the tests
+
+- **The five returns for "not finite"** that the fuzzing runs never executed
+  ([The routes it reaches](#the-routes-it-reaches)) are not executed by the
+  quick tier either, and each has an entry with the argument: the integer
+  stage answers "not finite" only for a coordinate that is an infinity or a
+  NaN, and none of the five places is reached with such a coordinate
+  (`orient2d_exact()` and `orient2d_after_stage_c()` are behind
+  `orient2dadapt()`, which is entered with finite coordinates only; the three
+  `*_guard_failed()` are behind a first filter that certified, which a
+  coordinate that is not finite cannot pass). The other four returns of that
+  kind, in `orient2d_outside_window()` and in the three `*_after_filter()`,
+  are executed. The gate now holds the five as never executed: a test that
+  reaches one fails it. Nothing else does: the test-only build records the
+  same path, "not finite", at all nine places.
+- **One outcome is executed only outside the contract.** In
+  `scale_expansion_zeroelim()` the last component of a product is zero
+  behind a component that was written (`(Q != 0.0) || (hindex == 0)` with
+  both operands false) in `library.fp_environment.round_up` and
+  `.round_down`, and in no test in the default environment; the fuzzing runs
+  never had it either. Under directed rounding the transformations are not
+  error-free and an expansion can end in a zero. With those tests in the
+  measurement the outcome counts as executed, which is the reason they are
+  left out. The entry gives the argument why the outcome cannot occur in the
+  default environment; it rests on properties of expansions that the 1996
+  paper proves and this repository inherits.
+- **Dead generality.** `holds()` in `src/filter_guard.h` has a branch for a
+  guard of power 3 that nothing calls (`insphere` takes its bound from the
+  lifted coordinates, `holds_for_squares()`, with every compiler), and
+  `difference_bound_exponent()` is called for power 3 only. The functions of
+  the integer stage that take a request are never given the default request,
+  never all-zero coordinates under `prefer_floating_point`, and never a
+  width that a fast tier holds under `always_exact`; the entries say why.
+  `integer_stage.unit` takes all of these, in its own copy of the header.
+- **What one instantiation does and another does not** is not an item (a
+  line counts if any instantiation executes it), and the script lists it in
+  its result file: 21 outcomes at ten places, all of them consequences of
+  the structure and none of an input that is missing. `Tier<D>::limbs()`
+  compares `D` with a constant. In the wide tier a difference of two
+  coordinates is only ever subtracted and a term of `incircle` only ever
+  added (`evaluate<1>`, `evaluate<4>`). And where one predicate's functions
+  of the integer stage are called from fewer places than another's, they
+  see fewer outcomes: `orient2d` never reaches the stage with all
+  coordinates zero or, by the default request, with a coordinate that is not
+  finite; the functions of the other three predicates that take a request
+  are asked with `prefer_floating_point` only, and never with a coordinate
+  that is not finite, which is the unreachable return of `*_guard_failed()`
+  seen one level down.
+- **The tier is redundant.** No test executes anything alone (above).
+  Without the fuzz seeds, without every negative control, or without
+  `library.input_domain`, `fuzz.seed_corpus`, `negative_control.metamorphic_negated`
+  and `library.fp_environment.default` together, the gate still passes. The
+  four tests `library.metamorphic.<predicate>` by themselves execute
+  everything that the whole tier executes of the predicates, and with the
+  tests of the environment function they pass the gate.
+- **What parts of the tier execute by themselves** (the development
+  machine; items that the whole tier executes and the part does not):
+
+  | Part | Calls | Items missing | Where |
+  |---|--:|--:|---|
+  | the fuzz seeds, `fuzz.seed_corpus` | 202 | 61 | 58 in the adaptive stages of 1996 (`incircleadapt()` 27, `orient3dadapt()` 24, `insphereadapt()` 7), one in `scale()` (no seed has all coordinates zero behind a first filter), and the function that reports the environment, which is not their subject |
+  | the generated corpus, `differential.library` | 920,000 | 95 | everything outside the range of the 1996 paper: the wide tier, the requests, the paths behind a failed guard, "not finite"; the sign-returning functions; the environment function |
+  | the first 200 cases of every generator | 18,400 | 96 | the same, and one outcome in `insphereadapt()` |
+  | the first 20 cases of every generator | 1,832 | 103 | |
+  | the seeds and the first 200 cases of every generator | 18,602 | 3 | the environment function, and that outcome of `insphereadapt()` |
+  | `library.input_domain` | | 11 | outcomes in the adaptive stages; the environment function |
+
+  So the 202 seeds and 18,400 generated cases, which run in a second,
+  execute all but one outcome of what the predicates' code executes in the
+  whole tier. That is the measurement behind the decision about a checked-in
+  golden corpus (issue #9): the seeds are the checked-in corpus, the
+  generated one stays a stream pinned by its hashes, and what "branch
+  coverage does not drop" asked for is this gate.
+
+### Where the two platforms differ
+
+The list was recorded for two platforms, and three entries hold on one of
+them only. All three are about `src/fp_environment_bits.h`, the two tables
+that decode a control register:
+
+| | CI leg (x86-64 Linux, clang 21.1) | development machine (arm64 macOS, LLVM clang 22) |
+|---|---|---|
+| `fp_environment_of_mxcsr()` | executed | never called: the entry `fp-environment.mxcsr-on-arm64` |
+| `fp_environment_of_fpcr()` | never called: `fp-environment.fpcr-on-x86-64` | executed, every outcome |
+| a control bit the table does not know | never set: `fp-environment.mxcsr-reserved-bit` (the processor refuses to set a reserved bit of `MXCSR`) | set: `FPCR.AH` and `FPCR.NEP` on a processor with FEAT_AFP |
+
+The other 39 items are the same on both, and so is what llvm-cov counts in
+the four other files. Only the CI leg is checked on every pull request. The
+entries of the other platform are checked when someone runs the gate
+there; that their text still stands in the source is checked everywhere, by
+`coverage.list`.
+
+The items do not depend on the version of clang that wrote the counts, as
+far as that was tried: `coverage.gate_selftest` runs the script on the
+committed output of LLVM 22 for a small made-up library
+(`tests/coverage/selftest`), and `coverage.gate_selftest_compiled`, in a
+coverage tree, on what that tree's compiler makes of the same library. The
+items were the same with clang 21.1 (the CI leg), LLVM clang 20.1 and
+22.1 and Apple clang 21; and the whole list held unchanged for the library
+itself with LLVM clang 22 and with Apple clang 21 on the development
+machine. Not tried: clang 18, which the arm64 runners of the CI have.
+
+### What it cannot show
+
+- **Executed is not tested.** A line counts when a test runs it, whatever
+  the test then checks. The list says what no test can have checked; what
+  the tests check of the rest is the subject of the other sections of this
+  page and of [mutation.md](mutation.md). A negative control that runs the
+  library counts like any other test (without all of them the measurement
+  is the same).
+- **Only the shipped build.** The portable limb arithmetic, the scalar form
+  of stages B and C of `orient2d`, the fallback of the environment function
+  and everything else that only another configuration compiles has no
+  counters here. Their tests are `differential.library_portable`,
+  `integer_stage.portable` and `library.fp_environment_function.portable`.
+- **Only one compiler and one target in CI.** Code under `#if` for MSVC,
+  for a compiler without a 128-bit integer or for another processor is not
+  compiled in this leg, so it is neither executed nor on the list.
+- **Outcomes, not combinations.** Every condition has been true and false
+  somewhere; which combinations of outcomes occurred together is not
+  measured (clang's MC/DC mode is not used), and neither is which outcome
+  each instantiation had ([above](#what-it-showed-about-the-tests)).
+- **The reasons are arguments.** `coverage.list` checks that an entry has
+  one and that a `compile-time` item is a `constexpr` function. Whether an
+  `unreachable` entry is right is for a reader to check against the code
+  and the proofs; the gate only guarantees that the entry fails as soon as
+  a test contradicts it.
 
 ## Sanitizers
 
