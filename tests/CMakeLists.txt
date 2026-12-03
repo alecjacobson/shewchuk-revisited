@@ -1040,3 +1040,39 @@ if(SHEWCHUK_DEEP_TESTS)
       PROPERTIES TIMEOUT 3600 LABELS deep)
   endforeach()
 endif()
+
+# --- The order of random draws, in every test and benchmark source -----------
+# The inputs of the tests and of the benchmarks come from deterministic
+# streams, and a statement that makes two draws from one stream in an order
+# that C++ leaves to the compiler (two arguments of one call, two operands of
+# an operator) makes those inputs depend on the compiler: a failure cannot be
+# reproduced with another one, and a count that a document quotes is true for
+# the compiler it was counted with. tools/check_draw_order.py reads the
+# sources for such statements (docs/testing.md, "The order of random draws").
+# A block of its own; it builds nothing and depends on nothing above.
+#   tests.draw_order                    no such statement in any C++ source of
+#                                       tests/, tests/fuzz/ and bench/ (the
+#                                       directories are read when the test
+#                                       runs, so a new source is covered)
+#   negative_control.tests_draw_order   the same check on the same sources and
+#                                       two statements planted among them IS
+#                                       failed: it reports those two and
+#                                       nothing else
+# (The check on snippets whose verdict is known, --self-test, is
+# negative_control.metamorphic_draw_order, registered with the metamorphic
+# tests, whose sources this test reads as well.) Without Python 3 the two
+# tests are not registered.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+  set(draw_order_directories "${CMAKE_CURRENT_SOURCE_DIR}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/fuzz" "${PROJECT_SOURCE_DIR}/bench")
+  shewchuk_add_test(tests.draw_order
+    "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check_draw_order.py"
+    ${draw_order_directories})
+  shewchuk_add_test(negative_control.tests_draw_order
+    "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/check_draw_order.py" --planted
+    ${draw_order_directories})
+else()
+  message(STATUS "Python 3 not found: tests.draw_order and its negative control are not "
+    "registered")
+endif()
