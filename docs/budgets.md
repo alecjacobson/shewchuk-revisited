@@ -213,12 +213,13 @@ What is compared in which build:
   without sanitizers.** Neither depends on the compiler or on its flags, and
   the file records them once. A header that declares another name fails the
   test in a Debug build as in a Release build.
-- **The numbers in a Release build without sanitizers whose configuration
-  has an entry.** Any other build prints its numbers, says that they are
-  compared with nothing, and the test reports itself as skipped, unless the
-  header or the exported functions failed it. (`-O2` and `-O0` builds have
-  other code and other frames. The budgets are those of the configuration
-  that the benchmarks measure and the README describes.)
+- **The numbers in a Release build without sanitizers that is not a
+  coverage tree and whose configuration has an entry.** Any other build
+  prints its numbers, says that they are compared with nothing, and the
+  test reports itself as skipped, unless the header or the exported
+  functions failed it. (`-O2` and `-O0` builds have other code and other
+  frames. The budgets are those of the configuration that the benchmarks
+  measure and the README describes.)
 - **No number in a coverage tree** (`-DSHEWCHUK_COVERAGE=ON`,
   [testing.md](testing.md#source-coverage)), whatever its build type and
   its compiler. The two objects of the library carry the counters of
@@ -235,6 +236,13 @@ What is compared in which build:
   what is not (the CI leg requires that it finds the recorded ones).
   `negative_control.budgets` runs in full: its library in miniature is not
   instrumented. `record` takes no entry from such a tree.
+  That a tree is one is what CMake wrote down when the tree was configured,
+  and the test holds it against the archive: if an object of the library
+  has code and no counters (a tree that was built without the option,
+  configured again with it and not built since), or if the build did
+  compile the library a second time, the test fails and says so. It does
+  not print the numbers of the library that ships under a reason that is
+  about another one.
 - **A Release build whose configuration has no entry**: a compiler nobody
   recorded. Skipped, with the numbers printed. If the environment variable
   `SHEWCHUK_BUDGETS_REQUIRED` is set, as it is for every job of the CI

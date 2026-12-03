@@ -67,9 +67,10 @@ directions. Symbols, names and macros must be exactly the recorded ones; the
 header and, without sanitizers, the exported functions are compared in every
 build, because they do not depend on how the library is compiled. The
 numbers of a build that is not Release, has sanitizers or is a coverage tree
-(-DSHEWCHUK_COVERAGE=ON: the library's objects carry counters) are not
-compared, and the test reports itself as skipped. A Release build whose
-configuration has no entry is skipped too, unless the environment variable
+(-DSHEWCHUK_COVERAGE=ON: the library's objects carry counters; a tree that
+says it is one and whose objects carry none fails) are not compared, and
+the test reports itself as skipped. A Release build whose configuration has
+no entry is skipped too, unless the environment variable
 SHEWCHUK_BUDGETS_REQUIRED is set (the CI workflow sets it): then it fails,
 and the message says whether an entry for another version of the same
 compiler exists, which is what an update of a hosted image looks like.
@@ -1276,6 +1277,41 @@ COVERAGE_TREE = ("a coverage tree (SHEWCHUK_COVERAGE): the counters of clang's s
                  "are not the objects that ship")
 
 
+# Where clang keeps the counters of an instrumented object: a section of this
+# name in ELF and, behind the name of its segment, in Mach-O.
+COUNTER_SECTION = re.compile(r"(?:^|,)__llvm_prf_cnts$")
+
+
+def carries_counters(parsed):
+    return any(COUNTER_SECTION.search(section["name"]) for section in parsed["sections"])
+
+
+def coverage_tree_problem(manifest, members):
+    """What makes "a coverage tree" untrue of the library a manifest names, or None.
+
+    The manifest is written when a tree is configured and the archive when
+    it is built. A tree that was built without the option, configured again
+    with it and not built since has a manifest that says coverage tree and
+    the objects that ship: the gate would print their numbers, say that they
+    are those of instrumented code and report itself as skipped. And a build
+    of such a tree that compiled the library a second time would give the
+    frames of code without counters."""
+    bare = sorted(stem for stem, parsed in members.items()
+                  if section_sizes(parsed)["code"] and not carries_counters(parsed))
+    if bare:
+        return ("the manifest says that this is a coverage tree (SHEWCHUK_COVERAGE), and "
+                f"{manifest['library']} has code without the counters of clang's source-based "
+                f"coverage (no section __llvm_prf_cnts in: {', '.join(bare)}). The tree was "
+                "configured with -DSHEWCHUK_COVERAGE=ON and not built since: build it. (Or "
+                "the option no longer instruments the library.)")
+    if manifest.get("stack_usage"):
+        return ("the manifest says that this is a coverage tree (SHEWCHUK_COVERAGE) and names "
+                "a second compilation of the library with -fstack-usage: its frames would be "
+                "those of code without counters, printed as the frames of this build. "
+                "tests/budgets/CMakeLists.txt makes no such compilation in a coverage tree")
+    return None
+
+
 def not_gated_reason(configuration):
     if configuration["sanitize"]:
         return (f"a sanitizer build ({configuration['sanitize']}): the instrumentation is in "
@@ -1307,6 +1343,10 @@ def measure_library(manifest, prefix=""):
     """Code, symbols and frames of the library a manifest names (prefix: control_)."""
     library = load_library(manifest[prefix + "library"])
     members = {stem: parsed for stem, (_, _, parsed) in library.items()}
+    if not prefix and manifest.get("coverage"):      # (the control is never instrumented)
+        problem = coverage_tree_problem(manifest, members)
+        if problem:
+            raise Problem(problem)
     arch = next(iter(members.values()))["arch"]
     result = {"objects": {stem: section_sizes(parsed) for stem, parsed in sorted(members.items())}}
     result["code"] = {stem: sizes["code"] for stem, sizes in result["objects"].items()}

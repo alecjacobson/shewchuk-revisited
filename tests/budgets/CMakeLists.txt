@@ -48,7 +48,12 @@
 # their code and their frames are not those of the library that ships. There
 # the library is not compiled a second time, the manifest says what the tree
 # is, and the gate compares no number, as in a sanitizer build. The control
-# is not instrumented and is measured as in any other build.
+# is not instrumented and is measured as in any other build. The manifest is
+# written when the tree is configured and the archive when it is built, so
+# the gate holds the one against the other: it fails if the manifest says
+# coverage tree and an object of the archive has code without counters (a
+# tree configured with the option and not built since), or if the manifest
+# of such a tree names a second compilation of the library.
 #
 # This directory depends on the rest of the test suite only through
 # shewchuk_add_test().
