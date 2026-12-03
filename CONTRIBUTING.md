@@ -30,8 +30,10 @@ is the pristine 1996 file and is never edited.
 Tests are necessary for these changes and never sufficient. A sign test
 cannot see a bound that is too optimistic: with the error bound of a first
 filter halved the library returns one wrong sign on the 920,000 cases of the
-corpus (`orient2d`) or none (the other three predicates), and with a guard
-floor more than 160 binary orders of magnitude too low it returns none
+corpus (`orient2d`) or none (the other three predicates), with the bound of
+a filter behind the first one halved it returns two (stage B of `orient3d`)
+or none (the other five), and with a guard floor more than 160 binary orders
+of magnitude too low it returns none
 ([docs/mutation.md](docs/mutation.md);
 [docs/proofs/input-domain.md](docs/proofs/input-domain.md), section 10). So a
 change of the first kind above needs all of this:

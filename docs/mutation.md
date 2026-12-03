@@ -394,44 +394,90 @@ Each of these is killed by one test only, the one named.
 This section is about the run above and has to be read again when the table
 is regenerated.
 
-- **A gross error shows as a wrong sign.** All but two of the mutants of the
+- **A gross error shows as a wrong sign.** All but one of the mutants of the
   limb arithmetic, the conversion and the integer determinants return wrong
-  signs (the two: a width that is one bit too small, which changes routes
-  and no sign, and `wide.sum.into-operand`, below), and so do a first-filter
-  error bound 1024 times too small (491 to 33,367 wrong signs on the 920,000
-  cases of the corpus, depending on the predicate), a filter that certifies
-  everything, a guard that is removed or reads the wrong coordinates, a tier
-  that computes with one limb too few, and a floating-point domain that is
-  much too large.
-- **A bound that is half as large does not.** With the error bound of its
-  first test or of stage B halved, `orient2d` returns one wrong sign on its
-  235,000 corpus cases. With the bound of the first filter halved,
-  `orient3d`, `incircle` and `insphere` return none. Those mutants are
-  killed all the same, because the suite compares every returned value and
-  every deciding stage with the 1996 reference's (`differential.*`,
-  `library.stages`) and because `library.constants` restates the constants.
-  `ccwerrboundA` one unit in the last place too small, and a `splitter` of
-  2^27, are seen by `library.constants` alone. So the tests pin the bounds
-  to their 1996 values; they do not show that those values are large
-  enough. That is the finding of issue #11. The check of each filter's
-  actual error against its bound exists since this table was first made
-  (`library.filter_soundness`, [testing.md](testing.md)). It fails for the
-  halved bounds of `orient2d`'s first test and stage B. It does not fail for
-  the halved first-filter bounds of `orient3d`, `incircle` and `insphere`:
-  on the quick corpus no evaluation of those filters needs more than 0.47,
-  0.44 and 0.28 of its bound. Inputs that need more are the open part of
-  that issue.
-- **The thresholds of the guard are held by the proof.** A floor 100 to 339
-  binary orders of magnitude too low returns no wrong sign; the assertion
-  that the floor is the derived one stops it, and behind the assertion only
-  a count of calls per route notices (for `insphere` with a floor 100 orders
-  too low, not even that). The arithmetic that turns the error bound into
-  the limit for the coordinates at run time (`holds()`,
+  signs (the one: `wide.sum.into-operand`, below), and so do an error bound
+  that is 1024 times too small, a filter that certifies everything, a guard
+  that is removed or reads the wrong coordinates, a tier that computes with
+  one limb too few, and a floating-point domain that is much too large. For
+  a first filter, 1/1024 of the bound is 491 to 33,367 wrong signs on the
+  920,000 cases of the corpus, depending on the predicate. For one of the six
+  filters behind the first filters of `orient3d`, `incircle` and `insphere`
+  it is 143 to 2,334 in the shipped library, which reaches those stages only
+  with the calls its integer stage declines, and 5,554 to 18,200 in the
+  build without the integer stage. Two mutants that the tables before this
+  one had as changing a route and no sign return one: a width that is one
+  bit too small (`limb.scale.width`) and a limb count of the wide tier that
+  grows one bit of width too late (`wide.limbs-for-width.late`) return the
+  opposite sign of `insphere` on a call of width 2046, which is a seed of the
+  fuzz target and the only input of the quick tier on which they do.
+- **A bound that is half as large does not, or on very few inputs.** With
+  the error bound of its first test or of stage B halved, `orient2d` returns
+  one wrong sign on its 235,000 corpus cases. With the bound of the first
+  filter halved, `orient3d`, `incircle` and `insphere` return none on the
+  corpus. Of the six bounds behind the first filters of those three, one
+  returns wrong signs when it is halved: stage B of `orient3d`, on two of
+  the 225,000 corpus cases of the predicate (three in the build without the
+  integer stage), both in the family `orient3d/wide_span_box_ulps`. The
+  other five return none. All of these mutants are killed, because the suite
+  compares every returned value and every deciding stage with the 1996
+  reference's (`differential.*`, `library.stages`) and because
+  `library.constants` restates the constants; half the bound of stage C of
+  `incircle` is killed by one test, the comparison of values in
+  `differential.library_expansion_only`. A `splitter` of 2^27 is seen by
+  `library.constants` alone. So the sign tests on the corpus pin the bounds
+  to their 1996 values; they do not show that those values are large enough.
+  That is the finding of issue #11.
+- **The filters that have a record are now held to their bounds, by inputs
+  made for it; the six that have none are not.** `library.filter_soundness`
+  compares the error of every recorded filter evaluation with what its
+  bound allows, and since pull request #100 it does so on inputs that were
+  constructed to need 0.81 to more than 0.9999999 of each bound
+  (`tests/filter_extremes.h`), and on one input per comparison on which the
+  estimate equals the bound. It fails for every halved bound of a recorded
+  filter (the first filters of the four predicates, stages B and C of
+  `orient2d`) and for `incircle`'s 10 changed to 6, and so does the seed
+  corpus of the fuzz target, whose seeds need 0.54 to 0.999 of those bounds;
+  the tables before this one had it fail for two of them. Among the
+  constructed inputs are estimates with the wrong sign that come as close to
+  the bound as a search found: 0.71 of it for `orient3d`, 0.60 for
+  `incircle`, 0.43 for `insphere`. So with half the bound of its first
+  filter `orient3d` and `incircle` now return a wrong sign on one input
+  each, which that test counts, and `insphere` still returns none.
+  `ccwerrboundA` one unit in the last place too small is seen by
+  `library.constants`, by `library.orient2d_stage_b_estimate`, which
+  compares the values of a build of the library with the 1996 code's, and
+  now by the tie: the input on which the estimate equalled the bound is
+  then no tie. Stages B and C of `orient3d`,
+  `incircle` and `insphere` have no record, so for their six bounds there
+  is nothing but the signs, the stages and the values: a halved bound is
+  noticed as a change against the 1996 code, and what an input that needs
+  more of those bounds than the corpus does would show is not known (issue
+  #11; issue #81 proposes to retire those stages).
+- **The thresholds of the guard are held by the proof, and by a few inputs
+  that were found with the mutants themselves.** A floor 100 to 339 binary
+  orders of magnitude too low returns no wrong sign; the assertion that the
+  floor is the derived one stops it, and behind the assertion a count of
+  calls per route notices for `orient3d` and `incircle`, and for `insphere`
+  with a floor 100 orders too low only the seed corpus of the fuzz target,
+  in which two routes lose their seed. The arithmetic that turns the error
+  bound into the limit for the coordinates at run time (`holds()`,
   `holds_for_squares()`, `difference_bound_exponent()`) is evaluated by no
-  `static_assert`: four mutants of it that loosen the guard, and the missing
-  test of the lifted coordinates of `insphere`, are stopped by nothing in
-  the quick tier. Two of the four are stopped when the same error is made in
-  the constant (`sound()`); that is the difference an assertion makes.
+  `static_assert`. Of the five mutants of it that loosen the guard, the
+  tables before this one had none killed in the quick tier. Now three are.
+  The missing test of the lifted coordinates of `insphere` violates a
+  relation between results on two constructed cases of
+  `library.metamorphic.insphere`, which is a wrong sign of one of two calls,
+  and it fails three seeds of the fuzz target. A power of D that is too
+  small, for `incircle` and for `insphere`, fails one and two seeds, and the
+  same two errors written in the constant fail one seed each once the
+  assertion that stops them is disabled. Those seeds are the calls on which the fuzzer
+  stopped when exactly these mutants were planted (pull request #101), and
+  on them the first filter is trusted with an estimate that is beyond its
+  error bound while its sign is still right: the corpus remembers a
+  finding, and says nothing about a guard that is wrong in a way nobody
+  planted. The two mutants that allow the coordinates one binade more than
+  the proof does survive everything.
 - **A guard of `insphere` that is stricter than the proof needs is seen by a
   count per class of case.** Such a guard returns exact signs; it sends
   calls that the first filter decides through the domain check, which costs
@@ -461,21 +507,21 @@ is regenerated.
   (`dispatch_thresholds_are_right()`) compares it with the limits of the
   derivation for every fast tier and every width. It stops 11 mutants: a
   threshold that is one bit off in either direction, for one tier or for
-  all, four or eight bits too wide, and a tier that stops early. The eight
-  of them that the earlier tables had compiled there (issue #66). The
+  all, four or eight bits too wide, and a tier that stops early. The
   assertion is about that function and no more: the dispatch that calls it
   compiles when it asks about the width minus one or about the next tier,
   when it runs the code of another tier than the one it asked about, and
   when the line of a tier is missing (`tier.dispatch.*`,
   `tier.N.runs-tier-*`, `tier.5.dropped`). Those are held by the tests
   alone, which restate the limits (`tests/width.h`) and compare the route of
-  every call with the restatement. A limit that is one bit or one exponent
-  off returns no wrong sign, because the bounds of the proofs are upper
-  bounds, and is killed by that comparison, also with the assertions
-  disabled; four or eight bits or nine exponents off return wrong signs.
-  Six of the 49 mutants that a `static_assert` stops are stopped by an
-  assertion of that restatement only: `domain.always-inside`, the three
-  `domain.max-exponent-*` and the two `domain.min-grid-*` fail in
+  every call with the restatement; the seeds of the fuzz target, which have
+  a call for every route, now fail for each of them as well. A limit that is
+  one bit or one exponent off returns no wrong sign, because the bounds of
+  the proofs are upper bounds, and is killed by that comparison, also with
+  the assertions disabled; four or eight bits or nine exponents off return
+  wrong signs. Six of the 49 mutants that a `static_assert` stops are
+  stopped by an assertion of that restatement only: `domain.always-inside`,
+  the three `domain.max-exponent-*` and the two `domain.min-grid-*` fail in
   `tests/test_integer_stage.cpp`, and the library alone compiles them.
 - **Of a wide-tier integer the tests see the value, and this build sees
   nothing else.** A sum with the wrong sign, a product that reads a factor
@@ -501,86 +547,101 @@ is regenerated.
   code: a label of the wrong kind, a check that is left out or turned round,
   and statistics that are filed under another tier or not at all each fail
   them.
-- **What survives the assertions and the quick tier** is five mutants of
-  the guard's thresholds (above), three comparisons that differ only on
-  exact ties, two mutants that are equivalent (one by construction, one by
-  an argument about where the code is reached from), and the three copies of
-  a wide-tier integer (above). Two more survived until the tests of pull
-  request #87 were added, and each is now killed by one of them alone: the
-  last term of the bound of `orient2d`'s stage C, which moves the threshold
-  by three parts in 2^53 (`library.orient2d_forced_stages`), and the
-  summation order of the stage-B estimate
-  (`library.orient2d_stage_b_estimate`).
-- **The deep tier kills two more.** The 20 mutants that the quick tier does
-  not kill were run against the deep tier as well
-  (`-DSHEWCHUK_DEEP_TESTS=ON`, 87 tests;
+- **What survives the assertions and the quick tier** is eleven mutants,
+  where the table before this one had twenty. Four are stopped by a
+  `static_assert` and by no test behind it: a floor of the `orient3d` guard
+  that is higher than the proof needs, a division by three that errs to the
+  strict side, and two constants of the derivation that leave the object
+  code as it is. Seven are stopped by nothing: the two mutants that allow
+  the coordinates one binade more than the proof does (above), two that are
+  equivalent (one by construction, one by an argument about where the code
+  is reached from), and the three copies of a wide-tier integer (above). Of
+  the nine that are killed now, three are the comparisons that differ only
+  on an exact tie: for each of them pull request #100 made an input by hand
+  on which the estimate equals the bound, and a stage that then does not
+  decide fails `library.filter_soundness`. The other six are mutants of the
+  guard, killed by the seeds of the fuzz target and, one of them, by a
+  metamorphic test (above).
+- **Many kills hang on one test, and some on one input.** Seven tests are
+  the only ones to kill a mutant, eleven mutants in all (the list under the
+  table). Five of the eleven are killed by `fuzz.seed_corpus` alone, each on
+  one or two seeds; `cmp.orient2d.A.strict` on one input of one test;
+  `bound.incircle.C.half` by the comparison of values in one build. And
+  `guard.no-lift-test`, which two tests kill, hangs on two constructed cases
+  of the 2.8 million comparisons of one of them and on three seeds of the
+  other.
+- **The deep tier kills none of the eleven.** They were run against the deep
+  tier as well (`-DSHEWCHUK_DEEP_TESTS=ON`, 122 tests;
+  [run 47054741342](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47054741342)),
+  and every one survives it: the deep tier has more inputs, not another kind
+  of build, and none of its inputs realizes what the two guard limits allow.
+  In the tables before this one the deep tier killed two mutants that the
+  quick tier did not, `guard.no-lift-test` and `guard.insphere.no-third`,
+  both with wrong signs of `insphere` in the larger sample of the spikes
+  family of `deep.library.input_domain` (three runs, the last of them
   [run 46979429165](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/46979429165)).
-  It kills `guard.no-lift-test` and `guard.insphere.no-third`, both with
-  wrong signs of `insphere` in the larger sample of the spikes family of
-  `deep.library.input_domain`, and no other test of the tier fails for
-  either. So the part of the `insphere` guard that bounds the differences is
-  tested by the deep tier, which CI runs in its two Linux Release legs, and
-  not by the quick tier. The other 18 survive the deep tier too, the three
-  copies of a wide-tier integer among them: the deep tier has more inputs,
-  not another kind of build. Two earlier deep runs, of the 17 survivors that
-  the list had before pull request #92, when the tier had 43 and then 69
-  tests, gave the same two.
-- **Two rows differ from the hand-made table of
-  [proofs/input-domain.md](proofs/input-domain.md), section 10**, which was
-  made before this harness existed and is not changed here (issue #81 edits
-  `docs/proofs/`). (a) With the floors of the three guards lowered by 100,
-  section 10 has the count of rechecked calls fail for every predicate;
-  here it fails for `orient3d` and `incircle`, and for `insphere` nothing
-  fails (`guard.insphere.floor-100`). (b) Section 10 lists "the coordinate /
-  lift test dropped" as one mutant that returns wrong results; here the
-  half of `orient3d` and `incircle` does (`guard.no-coordinate-test`), and
-  the half of `insphere` (`guard.no-lift-test`) survives the quick tier and
-  is killed by the deep tier. A third difference of the earlier tables is
-  gone. Section 10 lists the wide tier with 32 limbs under wrong results.
-  `wide.32-limbs` writes past its storage, and in the tables made before
-  pull request #92 it was killed by six tests that crashed and by
-  `integer_stage.widths`, with no test getting as far as a wrong sign. In
-  this run `library.orient2d_first_test` and `library.input_domain` report
-  wrong signs, two of the stage's own tests fail and the two checked ones
-  crash. What a mutant with undefined behaviour does is not a property of
-  the mutant: the code of the wide tier around it changed with that pull
-  request.
-- **The record does not depend on the run or, so far, on the compiler.**
-  Three complete runs with clang were made when the quick tier had 32 tests
-  (the last of them is [run 46815561191](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/46815561191)),
-  and they gave one and the same record for every mutant. The same list
-  with GCC 15.2 on the same runners (34 tests: the two that clang skips run
-  there) gave the same verdict, the same failing tests in the same order
-  and the same marks for all 156 mutants it had then; the one difference is
-  that GCC's object code of `o2d.pair.tail-lanes` is not the unmutated one.
-  A sample of 12 mutants with Apple clang on arm64 macOS agreed too, except
-  in which of the failing tests of `wide.32-limbs` die of a signal. The
-  table before this one (51 tests,
-  [run 46832016688](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/46832016688))
-  differed from those records in the two verdicts that the tests of pull
-  request #87 changed and otherwise only in that tests which did not exist
-  then are in the lists of failing tests. The run above is the first on the
-  code of pull request #92: 70 tests, and 184 mutants, of which 16 were
-  written again for the new code and 28 are new. For each of the 156
-  mutants of the table before it, the tests that fail are the same in the
-  same order, as far as they existed then, and the verdict is the same.
-  What differs: eight of the 16 that were written again are now stopped at
-  compile time; `tier.limit-formula` and the two `wide.limbs-for-width.*`
-  trip one assertion more, the new one; and `wide.32-limbs` and
-  `wide.limbs-for-width.more`, which write past their storage, return wrong
-  signs in two tests that crashed before, and crash two tests in place of
-  six. A run of the 16 and the 28 alone, made one commit earlier
-  ([run 46969053154](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/46969053154)),
-  gave the same 44 records as the run above. With Apple clang 21 on arm64
-  macOS the harness judged three of the new mutants
-  (`tier.accepts.one-bit-more`, `wide.sum.into-operand`,
-  `stats.wide.fast-index`; 66 tests run there) and recorded for each the
-  assertion, the failing tests and the marks of the run above.
-  Two of the earlier clang runs, the GCC run and the sample of 12 were made
-  with the first version of the harness, which could take tests that one of
-  its caps had cut off for failed tests. The logs of the hosted ones were
-  read again: no cap was hit and ctest stopped no test at its time limit, so
-  their records mean what the present ones mean.
+  The quick tier kills both now, and they were not run in the deep tier
+  again.
+- **Section 10 of [proofs/input-domain.md](proofs/input-domain.md)** has a
+  table of mutants that was made by hand before this harness existed. Three
+  of its rows said something else than this table, the table was right each
+  time, and the rows are corrected there. (a) With the floors of the three
+  guards lowered by 100, section 10 had the count of rechecked calls fail
+  for every predicate. It fails for `orient3d` and `incircle`; for
+  `insphere` 173 calls are still rechecked where 100 are required, and what
+  fails is the seed corpus (`guard.insphere.floor-100`). (b) Section 10
+  listed "the coordinate / lift test dropped" as one mutant that returns
+  wrong results in `library.input_domain`. The half of `orient3d` and
+  `incircle` does (`guard.no-coordinate-test`); the half of `insphere`
+  (`guard.no-lift-test`) does not in the quick tier of that test, and does
+  in its deep tier. (c) Section 10 listed the wide tier with 32 limbs under
+  wrong results. `wide.32-limbs` writes past its storage, and what a mutant
+  with undefined behaviour does is not a property of the mutant: in the
+  tables made before pull request #92 six tests crashed and no test got as
+  far as a wrong sign; in this run seven tests see wrong signs and the two
+  checked tests of the stage crash.
+- **The record against the tables before it.** The table before this one
+  (184 mutants, 70 tests; [run 46972052491](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/46972052491))
+  was made on the branch of pull request #92, before the tests of pull
+  requests #100 to #103 were on main. This run has 196 mutants, the twelve
+  later error bounds being new, and 97 tests. For each of the 184, the tests
+  of that time that fail are the same in the same order and with the same
+  marks, with two exceptions. Three tests that pull request #100 extended
+  (`library.filter_soundness`, `library.orient2d_forced_stages`,
+  `negative_control.filter_soundness`) fail for 31 mutants for which they
+  did not. And `library.filter_soundness` is in bold for 92 mutants, because
+  the harness has only now learnt to read the wrong signs that this test
+  counts. Fifteen verdicts changed: the nine survivors that are killed
+  (above), and six mutants that were killed without a wrong result and are
+  now killed with one. For two of the six the wrong result is new: a seed of
+  the fuzz target (`limb.scale.width`, `wide.limbs-for-width.late`). For
+  four it is the wrong sign that `library.filter_soundness` counts on a
+  constructed input, with half the bound of the first filter of `orient3d`
+  or of `incircle`, at the constant or where it is used. Of the tests that
+  are new in the tier, the four metamorphic tests fail for 60 to 85 of the
+  196 mutants, each time with a violated relation that the harness counts
+  as a wrong result except for `route.not-finite`, which violates the
+  relation about coordinates that are not finite and no other; the control
+  of those tests that negates the library fails for 97, because any other
+  defect makes it fail;
+  the seed corpus of the fuzz target fails for 151, for 99 of them with a
+  wrong sign or a value that is not finite; the searches for filter extremes
+  for 4 and 23; and the four tests of the binary32 experiment, which compare
+  their own first filters with the library's, for 26 to 29. The seven
+  halved or lowered constants of `src/constants.h` trip one assertion more
+  than before, the one pull request #100 added. The other new tests fail for
+  no mutant: they read sources, or test something that no mutant of the
+  list changes.
+  The record has not depended on the run so far. A complete run one commit
+  earlier ([run 47041433411](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47041433411)),
+  made before the harness read the line of `library.filter_soundness`, gave
+  the record of the run above for all 196 mutants but for that mark, and so
+  did two runs of a selection before it, of 27 and of 5 mutants. Earlier
+  tables were compared in the same way: three complete runs with clang when
+  the tier had 32 tests gave one record, and so did the same list with GCC
+  15.2 (156 mutants then; the one difference was that GCC's object code of
+  `o2d.pair.tail-lanes` is not the unmutated one). No run with GCC has been
+  made since, and none with the present tier.
 
 ## Run it
 
@@ -638,7 +699,7 @@ A mutant takes one to several minutes, so only a sample is run on the
 development machine. **The whole list runs on hosted runners**: the workflow
 `Mutation` (`.github/workflows/mutation.yml`, started by hand from the
 Actions page) cuts the list into sixteen parts, one job each of
-PART_MINUTES minutes with clang, and its `table` job joins them
+16 to 33 minutes with clang, and its `table` job joins them
 (`tools/mutation.py merge`), writes this page (`tools/mutation.py report`)
 and uploads it with `mutation-results.json`. Committing those two files
 publishes the run. The
