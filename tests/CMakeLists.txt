@@ -1378,3 +1378,12 @@ if(lto_supported AND NOT MSVC)
   target_sources(test_lto_caller PRIVATE $<TARGET_OBJECTS:shewchuk_lto_caller_default_flags>)
   target_compile_definitions(test_lto_caller PRIVATE SHEWCHUK_HAVE_LTO_CALLER_DEFAULT_FLAGS=1)
 endif()
+
+# The parts of the scan of link-time-optimized callers that need no compiler
+# (tools/lto_caller_scan.py, which the workflow "LTO caller scan" runs): what
+# it reads in a disassembly, what a cell of its table says, and that the
+# option it gives the library is the one src/CMakeLists.txt has.
+if(Python3_FOUND)
+  shewchuk_add_test(build.lto_caller_scan_unit
+    "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/test_lto_caller_scan.py")
+endif()

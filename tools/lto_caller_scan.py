@@ -256,7 +256,8 @@ class Scan:
         if self.kind.name not in REMEDY_COMPILERS:
             return []
         path = os.path.join(self.source_root, "src", "CMakeLists.txt")
-        found = REMEDY_LINE.search(open(path, encoding="utf-8").read())
+        with open(path, encoding="utf-8") as source:
+            found = REMEDY_LINE.search(source.read())
         return found.group(1).split() if found else []
 
     def build_common(self):

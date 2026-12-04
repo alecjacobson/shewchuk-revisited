@@ -1,0 +1,162 @@
+#!/usr/bin/env python3
+"""The parts of tools/lto_caller_scan.py that need no compiler.
+
+    tools/test_lto_caller_scan.py
+
+What the scan reads in a disassembly (the functions of the caller, the fused
+multiply-adds in them, the calls of a predicate), in the forms that objdump,
+llvm-objdump and dumpbin print; what a cell of its table says; and that the
+option it gives the library is the one the project's build has: the scan
+compiles the library itself and reads the option from src/CMakeLists.txt,
+and a scan that no longer finds it there would measure a library the project
+does not build and call every row "no remedy".
+"""
+import os
+import sys
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import lto_caller_scan as scan  # noqa: E402
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def library_cmakelists():
+    with open(os.path.join(ROOT, "src", "CMakeLists.txt"), encoding="utf-8") as source:
+        return source.read()
+
+# llvm-objdump for arm64 macOS: a copy of a first filter in the caller.
+ARM64_COPY = """
+0000000100003c40 <_scan_orient3d>:
+100003c40:     	ldp	d31, d20, [x0, #0x50]
+100003c44:     	fsub	d26, d26, d20
+100003c48:     	fmul	d0, d0, d24
+100003c4c:     	fmadd	d0, d25, d21, d0
+100003c50:     	fmadd	d0, d26, d22, d0
+100003c54:     	fmla.2d	v28, v6, v6
+100003c58:     	fmls.2d	v26, v30, v5
+100003c5c:     	b.hi	0x100003c68 <_scan_orient3d+0x28>
+100003c60:     	ret
+100003c64:     	b	0x100003b28 <__ZN12_GLOBAL__N_1L21orient3d_after_filterEPKdS1_S1_S1_d.lto_priv.0>
+
+0000000100003c70 <_scan_incircle>:
+100003c70:     	mov	x4, x0
+100003c74:     	b	0x100004000 <_shewchuk_incircle>
+
+0000000100003c80 <_main>:
+100003c80:     	fmadd	d0, d1, d2, d3
+"""
+
+# GNU objdump for x86-64 Linux: calls, and a tail call of a clone.
+X86_64 = """
+0000000000001230 <scan_orient2d>:
+    1230:	sub    $0x8,%rsp
+    1234:	call   1500 <shewchuk_orient2d>
+    1239:	add    $0x8,%rsp
+    123d:	ret
+
+0000000000001240 <scan_orient3d>:
+    1240:	vmovsd (%rdi),%xmm0
+    1244:	vfmadd231sd %xmm1,%xmm2,%xmm0
+    1249:	vfnmadd132pd %xmm3,%xmm4,%xmm5
+    124e:	jmp    1600 <shewchuk_orient3d.part.0>
+
+0000000000001260 <scan_insphere>:
+    1260:	call   1700 <shewchuk_insphere_sign>
+    1265:	ret
+"""
+
+# dumpbin /disasm:nobytes for x64.
+DUMPBIN = """
+Dump of file program.exe
+
+File Type: EXECUTABLE IMAGE
+
+scan_orient3d:
+  0000000140001000: sub         rsp,28h
+  0000000140001004: call        shewchuk_orient3d
+  0000000140001009: add         rsp,28h
+  000000014000100D: ret
+scan_incircle:
+  0000000140001010: vfmadd213sd xmm0,xmm1,xmm2
+  0000000140001015: ret
+"""
+
+
+class ReadFunctions(unittest.TestCase):
+    def test_a_copy_on_arm64(self):
+        found = scan.read_functions(ARM64_COPY)
+        self.assertEqual(sorted(found), ["incircle", "orient3d"])
+        self.assertEqual(found["orient3d"], {"instructions": 10, "fma": 4, "calls": 0})
+        self.assertEqual(found["incircle"], {"instructions": 2, "fma": 0, "calls": 1})
+
+    def test_calls_on_x86_64(self):
+        found = scan.read_functions(X86_64)
+        self.assertEqual(found["orient2d"], {"instructions": 4, "fma": 0, "calls": 1})
+        # A jump to a part that the compiler split off is a call of the
+        # predicate; two fused operations stand in front of it.
+        self.assertEqual(found["orient3d"], {"instructions": 4, "fma": 2, "calls": 1})
+        # The sign-returning function is another function.
+        self.assertEqual(found["insphere"], {"instructions": 2, "fma": 0, "calls": 0})
+
+    def test_dumpbin(self):
+        found = scan.read_functions(DUMPBIN)
+        self.assertEqual(found["orient3d"], {"instructions": 4, "fma": 0, "calls": 1})
+        self.assertEqual(found["incircle"], {"instructions": 2, "fma": 1, "calls": 0})
+
+    def test_nothing_else_is_counted(self):
+        # The fused operation of main() belongs to no caller's function.
+        self.assertNotIn("main", scan.read_functions(ARM64_COPY))
+
+
+class Cells(unittest.TestCase):
+    ENTRY = {"cases": 500000, "other_values": 0, "other_signs": 0, "values_not_finite": 0,
+             "not_finite_calls": 12500, "lost_nan": 0, "counted": 0, "instructions": 5, "fma": 0,
+             "calls": 1}
+
+    def test_a_call(self):
+        self.assertEqual(scan.describe(self.ENTRY), "a call; the library's values")
+
+    def test_a_copy_with_other_values(self):
+        entry = dict(self.ENTRY, calls=0, fma=4, instructions=89, other_values=119184)
+        text = scan.describe(entry)
+        self.assertIn("**a copy**: 89 instructions, 4 fused multiply-adds", text)
+        self.assertIn("**119,184 of 500,000 other values**, 0 other signs", text)
+
+    def test_a_lost_nan_is_said(self):
+        text = scan.describe(dict(self.ENTRY, lost_nan=7))
+        self.assertIn("7 of 12,500 calls with a coordinate that is not finite did not return a NaN",
+                      text)
+
+    def test_object_code_that_was_not_read(self):
+        entry = dict(self.ENTRY, calls=None, fma=None, instructions=None)
+        self.assertEqual(scan.describe(entry), "object code not read; the library's values")
+
+
+class TheOptionOfTheBuild(unittest.TestCase):
+    def test_the_scan_finds_the_option_of_src_cmakelists(self):
+        text = library_cmakelists()
+        found = scan.REMEDY_LINE.findall(text)
+        self.assertEqual(len(found), 1, "the line that gives shewchuk_kept_out_of_callers its "
+                         "option must be in src/CMakeLists.txt exactly once")
+        self.assertEqual(found[0].split(), ["-fno-lto"])
+
+    def test_the_mutant_of_the_docstring_applies_exactly_once(self):
+        text = library_cmakelists()
+        find = "target_compile_options(shewchuk_kept_out_of_callers INTERFACE -fno-lto)"
+        self.assertIn(find, scan.__doc__)
+        self.assertEqual(text.count(find), 1)
+        mutated = text.replace(
+            find, "target_compile_options(shewchuk_kept_out_of_callers INTERFACE)")
+        self.assertEqual(scan.REMEDY_LINE.search(mutated).group(1).split(), [])
+
+    def test_only_gcc_is_given_it(self):
+        text = library_cmakelists()
+        self.assertEqual(scan.REMEDY_COMPILERS, ("gcc",))
+        guarded = text[text.index('if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")'):]
+        self.assertTrue(guarded.split("\n")[1].strip().startswith(
+            "target_compile_options(shewchuk_kept_out_of_callers INTERFACE"))
+
+
+if __name__ == "__main__":
+    unittest.main()
