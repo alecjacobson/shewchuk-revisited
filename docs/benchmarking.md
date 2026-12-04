@@ -5,8 +5,10 @@ called faster. Exactness comes first and is covered in [testing.md](testing.md).
 
 <p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/comparators-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="img/comparators-light.svg">
+  <source media="(prefers-color-scheme: dark) and (min-width: 840px)" srcset="img/comparators-dark.svg" width="872">
+  <source media="(prefers-color-scheme: light) and (min-width: 840px)" srcset="img/comparators-light.svg" width="872">
+  <source media="(prefers-color-scheme: dark)" srcset="img/comparators-narrow-dark.svg" width="332">
+  <source media="(prefers-color-scheme: light)" srcset="img/comparators-narrow-light.svg" width="332">
   <img src="img/comparators-light.svg" width="872"
        alt="Bar chart: this library, Indirect_Predicates, Geogram PCK, CGAL EPICK and GeometricPredicates, each as times faster or slower than the 1996 code, per predicate and workload. The numbers are in the table of the Comparators section.">
 </picture>
@@ -27,7 +29,8 @@ build/bench/bench_predicates --out result.json   # one pass, about 6 s, prints a
 build/bench/bench_predicates --list              # implementations, predicates, workloads
 tools/bench_suite.py --build-dir build --runs 10 # repeat in fresh processes, report the noise
 tools/compare_revs.py main my-branch --target 'orient2d/*'   # A/B two revisions
-tools/placement_scan.py --build-dir build --pred all         # the same code at 64 link addresses
+tools/placement_scan.py --build-dir build --pred all         # the same code at other link addresses
+tools/placement_functions.py --build-dir build --only shewchuk_orient3d --pads 0:1024:256   # one function moved
 ```
 
 Useful options of `bench_predicates`: `--impl NAME`, `--pred LIST`,
@@ -723,9 +726,11 @@ front of the library's code (or in front of everything), and runs every
 placement in fresh processes. Nothing is compiled again.
 
 ```sh
-# 64 placements of the library, one 4 KiB period in steps of a 64-byte line
+# the library at every place a link can give it in one 4 KiB period: 64 with
+# GCC (steps of a 64-byte line), 8 with clang on arm64 (steps of 512 bytes)
 tools/placement_scan.py --build-dir build --pred all
-# the harness and the library together, in steps of one instruction
+# the harness, with its timed loop, in steps of one instruction (the library
+# behind it moves in steps of its alignment: here, not at all)
 tools/placement_scan.py --build-dir build --where all --pads 0:64:4
 tools/placement_scan.py --build-dir build --no-run --pred all   # the addresses only
 ```
@@ -735,6 +740,44 @@ Every placement is one more copy of `bench_predicates`, about 1 MB, in
 above). The copies stay there, because `tools/compare_revs.py --binary-a`
 can then measure one placement against another build;
 `--discard-binaries` deletes them when the scan is done.
+
+A padding moves the code behind it only in steps of that code's alignment:
+the linker rounds the address up. The library is aligned to 64 bytes with
+GCC and to 512 with clang on arm64 ([below](#what-the-library-does)), so
+with clang on arm64 the 64 paddings of the first command are 8 or 9
+placements: the eight places that a 4 KiB period has for such a library
+and, where the gap that the linker leaves in front of the library is
+smaller than 448 bytes, the first of them again, 4 KiB further on (8 with
+Apple clang 21, whose benchmark has a gap of 448 bytes there, and 9 with
+LLVM 22, whose gap is 64 bytes; the gap is what the harness in front
+leaves, and was another one, with 9 placements for both compilers, before
+the harness had the loops of
+[the sign-returning functions](#the-sign-returning-functions)). A padding of
+64 bytes moves the library by 512 bytes or, where it fits into the gap, not
+at all (Apple clang 21, `--pads 0:1024:64`: the entry of `orient3d` at
+offset 3408 in its page for the paddings 0 to 448 and at 3920 for 512 to
+960). The tool
+compares where every symbol of the code lies. A padding that gives the
+program of an earlier one is not measured again; its row reads
+`= padding N`, and a note above the table says how many placements the
+scan has. `--pads 0:4096:512` asks for the eight directly. To move code in
+smaller steps than its alignment, move a part of it relative to the rest:
+`tools/placement_functions.py`
+([Two loads 256 bytes apart](#two-loads-256-bytes-apart)), which says the
+same when two of its paddings give one program.
+
+For the same reason `--where all` no longer moves the harness and the
+library together in steps smaller than the library's alignment. With
+`--pads 0:64:4` the harness moves by one instruction per placement, and the
+library, behind it, not at all (Apple clang 21 and LLVM 22: sixteen
+programs, the entry of `orient2d` at one address in all of them; before the
+library had an aligned function, both moved. GCC 16, whose harness moves
+in steps of 32 bytes: three programs, the library at two addresses). That
+is the scan that tells where the timed loop lies
+([below](#when-a-beforeafter-measurement-needs-a-scan)), and it still does;
+it is no longer one that keeps the distance between the loop and the
+library. The tool says above its table at how many addresses the library
+lies when that is fewer than the scan has placements.
 
 ### What was found
 
@@ -823,6 +866,238 @@ of it could move its rows by 20%.
   for `incircle` and 31.59 to 31.80 for `insphere` on `uniform`. Their
   limit is the floating-point units, not the front end (see
   [What limits the first filters](#what-limits-the-first-filters)).
+
+### Two loads 256 bytes apart
+
+On the Apple M4, with Apple clang 21 and LLVM 22 (issue #105). `orient3d`
+on coordinates with wide exponent ranges took 52.0 or 56.5 cycles per call
+(LLVM 22: 52.3 or 57.2) depending on where the linker had put one function
+of the integer stage: slow in one link out of four, and a pull request that
+made the code in front of that function longer or shorter could move the
+row by 9% without touching it. GCC 16 does not show it.
+
+`tools/placement_functions.py` finds such a function. It compiles the
+library once more, with the command of the build, to assembly; requires that
+assembly to give the build's object byte for byte (GCC's does, and clang's
+for arm64; clang's for x86 gives the same instructions in other encodings,
+and the tool refuses it); and then writes padding
+in front of one function, and in front of the next one as much as keeps
+everything behind it at its address modulo 1 KiB. One function moves, and no
+instruction changes. With `--insert` it puts one more instruction into a
+function, which tells which instruction's address an effect follows; the
+table then says that the placements are not the library's code.
+
+```sh
+tools/placement_functions.py --build-dir build --list
+# one function moved by 256, 512 and 768 bytes, the rest where it is
+tools/placement_functions.py --build-dir build --only shewchuk_orient3d --pads 0:1024:256
+# everything from a function on, in steps of one instruction
+tools/placement_functions.py --build-dir build --from orient2dadapt --pads 0:64:4
+# an experiment: one nop in front of the instruction 0x3c bytes behind the entry
+tools/placement_functions.py --build-dir build --only shewchuk_orient3d --pads 0:1024:256 \
+  --insert 'shewchuk_orient3d+0x3c:nop'
+# a function that is aligned to 512 bytes, alone: in steps of 512 bytes
+tools/placement_functions.py --build-dir build --only 'mul_out_of_line<5, 10>' \
+  --pads 0:2048:512 --period 2048
+```
+
+These commands run on the library as it is: `bench.placement_functions_smoke`
+makes the placements of each of them and measures nothing. (The one with
+`--insert` is for clang's code for arm64, whose functions follow each other
+without padding. With GCC 16 it stops: the padding that GCC puts between
+its functions takes up a part of what was inserted.) The experiments below
+were made on the library of the revision before the alignment
+([What the library does](#what-the-library-does)), and with clang on arm64
+those that move `mul_out_of_line<5, 10>()` cannot be made on the library as
+it is. A function that is aligned to 512 bytes moves alone in steps of 512
+bytes or not at all, so `--only 'mul_out_of_line<5, 10>'` with a smaller
+step stops (`--pads 0:1024:256`: "padding 256: ... moved by 768 bytes,
+which is no multiple of 1024: the compiler's alignments took up a part of
+the padding"), and none of the placements at which the row was slow can be
+made. `--insert` does not take the function that stands in front of an
+aligned one either (`mul_out_of_line<4, 8>`, `<8, 8>`): the padding behind
+it counts as its bytes, and the tool does not count offsets in such a
+function. To make these experiments again, build the library without the
+alignment (`-DCMAKE_CXX_FLAGS=-DSHEWCHUK_INTEGER_STAGE_UNALIGNED_PRODUCTS`
+when the build directory is configured; a build for this purpose only, in
+which `library.row_alignment` fails), or the revision before it.
+
+- **The row and its code.** Of the calls of `orient3d/wide_exponents`, 5.2%
+  reach the integer stage: 3.5% are decided by tier 5, 1.6% by tier 4. A
+  call of tier 5 makes three products of a five-limb difference and a
+  ten-limb minor, `mul_out_of_line<5, 10>()`. clang keeps the loop over the
+  five limbs of the first factor and writes the row of ten limbs out: 75
+  instructions per row. The first instruction of the row loads `a[i]`, the
+  multiplier limb. Every limb of the result is loaded, added to and stored
+  again, so each row reads what the row before it stored; the 65th
+  instruction, 256 bytes behind the first, loads the top limb, which the row
+  before stored last, at the end of its carry chain.
+- **One function decides.** Each of the twelve functions that such a call
+  passes through, moved alone by 256, 512 and 768 bytes (Apple clang, three
+  processes per placement): eleven leave the row at 51.94 to 52.12 cycles,
+  and `mul_out_of_line<5, 10>()` takes it to 56.53 at one of its three
+  placements. With that function alone at 64 placements over 4 KiB, the row
+  is slow at the same four of every sixteen (the fastest of three processes
+  reads 56.36 to 56.56 there and 51.93 to 52.46 at the other 48; load
+  average 7 to 9), so the period is 1 KiB and nothing else in 4 KiB
+  matters. With LLVM 22, which emits the same instructions for this
+  function, it is the same four.
+- **The edges follow the two loads.** In steps of one instruction the row
+  is slow exactly where the first load of the loop lies in the second
+  quarter of a 1 KiB block, 256 bytes or more and less than 512 behind a
+  multiple of 1024: 51.96 with it at 252, 56.48 at 256, 56.49 at 508, 51.99
+  at 512. With one `nop` in front of the loop, or as the first instruction of
+  the loop (the target of the loop's branch then stays, and the two loads
+  move), the edge lies one instruction earlier; with the `nop` behind the
+  second load, or in front of the branch, it stays. So it is not the branch
+  and not its target.
+- **It takes both loads, 256 bytes apart.** With one `nop` between them (260
+  bytes) the row takes 51.90 to 51.99 at all sixteen placements; with a
+  branch to the next instruction in its place, 51.90 to 52.01.
+- **The rule of the two addresses.** The row is slow only where the
+  addresses of the two loads differ in bit 8 and in bit 9 and in no other
+  bit. 256 bytes further on, bits 8 and 9 both change and no higher bit
+  does if they were 01; 768 bytes further on, if they were 00; 512 or 1024
+  bytes further on bit 8 stays. "First load" is the load of `a[i]`; a
+  placement is called slow if the row reads 56 or more.
+
+  | the two loads | the function alone, moved over | placements | slow | cycles per call |
+  |---|---|--:|--:|---|
+  | 256 bytes apart (the library before the change) | 4 KiB in steps of 64 bytes | 64 | 16, all with the first load 256 to 511 bytes behind a multiple of 1024 | 51.93 to 52.46; 56.36 to 56.56 (the fastest process) |
+  | 260 (one `nop` between them) | 1 KiB in steps of 64 | 16 | 0 | 51.90 to 51.99 |
+  | 512 (a branch over 63 `nop`s between them) | 2 KiB in steps of 128 | 16 | 0 | 51.93 to 52.07 |
+  | 768 (a branch over 127) | 1 KiB in steps of 64 | 16 | 4, all with the first load 0 to 255 bytes behind a multiple of 1024 | 51.92 to 52.15; 57.22 to 57.45 |
+  | 1024 (a branch over 191) | 4 KiB in steps of 256 | 16 | 0 | 51.92 to 52.13 |
+  | 1280 (a branch over 255) | 2 KiB in steps of 128 | 16 | 0; at two of them the addresses differ in the bits 8, 9 and 10 and in no other | 51.94 to 52.06 |
+  | 2304 (a branch over 511) | 4 KiB in steps of 256 | 16 | 0; at two, in the bits 8, 9 and 11 and in no other | 51.92 to 52.18 |
+  | 4352 (a branch over 1023) | 4 KiB in steps of 256 | 16 | 0; at three, in the bits 8, 9 and 12 and in no other | 51.93 to 52.01 |
+
+  So bit 10 is not paired with bit 11 as bit 8 is with bit 9 (1024 bytes
+  apart would be slow for a quarter of the placements), and one more bit
+  that differs, 10, 11 or 12, is enough for the row to be fast: each of
+  them counts by itself, which is why 256 and 768 bytes are the only two
+  distances to look for. (The last three rows were measured first by the
+  review of this section, at 10, 16 and 16 placements: 51.90 to 52.02.) In
+  every program measured for this section, by its review (133 programs,
+  the addresses of the loads read from the disassembly of each) and after
+  it (128, read the same way): the function as it is; with `nop`s and
+  branches in it; the two loads at these eight distances; each other load
+  of the row as the second one; the same pair made in another product; no
+  placement was slow at which no two loads of the loop had addresses that
+  differ in exactly the bits 8 and 9. The alignment relies on that and on
+  nothing else.
+- **The rule is necessary, not sufficient, and what the processor does is
+  not known.** The first version of this section explained the rule by a
+  model: the processor keeps what it has learnt about a load waiting for an
+  earlier store under a hash of the load's address, in which bit 8 and bit
+  9 count only together; two such loads share one record; so the load of
+  `a[i]` waits for the store that the load of the top limb has to wait
+  for, and a row starts only when the row before it has finished. That
+  describes the row as the compiler writes it. It is not what the
+  processor does: a review derived what the model says about rows that the
+  compiler does not write, and two of the predictions failed. Made again
+  for this page with `--insert` (Apple clang, the library of the revision
+  before the alignment, the function alone at 16 placements 64 bytes apart,
+  three processes per placement, load average 4 to 5; in every program the
+  addresses of the two loads were read from the disassembly, and at four of
+  the sixteen placements they differ in bits 8 and 9 only):
+
+  | the row | at those 4 placements | at the other 12 | lost per call |
+  |---|--:|--:|--:|
+  | as the compiler writes it | 56.41 to 56.52 | 51.95 to 52.00 | 4.5 |
+  | one taken branch, to the next instruction, as the first instruction of the loop, in front of the load of `a[i]` | 56.95 to 57.02 | 51.92 to 51.99 | 5.0 |
+  | two `nop`s in that place | 55.99 to 56.05 | 51.94 to 52.03 | 4.0 |
+  | two such branches in that place | 51.95 to 52.00 | 51.92 to 52.04 | 0.0 |
+  | the load of `a[i]` executed out of line, 256 bytes *behind* the load of the top limb (the row branches to it and back: the order of execution is what it was, and the two addresses are swapped) | 52.38 to 52.43 | 51.95 to 52.01 | 0.4 |
+
+  The model says "slow" for all five rows. The review, with programs of its
+  own, read 51.92 to 52.04 and 52.38 to 52.44 for the last two, and
+  measured two more that were not made again: one `nop` at the head of the
+  loop, 57.0 to 57.1 at the four placements, and the load of `a[i]` out of
+  line 256 bytes *in front of* the other load, with the same three taken
+  branches per row as the last row of the table, 55.30 to 55.35. With the
+  same relation of the two addresses, then, a call lost 5.1, 5.0, 4.5,
+  4.0, 3.3, 0.4 or 0.0 cycles: what stands in front of the first load
+  matters, and so does which of the two loads has the lower address. A
+  record that two loads share because of their addresses alone explains
+  neither. What does was not found (whether the branches taken on the way
+  to a load are part of what the processor keeps for it would be the first
+  thing to try); no counter of the processor was read.
+- **The addresses of code, not of data.** The buffers and the stack are
+  where they were at every placement of the function. The review moved
+  them instead: with the stack 16, 64, 256, 512, 1024, 2048 and 4096 bytes
+  lower (a longer environment; a small program confirmed that the stack
+  moves by exactly that), a fast placement read 51.93 to 52.06 and a slow
+  one 56.44 to 56.55 at all eight. (The classic aliasing of a load with an
+  earlier store 4 KiB away compares the addresses of data.) In
+  [latency mode](#latency-mode) the difference stays: 76.2 and 76.3 at two
+  fast placements, 81.2 at two slow ones. Both are the review's
+  measurements and were not made again.
+- **The other load must be one that reads what the row before stored
+  last.** A row stores its eleven limbs with six stores. In the same
+  function, each of the other loads of the row put 256 bytes behind the
+  first one in turn (a branch over `nop`s in front of it; the load of the
+  top limb then lies further on): the four loads that read what the first
+  five stores of the row before wrote leave the row at 52.03 to 52.35 at all
+  four placements 256 bytes apart, and the load of two limbs of which the
+  second comes from the last store takes it to 58.1 at the one placement
+  with the first load in 256 to 511 (52.08 to 52.13 at the other three).
+  The first stores of a row have their data long before the next row asks
+  for it; the last one gets its data at the end of the carry chain, late
+  enough for a load to be caught reading too early. (Processors commonly
+  keep a record of a load that was caught so. Whether this one does, and
+  what else besides the load's address the record goes by, these
+  placements do not say: see above.)
+- **The same in another loop.** The 8 x 8 product of `incircle` (tier 4,
+  13% of the calls of `incircle/wide_exponents`, three per call) has a row
+  of 62 instructions and no two loads 256 bytes apart: 144.1 to 144.8 at
+  sixteen placements. With 19 `nop`s in the row, so that the load that
+  reads the last store of the row before lies 256 bytes behind the load of
+  `a[i]`: 165.5 to 165.9 at the four placements with the first load in 256
+  to 511, 143.9 to 144.3 at the other twelve. With 36 `nop`s that put the
+  load of a limb from the middle of the row there instead: 144.0 to 144.6
+  at all sixteen.
+- **What it costs** is about one cycle per limb for every row but the first:
+  4.5 cycles per call of the workload are 127 per call of tier 5, 42 per
+  product, 10.6 per row of ten limbs; in the control, 21.6 cycles per call
+  are 55 per product and 7.9 per row of eight. That is what rows cost that
+  cannot overlap: the carry chain of a row is about as many additions long
+  as the row has limbs.
+- **Where else.** With the two clangs, `mul_out_of_line<10, 10>()` (tier 5
+  of `incircle`) has the same row, with the same two loads, and ten rows
+  where the other product has five. No workload of the suite reaches it.
+  With one more workload in a copy of the harness (the cases of the corpus
+  family `span_tier_5_box_ulps` that reach the integer stage, all of them
+  tier 5; three lines in `bench/workloads.cpp`, not in the tree) and that
+  function alone at sixteen placements, `incircle` takes 1,186 cycles per
+  call at twelve and 1,534 at the four with the first load in 256 to 511:
+  116 cycles per product, 12.9 per row. The same workload for `orient3d`,
+  with the 5 x 10 product alone: 805.7 at twelve placements, 936.5 to
+  939.4 at four. No other product of the
+  integer stage has two loads of one loop 256 or 768 bytes apart, and the
+  rows of the other predicates that this stage decides do not depend on the
+  placement: over the sixteen placements of the library, `orient2d`,
+  `incircle` and `insphere` on `wide_exponents` vary by 0.7%, 0.4% and 0.9%
+  with Apple clang and by 0.4%, 0.2% and 0.9% with LLVM 22. GCC 16 unrolls
+  the 5 x 10 product completely and keeps the row of the 10 x 10 product in
+  registers, with one load in its loop: `orient3d/wide_exponents` takes
+  52.41 to 52.57 at sixteen placements. The portable build of the integer
+  stage (test only) has such a pair in the row of its 6 x 9 product, with a
+  second load that reads two limbs from the middle of the row before, and
+  as with such a load in the row of ten limbs nothing is to be seen:
+  `insphere/wide_exponents`
+  with that build takes 207.4 to 209.8 cycles at sixteen placements of the
+  whole program, without a block of four.
+- **What is not known.** What the processor does: which part of it this
+  is, and why two taken branches in front of the first load, or the two
+  loads in the other order, take the effect away. A pair of loads with
+  such addresses in other code may therefore cost anything between nothing
+  and what it costs here: it is a place to measure, and
+  `tools/check_row_alignment.py`, which finds such pairs, says no more than
+  that. What the bits above 12 do (10, 11 and 12 each count by
+  themselves). Whether a load can also be made to wait by a load that is
+  not in the same loop: every pair here was. Other processors: only the M4
+  was measured.
 
 ### What the library does
 
@@ -917,6 +1192,349 @@ bytes for `shewchuk_insphere_sign()`, a multiple of 16 for the other three
   such a rule is not known, and the hosted x86-64 measurements of this page
   were taken without the alignment.
 
+**The two products by a factor of ten limbs start on a 512-byte boundary**
+with clang on arm64 (`mul_out_of_line<5, 10>()` and `<10, 10>()` in
+`src/integer_stage.h`, an attribute on two explicit specializations, issue
+#105). Behind such a boundary the first of the two loads
+([above](#two-loads-256-bytes-apart)), 56 bytes into the function, lies in
+the first half of a 512-byte block and the second in the other half: their
+addresses differ in bit 8 and never in bit 9. No instruction changed: what
+the two clangs write as assembly for the whole library differs from that of
+the revision before in two lines, the alignment directives in front of the
+two functions, and the machine code of each of the 63 functions of the
+object is the same word for word. GCC's object is the same byte for byte
+(the attribute is for clang only: GCC 16 has no such pair of loads in these
+functions, and an attribute would take the alignment that GCC gives its
+functions by itself away from them).
+
+`orient3d/wide_exponents`, CPU cycles per call, three processes per
+placement, the range of their medians (load average 4 to 6):
+
+| | Apple clang 21 | LLVM 22 |
+|---|--:|--:|
+| the library of the revision before, the code in front of the integer stage 0 to 960 bytes longer, 16 placements 64 bytes apart | 51.97 to 52.30 at 12, 56.67 to 56.94 at 4 | 52.38 to 52.68 at 12, 56.77 to 57.33 at 4 |
+| the library now, the same 16 placements | 52.06 to 52.45 | 52.34 to 52.75 |
+| the same in steps of one instruction, 0 to 60 bytes | 52.06 to 52.34 | 52.33 to 52.73 |
+| the code behind the product 0 to 960 bytes further on, 16 placements | 52.08 to 52.45 | 52.41 to 52.85 |
+| the library as a whole at the 8 places a linker can give it in 4 KiB | 52.19 to 52.42 | 52.31 to 52.57 |
+| the same 8 places, measured again with the sign-returning functions as they are now in the library (load average 5 to 7) | 51.97 to 52.05 | 52.18 to 52.25 |
+| the library of the last revision without the alignment, as a whole at 16 placements 64 bytes apart (load average 1.5 to 3) | 51.96 to 52.24 at 12, 56.53 to 56.54 at 4 | 52.21 to 52.27 at 12, 56.65 to 56.74 at 4 |
+
+The last two rows were measured later than the rest. Everything in this
+section and in [Two loads 256 bytes apart](#two-loads-256-bytes-apart)
+that is not said to be measured again was measured
+before the sign-returning functions were rewritten
+([The sign-returning functions](#the-sign-returning-functions)): with a
+library that differs from the present one in those four functions and in
+nothing else (every other function has the same instructions at the same
+offset), in a benchmark whose harness did not have their loops yet, so
+that the libraries were linked at other addresses than they are now. At
+the eight places of the last row but one, the other three rows with wide
+exponent ranges read 8.79 to 8.84 (`orient2d`), 144.2 to 144.4
+(`incircle`) and 121.4 to 122.4 (`insphere`) with Apple clang, and 8.77
+to 8.82, 143.9 to 144.1 and 121.8 to 122.6 with LLVM 22.
+
+The fastest process of each placement reads 52.00 to 52.26 and 52.27 to
+52.51 in the second row: 0.5%. On the workload of tier 5 alone (above; a
+copy of the harness, Apple clang), at the 16 placements of the second row:
+`orient3d` 805.9 to 808.9 cycles and `incircle` 1,186 to 1,188, where the
+library of the revision before reads 937 and 1,534 at four of sixteen
+placements of the one product and of the other. With the padding in front of the second
+function of the object, everything behind `shewchuk_orient2d()` moves in
+steps of 64 bytes and the product stays on its boundary, 512 bytes further
+on for every 512 bytes of padding. As the benchmark of the revision before
+is linked, the product lies at a fast place with Apple clang and at a slow
+one with LLVM 22, where the row is 0.915 of what it was (57.16 to 52.27,
+95% interval 0.914 to 0.915, 12 rounds; 0.9145 to 0.9149 in four runs).
+GCC 16's benchmark program is the same file byte for byte. That is how the
+benchmark was linked then. Where a link puts the product is the harness's
+doing as much as the library's: with the loops of the sign-returning
+functions in the harness, the benchmark of the last revision without the
+alignment has the product at a fast place with both compilers (the first
+of the two loads 24 bytes behind a multiple of 1024 with LLVM 22, 824 with
+Apple clang; the same in a build that records no revision), and against
+it as linked the row reads what it read: 52.27 and 52.23 with LLVM 22
+(0.9993, 95% interval 0.9986 to 0.9997), 51.97 and 51.97 with Apple clang
+(0.9998, 0.9989 to 1.0003), 12 rounds each. With the library without the
+alignment at one of the four placements of every sixteen that put the
+product at a slow place (its program linked again with padding in front of
+the library; the last row of the table), against the library now as
+linked, the row is 0.9220 with LLVM 22 (56.63 to 52.20; 0.9212 to 0.9224)
+and 0.9183 with Apple clang (56.59 to 51.97; 0.9179 to 0.9190), and the
+other three rows with wide exponent ranges do not differ.
+
+**The other 49 rows** against the revision before as it happened to be
+linked. No row is slower by the rule for a reason other than where the two
+libraries lie, and two kinds of row move with that:
+
+- **`orient2d/mix_grid` with LLVM 22 is slower by the rule**: 1.0065 (95%
+  interval 1.0003 to 1.0163) in a run of 12 rounds and 1.0178 (1.0170 to
+  1.0186; 8.42 to 8.57 cycles) in 36; the review of the change read 1.0051
+  (0.9909 to 1.0157, undecided) and 1.0029 (1.0008 to 1.0107), and the
+  runs before it "no difference" (12 rounds, and 24: 1.0004, 0.9871 to
+  1.0084) and undecided (12 rounds). It is where the benchmark of the
+  revision before happened to be linked. With this compiler the row has
+  two values, about 8.41 and 8.56 cycles, and a process reads the one or
+  the other, with both libraries and at every placement (the scatter from
+  process to process that this row is known for; what decides for a
+  process was not found). A placement changes the share, and at three
+  neighbouring placements of the library of the revision before most
+  processes read the low value. Two scans, nine processes per placement,
+  counting the processes that read less than 8.47 cycles; a place is the
+  offset of the entry of `shewchuk_orient2d()` in its 4 KiB page. The
+  first scan covered a quarter of the 4 KiB period: 16 places 64 bytes
+  apart, from 3776 to 640 in the next page (load average 4.5 to 5.6). The
+  second, made by a second review of the change, covered the whole period,
+  all 64 places (load average 3.3 to 4.5):
+
+  | the entry of `orient2d` at | first scan (16 of the 64 places) | second scan (all 64) |
+  |---|--:|--:|
+  | 3712 | not scanned | 8 of 9, and 8 of 9 again |
+  | 3776 | 6 of 9 | 8 of 9 |
+  | 3840 | 6 of 9 | 8 of 9 |
+  | the other places of the library of the revision before | 11 of 126 at 14 places | 57 of 549 at 61 places |
+  | the eight places a linker can give the library now | 5 of 72 | 14 of 72 |
+
+  The three places do not come back every 1 KiB: in the second scan 640,
+  1664 and 2688 read 0, 1 and 2 of 9 (640 in the first scan: 0 of 9), 704,
+  1728 and 2752 read 2, 2 and 0, and 768, 1792 and 2816 read 0, 1 and 1. Of
+  the 61 other places the highest are 3072 with 5 of 9 and 3136 with 4 of
+  9, and no other has more than 3 (at 3072, a multiple of 512, the library
+  now reads 3 of 9 in both scans). The medians of the second scan: 8.41 to
+  8.43 at the three, 8.42 at 3072, 8.48 to 8.68 at the other 60, and 8.53
+  to 8.56 at the eight places of the library now (with the first scan, in
+  a run of five processes per placement at a load average of 5.5 to 6.0:
+  8.43 and 8.42 at 3776 and 3840, 8.48 to 8.57 at the other fourteen, 8.51
+  to 8.57 at the eight). Where the benchmark of the revision before has
+  the library depends on the harness in front of it: at 3776 where the
+  build records the name of the revision in the harness, as
+  `tools/compare_revs.py` builds a revision (the build of the comparisons
+  and of the first scan), and at 3712 in a plain build of the same source,
+  which records none (the second scan); the library's object is the same
+  file in both. Both are among the three. The rounds of the comparisons
+  show the two values as well: 30 of 36 ratios at 1.014 to 1.022 and 6
+  between 0.996 and 1.005; in the review's 36, twelve at 1.015 to 1.022,
+  nineteen between 0.996 and 1.011, five at 0.982 to 0.990. The row runs
+  `orient2d`'s first test and `orient2dadapt()`, the first two functions
+  of the object, which did not change and did not move relative to each
+  other; what changed for them is where a link can put them: the aligned
+  library starts on a multiple of 512 bytes, and none of the three places
+  is one. The 1.8% is the luck of about 3 links in 64 (the library of the
+  revision before is aligned to 64 bytes, so a link gives it one of 64
+  places in 4 KiB), which the alignment takes away, and not a cost of the
+  code: at the eight places that the library now can have, the library of
+  the revision before read 8 of 72 in the second scan. Why these three
+  places, and whether the 5 of 9 at 3072 is a fourth, was not examined.
+  (`orient2d/mix_surface` in the same runs: 1.0072, 1.0056 to 1.0091, in
+  the 36 rounds, no difference by the rule; 39.08 to 39.61 at the sixteen
+  places and 38.95 to 39.50 at the eight.) With Apple clang the row
+  scatters in the same way and no placement stands out (8.55 to 8.63 for
+  the library of the revision before and 8.59 to 8.62 now, in the review's
+  scans): undecided in two runs of 12 rounds, slower in the review's run
+  of 12 (1.0127, 1.0010 to 1.0205), no difference in 24 rounds and in 36
+  (0.997, 0.991 to 1.005, and 0.9994, 0.9986 to 1.0025); `mix_surface`
+  undecided in the three runs of 12 and no difference in 24 and in 36.
+- **Three `incircle` rows of the integer stage read higher with LLVM 22 in
+  every run**: `degenerate_53bit` by 0.5% to 0.8%, `degenerate_lattice` by
+  0.3% to 0.6% and `stage_C` by 0.1% to 0.4%, in six runs of the suite or
+  of `incircle` (two of 12 rounds before the review of the change, the
+  review's 12 and 36, and 12 and 36 after it). By the rule
+  `degenerate_53bit` is slower in one of the six, the review's 12 rounds
+  (1.0076, 1.0041 to 1.0108), and `degenerate_lattice` undecided in one,
+  the first, which ran while the machine was in other use (1.0060, 0.9992
+  to 1.0108; 24 rounds right after it: 1.0061, 1.0034 to 1.0091). Every
+  other verdict on the three rows is "no difference", with the whole
+  interval above 1.0: in the 36 rounds after the review `degenerate_53bit`
+  1.0058 (1.0044 to 1.0085), `degenerate_lattice` 1.0039 (1.0027 to
+  1.0050), `stage_C` 1.0027 (1.0005 to 1.0043). (The other three rows of
+  that stage, `near_degenerate`, `stage_B` and `stage_Bx`, read between
+  0.1% lower and 0.4% higher, no difference in every run.) The padding in
+  front of the first aligned product
+  moves the code between the two products by 736 bytes, which is 32 bytes
+  within a 64-byte line (`orient3dadapt()` starts 20 bytes behind a line in
+  the revision before and 52 now), and these rows depend on that slot by
+  about 1.5% ([below](#when-a-beforeafter-measurement-needs-a-scan)). With
+  everything behind the first product moved over one line in steps of an
+  instruction (three processes per placement), the two libraries have the
+  same range: `degenerate_53bit` 73.43 to 74.65 before and 73.49 to 74.54
+  now (as linked 73.66 and 74.12), `degenerate_lattice` 72.82 to 73.86 and
+  73.15 to 74.19 (73.22 and 73.61), `stage_C` 73.23 to 74.35 and 73.18 to
+  74.14 (73.37 and 73.59). The same range is all that these scans show:
+  with three processes per placement, the two libraries differ at one and
+  the same slot by up to 1.1 cycles (`degenerate_53bit` with
+  `orient3dadapt()` 4 bytes behind a line: 74.59 before and 73.49 now).
+
+Every other row is no difference by the rule: with LLVM 22 the 48 others
+in the run of 12 rounds that reads `mix_grid` slower (one of them,
+`insphere/mix_grid`, half a percent higher in that run and in every other:
+the last point but one of the list below); with Apple clang 43,
+47 and 47 of the other 49 in three runs of 12 rounds, and each of the
+remaining ones in another of these runs or in more rounds.
+
+**Measured again, against another link.** All of that compares two links,
+and the harness in front of the library has changed since (above). The
+suite again, the last revision without the alignment against the library
+now, each as its benchmark is linked today (12 rounds per compiler, load
+average 4):
+
+- **`orient2d/mix_grid` is not slower any more**, with either compiler:
+  8.56 and 8.47 cycles with LLVM 22 (0.9933, 95% interval 0.9819 to
+  1.0015) and 8.55 and 8.42 with Apple clang (0.9950, 0.9815 to 0.9992);
+  `mix_surface` 0.9952 (0.9842 to 1.0012) and 0.9947 (0.9873 to 0.9998).
+  The library without the alignment now has the entry of `orient2d` 384
+  bytes into its page with LLVM 22 and 2048 with Apple clang, none of the
+  three places, and the library with it 512 and 2560. The rounds still
+  show the two values of the row (ratios near 0.98 and near 1.00), and
+  this time it was the library with the alignment whose processes had the
+  low one more often. What decides is as unknown as it was.
+- **The `incircle` rows of the integer stage with LLVM 22** read as they
+  did, with other rows in front: `degenerate_lattice` 1.0079 (1.0047 to
+  1.0107), slower by the rule, `stage_Bx` 1.0082 (1.0038 to 1.0090),
+  `stage_C` 1.0047, `stage_B` 1.0029, `near_degenerate` 1.0020, and
+  `degenerate_53bit`, the highest of the earlier runs, 0.9900 (0.9893 to
+  0.9932). In 36 rounds of the twelve `incircle` rows right after, every
+  row is no difference: `degenerate_lattice` 1.0077 (1.0061 to 1.0088),
+  `stage_Bx` 1.0049 (1.0036 to 1.0061), `near_degenerate` 1.0043, `stage_C`
+  1.0041, `stage_B` 1.0036, `degenerate_53bit` 0.9945 (0.9924 to 0.9987).
+  `orient3dadapt()` starts 20 bytes behind a 64-byte line without the
+  alignment and 52 with it, as before, so the scans above apply to these
+  two libraries (they were not made again). Both libraries as a whole at
+  the placements a link can give them (16 of the 64 for the one, the eight
+  of the other; three processes each, load average 2), the range of the
+  medians: `near_degenerate` 71.72 to 72.17 without the alignment and
+  72.12 to 72.47 with it, `degenerate_lattice` 72.58 to 73.31 and 73.12 to
+  73.37, `degenerate_53bit` 73.02 to 73.28 and 73.43 to 74.08, `stage_B`
+  72.74 to 73.64 and 73.10 to 73.42 (without two placements of the first
+  library whose three processes disagreed by more than 3%, at 73.20 and
+  73.87), `stage_Bx` 72.85 to 73.53 and 73.11 to 73.97, `stage_C` 72.77 to
+  73.41 and 72.88 to 73.49. So with LLVM 22
+  these rows cost 0.3% to 0.8% more with the alignment at most places a
+  link can give either library: that fits what the 32 bytes within the
+  line do to them (the scans above), and it is not what a link draws. (Why
+  `degenerate_53bit` reads lower with the alignment in the two comparisons
+  and higher in the scan was not examined. The programs of a scan stand at
+  other paths and get other arguments than those of a comparison, and
+  [the stack moves with both](#comparing-two-revisions).) With Apple
+  clang, whose padding in front of the first product is a multiple of 64
+  bytes, `orient3dadapt()` starts 52 bytes behind a line in both
+  libraries, and the six rows read 0.9984 to 1.0043 (no difference).
+- **`insphere/mix_grid` with LLVM 22 reads half a percent higher with the
+  alignment, in every run**, and the accounts above do not name it. It is
+  no difference by the rule, with the whole interval above 1.0, in each of
+  the four runs of the suite whose tables came with the change (12 rounds
+  each): 1.0043 (1.0014 to 1.0072), 1.0044 (1.0036 to 1.0062) and 1.0052
+  (1.0044 to 1.0059) against the revision before as it was linked then,
+  and 1.0060 (1.0027 to 1.0077; 42.80 and 43.05 cycles) in the run of
+  this section. A third review of the change found it and measured it
+  again (its measurements, not repeated since): 1.0054 (1.0041 to 1.0074)
+  in 12 rounds of the suite, 1.0052 (1.0045 to 1.0067; 42.80 and 43.03)
+  in 36 rounds of the `insphere` rows, and 1.0087 (1.0078 to 1.0109),
+  slower by the rule, in a run of 12 rounds during which the machine went
+  to sleep twice. It goes with the object and not with the link: the
+  library without the alignment reads 42.66 to 42.85 at 16 placements 64
+  bytes apart, and the library with it 42.88 to 43.01 at its eight places
+  (three processes each, load average 4; `insphere/mix_easy` in the same
+  scans: 29.89 to 30.07 and 29.92 to 30.04). With LLVM 22 the paddings in
+  front of the two products are 416 and 264 bytes, so everything behind
+  the second product, which is `incircleadapt()` and the whole integer
+  stage of `insphere`, lies 680 bytes further on, 40 bytes within a
+  64-byte line: the first function of that stage
+  (`integer_stage::insphere()`, the one that takes a `Request`) starts 56
+  bytes behind a line without the alignment and 32 with it (`nm` on the
+  two objects). That is the kind of move that the `incircle` rows go
+  with. That it is the cause here was not shown: this row was not scanned
+  in steps of an instruction, as those were, and with Apple clang, whose
+  paddings move the same code by 420 bytes, 36 within a line, the row
+  reads what it read (0.9984 in the run of this section; 0.9998, 0.9984
+  to 1.0013, in the review's). Two rows of the same code read lower with
+  the alignment in the same four runs, each time with the whole interval
+  below 1.0: `insphere/degenerate_lattice` 0.9942 to 0.9964 and
+  `insphere/stage_Bx` 0.9957 to 0.9975.
+- **Every other row** is no difference by the rule in that run: all 50
+  with Apple clang (0.9930 to 1.0043, the largest upper end 1.0070), the
+  other 49 with LLVM 22 (0.9900 to 1.0082, the largest upper end 1.0090),
+  `insphere/mix_grid` among them.
+
+It costs padding: 420 bytes of the library's code with Apple clang 21 and
+680 with LLVM 22 (151,764 to 152,184 and 151,336 to 152,016 bytes), at most
+1,016. With LLVM 22 it also takes from the code behind each product the
+slot that code had in a 64-byte line (the two paddings are 32 and 8 bytes
+more than a multiple of 64), and rows that run that code read higher: the
+six `incircle` rows of the integer stage by 0.3% to 0.8% and
+`insphere/mix_grid` by about 0.5% (above), which the rule calls no
+difference in most runs and slower in some. (With Apple clang the code
+behind the second product moved within its line as well, by 36 bytes, and
+no row reads higher in every run.) The new slots stay: a change of the
+code in front of an aligned product is taken up by its padding, or moves
+everything behind it by 512 bytes (with 0 to 960 bytes more in front of
+the integer stage, LLVM 22, `orient3dadapt()`, `incircleadapt()` and
+`wide_insphere()` stay 52 bytes behind a line), so only a change of the
+product itself or of the code behind it moves that code within its line
+again. And one function aligned to 512 bytes makes the text of the whole
+object aligned to 512 bytes, as the project builds it: with clang on arm64
+every function of the library now has the same address modulo 512 in every
+link, and a linker can put the library at 8 places in 4 KiB where it had 64.
+
+**What is promised** is two addresses, with clang on arm64, and
+`library.row_alignment` reads them, and the two loads, in a linked program
+([testing.md](testing.md)). **What is not promised:** a product that a
+compiler inlines into its caller (a link-time optimizer may: where the row
+then lies is not decided here); another compiler's code, in which other
+loads may lie 256 bytes apart (GCC 16 has three such pairs in the loop of
+its 10 x 15 product, each with a second load that reads a value which was
+put on the stack in front of the loop and waits for no store of the loop;
+not measured: no workload reaches that tier of `insphere`; clang 18 for
+arm64 Linux, a leg of the CI, has two in the same product, which
+`library.row_alignment` lists there and no machine of this project can
+time); the wide tier's `mul_limbs()`, whose loops are shorter than 256
+bytes; clang-cl for arm64 Windows, which takes the attribute and which no
+leg builds; MSVC; other processors. The test-only builds of the same
+source (`src/test_hooks.h`; the portable integer stage) get the attribute
+as well, which is harmless and, for the portable build, whose products
+have other code, of no use.
+
+#### When `library.row_alignment` fails
+
+On macOS the test fails for a pair of loads 256 or 768 bytes apart in the
+loop of *any* multi-limb product. In one of the two aligned products it
+fails if a link can give the two addresses that differ in bit 8 and bit 9
+only: that is the promise, broken. In another product it fails wherever
+the function lies, because nothing in the source holds it there, and the
+test says that and not what a link can do: with the two products aligned
+the code of the library's object is aligned to 512 bytes, every function
+keeps its place in a 512-byte block in every link (read in three linked
+programs per clang, and in one linked with `-dead_strip`), and it is the
+next change of the code in front of the product that moves the pair. For
+such a product the failure is a tripwire: the relation of the
+addresses is necessary for the effect and not sufficient
+([above](#two-loads-256-bytes-apart)), so the pair may cost a tenth of the
+product's rows or nothing, and only a measurement says which. It can fail
+with no change of the project: a new compiler in the hosted macOS image
+writes other code (as the counters of a coverage tree do: LLVM 22 then has
+such pairs in four products, which is why the test is skipped there).
+
+- **Whoever sees it** (the author of the pull request whose change moved
+  the code; for a failure of `main` after an image update, whoever notices)
+  opens an issue with the test's output, which names the product, the two
+  loads and their offsets, and names the product in
+  `row_alignment_known_pairs` of `tests/CMakeLists.txt`, with the issue.
+  The test then lists the pair as known and passes. A name whose product
+  has no such pair fails it, so the entry cannot outlive the pair, and the
+  two aligned products cannot be named. For the same reason a name stands
+  under a condition on the compiler whose code has the pair, wherever
+  another clang for arm64 macOS (Apple's, LLVM's) has none in that product.
+- **The measurement** needs an Apple M-series machine (the development
+  machine, while holding the benchmark lock; no hosted runner has a cycle
+  counter): `tools/placement_functions.py --build-dir BUILD --only
+  'PRODUCT' --pads 0:1024:64` with a `--pred` and `--workload` that reach
+  the product. No workload of the standard suite reaches tier 5 of
+  `incircle` or of `insphere`; for those, one more workload in a copy of
+  the harness, as for the 10 x 10 product above.
+- **If the row has two values**, the product gets its alignment like the
+  two (an explicit specialization in `src/integer_stage.h`, the pair in
+  `ALIGNED_PRODUCTS` of the script) and leaves the list. **If it has one**,
+  the name stays, with the measurement in the comment next to it.
+
 ### When a before/after measurement needs a scan
 
 - **A change of the library** no longer moves the entry of `orient2d`
@@ -924,9 +1542,16 @@ bytes for `shewchuk_insphere_sign()`, a multiple of 16 for the other three
   objects are linked in front of the libraries, and the text of a program
   that contains an aligned function starts on a 64-byte boundary. (Aligning
   the entry did move the loop, once: the text of the harness used to start
-  on a 4-byte boundary with the two clangs and now starts 56 bytes later.)
+  on a 4-byte boundary with the two clangs and now starts 56 bytes later.
+  The two products that are aligned to 512 bytes moved it once more: with
+  the two clangs the text of a program that contains the library now starts
+  on a 512-byte boundary, in the benchmark 64 bytes later than before. The
+  first-test rows of `orient2d` read 4.11 before and after with both
+  compilers; one loop of the sign-returning functions, which a 4 KiB
+  boundary had cut, gained a cycle with Apple clang:
+  [The sign-returning functions](#the-sign-returning-functions).)
   It does move everything behind the place where the library's code grew or
-  shrank: see the last three points.
+  shrank, up to the next function that is aligned: see the last points.
 - **With the two clangs the attribute also fixes where the library starts
   in a 64-byte line**, and rows of the slow stages depend on that by 1% to
   2%. The text of the library's object used to be aligned to 4 bytes, so a
@@ -963,26 +1588,41 @@ bytes for `shewchuk_insphere_sign()`, a multiple of 16 for the other three
   `orient2d` (`uniform`, `stage_A0`, `stage_A`, and with them `mix_easy`,
   `mix_grid`, `wide_exponents`) move together by a tenth of a cycle or by a
   whole one and the change cannot explain it, scan both builds with
-  `--where all --pads 0:64:4`. The row of padding 0 is the build as it is;
+  `--where all --pads 0:64:4` (with the two clangs the harness moves by
+  one instruction per placement and the library, which is aligned, stays
+  where it is; with GCC 16, whose harness moves in steps of 32 bytes,
+  these paddings are three programs; the tool says so in both cases). The
+  row of padding 0 is the build as it is;
   if it reads higher than the rows around it, the loop of that build lies
   at one of the two places above, and the difference is not the change's.
   The loop has no alignment of its own yet.
 - **A number that is to be quoted** (the README, a comparison with another
   library): check the same way that the build it comes from is not at such
   a place.
-- **A second pattern, not removed: `orient3d/wide_exponents` and 1 KiB.**
-  With the two clangs that row takes 52.2 or 56.8 cycles (LLVM 22: 52.4 or
-  57.2) depending on the address of the library modulo 1024: slow in one
-  block of 256 bytes, 64 of the 256 placements in steps of one instruction
-  (Apple clang, the library of `main`), the same block whether or not the
-  harness moves along; 4 of the 16 placements that are 64 bytes apart. What
-  decides it lies in the integer stage (with 76 bytes of padding between
-  the first filters and the integer stage, the block lay 28 to 91 bytes
-  earlier relative to the first filters); which instructions, and what the
-  processor does there, was not found. GCC's code does not show it.
-- **So a change that makes the library's code longer or shorter moves that
-  row by 9%** in either direction unless the difference is a multiple of
-  1024 bytes. A user's link draws from the same lot.
+- **`orient3d/wide_exponents` across the revision that aligned the two
+  products.** In results of earlier revisions, with the two clangs, that row
+  is 52.0 or 56.5 cycles (LLVM 22: 52.3 or 57.2) depending on where the
+  5 x 10 product happened to lie ([above](#two-loads-256-bytes-apart)): the
+  9% slowdowns and speedups of that row that pull requests before issue
+  #105 reported were of this kind, and a comparison across that revision
+  shows 9% or nothing, depending on the link of the older side. From that
+  revision on the row does not depend on the link.
+- **With clang on arm64 a linker moves the library in steps of 512 bytes
+  now**, and so does `tools/placement_scan.py --where library`: a padding
+  of 64 bytes moves the library by 512 bytes or not at all, and the tool
+  names the paddings that gave one program
+  ([above](#link-placement)). What a change of the library's code
+  does is something else: it moves the code behind it by its own length, up
+  to the next aligned product, whose padding takes the change up, and
+  everything behind that product in steps of 512 bytes.
+  `tools/placement_functions.py --from FUNCTION` does the same with padding
+  (the second function of the object, `orient2dadapt`, for everything
+  behind `shewchuk_orient2d()`).
+- **A new loop with two loads 256 or 768 bytes apart** is what to look for
+  when a row of the integer stage takes one of two values that are a
+  twelfth or so apart: `tools/check_row_alignment.py` lists the pairs of
+  the multi-limb products of a program, and `tools/placement_functions.py
+  --only` moves the function that has one.
 - **The other rows** depend on the placement much less. The whole standard
   suite at 16 placements of the library within 1 KiB, 64 bytes apart (all
   eight public functions aligned in this measurement), the fastest of three
@@ -996,10 +1636,15 @@ bytes for `shewchuk_insphere_sign()`, a multiple of 16 for the other three
 
   That is what a before/after of an unrelated change can show on a row of
   the slow stages without any of it being the change's. Before such a
-  difference is believed, scan both builds over 1 KiB (`--pads 0:1024:64`
-  with the row's `--pred` and `--workload`): if the two builds have the
-  same values and differ only in which placements have which, the
-  difference is the placement's.
+  difference is believed, scan both builds (`tools/placement_scan.py` with
+  the row's `--pred` and `--workload`: `--pads 0:1024:64` for GCC's library
+  and for a library of a revision before the two products were aligned;
+  with clang on arm64 now `--pads 0:4096:512`, the eight places a linker
+  can give the library, and `tools/placement_functions.py --from
+  orient2dadapt --pads 0:1024:64` for what a change of the code in front of
+  the integer stage does): if the two builds have the same values and
+  differ only in which placements have which, the difference is the
+  placement's.
 - A scan must hold the machine as a measurement does. The tool marks cells
   whose processes disagree by more than 3% and prints, per workload, the
   range of the medians and of the fastest process of each placement. On a
@@ -2265,6 +2910,61 @@ lower than in the first versions of this table:
   #89. The loops have not changed since, and in the builds of the table
   above the closing branch of that loop is again the last instruction in
   front of a 4 KiB boundary, read in the program.)
+  The alignment of the two products of the integer stage to 512 bytes
+  ([What the library does](#what-the-library-does)) moved these loops once
+  more: with the two clangs the text of the benchmark starts 64 bytes later
+  than it did, and with clang on arm64 `--where all --pads 0:64:4` now
+  moves the loops alone, with the library where it is. In the Apple clang
+  program that `tools/compare_revs.py` builds of the last revision before
+  that alignment, the closing branch of the same loop is the first
+  instruction of a page; with the alignment the loop stands 32 bytes behind
+  that boundary. The two `orient3d` rows of the summing loop read 12.03 and
+  21.85 before and 11.13 and 21.56 after (0.9246 [0.9244, 0.9248] and
+  0.9865 [0.9845, 0.9886], 12 rounds), "faster" by the rule on `uniform`
+  and nothing of the library's: with 64 bytes of padding in front of
+  everything in the earlier program, so that its loops lie where the later
+  one has them, the same two rows read 11.12 and 21.51 against 11.12 and
+  21.54, and none of the sixteen rows of the two loops differs (0.9986 to
+  1.0014, the largest upper end 1.0021). With LLVM 22 no boundary cuts a
+  loop in either program, and the sixteen rows read 0.9967 to 1.0027 as
+  linked (the largest upper end 1.0038; `shewchuk_orient3d_sign()` 11.12
+  and 11.12).
+- **A caller that branches on the sign of `insphere` reads a cycle less at
+  one placement of the library**, found when the comparison above called
+  two rows slower. With Apple clang, as the benchmark of the last revision
+  before the alignment of the two products happens to be linked,
+  `shewchuk_insphere()` starts 8 bytes in front of a 4 KiB boundary, and
+  the branching loop of `insphere` reads 48.47 cycles on `uniform` where
+  the library with the alignment, as linked, reads 49.56 (1.0228 [1.0222,
+  1.0233]; `mix_grid` 64.77 and 65.61, 1.0129 [1.0123, 1.0140]: slower by
+  the rule, both). It is that one placement, with either library
+  (`uniform`, three processes per placement, load average 3 to 6):
+
+  | library | placements | `insphere`, branching loop |
+  |---|---|--:|
+  | before the alignment | as linked, `shewchuk_insphere()` 8 bytes in front of a 4 KiB boundary | 48.45 |
+  | before the alignment | the next fifteen, 64 bytes apart | 49.50 to 49.63 |
+  | with the alignment | the one of its eight places that has `shewchuk_insphere()` 8 bytes in front of a 4 KiB boundary | 48.47 |
+  | with the alignment | its other seven places, the one as linked among them | 49.54 to 49.60 |
+  | with the alignment | as linked, the loop moved in steps of one instruction, sixteen places | 49.46 to 49.86 |
+
+  With the earlier library 64 bytes further on than it is linked (the
+  program with the padding in front of everything, above) the two rows
+  read 49.56 and 65.50 against 49.56 and 65.59. So the row has two values,
+  a link draws one, and the library with the alignment draws the lower one
+  in one link of eight where the other had it at one of the sixteen
+  placements that were measured (its other 48 were not). What makes that
+  placement faster was not examined; in the summing loop the same
+  placement reads what the others read (24.59 against 24.55 to 24.59).
+  LLVM 22's library with the alignment has the same place: 48.50 at the
+  one of its eight with `shewchuk_insphere()` 8 bytes in front of a 4 KiB
+  boundary, 49.44 to 49.58 at the other seven. The other three functions
+  read the same at all eight places in this loop: 23.39 to 23.43, 32.26
+  to 32.29 and 32.95 to 33.00 cycles with LLVM 22, 23.54 to 23.57, 32.24
+  to 32.29 and 32.92 to 32.97 with Apple clang. (In these scans every
+  program has 4 KiB more padding than its placement asks for, so that all
+  of them stand at paths of one length; a place is the offset in the 4 KiB
+  page.)
 - **A caller that branches paid for one misprediction, not for two.** In
   the branching loop `shewchuk_orient2d_sign()` took 23.54 cycles with the
   branch inside (`uniform`, Apple clang) and takes 23.39 without it, where
@@ -2422,6 +3122,36 @@ lower than in the first versions of this table:
   cycle slower (the three rows "as it is now"). What a 4 KiB boundary does
   inside GCC's four functions, which contain the first filters, was not
   measured.
+
+  **With clang on arm64 no link has that boundary inside one of the four
+  any more**, since the two products of the integer stage start on a
+  512-byte boundary there ([What the library does](#what-the-library-does)).
+  The text of the library's object is then aligned to 512 bytes, a link
+  moves it in steps of 512 bytes, and a 4 KiB boundary can stand only a
+  multiple of 512 bytes behind its start. None of the four functions lies
+  across such a multiple (`nm` on the object and on the linked benchmark):
+  they start 80, 128, 192 and 240 bytes behind one with Apple clang 21 and
+  48, 96, 160 and 208 with LLVM 22; the three that call their predicate
+  are 40 bytes long and `shewchuk_orient2d_sign()` 212. The three of LLVM
+  22 still lie across two 64-byte lines, 64, 128 and 192 bytes behind a
+  multiple of 512, where no 4 KiB boundary comes. At the eight places a
+  linker can give the library in 4 KiB (the summing loop on `uniform`,
+  three processes each, the median chunk; load average 5 to 7) the four
+  functions take 5.01, 11.12, 12.06 to 12.07 and 24.55 to 24.60 cycles
+  with LLVM 22, and 5.01, 11.12, 12.06 to 12.07 and 24.55 to 24.59 with
+  Apple clang, whose placement with `incircle_sign` at 12.42 (above) is not
+  among the eight either. The library of the revision before that
+  alignment, whose text is aligned to 64 bytes, measured the same way at
+  the three of its 64 placements that put a 4 KiB boundary inside one of
+  the three functions and at the placement next to them (LLVM 22, load
+  average 3): `orient3d_sign` 12.03 with the boundary inside it and 11.12
+  at the other three, `incircle_sign` 13.03 and 12.06, `insphere_sign`
+  24.60 and 24.55 to 24.56. That
+  is one more property of the code as it is, and no test holds it: a
+  change in front of the four functions that moves one of them across a
+  multiple of 512 bytes gives that function the boundary in one link of
+  eight, where the library that was aligned to 64 bytes had it in one of
+  64.
 - **`shewchuk_orient2d_sign()` and a 4 KiB boundary.** The function has the
   first test of `orient2d` in it: 36 instructions up to the return, three
   runs. With clang it starts on a multiple of 16 bytes, so a 4 KiB boundary
@@ -2537,7 +3267,14 @@ lower than in the first versions of this table:
     exactly the bytes they take up on `main`, 384 with Apple clang 21 and
     372 with LLVM 22: the text of the library's object has the length it
     has on `main` (151,764 and 151,336 bytes), and each of the other 58
-    functions has its instructions at its address. The numbers were found
+    functions has its instructions at its address. (Those are the lengths
+    as they were when this was measured. The two products of the integer
+    stage that have been aligned to 512 bytes since
+    ([What the library does](#what-the-library-does)) lie behind the four
+    functions, and the padding in front of them makes the text 152,184 and
+    152,016 bytes long; the 38 functions in front of the first of the two
+    products, the four among them, are at the offsets they had.) The numbers
+    were found
     by arithmetic, not by trying: the four functions are 40, 40, 40 and 212
     bytes, the block starts and has to end where `main`'s does, and of the
     15,000 orders and alignments of 4 to 64 bytes per function 102 do that
@@ -2661,29 +3398,100 @@ later:
   ratio of at least 4.5:1 against that surface and every mark (a bar, a
   legend swatch) at least 3:1; text is in one of two inks, never in the
   colour of a series; nothing takes its colour from the page (no
-  `currentColor`, no opacity). Grid lines and axis lines are exempt from the
-  contrast rule: they are decoration, and every value is written next to
-  its bar.
+  `currentColor`, no opacity). Rules (an axis line, a tick, a grid line)
+  are exempt from the contrast rule: they are decoration, and every value
+  is written next to its bar.
+- **Series that every reader can tell apart, on every pair.** Any two
+  colours of marks are at least 8 apart as a reader with deuteranopia,
+  protanopia or tritanopia sees them, and at least 15 for normal vision
+  (100 times the distance in OKLab; the simulation is that of Machado,
+  Oliveira and Fernandes, 2009, at full severity). That holds for every
+  pair and not only for the series that stand next to each other, and hue
+  alone does not give it for five series: the palette of both charts
+  (`THEMES` in `tools/readme_chart.py`: blue, vermilion, aqua, yellow,
+  magenta) is also made of steps of lightness. No pair of it is closer
+  than 9.2 under any of the three deficiencies or than 17.3 for normal
+  vision, in the light and in the dark variant. Those numbers belong to
+  that simulation, and the margin over 8 does not cover the choice of
+  another: under the simulation of Brettel, Viénot and Mollon (1997)
+  vermilion and magenta, the second and the fifth series of the comparator
+  chart, are 7.7 (light) and 7.9 (dark) apart for a reader with
+  tritanopia. Every other pair stays above 9.2 under it, and under that of
+  Viénot, Brettel and Mollon (1999) for protanopia and deuteranopia.
+  A rule on pairs of colours does not see two series in the very same
+  colour, which are one colour. So a figure says which series it has: its
+  legend is a `<g id="legend">` with one key per series, a mark in the
+  colour of the series; no two keys have the same colour, and the marks
+  outside the legend have the colours of the keys, every one of them and
+  no other. A figure with marks in more than one colour needs such a
+  legend. Identity never rests on colour alone: the bars of a group stand
+  in the order of the legend and every bar has its number.
+- **Room for the widest font.** A figure names a stack of fonts that ends
+  in a generic family, so the reader's system chooses the font. The wide
+  ones (DejaVu Sans on a Linux without Arial or Liberation Sans, Verdana)
+  need 6% to 16% more room for a line of the charts than the system font
+  of macOS, and Segoe UI and Noto Sans set a line a tenth taller than
+  Verdana. The tools lay a figure out with the boxes of
+  `tools/figure_text.py`, which has for every character the largest advance
+  among the eleven fonts that were measured and for a line their tallest
+  ascent and descent: the column of the workload names is as wide as the
+  longest name there, the bars of a group are as far apart as a line of
+  their labels is high, a decade of the axis shrinks if a label would not
+  fit behind its bar, and a title or a note that is too long is broken
+  into lines. In those boxes no two texts overlap, no text lies on a mark,
+  no rule passes through a text and every text ends at least 8 units
+  inside the image. That is why the charts have ticks under each panel and
+  no grid lines: a grid line would pass through the labels of the bars
+  that end before it.
+- **Legible on a narrow screen.** GitHub scales an image down to its
+  column, which is 294 CSS pixels on a screen of 360: a chart 872 units
+  wide then has text 3 to 4 pixels high. So each chart has a second pair
+  of files, `NAME-narrow-light.svg` and `NAME-narrow-dark.svg`, with the
+  same bars and numbers: the panels one under the other, the name of a
+  workload above its bars, 332 units wide, so that its smallest text is 8
+  pixels or more on that screen. The `<picture>` names the sources for wide
+  screens first, each with `(min-width: ...)` beside its colour scheme, and
+  after them the two for narrow screens with the colour scheme alone; each
+  `<source>` has the `width` of its file, so that a narrow figure is not
+  stretched to the width of the `<img>`, and the `<img>` names a file for
+  wide screens, which is as wide as the `<img>` says: a viewer that
+  ignores the sources shows that file at that width. The order matters,
+  see below.
 - **Generated by a tool** from committed data, never edited by hand, and a
   test compares the files with what the tool writes (`bench.readme_chart`,
-  `bench.comparator_table`). The colours of both charts are in
-  `tools/readme_chart.py` (`THEMES`).
+  `bench.comparator_table`).
 - **Checked by a test, in part.** `bench.figures` (`tools/test_figures.py`)
   reads every SVG under `docs/img/` and every Markdown file that git tracks
   (in a copy of the sources without git: every one it finds).
   It requires the two files of a figure; in each an opaque surface over the
   whole image, light in the light variant and dark in the dark one; the two
-  contrast ratios, computed from the colour values in the files; nothing
-  that takes its colour from the page; and the `<picture>` element with its
-  two sources and its alt text. It fails for a file with something it cannot
-  evaluate (a style sheet, a gradient, a colour not written as `#rrggbb`),
-  and made-up figures and pages in it show that each rule can fail.
+  contrast ratios, computed from the colour values in the files; the
+  separation of every pair of mark colours for the four kinds of reader;
+  the legend with a key for every series, no two keys in one colour and no
+  other mark in a colour without a key, so that two series in one colour
+  fail; nothing that takes its colour from the page; in the boxes of
+  `tools/figure_text.py` no text that overlaps another, lies on a mark, is
+  crossed by a rule or ends less than 8 units inside the image; and the
+  `<picture>` element with its sources and its alt text, the sources for
+  wide screens first, no file shown wider than it is (by the `width` of
+  its `<source>`, by that of the `<img>` where the source has none, and
+  the file of the `<img>` itself), and no text below 8 pixels in the file
+  it shows on a screen of 360 pixels. It fails for a file with something
+  it cannot evaluate (a style sheet, a gradient, a colour not written as
+  `#rrggbb`, a rotated text or mark, a media condition other than the
+  colour scheme and a width in px), and made-up figures and pages in it
+  show that each rule can fail.
   It does not check which light and which dark colour the surface has,
   whether it has a border and rounded corners, or whether text keeps to the
   two inks: text in the colour of a series passes where it has 4.5:1. It
+  reads how many series the legend has and in which colours, not which
+  series a mark belongs to: a legend whose names stand beside the wrong
+  keys, and bars that are not in the order of the legend, pass. It
   cannot tell a file that was edited by hand: the test of the tool that
   writes the figure does that, and a figure added later needs such a test
-  of its own.
+  of its own. And it computes where a text is; it does not render: a font
+  wider than those that were measured, and a renderer that sets text
+  differently, are outside it.
 
 Why each file needs its own surface although the page chooses the variant:
 the choice is only made inside a page that honours the `<picture>` sources.
@@ -2697,10 +3505,53 @@ colour in GitHub's light and dark themes (white, `#0d1117`) and only the
 border is seen; in its dimmed dark theme (`#22272e`) the dark surface is a
 little darker than the page.
 
-The test cannot see a rendering. After changing a figure, look at both
-files on a white and on a dark page, at the width the page shows them and
-at half of it: labels that collide, text at the rounded corners or over a
-mark, text that is too small and a border that disappears pass the test.
+What GitHub does with the `<picture>`, found by rendering Markdown through
+its API and by loading the hosted pages in a browser at several widths
+(December 2026). Its sanitizer keeps the `media` of a `<source>` (the
+colour scheme, `min-width`, `max-width` and `not all and ...` were tried)
+and its `width`, `height` and `type`; it cuts a `srcset` with several
+candidates down to the first and removes `sizes`, and `style` and `class`
+from an `<img>`. So a figure for narrow screens can only be chosen
+by a media condition, and it is: with `(prefers-color-scheme: dark) and
+(min-width: 1100px)` on the sources for wide screens the README shows the
+narrow figure up to 1099 pixels and the wide one from 1100, in the reader's
+colour scheme. The limits are where the smallest text of the wide chart
+reaches about 8 pixels, and they differ because the two pages are laid out
+differently:
+
+| screen, CSS px | 360 | 430 | 768 | 900 | 1012 | 1100 | 1280 |
+|---|--:|--:|--:|--:|--:|--:|--:|
+| column of the README on the front page | 294 | 364 | 406 | 538 | 570 | 658 | 838 |
+| column of this page | 294 | 364 | 670 | 802 | 593 | 681 | 861 |
+
+The README has a side bar beside it from 768 pixels, this page a file tree
+from 1012. The README shows the wide chart from 1100 pixels, this page from
+840; between 1012 and about 1150 pixels the text of the wide chart of this
+page is 6.5 to 8 pixels high, which a single limit cannot avoid.
+
+GitHub wraps the element in its own `themed-picture`. For a reader whose
+GitHub follows the colour scheme of the system (and for every reader who is
+not signed in) that element leaves the sources alone. For a reader who has
+chosen a light or a dark theme in the settings it rewrites the `media` of
+every source of that theme to a condition that always holds and of the
+others to `not all`: the condition on the width is gone, and the browser
+takes the first source of the theme. (Read in the script of the element
+and seen in the hosted pages with the page's colour mode set to `dark` by
+hand; not tried with an account.) That is why the sources for wide screens
+come first: such a reader gets the wide figure on every screen, as
+everybody did before, and not the narrow one on a wide screen.
+`bench.figures` fails for a `<picture>` that has it the other way round.
+
+The test computes; it cannot see a rendering. After changing a figure, look
+at every file on a white and on a dark page: the wide ones at the width the
+page shows them and at half of it, the narrow ones at their own width, and
+one of each with a wide font in the place of the stack. A rasterizer or a
+headless browser is not part of the test environment. The hosted runners of
+the CI legs have no common one but Firefox (the published software lists of
+the Ubuntu, Ubuntu for Arm, macOS and Windows images: Chrome is missing on
+the Arm image, an SVG rasterizer on all but the Windows ones), a build
+outside CI has none it can count on, and what a browser draws there depends
+on the fonts of that machine, not on the reader's.
 
 ## Adding an implementation
 
@@ -2777,13 +3628,43 @@ on it. `bench.placement_scan_unit` (`tools/test_placement_scan.py`) gives
 `tools/placement_scan.py` made-up link commands and addresses: the padding
 must stand in front of the library or of everything and nothing else may
 change, and a placement in which the padding moved, or the code did not
-follow it, must be refused. `bench.placement_scan_smoke` lets the tool link
-three placements of the build it runs in (0, 64 and 4096 bytes of padding)
+follow it, must be refused, and two paddings that give the same program
+must be told from two that do not (the same library address is not enough:
+the harness may have moved), and a scan whose placements differ while the
+library lies at one address in several of them must say so.
+`bench.placement_scan_smoke` lets the tool link
+three placements of the build it runs in (0, 512 and 4096 bytes of padding)
 and run each once, and then reads the addresses in the file the tool wrote:
 the entry of `orient2d` must lie somewhere else in each placement, 4096
 bytes further in the third, so that a tool whose rows are all the same
-placement fails whatever it says about itself (not on Windows; the smoke
-test needs a Makefile or Ninja generator). `bench.readme_chart`,
+placement fails whatever it says about itself. It then scans 0 and 4 bytes
+of padding: if the file says that the library did not move, the tool must
+have named the second padding as the program of the first and must not
+have run it; if it moved, both must have run (not on Windows; the smoke
+test needs a Makefile or Ninja generator). `bench.placement_functions_unit`
+(`tools/test_placement_functions.py`) gives `tools/placement_functions.py`
+made-up assembly, symbol tables and commands: the padding must stand in
+front of the directives of the function it moves, an inserted instruction in
+front of the one at its offset, and a placement in which a function that was
+to stay moved, or one that was to move did not, must be refused.
+`bench.placement_functions_smoke` lets that tool compile the library of the
+build it runs in to assembly, which must give the build's object byte for
+byte, put 0, 64 and 4096 bytes in front of `shewchuk_orient3d` and run each
+placement once, and then move that function alone; the test reads the
+addresses in the file the tool wrote. It then puts 0 and 4 bytes in front
+of the product of five limbs by ten: if the file says that the function
+did not move (it is aligned to 512 bytes with clang on arm64), the tool
+must have named the second padding as the program of the first; if it
+moved, it must not. Last, it runs every command of the tool that this page
+shows in a code block, with `--no-run`: each must make its placements on
+the build, so that a command which a change of the library has broken
+fails the test (three of them stopped once the two products were aligned,
+and the page went on showing them); the command with `--insert` is run
+where the compiler is a clang, and `bench.placement_functions_unit` checks
+on every leg that the tool has the options of these commands (a Release
+build without a sanitizer, of GCC or of clang for arm64; not on Windows; a
+Makefile or Ninja generator).
+`bench.readme_chart`,
 `bench.comparator_table`, `bench.hosted_table` and `bench.delaunay_table`
 check that the generated charts and tables agree with the committed result
 files. Nothing in CI judges performance; the
