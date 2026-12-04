@@ -1,0 +1,180 @@
+# TEMPORARY, for issue #7: finds out what the hosted runners have for the
+# portability legs. Not part of the pull request's final tree.
+name: Portability probe
+
+on:
+  push:
+    branches: [portability-legs-7]
+
+concurrency:
+  group: probe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  s390x:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sh tools/ci_apt_install.sh g++-s390x-linux-gnu qemu-user-static file
+          s390x-linux-gnu-g++ --version | head -1
+          ls /usr/bin | grep -i qemu || true
+          (qemu-s390x-static --version || qemu-s390x --version) | head -1
+          ls /proc/sys/fs/binfmt_misc/ || true
+          cat /proc/sys/fs/binfmt_misc/qemu-s390x || true
+          dpkg -l | grep -E 'qemu|binfmt' || true
+      - name: A program for the target
+        run: |
+          printf '#include <cstdio>\nint main() { unsigned x = 1; std::printf("first byte of the int 1: %%d\\n", *(unsigned char*)&x); }\n' > probe.cpp
+          s390x-linux-gnu-g++ -O2 probe.cpp -o probe
+          file probe
+          (qemu-s390x-static -L /usr/s390x-linux-gnu ./probe || qemu-s390x -L /usr/s390x-linux-gnu ./probe)
+          QEMU_LD_PREFIX=/usr/s390x-linux-gnu ./probe || echo "the kernel does not run it"
+          s390x-linux-gnu-g++ -dM -E -x c++ /dev/null | grep -E '__BYTE_ORDER__|__ORDER_|__SIZEOF_POINTER__|__SIZEOF_INT128__|__FLT_EVAL_METHOD|__FP_FAST_FMA|__s390|__ARCH__|__VX__|__LONG_DOUBLE|__GCC_IEC_559' | sort
+          s390x-linux-gnu-g++ -Q --help=target | grep -E 'march|mtune|mzarch|mhard|mvx' || true
+      - name: Configure
+        run: >
+          cmake -S . -B build
+          -DCMAKE_SYSTEM_NAME=Linux
+          -DCMAKE_SYSTEM_PROCESSOR=s390x
+          -DCMAKE_C_COMPILER=s390x-linux-gnu-gcc
+          -DCMAKE_CXX_COMPILER=s390x-linux-gnu-g++
+          "-DCMAKE_CROSSCOMPILING_EMULATOR=qemu-s390x-static;-L;/usr/s390x-linux-gnu"
+          -DCMAKE_BUILD_TYPE=Release
+          -DSHEWCHUK_BUILD_BENCH=OFF
+      - name: Build
+        run: cmake --build build -j 4
+      - name: Test
+        env:
+          QEMU_LD_PREFIX: /usr/s390x-linux-gnu
+        run: ctest --test-dir build --output-on-failure -j 4
+
+  armv7-native:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: The machine
+        run: |
+          uname -a
+          lscpu | head -25
+          grep -E 'CONFIG_COMPAT=|CONFIG_COMPAT_32|CONFIG_ARM64_4K|CONFIG_KUSER32' "/boot/config-$(uname -r)" || true
+      - name: Tools
+        run: |
+          sudo dpkg --add-architecture armhf
+          sh tools/ci_apt_install.sh g++-arm-linux-gnueabihf libc6:armhf libstdc++6:armhf libgmp-dev:armhf file
+          arm-linux-gnueabihf-g++ --version | head -1
+      - name: A program for the target
+        run: |
+          printf '#include <cstdio>\nint main() { unsigned x = 1; std::printf("first byte of the int 1: %%d, pointer %%d bytes\\n", *(unsigned char*)&x, (int)sizeof(void*)); }\n' > probe.cpp
+          arm-linux-gnueabihf-g++ -O2 -march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard probe.cpp -o probe
+          file probe
+          ./probe
+          arm-linux-gnueabihf-g++ -march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard -dM -E -x c++ /dev/null | grep -E '__BYTE_ORDER__|__SIZEOF_POINTER__|__SIZEOF_INT128__|__FLT_EVAL_METHOD|__FP_FAST_FMA|__ARM_FEATURE_FMA|__ARM_ARCH |__ARM_FP |__ARM_PCS_VFP|__ARM_NEON |__thumb|__arm__|__VFP_FP__|__SOFTFP__' | sort
+      - name: Configure
+        run: >
+          cmake -S . -B build
+          -DCMAKE_SYSTEM_NAME=Linux
+          -DCMAKE_SYSTEM_PROCESSOR=armv7l
+          -DCMAKE_C_COMPILER=arm-linux-gnueabihf-gcc
+          -DCMAKE_CXX_COMPILER=arm-linux-gnueabihf-g++
+          "-DCMAKE_C_FLAGS=-march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard"
+          "-DCMAKE_CXX_FLAGS=-march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard"
+          -DCMAKE_BUILD_TYPE=Release
+          -DSHEWCHUK_BUILD_BENCH=OFF
+          -DGMP_LIBRARY=/usr/lib/arm-linux-gnueabihf/libgmp.so
+          -DGMP_INCLUDE_DIR=/usr/include/arm-linux-gnueabihf
+      - name: Build
+        run: cmake --build build -j 4
+      - name: Test
+        run: ctest --test-dir build --output-on-failure -j 4
+
+  armv7-qemu:
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+      - name: Tools
+        run: |
+          sh tools/ci_apt_install.sh g++-arm-linux-gnueabihf qemu-user-static file
+          arm-linux-gnueabihf-g++ --version | head -1
+          (qemu-arm-static --version || qemu-arm --version) | head -1
+          cat /proc/sys/fs/binfmt_misc/qemu-arm || true
+      - name: A program for the target
+        run: |
+          printf '#include <cstdio>\nint main() { unsigned x = 1; std::printf("first byte of the int 1: %%d, pointer %%d bytes\\n", *(unsigned char*)&x, (int)sizeof(void*)); }\n' > probe.cpp
+          arm-linux-gnueabihf-g++ -O2 -march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard probe.cpp -o probe
+          file probe
+          (qemu-arm-static -L /usr/arm-linux-gnueabihf ./probe || qemu-arm -L /usr/arm-linux-gnueabihf ./probe)
+          QEMU_LD_PREFIX=/usr/arm-linux-gnueabihf ./probe || echo "the kernel does not run it"
+      - name: Configure
+        run: >
+          cmake -S . -B build
+          -DCMAKE_SYSTEM_NAME=Linux
+          -DCMAKE_SYSTEM_PROCESSOR=armv7l
+          -DCMAKE_C_COMPILER=arm-linux-gnueabihf-gcc
+          -DCMAKE_CXX_COMPILER=arm-linux-gnueabihf-g++
+          "-DCMAKE_C_FLAGS=-march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard"
+          "-DCMAKE_CXX_FLAGS=-march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard"
+          "-DCMAKE_CROSSCOMPILING_EMULATOR=qemu-arm-static;-L;/usr/arm-linux-gnueabihf"
+          -DCMAKE_BUILD_TYPE=Release
+          -DSHEWCHUK_BUILD_BENCH=OFF
+      - name: Build
+        run: cmake --build build -j 4
+      - name: Test
+        env:
+          QEMU_LD_PREFIX: /usr/arm-linux-gnueabihf
+        run: ctest --test-dir build --output-on-failure -j 4
+
+  wasm32-inventory:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: What the image has
+        run: |
+          cat /etc/os-release | head -4
+          for tool in node npm emcc em++ wasmtime wasmer wasmedge iwasm wasm-ld wasm-interp clang clang++ cmake ninja; do
+            printf '%s: ' "$tool"; command -v "$tool" || echo none
+          done
+          node --version
+          clang --version | head -1
+          cmake --version | head -1
+          ls /usr/lib | grep -i llvm || true
+          ls /usr/lib/llvm-*/bin | grep -i -E 'wasm|lld' || true
+          ls /usr/share | grep -i -E 'wasi|emscripten' || true
+      - name: What the distribution has
+        run: |
+          sudo apt-get update > /dev/null
+          for package in emscripten wasi-libc wasmtime wasmedge wabt binaryen lld wasm-component-ld libc++-dev-wasm32 libclang-rt-dev-wasm32 libc++-21-dev-wasm32 libclang-rt-21-dev-wasm32 libc++-20-dev-wasm32 libc++-19-dev-wasm32 libc++-18-dev-wasm32 lld-21 lld-20 lld-19 lld-18 nodejs; do
+            printf '%s: ' "$package"; apt-cache policy "$package" | grep Candidate || echo "not in the distribution"
+          done
+      - name: Emscripten from the distribution
+        run: |
+          sh tools/ci_apt_install.sh emscripten || exit 0
+          emcc --version | head -1
+          printf '#include <cstdio>\n#include <thread>\n#include <stdexcept>\nint main() { unsigned x = 1; int seen = 0; std::thread t([&] { seen = 1; }); t.join(); try { throw std::runtime_error("thrown"); } catch (const std::exception& e) { std::printf("caught: %%s\\n", e.what()); } std::printf("first byte of the int 1: %%d, pointer %%d bytes, thread ran: %%d\\n", *(unsigned char*)&x, (int)sizeof(void*), seen); }\n' > probe.cpp
+          em++ -O2 -pthread -sPROXY_TO_PTHREAD -sEXIT_RUNTIME=1 -fexceptions probe.cpp -o probe.js || exit 0
+          ls -l probe.*
+          file probe.wasm
+          node probe.js || node --experimental-wasm-threads probe.js || true
+          em++ -dM -E -x c++ /dev/null | grep -E '__BYTE_ORDER__|__SIZEOF_POINTER__|__SIZEOF_INT128__|__FLT_EVAL_METHOD|__FP_FAST_FMA|__wasm|__EMSCRIPTEN|__clang_version' | sort
+
+  clang-cl:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -T ClangCL
+      - name: Compiler
+        shell: bash
+        run: |
+          grep -E 'CMAKE_CXX_COMPILER:|CMAKE_C_COMPILER:|CMAKE_GENERATOR' build/CMakeCache.txt
+          grep -o "clang:-f[a-z=-]*\|fp:[a-z]*\|<FloatingPointModel>[A-Za-z]*\|<AdditionalOptions>[^<]*" build/src/shewchuk_predicates.vcxproj | sort | uniq -c
+      - name: Build
+        run: cmake --build build --config Release -j 4
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure -j 4
