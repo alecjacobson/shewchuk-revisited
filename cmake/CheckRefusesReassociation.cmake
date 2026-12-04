@@ -33,10 +33,16 @@
 #
 # Three lists of command lines (cmake/RefusalRows.cmake says how a row is
 # written and how it is run):
-#   refused    the compiler must stop at one of the library's guards;
+#   refused    the compiler must stop at one of the library's guards. One
+#              spelling is refused in front of the project's options as
+#              well: clang's -Xclang -mreassociate is an option of the
+#              compiler proper, which the driver's -fno-fast-math does not
+#              take back wherever it stands;
 #   controls   the same translation unit must compile: with the project's
-#              options alone, with each spelling IN FRONT of them (where a
-#              consumer's flags are in the project's build), with
+#              options alone, with each spelling that is an option of the
+#              driver IN FRONT of them (where a consumer's flags are in the
+#              project's build), also the other unsafe math optimizations
+#              that clang's error refuses behind them, with
 #              -fassociative-math alone (which no compiler acts on without
 #              the two options that go with it), and with a spelling given
 #              and taken back behind them;
@@ -125,6 +131,11 @@ set(controls
   "${trio} {strict}"
   "-funsafe-math-optimizations {strict}"
   "-ffast-math {strict}"
+  "-ffast-math -fno-finite-math-only {strict}"
+  # The other unsafe math optimizations, which clang's error refuses behind
+  # the project's options: in front of them they are undone like the rest.
+  "-fno-signed-zeros {strict}"
+  "-freciprocal-math {strict}"
   "{strict} -fassociative-math"
   "{strict} -funsafe-math-optimizations -fno-fast-math"
   "{system-header} {strict}")
@@ -133,20 +144,32 @@ set(reported
   "{strict} -freciprocal-math=>${either}"
   "{strict} -ffp-contract=fast=>${either}"
   "{strict} -ffp-contract=on=>${either}")
-# clang's own spellings, where the compiler takes them.
-foreach(options IN ITEMS "-ffp-model=fast" "-ffast-math -fhonor-nans -fhonor-infinities"
-    "-Xclang -mreassociate")
+# clang's own spellings, where the compiler takes them: refused behind the
+# project's options, and a control in front of them.
+foreach(options IN ITEMS "-ffp-model=fast" "-ffast-math -fhonor-nans -fhonor-infinities")
   separate_arguments(options_list NATIVE_COMMAND "${options}")
   shewchuk_refusal_takes(takes ${options_list})
   if(takes)
     list(APPEND refused "{strict} ${options}=>${either}")
+    list(APPEND controls "${options} {strict}")
   else()
     message(STATUS "this compiler does not take ${options}")
   endif()
 endforeach()
+# An option of the compiler proper: the driver's -fno-fast-math does not take
+# it back, so it is reassociation in front of the project's options too.
+shewchuk_refusal_takes(takes -Xclang -mreassociate)
+if(takes)
+  list(APPEND refused
+    "{strict} -Xclang -mreassociate=>${either}"
+    "-Xclang -mreassociate {strict}=>${either}")
+else()
+  message(STATUS "this compiler does not take -Xclang -mreassociate")
+endif()
 shewchuk_refusal_takes(takes -fapprox-func)
 if(takes)
   list(APPEND reported "{strict} -fapprox-func=>${either}")
+  list(APPEND controls "-fapprox-func {strict}")
 endif()
 
 if(has_macro)

@@ -19,8 +19,8 @@
 # Three lists of command lines (cmake/RefusalRows.cmake says how a row is
 # written and how it is run):
 #   refused    the compiler must stop at the library's guard. Also with the
-#              source read as a system header: an #error is not a warning,
-#              and is not lost there;
+#              source read as a system header and with -w: an #error is not
+#              a warning, and is not lost there;
 #   controls   the same translation unit must compile. With the project's
 #              options alone, and with the option IN FRONT of them, which is
 #              where a consumer's flags are in the project's build;
@@ -100,7 +100,10 @@ endif()
 set(refused
   "{strict} -ffinite-math-only=>${finite_error}"
   "-ffinite-math-only=>${finite_error}"
-  "{system-header} {strict} -ffinite-math-only=>${finite_error}")
+  # Not lost the two ways in which a diagnostic is lost: the refusal is an
+  # #error, and not a warning that something has made an error.
+  "{system-header} {strict} -ffinite-math-only=>${finite_error}"
+  "{strict} -ffinite-math-only -w=>${finite_error}")
 set(controls
   "{strict}"
   "-ffinite-math-only {strict}"
