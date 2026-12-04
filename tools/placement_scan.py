@@ -127,7 +127,7 @@ def parse_arguments():
                              "steps of a 64-byte line, or of the library's alignment where "
                              "that is more)")
     parser.add_argument("--where", default="library", choices=["library", "all"],
-                        help="what the padding moves (default: library)")
+                        help="what the padding stands in front of (default: library)")
     parser.add_argument("--impl", default="library", help="implementation (default: library)")
     parser.add_argument("--pred", default="orient2d",
                         help="comma-separated predicates, or `all` (default: orient2d)")
@@ -382,8 +382,8 @@ def stayed_note(placements, repeated, entry, name):
     that are different programs and have that function at one address
     differ in the code in front of it only: --where all with paddings
     smaller than the library's alignment, where the harness moves and the
-    library does not. A table of such a scan shows one address in every
-    row, and its header says that the padding moves both.
+    library does not. The table of such a scan shows one address in every
+    row.
     """
     distinct = [placement for placement in placements if placement["pad"] not in repeated]
     addresses = {entry(placement) for placement in distinct}
@@ -579,7 +579,7 @@ def main():
 
     # --- The table
     what = "the library's code" if options.where == "library" else "the harness and the library"
-    print(f"Build: `{os.path.basename(build_dir)}`; the padding moves {what}  ")
+    print(f"Build: `{os.path.basename(build_dir)}`; the padding stands in front of {what}  ")
     if context:
         metric, metric_label = benchlib.metric_of(context)
         print(f"Compiler: {context['c_compiler']}; implementation `{options.impl}`  ")

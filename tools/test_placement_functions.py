@@ -393,10 +393,12 @@ class Smoke(unittest.TestCase):
         status, output, _ = self.scan("--list")
         self.assertEqual(status, 0, "--list failed")
         # The product, by its symbol (the list has the readable name where
-        # there is a c++filt); a build that has no such function: any other.
+        # there is a c++filt). A build in which that selects no function, or
+        # more than one (a compiler's clones of it): any other function.
         product = "mul_out_of_lineILi5ELi10E"
-        has_product = product in output or "mul_out_of_line<5, 10>" in output
-        function = product if has_product else "shewchuk_orient3d"
+        listed = [line for line in output.splitlines()
+                  if product in line or "mul_out_of_line<5, 10>" in line]
+        function = product if len(listed) == 1 else "shewchuk_orient3d"
         status, output, result = self.scan(
             "--from", function, "--pads", "0,4", "--no-run", "--discard-binaries")
         self.assertEqual(status, 0, "the scan failed")
