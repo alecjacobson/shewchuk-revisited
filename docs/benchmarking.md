@@ -1462,11 +1462,13 @@ six `incircle` rows of the integer stage by 0.3% to 0.8% and
 `insphere/mix_grid` by about 0.5% (above), which the rule calls no
 difference in most runs and slower in some. (With Apple clang the code
 behind the second product moved within its line as well, by 36 bytes, and
-no row reads higher.) The new slots stay: a change of the code in front of
-an aligned product is taken up by its padding, or moves everything behind
-it by 512 bytes, so only a change of the product itself or of the code
-behind it moves that code within its line again. And one function
-aligned to 512 bytes makes the text of the whole
+no row reads higher in every run.) The new slots stay: a change of the
+code in front of an aligned product is taken up by its padding, or moves
+everything behind it by 512 bytes (with 0 to 960 bytes more in front of
+the integer stage, LLVM 22, `orient3dadapt()`, `incircleadapt()` and
+`wide_insphere()` stay 52 bytes behind a line), so only a change of the
+product itself or of the code behind it moves that code within its line
+again. And one function aligned to 512 bytes makes the text of the whole
 object aligned to 512 bytes, as the project builds it: with clang on arm64
 every function of the library now has the same address modulo 512 in every
 link, and a linker can put the library at 8 places in 4 KiB where it had 64.
