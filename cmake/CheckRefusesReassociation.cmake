@@ -23,7 +23,13 @@
 #           and a pop, so that it changes nothing where it is accepted. An
 #           error, not a warning: -w does not silence it, and it is not lost
 #           where the source is read as a system header. Two rows require
-#           both.
+#           both. Two more require the pragma spellings of the request, in
+#           a file that the command line includes in front of the source
+#           (a forced include): "clang fp reassociate(on)" and
+#           "float_control(precise, off)". And the pragma of the guard must
+#           set nothing: behind the guard, strict exception semantics are
+#           off as they were in front of it (the last check of this
+#           script).
 # The script asks the compiler which of the two it has, with a probe of its
 # own that does not read the source. A compiler that has neither (clang for
 # a target where it ignores that pragma) gets every row reported and none
@@ -171,6 +177,16 @@ if(takes)
   list(APPEND reported "{strict} -fapprox-func=>${either}")
   list(APPEND controls "-fapprox-func {strict}")
 endif()
+# The same request as a pragma, in a file that the command line includes in
+# front of the source: no option of the project takes that back. clang's
+# pragmas, so only where the pragma of the guard is how reassociation shows.
+if(has_pragma_error AND NOT has_macro)
+  foreach(pragma IN ITEMS "clang fp reassociate(on)" "float_control(precise, off)")
+    string(MAKE_C_IDENTIFIER "${pragma}" pragma_file)
+    file(WRITE "${WORK_DIR}/${pragma_file}.h" "#pragma ${pragma}\n")
+    list(APPEND refused "{strict} -include \"${WORK_DIR}/${pragma_file}.h\"=>${either}")
+  endforeach()
+endif()
 
 if(has_macro)
   message(STATUS "this compiler shows reassociation by the macro __ASSOCIATIVE_MATH__")
@@ -191,6 +207,58 @@ else()
 endif()
 
 shewchuk_refusal_rows(controls refused reported)
+
+# The pragma of the guard sets nothing. It asks for strict exception
+# semantics, between a push and a pop; without the pop they would stay on
+# for the rest of the translation unit, which compiles and is other object
+# code (with Apple clang 21 at -O3 the library's code grew by 1.5%, inside
+# the window of library.budgets). Clang refuses "float_control(precise,
+# off)" where they are on, so that pragma behind the lines of the guard
+# shows whether the guard left them on. Three files:
+#   the pragma alone           must compile, or the build's own flags ask for
+#                              those semantics and nothing can be shown;
+#   float_control(except, on)  must be refused: the probe sees what it is
+#   in front of it             there to see;
+#   the lines of the guard     must compile.
+#   in front of it
+if(has_pragma_error AND NOT has_macro)
+  set(except_error "'#pragma float_control(precise, off)' is illegal when except is enabled")
+  shewchuk_refusal_guard_lines(guard_lines)
+  set(state_probe "#pragma float_control(precise, off)\n")
+  file(WRITE "${WORK_DIR}/state_alone.cpp" "${state_probe}")
+  file(WRITE "${WORK_DIR}/state_left_on.cpp" "#pragma float_control(except, on)\n${state_probe}")
+  file(WRITE "${WORK_DIR}/state_behind_the_guard.cpp" "${guard_lines}\n${state_probe}")
+  foreach(state IN ITEMS state_alone state_left_on state_behind_the_guard)
+    execute_process(COMMAND "${CXX}" ${refusal_flags} ${refusal_strict} ${refusal_syntax_only}
+        "${WORK_DIR}/${state}.cpp"
+      OUTPUT_VARIABLE state_output ERROR_VARIABLE state_errors RESULT_VARIABLE ${state}_result)
+    set(${state}_output "${state_output}${state_errors}")
+    string(FIND "${${state}_output}" "${except_error}" ${state}_at_except)
+  endforeach()
+  if(NOT state_alone_result EQUAL 0)
+    message(STATUS "whether the guard leaves strict exception semantics on cannot be shown with "
+      "these flags (reported): they do not compile '#pragma float_control(precise, off)' alone")
+  elseif(state_left_on_result EQUAL 0 OR state_left_on_at_except EQUAL -1)
+    message(STATUS "DOES NOT SEE (control):          strict exception semantics left on")
+    message(SEND_ERROR
+      "'#pragma float_control(precise, off)' behind '#pragma float_control(except, on)' is not "
+      "refused with \"${except_error}\": the probe for what the guard leaves on sees nothing:\n"
+      "${state_left_on_output}")
+    math(EXPR REFUSAL_FAILURES "${REFUSAL_FAILURES} + 1")
+  elseif(NOT state_behind_the_guard_result EQUAL 0)
+    message(STATUS "LEFT ON:                         strict exception semantics, behind the guard")
+    message(SEND_ERROR
+      "the guard of ${SOURCE} does not leave the floating-point semantics as it found them: "
+      "behind its lines '#pragma float_control(precise, off)' does not compile, which it does "
+      "in front of them. Its pragma float_control(except, on) must stand between a push and a "
+      "pop, or the library is compiled under strict exception semantics:\n"
+      "${state_behind_the_guard_output}")
+    math(EXPR REFUSAL_FAILURES "${REFUSAL_FAILURES} + 1")
+  else()
+    message(STATUS "sets nothing, as it must:        the pragma of the guard (strict exception "
+      "semantics are off behind it)")
+  endif()
+endif()
 
 if(REFUSAL_FAILURES EQUAL 0)
   if(has_macro OR has_pragma_error)

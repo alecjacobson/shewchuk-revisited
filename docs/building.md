@@ -10,7 +10,15 @@ says which builds are tested, which are refused, and which are neither.
 
 Build the library with the project's own CMake files (`add_subdirectory` or
 `FetchContent`, then link `shewchuk::predicates`). The flags are private to
-the library: code that calls it may be compiled with any flags.
+the library: code that calls it may be compiled with any flags. Two things
+were measured that this sentence does not cover, and both are open: a flag
+that reaches the compilation of the library itself although the project's
+options come last (`-Xclang <option>` or `-include <file>` among flags that
+apply to every target, such as `CMAKE_CXX_FLAGS`:
+[Options behind the project's own](#options-behind-the-projects-own)), and a
+caller compiled with `-ffast-math` under thin link-time optimization, which
+can lose `SHEWCHUK_SIGN_NOT_FINITE`
+([exactness.md](exactness.md#the-two-return-value-contracts)).
 
 ## Supported, refused and unsupported build configurations
 
@@ -145,7 +153,22 @@ the tested ones compute.
   `/clang:-fno-honor-infinities` each stop it at an `#error` before it
   reaches the pragma, and so does `/clang:-ffp-contract=fast`: for a
   Windows target clang defines `_M_FP_FAST` under each of the first seven
-  and `_M_FP_CONTRACT` under the last.
+  and `_M_FP_CONTRACT` under the last. (`/clang:-ffinite-math-only` stops
+  at the `#error` for `__FINITE_MATH_ONLY__`, which the guard tests first.)
+- Clang with a GCC-style command line for a Windows target with the MSVC
+  environment (`clang++` on Windows), which the project takes for a
+  compiler of the first row of the table. Nothing was built for it. Its
+  macros are those of clang-cl: `_M_FP_FAST` under every option that
+  `-ffast-math` is made of, also under `-fno-honor-nans` or
+  `-fno-honor-infinities` alone, and `_M_FP_CONTRACT` under every
+  contraction mode but `-ffp-contract=off`, its default among them. So
+  there the `#error` for `_M_FP_FAST` stops what clang's error and clang's
+  diagnostic stop for other targets, and `-w` or a system header does not
+  lose it. `library.refuses_finite_math.windows_target` runs the rows of
+  `library.refuses_finite_math` for that target with every clang of the
+  CI, on the lines of the guard alone (they need no header of the
+  target); the rows of `library.refuses_reassociation` were run that way
+  once, by hand, with LLVM clang 22, and passed.
 - Optimization levels other than `-O0`, `-O2` and `-O3` (`-O1`, `-Os`,
   `-Og`, ...).
 - `-frounding-math`, GCC's `-ffloat-store` and clang's `-ffp-model=strict` in
@@ -198,8 +221,13 @@ for a build that is not the project's: the source compiled without the
 project's options, or with an option behind them
 ([Options behind the project's own](#options-behind-the-projects-own)). The
 project's own build never gets there, because its options come last and
-undo those flags (all but one given with clang's `-Xclang`, which the
-guard then refuses in the project's build too). The other three stop the
+undo those flags. All but one given with clang's `-Xclang`: the guard then
+refuses the project's build too, where it sees the option, and it does not
+see `-Xclang -menable-no-nans` or `-Xclang -menable-no-infs` if `-w` is
+among the same flags, because `-w` switches clang's diagnostic off
+(`clang++ -w -Xclang -menable-no-nans -fno-fast-math -ffp-contract=off
+-fsyntax-only src/predicates.cpp` compiles, with Apple clang 21 and LLVM
+clang 22). The other three stop the
 project's build as well: MSVC's
 `/fp:contract` is a switch of its own, which the project's `/fp:precise`
 behind it does not take back.
@@ -207,9 +235,9 @@ behind it does not take back.
 | What | Guard | Test |
 |---|---|---|
 | `-ffast-math`, `-Ofast` (GCC, clang) | `__FAST_MATH__` | `library.refuses_fast_math` |
-| MSVC `/fp:fast` | `_M_FP_FAST` (and `FLT_EVAL_METHOD`, which is -1 there) | `library.refuses_fast_math` |
+| MSVC `/fp:fast`; with clang for a Windows target with the MSVC environment, every option that `-ffast-math` is made of, given alone, but `-ffinite-math-only`, which the row for `__FINITE_MATH_ONLY__` stops first | `_M_FP_FAST` (and with MSVC `FLT_EVAL_METHOD`, which is -1 there) | `library.refuses_fast_math` (MSVC); `library.refuses_finite_math.windows_target` (clang, for its two options given alone) |
 | reassociation in a spelling that is not `__FAST_MATH__`, with GCC: `-fassociative-math -fno-signed-zeros -fno-trapping-math`, `-funsafe-math-optimizations`, `-ffast-math` with a part of it taken back (`-ffast-math -fno-finite-math-only`); and `-freciprocal-math`. The pragma `GCC optimize` with one of them, in a file in front of the source, is refused by GCC 16.2 and not by GCC 13.3, 14.2 and 15.2 ([Options behind the project's own](#options-behind-the-projects-own)) | `__ASSOCIATIVE_MATH__`, `__RECIPROCAL_MATH__` | `library.refuses_reassociation` |
-| the same with clang, which defines no macro for it (for an Arm target `__ARM_FP_FAST`, for some of the spellings); clang's `-ffp-model=fast` and the pragma `clang fp reassociate(on)` in a file in front of the source; and `-Xclang -mreassociate`, also in front of the project's options: it is an option of the compiler proper, which their `-fno-fast-math` does not take back wherever it stands. With clang also `-fno-signed-zeros`, `-freciprocal-math` and `-fapprox-func`, which change no sign and which this guard cannot tell from reassociation | an error of clang's: `#pragma float_control(except, on)` "is illegal when precise is disabled". The source has that pragma between a push and a pop, where it changes nothing if clang accepts it. An error and not a warning: `-w` does not silence it, and it is not lost where the source is read as a system header. Clang 18 and newer were tried; not for a target where clang ignores the pragma ([What the guards cannot see](#options-behind-the-projects-own)) | `library.refuses_reassociation` |
+| the same with clang, which defines no macro for it (for an Arm target `__ARM_FP_FAST`, for some of the spellings); clang's `-ffp-model=fast` and the pragma `clang fp reassociate(on)` in a file in front of the source; and `-Xclang -mreassociate`, also in front of the project's options: it is an option of the compiler proper, which their `-fno-fast-math` does not take back wherever it stands. With clang also `-fno-signed-zeros`, `-freciprocal-math` and `-fapprox-func`, which change no sign and which this guard cannot tell from reassociation | an error of clang's: `#pragma float_control(except, on)` "is illegal when precise is disabled". The source has that pragma between a push and a pop, where it changes nothing if clang accepts it (the test requires that strict exception semantics are off again behind the guard). An error and not a warning: `-w` does not silence it, and it is not lost where the source is read as a system header. Clang 18 and newer were tried; not for a target where clang ignores the pragma ([What the guards cannot see](#options-behind-the-projects-own)) | `library.refuses_reassociation` |
 | `-ffinite-math-only` (GCC, clang); clang's `-fno-honor-nans` together with `-fno-honor-infinities` | `__FINITE_MATH_ONLY__` is not 0 | `library.refuses_finite_math` |
 | clang's `-fno-honor-nans` alone, `-fno-honor-infinities` alone | no macro: clang's diagnostic `-Wnan-infinity-disabled`, which the source makes an error for two lines that test for a NaN and for an infinity (two names for an array type; no `static_assert`, which the mutation harness defines away in one of its builds). Clang 18 and newer. Lost in two ways, the option then unseen: `-w` on the command line silences it, and clang drops it where the source is read as a system header (included by another file through a directory given with `-isystem`), unless `-Wsystem-headers` is given | `library.refuses_finite_math` |
 | MSVC `/fp:contract` | `_M_FP_CONTRACT` | `library.refuses_fast_math` |
@@ -227,7 +255,17 @@ whose name clang prints in a note behind the error
 `SHEWCHUK_REFUSES_FNO_HONOR_NANS`, `SHEWCHUK_REFUSES_FNO_HONOR_INFINITIES`),
 also with `-fno-caret-diagnostics`, and ends in a comment that names the
 options and says what to do, which clang prints where it shows the source
-line. A tool that keeps only the first line of a diagnostic shows neither.
+line. A tool that keeps only the first line of a diagnostic shows neither,
+and neither does a build that preprocesses the source first and compiles
+it afterwards (a compiler cache, a distributed build): there clang prints
+its own message and the pragma or the declaration as the preprocessor
+left it, under the number of the line of `src/predicates.cpp` that has
+the comment. Each message advises to take the option away or to put
+`-fno-fast-math -ffp-contract=off` behind it. The second takes back an
+option of the driver; for an option given with `-Xclang` and for a pragma
+in a file included in front of the source, which the project's own
+options do not take back either, only the first helps, and the comments
+of clang's three lines say so.
 `-ffinite-math-only` with one half taken back (`-fhonor-nans` or
 `-fhonor-infinities` behind it) is reported under the name of the half that
 is left.
@@ -375,7 +413,8 @@ project's options and in front of them, with the same outcome in both
 places: `-mreassociate`, `-fno-signed-zeros`, `-freciprocal-math`,
 `-fapprox-func` and `-funsafe-math-optimizations` stop at clang's error
 for the `float_control` pragma or at `__ARM_FP_FAST`, `-menable-no-nans`
-and `-menable-no-infs` at clang's diagnostic, `-ffast-math` at
+and `-menable-no-infs` at clang's diagnostic (and so not with `-w` among
+the flags, [Refused](#refused)), `-ffast-math` at
 `__FAST_MATH__`. **`-ffp-contract=fast` and `=on` compile.** With
 `-Xclang -ffp-contract=fast` in front of the project's options the object
 code of the library is, byte for byte, the one of `-ffp-contract=fast`
@@ -400,7 +439,8 @@ options the object code is the project's again, and without the user's
 option it leaves the project's object code as it is (Apple clang 21, arm64
 and x86-64-v3). The project does not give that option: it would change
 the command line of every clang build, which wants the same evidence for
-each clang of the CI and for clang-cl.
+each clang of the CI and for clang-cl. Nothing was tried against a pragma
+in a forced include. Both are open.
 
 Seen and not refused: `-fno-signed-zeros` with GCC, which defines
 `__NO_SIGNED_ZEROS__` for it. A returned zero can have the other sign, and
@@ -504,8 +544,11 @@ compiler says so. Only the test suite, run on that build, would.
   [Options behind the project's own](#options-behind-the-projects-own). A
   caller compiled with `-ffast-math`
   and link-time optimization, with those flags on the link line too, is
-  supported and tested
+  supported, and tested for finite coordinates
   ([exactness.md](exactness.md#callers-flags-and-link-time-optimization));
+  for coordinates that are not finite one such caller was measured to
+  lose `SHEWCHUK_SIGN_NOT_FINITE`
+  ([exactness.md](exactness.md#the-two-return-value-contracts));
   back-end options are not tested. One was tried once, on macOS only:
   `-fp-contract=fast` to the LLVM back end through the system linker
   (`-Wl,-mllvm,-fp-contract=fast`, Apple clang 21 and LLVM clang 22, the

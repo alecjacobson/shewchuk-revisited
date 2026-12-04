@@ -6,6 +6,14 @@
 # and which set REFUSAL_CONSEQUENCE, the end of the sentence that says what a
 # build has lost when a required row compiles.
 #
+# GUARD_ONLY=ON is for a target that is not the build's, and whose headers
+# the machine need not have: FLAGS then name that target, and every row
+# compiles the lines of the source in front of its first #include, which are
+# its comment and its guard, in a file of their own. That shows what the
+# guard does for the target, and not that the source compiles for it. A
+# compiler that does not take FLAGS has no such target: REFUSAL_SKIPPED is
+# then ON, and the line that says so has been printed.
+#
 # A row is "<options>=><message>", or "<options>" for a control. In the
 # options
 #   {strict}          stands for the project's options, as the configuration
@@ -27,6 +35,9 @@
 #   shewchuk_refusal_takes(<out> <options>...)
 #                              whether the compiler takes these options, asked
 #                              with an empty file.
+#   shewchuk_refusal_guard_lines(<out>)
+#                              the lines of the source in front of its first
+#                              #include, as text.
 #   shewchuk_refusal_rows(<controls> <refused> <reported>)
 #                              runs the three lists and counts in
 #                              REFUSAL_FAILURES what a required row did not
@@ -64,21 +75,55 @@ macro(shewchuk_refusal_setup)
   # of clang's two options alone would not be refused if it did.)
   set(refusal_syntax_only -std=c++20 -fsyntax-only -Wno-error)
   set(SOURCE "${ROOT}/src/predicates.cpp")
+  set(refusal_source_dir "${ROOT}/src")
+
+  set(REFUSAL_SKIPPED OFF)
+  if(GUARD_ONLY)
+    shewchuk_refusal_takes(refusal_takes_flags)
+    if(NOT refusal_takes_flags)
+      set(REFUSAL_SKIPPED ON)
+      message(STATUS "SKIPPED: this compiler does not take '${FLAGS}', the flags of a target "
+        "that is not the build's")
+    endif()
+    shewchuk_refusal_guard_lines(refusal_guard_text)
+    set(refusal_source_dir "${WORK_DIR}/guard_only")
+    set(SOURCE "${refusal_source_dir}/predicates.cpp")
+    file(MAKE_DIRECTORY "${refusal_source_dir}")
+    file(WRITE "${SOURCE}" "${refusal_guard_text}\n")
+  endif()
 
   # The build's flags alone, without the project's options. A build whose own
   # flags are refused that way (-ffast-math in CMAKE_CXX_FLAGS) cannot show
   # which guard stops a row without the project's options: such a row is
   # then reported and not required.
   set(FLAGS_ALONE_REFUSED OFF)
-  shewchuk_refusal_try("=>")
-  if(NOT outcome STREQUAL "compiled")
-    set(FLAGS_ALONE_REFUSED ON)
-    string(REGEX MATCH "[^\r\n]*error[^\r\n]*" refusal_first_error "${compiler_output}")
-    message(STATUS "the build's flags alone, without the project's options, do not compile the "
-      "source (${refusal_first_error}): a row without the project's options cannot show which "
-      "guard stops it, and is reported and not required")
+  if(NOT REFUSAL_SKIPPED)
+    shewchuk_refusal_try("=>")
+    if(NOT outcome STREQUAL "compiled")
+      set(FLAGS_ALONE_REFUSED ON)
+      string(REGEX MATCH "[^\r\n]*error[^\r\n]*" refusal_first_error "${compiler_output}")
+      message(STATUS "the build's flags alone, without the project's options, do not compile the "
+        "source (${refusal_first_error}): a row without the project's options cannot show which "
+        "guard stops it, and is reported and not required")
+    endif()
   endif()
 endmacro()
+
+# The lines of the source in front of its first #include: its comment and
+# its guard.
+function(shewchuk_refusal_guard_lines out)
+  file(READ "${ROOT}/src/predicates.cpp" text)
+  string(FIND "${text}" "\n#include" end)
+  if(end EQUAL -1)
+    message(FATAL_ERROR "${ROOT}/src/predicates.cpp has no #include at the start of a line")
+  endif()
+  string(SUBSTRING "${text}" 0 ${end} text)
+  if(NOT text MATCHES "\n#error ")
+    message(FATAL_ERROR "${ROOT}/src/predicates.cpp has no #error directive in front of its "
+      "first #include: its guard is expected there")
+  endif()
+  set(${out} "${text}" PARENT_SCOPE)
+endfunction()
 
 function(shewchuk_refusal_takes out)
   execute_process(COMMAND "${CXX}" ${refusal_flags} ${ARGN} ${refusal_syntax_only}
@@ -101,13 +146,13 @@ function(shewchuk_refusal_try entry)
   separate_arguments(extra_list NATIVE_COMMAND "${extra}")
   set(command_line "")
   set(source "${SOURCE}")
-  set(include_source "-I${ROOT}/src")
+  set(include_source "-I${refusal_source_dir}")
   foreach(argument IN LISTS extra_list)
     if(argument STREQUAL "{strict}")
       list(APPEND command_line ${refusal_strict})
     elseif(argument STREQUAL "{system-header}")
       set(source "${refusal_wrapper}")
-      set(include_source -isystem "${ROOT}/src")
+      set(include_source -isystem "${refusal_source_dir}")
     else()
       list(APPEND command_line "${argument}")
     endif()

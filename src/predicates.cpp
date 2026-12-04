@@ -96,13 +96,24 @@
 //                              -funsafe-math-optimizations
 //     __ARM_FP_FAST            -funsafe-math-optimizations and clang's
 //                              -ffp-model=fast, for an Arm target only
-//     _M_FP_FAST,              MSVC's /fp:fast and /fp:contract
-//     _M_FP_CONTRACT
 //     __FINITE_MATH_ONLY__     -ffinite-math-only; clang's -fno-honor-nans
 //                              with -fno-honor-infinities. With it, every
 //                              one of those 5.3 million calls returned a
 //                              sign from the sign-returning form: -1 (clang),
 //                              +1 or 0 (GCC). Finite input: no difference.
+//     _M_FP_FAST,              MSVC's /fp:fast and /fp:contract. Clang has
+//     _M_FP_CONTRACT           the two macros as well, for a Windows target
+//                              with the MSVC environment (clang-cl, and
+//                              clang++ there): _M_FP_FAST under every
+//                              option that -ffast-math is made of, given
+//                              alone, and _M_FP_CONTRACT under every
+//                              contraction mode but off. For that target
+//                              the options of the two kinds of refusal
+//                              below are stopped by _M_FP_FAST, in front of
+//                              the lines that are there for them, and
+//                              nothing silences that. __FINITE_MATH_ONLY__
+//                              is tested first, so that -ffinite-math-only
+//                              is refused under its own name there too.
 //   Seen, by an error of clang's and not by a macro:
 //     reassociation with clang, in every spelling that was tried and that
 //     is not __FAST_MATH__: -fassociative-math -fno-signed-zeros
@@ -149,7 +160,10 @@
 //   option. Each line is written through a macro whose name clang prints in
 //   a note behind the error (SHEWCHUK_REFUSES_...), and ends in a comment
 //   that names the options and says what to do, which clang prints where it
-//   shows the source line.
+//   shows the source line. Where this file is preprocessed first and
+//   compiled afterwards (a compiler cache, a distributed build) clang shows
+//   neither the macro nor the comment: only its own message, with the number
+//   of the line of this file that has them.
 //   NOT seen: no macro, no error and no diagnostic. Only the test suite, run
 //   on that build, notices (the value hashes, library.no_fma).
 //     Contraction: -ffp-contract=fast and =on, and clang's
@@ -181,17 +195,17 @@
 #error "the predicates are not exact under fast-math style floating-point flags: -fassociative-math, -freciprocal-math or -funsafe-math-optimizations (__ASSOCIATIVE_MATH__ or __RECIPROCAL_MATH__ is defined). Take the option away from this file, or put -fno-fast-math -ffp-contract=off behind it"
 #elif defined(__ARM_FP_FAST)
 #error "the predicates are not exact under fast-math style floating-point flags: -funsafe-math-optimizations or -ffp-model=fast (__ARM_FP_FAST is defined). Take the option away from this file, or put -fno-fast-math -ffp-contract=off behind it"
-#elif defined(_M_FP_FAST)
-#error "the predicates are not exact under fast-math style floating-point flags: /fp:fast (_M_FP_FAST is defined). Compile this file with /fp:precise or /fp:strict"
 #elif defined(__FINITE_MATH_ONLY__) && (__FINITE_MATH_ONLY__ + 0) != 0
 #error "the predicates lose their contract for a NaN or infinite coordinate under -ffinite-math-only (__FINITE_MATH_ONLY__ is not 0). Take the option away from this file, or put -fno-fast-math -ffp-contract=off behind it"
+#elif defined(_M_FP_FAST)
+#error "the predicates are not exact under fast-math style floating-point flags: /fp:fast, or with clang for a Windows target one of the options that -ffast-math is made of, such as -fno-honor-nans, -fno-signed-zeros or -funsafe-math-optimizations (_M_FP_FAST is defined). Compile this file with /fp:precise or /fp:strict; with clang, take the option away from this file, or put -fno-fast-math -ffp-contract=off behind it"
 #elif defined(__clang__)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunknown-pragmas"
 #pragma clang diagnostic ignored "-Wignored-pragmas"
 #define SHEWCHUK_REFUSES_UNSAFE_MATH_OPTIMIZATIONS _Pragma("float_control(except, on)")
 #pragma float_control(push)
-SHEWCHUK_REFUSES_UNSAFE_MATH_OPTIMIZATIONS  // refused: reassociation or another of the unsafe math optimizations is on (-funsafe-math-optimizations, -ffp-model=fast, -fassociative-math with -fno-signed-zeros -fno-trapping-math, -fno-signed-zeros, -freciprocal-math, -fapprox-func, -ffast-math with a part of it taken back). Take the option away from this file, or put -fno-fast-math -ffp-contract=off behind it
+SHEWCHUK_REFUSES_UNSAFE_MATH_OPTIMIZATIONS  // refused: reassociation or another of the unsafe math optimizations is on (-funsafe-math-optimizations, -ffp-model=fast, -fassociative-math with -fno-signed-zeros -fno-trapping-math, -fno-signed-zeros, -freciprocal-math, -fapprox-func, -ffast-math with a part of it taken back). Take the option away from this file, or put -fno-fast-math -ffp-contract=off behind it. That takes back an option of the driver; one given with -Xclang, or a pragma in a file included in front of this one, has to be taken away
 #pragma float_control(pop)
 #undef SHEWCHUK_REFUSES_UNSAFE_MATH_OPTIMIZATIONS
 #if defined(__has_warning)
@@ -199,8 +213,8 @@ SHEWCHUK_REFUSES_UNSAFE_MATH_OPTIMIZATIONS  // refused: reassociation or another
 #pragma clang diagnostic error "-Wnan-infinity-disabled"
 #define SHEWCHUK_REFUSES_FNO_HONOR_NANS __builtin_isnan(__builtin_nan(""))
 #define SHEWCHUK_REFUSES_FNO_HONOR_INFINITIES __builtin_isinf(__builtin_inf())
-typedef char shewchuk_refuses_fno_honor_nans[SHEWCHUK_REFUSES_FNO_HONOR_NANS ? 1 : -1];  // refused: the compiler may assume that no value is a NaN (-fno-honor-nans, or -ffinite-math-only with -fhonor-infinities behind it). Take the option away from this file, or put -fno-fast-math behind it
-typedef char shewchuk_refuses_fno_honor_infinities[SHEWCHUK_REFUSES_FNO_HONOR_INFINITIES ? 1 : -1];  // refused: the compiler may assume that no value is an infinity (-fno-honor-infinities, or -ffinite-math-only with -fhonor-nans behind it). Take the option away from this file, or put -fno-fast-math behind it
+typedef char shewchuk_refuses_fno_honor_nans[SHEWCHUK_REFUSES_FNO_HONOR_NANS ? 1 : -1];  // refused: the compiler may assume that no value is a NaN (-fno-honor-nans, or -ffinite-math-only with -fhonor-infinities behind it). Take the option away from this file, or put -fno-fast-math behind it. That takes back an option of the driver; -Xclang -menable-no-nans, or a pragma in a file included in front of this one, has to be taken away
+typedef char shewchuk_refuses_fno_honor_infinities[SHEWCHUK_REFUSES_FNO_HONOR_INFINITIES ? 1 : -1];  // refused: the compiler may assume that no value is an infinity (-fno-honor-infinities, or -ffinite-math-only with -fhonor-nans behind it). Take the option away from this file, or put -fno-fast-math behind it. That takes back an option of the driver; -Xclang -menable-no-infs, or a pragma in a file included in front of this one, has to be taken away
 #undef SHEWCHUK_REFUSES_FNO_HONOR_NANS
 #undef SHEWCHUK_REFUSES_FNO_HONOR_INFINITIES
 #endif
@@ -208,7 +222,7 @@ typedef char shewchuk_refuses_fno_honor_infinities[SHEWCHUK_REFUSES_FNO_HONOR_IN
 #pragma clang diagnostic pop
 #endif
 #if defined(_M_FP_CONTRACT)
-#error "the predicates are not exact when the compiler may contract a*b+c: /fp:contract (_M_FP_CONTRACT is defined). Compile this file without it"
+#error "the predicates are not exact when the compiler may contract a*b+c: /fp:contract, or with clang for a Windows target every contraction mode but -ffp-contract=off, its default among them (_M_FP_CONTRACT is defined). Compile this file without /fp:contract; with clang, with -ffp-contract=off"
 #endif
 
 #include <cfloat>

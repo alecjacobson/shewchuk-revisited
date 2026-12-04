@@ -1,7 +1,8 @@
 # cmake -DCXX=<C++ compiler> -DFLAGS=<the build's C++ flags> -DSTRICT=<the project's options>
 #       -DKIND=<gnu|msvc|clang-cl> -DCOMPILER_ID=<CMake's id of the compiler>
 #       -DCOMPILER_VERSION=<its version> -DROOT=<project source dir>
-#       -DWORK_DIR=<scratch directory> [-DSYSROOT=<macOS SDK>] -P CheckRefusesFiniteMath.cmake
+#       -DWORK_DIR=<scratch directory> [-DSYSROOT=<macOS SDK>] [-DGUARD_ONLY=ON]
+#       -P CheckRefusesFiniteMath.cmake
 #
 # The library must refuse to compile when the compiler has been told that no
 # value is a NaN or an infinity (-ffinite-math-only; clang's -fno-honor-nans
@@ -38,6 +39,19 @@
 # the test fails if the probe does not find it there, so that "passed" on
 # such a compiler says that one option alone is refused.
 #
+# For a Windows target with the MSVC environment clang has one thing more:
+# it defines _M_FP_FAST under each of its two options (and under every other
+# option that -ffast-math is made of), and the guard has an #error for that
+# macro in front of the two lines of the diagnostic. So there one option
+# alone stops at that #error, also with -w and as a system header, and the
+# rows for one option alone take either message. -ffinite-math-only must
+# stop at its own message there as everywhere: the guard tests
+# __FINITE_MATH_ONLY__ in front of _M_FP_FAST. No leg of the CI builds for
+# that target with a GCC-style command line (clang++ on Windows), so a
+# second test runs this script for it with GUARD_ONLY=ON
+# (cmake/RefusalRows.cmake): on the lines of the guard alone, which need no
+# header of the target.
+#
 # What the other options of the fast-math family do in that place is not this
 # test's: cmake/CheckRefusesReassociation.cmake has reassociation, and the
 # scan of tests/build_flags measures all of them (docs/building.md).
@@ -52,6 +66,8 @@ set(finite_error "the predicates lose their contract for a NaN or infinite coord
 set(nan_error "use of NaN is undefined behavior due to the currently enabled floating-point options")
 set(infinity_error
   "use of infinity is undefined behavior due to the currently enabled floating-point options")
+# A part of the guard's #error for _M_FP_FAST, and of no other message.
+set(m_fp_fast_error "(_M_FP_FAST is defined)")
 set(REFUSAL_CONSEQUENCE
   "in such a build the library does not keep its contract for coordinates that are not finite")
 
@@ -64,6 +80,9 @@ if(NOT KIND STREQUAL "gnu")
 endif()
 
 shewchuk_refusal_setup()
+if(REFUSAL_SKIPPED)
+  return()
+endif()
 
 # What this compiler has. clang's two options: asked with an empty file.
 shewchuk_refusal_takes(has_honor_options -fno-honor-nans -fno-honor-infinities)
@@ -117,12 +136,14 @@ if(has_honor_options)
   list(APPEND controls
     "-fno-honor-nans -fno-honor-infinities {strict}"
     "{strict} -fno-honor-nans -fhonor-nans -fno-honor-infinities -fhonor-infinities")
+  # One option alone: clang's diagnostic, or for a Windows target the #error
+  # for _M_FP_FAST, which stands in front of it.
   set(single
-    "{strict} -fno-honor-nans=>${nan_error}"
-    "{strict} -fno-honor-infinities=>${infinity_error}"
+    "{strict} -fno-honor-nans=>${nan_error}||${m_fp_fast_error}"
+    "{strict} -fno-honor-infinities=>${infinity_error}||${m_fp_fast_error}"
     # __FINITE_MATH_ONLY__ is 0 again, and one of the two assumptions is left.
-    "{strict} -ffinite-math-only -fhonor-nans=>${infinity_error}"
-    "{strict} -ffinite-math-only -fhonor-infinities=>${nan_error}")
+    "{strict} -ffinite-math-only -fhonor-nans=>${infinity_error}||${m_fp_fast_error}"
+    "{strict} -ffinite-math-only -fhonor-infinities=>${nan_error}||${m_fp_fast_error}")
   if(has_diagnostic AND NOT silenced)
     message(STATUS "and the diagnostic -Wnan-infinity-disabled: each of the two is refused alone")
     list(APPEND refused ${single})
@@ -144,11 +165,12 @@ if(has_honor_options)
     endif()
   endif()
   # The two ways in which the diagnostic is lost where the compiler has it.
+  # (Not for a Windows target: an #error is not lost.)
   list(APPEND reported
-    "{strict} -fno-honor-nans -w=>${nan_error}"
-    "{strict} -fno-honor-infinities -w=>${infinity_error}"
-    "{system-header} {strict} -fno-honor-nans=>${nan_error}"
-    "{system-header} {strict} -fno-honor-infinities=>${infinity_error}")
+    "{strict} -fno-honor-nans -w=>${nan_error}||${m_fp_fast_error}"
+    "{strict} -fno-honor-infinities -w=>${infinity_error}||${m_fp_fast_error}"
+    "{system-header} {strict} -fno-honor-nans=>${nan_error}||${m_fp_fast_error}"
+    "{system-header} {strict} -fno-honor-infinities=>${infinity_error}||${m_fp_fast_error}")
 else()
   message(STATUS "this compiler has no -fno-honor-nans and -fno-honor-infinities")
 endif()

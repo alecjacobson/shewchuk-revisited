@@ -11,6 +11,12 @@
 #                                 options in front of the project's
 #                                 (cmake/CheckRefusesFiniteMath.cmake). In
 #                                 every build.
+#   library.refuses_finite_math.windows_target
+#                                 the same rows on the lines of the guard
+#                                 alone, for a Windows target with the MSVC
+#                                 environment, where clang defines
+#                                 _M_FP_FAST under these options. With a
+#                                 clang that has a GCC-style command line.
 #   library.refuses_reassociation the source refuses every spelling of the
 #                                 permission to reassociate that is not
 #                                 -ffast-math itself, behind the project's
@@ -47,6 +53,26 @@ shewchuk_add_test(library.refuses_finite_math
   "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/refuses_finite_math"
   -P "${PROJECT_SOURCE_DIR}/cmake/CheckRefusesFiniteMath.cmake")
 set_tests_properties(library.refuses_finite_math PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
+
+# The same rows for a target that no leg of the CI builds for with a GCC-style
+# command line: Windows with the MSVC environment (clang++ on Windows). There
+# clang defines _M_FP_FAST under each of these options, and the guard has an
+# #error for that macro: which message stops a row is not what it is for
+# every other target. Run on the lines of the guard alone (GUARD_ONLY,
+# cmake/RefusalRows.cmake), with the flag that names the target in place of
+# the build's flags, so it needs no header of that target. With a clang
+# only: no other compiler of the project takes that flag.
+if(SHEWCHUK_FP_COMPILER_KIND STREQUAL "gnu" AND CMAKE_CXX_COMPILER_ID MATCHES "^(Clang|AppleClang)$")
+  shewchuk_add_test(library.refuses_finite_math.windows_target
+    "${CMAKE_COMMAND}" "-DCXX=${CMAKE_CXX_COMPILER}" "-DFLAGS=--target=x86_64-pc-windows-msvc"
+    "-DSTRICT=${strict_text}" "-DKIND=${SHEWCHUK_FP_COMPILER_KIND}" -DGUARD_ONLY=ON
+    "-DCOMPILER_ID=${CMAKE_CXX_COMPILER_ID}" "-DCOMPILER_VERSION=${CMAKE_CXX_COMPILER_VERSION}"
+    "-DROOT=${PROJECT_SOURCE_DIR}"
+    "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/refuses_finite_math_windows_target"
+    -P "${PROJECT_SOURCE_DIR}/cmake/CheckRefusesFiniteMath.cmake")
+  set_tests_properties(library.refuses_finite_math.windows_target PROPERTIES
+    SKIP_REGULAR_EXPRESSION "SKIPPED:")
+endif()
 
 shewchuk_add_test(library.refuses_reassociation
   "${CMAKE_COMMAND}" "-DCXX=${CMAKE_CXX_COMPILER}" "-DFLAGS=${CMAKE_CXX_FLAGS}"
