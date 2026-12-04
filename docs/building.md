@@ -185,7 +185,7 @@ behind it does not take back.
 |---|---|---|
 | `-ffast-math`, `-Ofast` (GCC, clang) | `__FAST_MATH__` | `library.refuses_fast_math` |
 | MSVC `/fp:fast` | `_M_FP_FAST` (and `FLT_EVAL_METHOD`, which is -1 there) | `library.refuses_fast_math` |
-| reassociation in a spelling that is not `__FAST_MATH__`, with GCC: `-fassociative-math -fno-signed-zeros -fno-trapping-math`, `-funsafe-math-optimizations`, `-ffast-math` with a part of it taken back (`-ffast-math -fno-finite-math-only`), the pragma `GCC optimize` with one of them in a file in front of the source; and `-freciprocal-math` | `__ASSOCIATIVE_MATH__`, `__RECIPROCAL_MATH__` | `library.refuses_reassociation` |
+| reassociation in a spelling that is not `__FAST_MATH__`, with GCC: `-fassociative-math -fno-signed-zeros -fno-trapping-math`, `-funsafe-math-optimizations`, `-ffast-math` with a part of it taken back (`-ffast-math -fno-finite-math-only`); and `-freciprocal-math`. Not the pragma `GCC optimize` with one of them in a file in front of the source, unless the compiler is GCC 16 ([Options behind the project's own](#options-behind-the-projects-own)) | `__ASSOCIATIVE_MATH__`, `__RECIPROCAL_MATH__` | `library.refuses_reassociation` |
 | the same with clang, which defines no macro for it (for an Arm target `__ARM_FP_FAST`, for some of the spellings); clang's `-ffp-model=fast`, `-Xclang -mreassociate` and the pragma `clang fp reassociate(on)` in a file in front of the source. With clang also `-fno-signed-zeros`, `-freciprocal-math` and `-fapprox-func`, which change no sign and which this guard cannot tell from reassociation | an error of clang's: `#pragma float_control(except, on)` "is illegal when precise is disabled". The source has that pragma between a push and a pop, where it changes nothing if clang accepts it. An error and not a warning: `-w` does not silence it, and it is not lost where the source is read as a system header. Clang 18 and newer were tried; not for a target where clang ignores the pragma (32-bit Arm, WebAssembly) | `library.refuses_reassociation` |
 | `-ffinite-math-only` (GCC, clang); clang's `-fno-honor-nans` together with `-fno-honor-infinities` | `__FINITE_MATH_ONLY__` is not 0 | `library.refuses_finite_math` |
 | clang's `-fno-honor-nans` alone, `-fno-honor-infinities` alone | no macro: clang's diagnostic `-Wnan-infinity-disabled`, which the source makes an error for two lines that test for a NaN and for an infinity (two names for an array type; no `static_assert`, which the mutation harness defines away in one of its builds). Clang 18 and newer. Lost in two ways, the option then unseen: `-w` on the command line silences it, and clang drops it where the source is read as a system header (included by another file through a directory given with `-isystem`), unless `-Wsystem-headers` is given | `library.refuses_finite_math` |
@@ -238,8 +238,9 @@ is what the compilers do, measured (issue #119):
 - **the macros** that change (`-dM -E`; for MSVC the five `_M_FP_` macros)
   and whether the source stops at a guard;
 - **what the library then returns**, from one more build of it per option,
-  made from the source without its `#error` lines so that a refused option
-  is measured too: on the 920,000 cases of the quick corpus, on 229,924
+  made from the source without the lines of its guards that stop a
+  compiler, so that a refused option is measured too: on the 920,000
+  cases of the quick corpus, on 229,924
   finite cases at both ends of the format (a slice of the corpus rescaled,
   where the first filters overflow and underflow), and on 5,256,724 calls
   with one, several or all coordinates a NaN or an infinity. Compared with
@@ -261,23 +262,41 @@ bit patterns.
 | `-ffinite-math-only`; clang's `-fno-honor-nans -fno-honor-infinities` | `__FINITE_MATH_ONLY__` 1 | **refused** | finite input: the shipped library's results. Not finite: a NaN from the value-returning form, and from the sign-returning form **never `SHEWCHUK_SIGN_NOT_FINITE`**, on all 5,256,724 calls: -1 (every clang), +1 (GCC 13.3 and 16.2 for arm64), **0** (GCC 14.2 and 15.2 for x86-64) |
 | clang's `-fno-honor-nans` alone | none | **refused**, through clang's diagnostic | as the row above: -1 on all 5,256,724 calls |
 | clang's `-fno-honor-infinities` alone | none | **refused**, through clang's diagnostic | other object code, and no result differs |
-| `-fassociative-math -fno-signed-zeros -fno-trapping-math` | GCC: `__ASSOCIATIVE_MATH__`; clang: none | GCC: **refused**; clang: **compiles** | **wrong signs**: 66,345 of the 920,000 corpus cases (every clang), 67,194 (every GCC) |
-| `-funsafe-math-optimizations`; `-ffp-model=fast` of clang 21 and newer | GCC: `__ASSOCIATIVE_MATH__`, `__RECIPROCAL_MATH__`; clang for arm64: `__ARM_FP_FAST`; clang for x86-64: none (`-ffp-model=fast` there: only `__NO_MATH_ERRNO__`, as under `-fno-math-errno`) | GCC and clang for arm64: **refused**; clang for x86-64: **compiles** | **wrong signs**: 66,345 (clang 21.1, baseline x86-64) to 67,194 |
+| `-fassociative-math -fno-signed-zeros -fno-trapping-math` | GCC: `__ASSOCIATIVE_MATH__`; clang: none | **refused**: GCC by the macro, clang by its error for the `float_control` pragma | **wrong signs**: 66,345 of the 920,000 corpus cases (every clang), 67,194 (every GCC) |
+| `-funsafe-math-optimizations`; `-ffp-model=fast` of clang 21 and newer; `-ffast-math` with a part of it taken back (`-ffast-math -fno-finite-math-only`) | GCC: `__ASSOCIATIVE_MATH__`, `__RECIPROCAL_MATH__`; clang for arm64: `__ARM_FP_FAST`; clang for x86-64: none (`-ffp-model=fast` and the third there: only `__NO_MATH_ERRNO__`, as under `-fno-math-errno`) | **refused**: GCC and clang for arm64 by a macro, clang for x86-64 by its error | **wrong signs**: 66,345 (clang 21.1, baseline x86-64) to 67,194 |
+| clang's `-Xclang -mreassociate`: reassociation alone, which its driver switches on for `-fassociative-math` only together with the other two options | none | **refused**, by clang's error | 284 of the 920,000 values are not the shipped library's (Apple clang 21, LLVM clang 22) or 545 (clang 18.1 and 21.1); no wrong sign |
 | `-ffp-contract=fast` | none | **compiles** | with FMA, GCC: **wrong signs** for 34,293 of the 920,000 corpus cases (13.3, 14.2, 15.2, 16.2); clang 21.1 for x86-64-v3: **wrong signs** for 502; clang for arm64: 92,574 to 93,338 other values and no wrong sign. Without FMA: the same object code |
 | `-ffp-contract=on`; clang's `-ffp-model=precise`, which means it | none | compiles | with FMA: 71,397 other values (GCC 14.2, 15.2, 16.2) or 94,416 (clang), no wrong sign; GCC 13.3 reads `on` as `off` |
-| `-fno-signed-zeros` | GCC: `__NO_SIGNED_ZEROS__`; clang: none | compiles | 31 of the 920,000 values are a zero of the other sign; no sign changes (every compiler) |
-| `-freciprocal-math` | GCC: `__RECIPROCAL_MATH__`; clang: none | GCC: **refused**; clang: compiles | no result differs (the source has no division); clang: the same object code |
+| `-fno-signed-zeros` | GCC: `__NO_SIGNED_ZEROS__`; clang: none | GCC: compiles; clang: **refused**, by its error, which cannot tell the option from reassociation | 31 of the 920,000 values are a zero of the other sign; no sign changes (every compiler) |
+| `-freciprocal-math`; clang's `-fapprox-func` | GCC: `__RECIPROCAL_MATH__`; clang: none | **refused**: GCC by the macro, clang by its error | no result differs (the source has no division and calls no function of the math library); clang: the same object code |
 | `-fassociative-math` alone | none | compiles | the same object code: it takes effect only with the two options of the row further up |
 | `-frounding-math` (GCC and clang); `-fno-trapping-math`, `-fsignaling-nans`, `-ffloat-store` (GCC); `-ffp-model=strict`, `-ffp-exception-behavior=maytrap` and `=strict`, `-fdenormal-fp-math=preserve-sign` (clang) | GCC: `__ROUNDING_MATH__`, `__NO_TRAPPING_MATH__`, `__SUPPORT_SNAN__`; clang: none | compiles | other object code, and no result differs |
-| `-fno-math-errno`, `-fmath-errno`, `-fcx-limited-range`, `-fexcess-precision=fast` (GCC and clang); `-fno-trapping-math`, `-fapprox-func`, `-ffp-exception-behavior=ignore`, `-fdenormal-fp-math=positive-zero`, and `-ffloat-store` and `-fsignaling-nans`, which it ignores with a warning (clang) | `__NO_MATH_ERRNO__`, or none | compiles | the same object code |
+| `-fno-math-errno`, `-fmath-errno`, `-fcx-limited-range`, `-fexcess-precision=fast` (GCC and clang); `-fno-trapping-math`, `-ffp-exception-behavior=ignore`, `-fdenormal-fp-math=positive-zero`, and `-ffloat-store` and `-fsignaling-nans`, which it ignores with a warning (clang) | `__NO_MATH_ERRNO__`, or none | compiles | the same object code |
 | MSVC `/fp:fast` | `_M_FP_FAST` | **refused** | wrong signs for 47,963 of the 920,000 corpus cases (48,920 with `/arch:AVX2`), and -1 in place of `SHEWCHUK_SIGN_NOT_FINITE` on all 5,256,724 calls |
 | MSVC `/fp:contract` | `_M_FP_CONTRACT` | **refused** (the compiler itself refuses it next to `/fp:strict`) | with `/arch:AVX2`: wrong signs for 42,151 of the 920,000 corpus cases; without: no result differs |
 | MSVC `/fp:except`, `/fp:except-`, `/fp:strict` behind `/fp:precise`, `/fp:precise` behind `/fp:strict` | `_M_FP_EXCEPT`, `_M_FP_STRICT` | compiles | no result differs |
 
+The same requests have a second spelling, which needs no option: a pragma
+in a file that stands in front of the source. The scan has it as a file of
+one line that the command line includes first (`-include`), behind the
+project's options; a forced include or a file earlier in a unity build
+does the same. `-dM -E` does not show what a pragma does to the macros,
+because the preprocessor alone does not act on it.
+
+| Pragma in front of the source | The source | What the build without the guard returns |
+|---|---|---|
+| GCC: `GCC optimize("fp-contract=fast")` | **compiles** (13.3 to 16.2) | as `-ffp-contract=fast`: with FMA, **wrong signs** for 34,293 of the 920,000 corpus cases |
+| GCC: `GCC optimize("no-signed-zeros")` | compiles | as `-fno-signed-zeros`: 31 values are a zero of the other sign |
+| GCC: `GCC optimize` with `"finite-math-only"`, with `"associative-math", "no-signed-zeros", "no-trapping-math"`, with `"unsafe-math-optimizations"`, with `"fast-math"` | GCC 13.3, 14.2 and 15.2 (Linux): **compiles**, the `#error` that stops the option of that name does not stop the pragma. GCC 16.2 (macOS): **refused**, by that `#error` | as the option of that name: **wrong signs** for 67,194 (the second and the third) and for 67,230 to 68,594 (the fourth); never `SHEWCHUK_SIGN_NOT_FINITE` (the first and the fourth) |
+| GCC: `GCC optimize("Ofast")` | compiles | the same object code |
+| clang: `clang fp contract(fast)`; `STDC FP_CONTRACT ON` | **compiles** | as `-ffp-contract=fast` and `=on`: with FMA, 41,387 to 93,338 and 94,416 other values, and **wrong signs** for 502 under the first with clang 21.1 for x86-64-v3 |
+| clang: `clang fp reassociate(on)` | **refused**, by clang's error | as `-Xclang -mreassociate`: 284 or 545 other values, no wrong sign |
+| clang: `float_control(precise, off)` | **refused**, by clang's error, and by its diagnostic for a NaN and for an infinity | much as `-ffast-math`: wrong signs for 67,648 to 91,220, and no `SHEWCHUK_SIGN_NOT_FINITE` on any call |
+
 The object code of `src/fp_environment.cpp` is the same under every one of
-these options with GCC and clang: it has no floating-point operation, and
-it has no guard. (MSVC's objects are not compared: each carries the time
-and the place of its compilation.)
+these options and pragmas with GCC and clang: it has no floating-point
+operation, and it has no guard. (MSVC's objects are not compared: each
+carries the time and the place of its compilation.)
 
 **What the guards cannot see**, because the compiler shows it by no macro,
 no error and no diagnostic that the source could use:
@@ -288,6 +307,12 @@ no error and no diagnostic that the source could use:
   the pragmas `GCC optimize("fp-contract=fast")`, `clang fp contract(fast)`
   and `STDC FP_CONTRACT ON`. Wrong signs with GCC, and with clang for
   x86-64-v3.
+- With GCC 13.3, 14.2 and 15.2, the pragma `GCC optimize` in a file in
+  front of the source, with `"fast-math"`, `"unsafe-math-optimizations"`,
+  the three options of reassociation or `"finite-math-only"`: the source
+  compiles, although it refuses each of them as an option. Wrong signs
+  under the first three, and no `SHEWCHUK_SIGN_NOT_FINITE` under the first
+  and the last. GCC 16.2 refuses all four.
 - Reassociation with clang for a target where it ignores the pragma
   `float_control` (it says so in a warning; seen for 32-bit Arm and for
   WebAssembly with Apple clang 21 and LLVM clang 22, `-fsyntax-only`, and
@@ -315,7 +340,7 @@ on the corpus (the table); `library.no_fma` reads the object code for a
 fused multiply-add; `library.api`, `library.input_domain` and
 `fuzz.seed_corpus` require `SHEWCHUK_SIGN_NOT_FINITE`. So the test of the
 build exists, and what a foreign build system lacks is the build, not the
-test. Nothing in the library itself notices. Two things that could were
+test. Nothing in the library itself notices. Three things that could were
 looked at and are not in the library:
 
 - *Pragmas in the source*, so that the semantics do not depend on the
@@ -334,16 +359,29 @@ looked at and are not in the library:
   `float_control` pragma of the guard is of another kind: it sets nothing,
   between a push and a pop, and is there for the error that clang makes of
   it under reassociation. With it reassociation is refused, not undone.)
+- *For GCC, `#pragma GCC reset_options` at the top of the source*, which
+  takes back what an `optimize` pragma in front of it asked for. Measured
+  with GCC 16.2 for arm64 at `-O3`, on a copy of the source: without a
+  pragma in front, the object code is the project's; with
+  `optimize("fp-contract=fast")`, `("fast-math")`,
+  `("finite-math-only")` or the three options of reassociation in front,
+  it is the project's again (without the line, the first of them gives an
+  object with 1,019 fused multiply-adds). It takes back a pragma and not
+  an option of the command line, it would also take the pragma back for
+  the files behind the source in a unity build unless it stands between a
+  push and a pop, and GCC 13 to 15, where it matters most, were not
+  tried.
 - *A self-test when the library is loaded.* It would need a constructor in
   a library that has no initialization and no state, an answer to what a
   library does when the test fails, and inputs the compiler cannot fold;
   and it would be compiled under the very options it is to detect.
 
-To reproduce the table: `-DSHEWCHUK_FLAG_SCAN=ON` builds the library once
-more per option and registers the test `build.flag_scan`, which prints the
-table for the compiler at hand (`tests/build_flags`); the workflow
-`Flag scan` (`.github/workflows/flag-scan.yml`) runs it with the compilers
-above, three to four minutes each. The scan fails if the shipped library is
+To reproduce the tables: `-DSHEWCHUK_FLAG_SCAN=ON` builds the library once
+more per option and per pragma and registers the test `build.flag_scan`,
+which prints one table of both for the compiler at hand
+(`tests/build_flags`); the workflow `Flag scan`
+(`.github/workflows/flag-scan.yml`) runs it with the compilers above, two
+to five minutes each. The scan fails if the shipped library is
 not exact on its inputs, if the build with no option behind the project's
 does not return the shipped library's results, or if one of its two
 negative controls (the first two points exchanged; a NaN and

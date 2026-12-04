@@ -153,6 +153,12 @@
 //     contract(fast)" and "STDC FP_CONTRACT ON". Other values on a tenth of
 //     the corpus; wrong signs with GCC (34,293 of the 920,000) and with
 //     clang for x86-64 with FMA (502).
+//     With GCC 13.3, 14.2 and 15.2: the pragma "GCC optimize" in a file in
+//     front of this one, with "fast-math", "unsafe-math-optimizations", the
+//     three options of reassociation or "finite-math-only". The #error that
+//     stops the option of the same name does not stop the pragma there
+//     (GCC 16.2 does stop). Wrong signs, and under the first and the last
+//     the contract for coordinates that are not finite is lost.
 //     Reassociation with clang for a target where it ignores the
 //     float_control pragma.
 //   Seen and NOT refused: GCC's -fno-signed-zeros (__NO_SIGNED_ZEROS__),

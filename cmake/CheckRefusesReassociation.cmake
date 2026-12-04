@@ -173,8 +173,9 @@ if(REFUSAL_FAILURES EQUAL 0)
   if(has_macro OR has_pragma_error)
     message(STATUS "the library refuses to compile where the compiler may reassociate, as it "
       "must, and compiles where the project's options come last. NOT refused, in "
-      "${REFUSAL_UNDETECTED} rows above: what the compiler does not show (docs/building.md, "
-      "\"What the guards cannot see\")")
+      "${REFUSAL_UNDETECTED} rows above: contraction, which no compiler shows, and with GCC "
+      "-fno-signed-zeros, which changes no sign (docs/building.md, \"What the guards cannot "
+      "see\")")
   else()
     message(STATUS "the library compiles where the project's options come last. NOT refused "
       "with this compiler, in ${REFUSAL_UNDETECTED} rows above: reassociation, which it does "
