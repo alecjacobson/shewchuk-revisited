@@ -103,27 +103,60 @@
 //                              one of those 5.3 million calls returned a
 //                              sign from the sign-returning form: -1 (clang),
 //                              +1 or 0 (GCC). Finite input: no difference.
+//   Seen, by an error of clang's and not by a macro:
+//     reassociation with clang, in every spelling that is not __FAST_MATH__:
+//     -fassociative-math -fno-signed-zeros -fno-trapping-math; for x86-64,
+//     where clang defines nothing for them, also -funsafe-math-optimizations,
+//     -ffp-model=fast and -ffast-math with a part of it taken back
+//     (-ffast-math -fno-finite-math-only); clang's own -Xclang -mreassociate;
+//     the pragma "clang fp reassociate(on)" in a file in front of this one.
+//     Wrong signs (66,345 of the 920,000 with the three options). Clang
+//     makes "#pragma float_control(except, on)" an error where
+//     reassociation, -fno-signed-zeros, -freciprocal-math or -fapprox-func
+//     is in force ("is illegal when precise is disabled") and under no
+//     other option of the scan, so the lines below have that pragma between
+//     a push and a pop, where it changes nothing if it is accepted. An
+//     error and not a warning: -w does not silence it, and it is not lost
+//     where this file is read as a system header. It cannot tell the other
+//     three options from reassociation, so with clang they are refused too,
+//     although none of them changes a sign (-fno-signed-zeros: 31 of the
+//     920,000 values are a zero of the other sign; GCC shows it by
+//     __NO_SIGNED_ZEROS__, which is not refused). Clang 18 and newer were
+//     tried. Not for a target where clang ignores the pragma (32-bit Arm
+//     and WebAssembly, with clang 21 and 22): it says so in a warning,
+//     which is switched off below together with the warning for a pragma
+//     that a compiler does not know.
 //   Seen, by a diagnostic of clang's and not by a macro:
-//     clang's -fno-honor-nans alone (the same loss) and -fno-honor-infinities
-//     alone (no result changed). Clang defines nothing for them, and warns
-//     where a NaN or an infinity is tested for under them: the two lines
-//     below do that, with the warning made an error. They declare two names
-//     for an array type and nothing else; not static_asserts, which the
-//     mutation harness defines away in one of its builds. Clang 18 and
-//     newer; -w on the command line silences it. To get past either line,
-//     take the option away from this file or put -fno-fast-math behind it.
-//   NOT seen: no macro and no diagnostic. Only the test suite, run on that
-//   build, notices (the value hashes, library.no_fma).
-//     -ffp-contract=fast and =on, and clang's -ffp-model=precise, which is
-//     -ffp-contract=on: contraction. Other values on a tenth of the corpus;
-//     wrong signs with GCC (34,293 of the 920,000) and with clang for
-//     x86-64 with FMA (502).
-//     With clang: -fassociative-math -fno-signed-zeros -fno-trapping-math,
-//     and for x86-64 also -funsafe-math-optimizations and -ffp-model=fast:
-//     reassociation. Wrong signs (66,345 of the 920,000).
-//     With clang: -fno-signed-zeros (GCC defines __NO_SIGNED_ZEROS__, which
-//     is not refused either). 31 of the 920,000 values are a zero of the
-//     other sign; no sign changes.
+//     clang's -fno-honor-nans alone (the same loss as under
+//     __FINITE_MATH_ONLY__) and -fno-honor-infinities alone (no result
+//     changed). Clang defines nothing for them, and warns where a NaN or an
+//     infinity is tested for under them: the two typedef lines below do
+//     that, with the warning made an error. They declare two names for an
+//     array type and nothing else; not static_asserts, which the mutation
+//     harness defines away in one of its builds. Clang 18 and newer. A
+//     warning made an error is still a warning to clang, and it is lost in
+//     two ways, the option then unseen: -w on the command line silences it,
+//     and clang drops it where this file is read as a system header
+//     (included by another file through a directory given with -isystem; an
+//     amalgamation or a unity file can do that), unless -Wsystem-headers
+//     is given.
+//   The messages of these three refusals are clang's own, and name no
+//   option. Each line is written through a macro whose name clang prints in
+//   a note behind the error (SHEWCHUK_REFUSES_...), and ends in a comment
+//   that names the options and says what to do, which clang prints where it
+//   shows the source line.
+//   NOT seen: no macro, no error and no diagnostic. Only the test suite, run
+//   on that build, notices (the value hashes, library.no_fma).
+//     Contraction: -ffp-contract=fast and =on, and clang's
+//     -ffp-model=precise, which is -ffp-contract=on; in a file in front of
+//     this one, the pragmas "GCC optimize("fp-contract=fast")", "clang fp
+//     contract(fast)" and "STDC FP_CONTRACT ON". Other values on a tenth of
+//     the corpus; wrong signs with GCC (34,293 of the 920,000) and with
+//     clang for x86-64 with FMA (502).
+//     Reassociation with clang for a target where it ignores the
+//     float_control pragma.
+//   Seen and NOT refused: GCC's -fno-signed-zeros (__NO_SIGNED_ZEROS__),
+//   which changes no sign.
 //   The options that ask for stricter semantics or for nothing this file
 //   uses (-frounding-math, -fno-trapping-math, -fno-math-errno, ...) change
 //   no result.

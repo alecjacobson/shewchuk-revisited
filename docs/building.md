@@ -171,35 +171,54 @@ the tested ones compute.
 - A C compiler and a C++ compiler of different kinds (for example `cl` with
   `clang-cl`).
 
-**At compile time**, by `#error` and `static_assert` in `src/predicates.cpp`.
-The first four rows are for a build that is not the project's: the source
-compiled without the project's options, or with an option behind them
+**At compile time**, by `#error`, by two messages of clang's own and by
+`static_assert` in `src/predicates.cpp`. The first six rows are for a build
+that is not the project's: the source compiled without the project's
+options, or with an option behind them
 ([Options behind the project's own](#options-behind-the-projects-own)). The
 project's own build never gets there, because its options come last and
 undo those flags. The other three stop the project's build as well: MSVC's
 `/fp:contract` is a switch of its own, which the project's `/fp:precise`
-behind it does not take back. Each refusal names the option and says what
-to do about it.
+behind it does not take back.
 
 | What | Guard | Test |
 |---|---|---|
 | `-ffast-math`, `-Ofast` (GCC, clang) | `__FAST_MATH__` | `library.refuses_fast_math` |
 | MSVC `/fp:fast` | `_M_FP_FAST` (and `FLT_EVAL_METHOD`, which is -1 there) | `library.refuses_fast_math` |
+| reassociation in a spelling that is not `__FAST_MATH__`, with GCC: `-fassociative-math -fno-signed-zeros -fno-trapping-math`, `-funsafe-math-optimizations`, `-ffast-math` with a part of it taken back (`-ffast-math -fno-finite-math-only`), the pragma `GCC optimize` with one of them in a file in front of the source; and `-freciprocal-math` | `__ASSOCIATIVE_MATH__`, `__RECIPROCAL_MATH__` | `library.refuses_reassociation` |
+| the same with clang, which defines no macro for it (for an Arm target `__ARM_FP_FAST`, for some of the spellings); clang's `-ffp-model=fast`, `-Xclang -mreassociate` and the pragma `clang fp reassociate(on)` in a file in front of the source. With clang also `-fno-signed-zeros`, `-freciprocal-math` and `-fapprox-func`, which change no sign and which this guard cannot tell from reassociation | an error of clang's: `#pragma float_control(except, on)` "is illegal when precise is disabled". The source has that pragma between a push and a pop, where it changes nothing if clang accepts it. An error and not a warning: `-w` does not silence it, and it is not lost where the source is read as a system header. Clang 18 and newer were tried; not for a target where clang ignores the pragma (32-bit Arm, WebAssembly) | `library.refuses_reassociation` |
 | `-ffinite-math-only` (GCC, clang); clang's `-fno-honor-nans` together with `-fno-honor-infinities` | `__FINITE_MATH_ONLY__` is not 0 | `library.refuses_finite_math` |
-| clang's `-fno-honor-nans` alone, `-fno-honor-infinities` alone | no macro: clang's diagnostic `-Wnan-infinity-disabled`, which the source makes an error for two lines that test for a NaN and for an infinity (two names for an array type; no `static_assert`, which the mutation harness defines away in one of its builds). Clang 18 and newer; not with `-w` on the command line, which silences it | `library.refuses_finite_math` |
+| clang's `-fno-honor-nans` alone, `-fno-honor-infinities` alone | no macro: clang's diagnostic `-Wnan-infinity-disabled`, which the source makes an error for two lines that test for a NaN and for an infinity (two names for an array type; no `static_assert`, which the mutation harness defines away in one of its builds). Clang 18 and newer. Lost in two ways, the option then unseen: `-w` on the command line silences it, and clang drops it where the source is read as a system header (included by another file through a directory given with `-isystem`), unless `-Wsystem-headers` is given | `library.refuses_finite_math` |
 | MSVC `/fp:contract` | `_M_FP_CONTRACT` | `library.refuses_fast_math` |
 | x87 arithmetic: GCC with `-mfpmath=387`, which is its default for 32-bit x86 (`-m32`, also `-m32 -msse2`) unless `-mfpmath=sse` is given; clang's `-ffp-eval-method=double` and `=extended` | `FLT_EVAL_METHOD != 0` | `library.refuses_x87` (GCC on x86, with `-mfpmath=387`) |
 | a `double` that is not IEEE 754 binary64 | `FLT_RADIX`, `DBL_MANT_DIG` | none |
 
-The rest of the fast-math family is refused only where the compiler defines
-a macro for it. `library.refuses_fast_math` prints what happens for each of
-these flags with the compiler at hand, and does not fail on them:
+Each `#error` names the option and says what to do about it. The two
+refusals that are clang's own messages have a fixed text that names no
+option ("'#pragma float_control(except, on)' is illegal when precise is
+disabled", "use of NaN is undefined behavior due to the currently enabled
+floating-point options"). There the source line is written through a macro
+whose name clang prints in a note behind the error
+(`SHEWCHUK_REFUSES_UNSAFE_MATH_OPTIMIZATIONS`,
+`SHEWCHUK_REFUSES_FNO_HONOR_NANS`, `SHEWCHUK_REFUSES_FNO_HONOR_INFINITIES`),
+also with `-fno-caret-diagnostics`, and ends in a comment that names the
+options and says what to do, which clang prints where it shows the source
+line. A tool that keeps only the first line of a diagnostic shows neither.
+`-ffinite-math-only` with one half taken back (`-fhonor-nans` or
+`-fhonor-infinities` behind it) is reported under the name of the half that
+is left.
 
-| Flags, without the project's options | GCC 15, 16 | clang on arm64 (Apple 21, LLVM 22) | clang 21 on x86-64 |
+The rest of the fast-math family is refused only where the compiler shows
+it. `library.refuses_fast_math` prints what happens for each of these flags
+with the compiler at hand, without the project's options, and does not fail
+on them; `library.refuses_reassociation` requires the first two behind the
+project's options:
+
+| Flags, without the project's options | GCC 15, 16 | clang for arm64 (Apple 21, LLVM 22) | clang for x86-64 (Apple 21 and LLVM 22, asked for that target on the development machine) |
 |---|---|---|---|
-| `-funsafe-math-optimizations` | refused (`__ASSOCIATIVE_MATH__`) | refused (`__ARM_FP_FAST`, an arm macro) | **not refused** |
-| `-fassociative-math -fno-signed-zeros -fno-trapping-math` | refused (`__ASSOCIATIVE_MATH__`) | **not refused** | **not refused** |
-| `-freciprocal-math` | refused (`__RECIPROCAL_MATH__`) | **not refused** | **not refused** |
+| `-funsafe-math-optimizations` | refused (`__ASSOCIATIVE_MATH__`) | refused (`__ARM_FP_FAST`, an arm macro) | refused (clang's error) |
+| `-fassociative-math -fno-signed-zeros -fno-trapping-math` | refused (`__ASSOCIATIVE_MATH__`) | refused (clang's error) | refused (clang's error) |
+| `-freciprocal-math` | refused (`__RECIPROCAL_MATH__`) | refused (clang's error) | refused (clang's error) |
 | `-ffp-contract=fast` | **not refused** | **not refused** | **not refused** |
 
 GCC's `-fsingle-precision-constant` is refused, with or without the
@@ -260,18 +279,34 @@ these options with GCC and clang: it has no floating-point operation, and
 it has no guard. (MSVC's objects are not compared: each carries the time
 and the place of its compilation.)
 
-**What the guards cannot see**, because the compiler defines no macro and
-has no diagnostic for it:
+**What the guards cannot see**, because the compiler shows it by no macro,
+no error and no diagnostic that the source could use:
 
-- `-ffp-contract=fast` and `=on` (GCC and clang), and clang's
-  `-ffp-model=precise`: contraction. Wrong signs with GCC, and with clang
-  for x86-64-v3.
-- With clang: `-fassociative-math -fno-signed-zeros -fno-trapping-math`,
-  and for x86-64 also `-funsafe-math-optimizations` and `-ffp-model=fast`:
-  reassociation. Wrong signs.
-- With clang: `-fno-signed-zeros`. A returned zero can have the other sign.
-- With clang older than 18, and with `-w`: `-fno-honor-nans` and
-  `-fno-honor-infinities` given alone.
+- Contraction, in every spelling: `-ffp-contract=fast` and `=on` (GCC and
+  clang) and clang's `-ffp-model=precise`; and, in a file that stands in
+  front of the source (a forced include, a file earlier in a unity build),
+  the pragmas `GCC optimize("fp-contract=fast")`, `clang fp contract(fast)`
+  and `STDC FP_CONTRACT ON`. Wrong signs with GCC, and with clang for
+  x86-64-v3.
+- Reassociation with clang for a target where it ignores the pragma
+  `float_control` (it says so in a warning; seen for 32-bit Arm and for
+  WebAssembly with Apple clang 21 and LLVM clang 22, `-fsyntax-only`, and
+  nothing was built for such a target). Clang older than 18 was not tried.
+- With clang, `-fno-honor-nans` and `-fno-honor-infinities` given alone, in
+  three cases: a clang older than 18, which has not the diagnostic; `-w` on
+  the command line; and the source read as a system header, that is,
+  included by another file through a directory given with `-isystem`
+  (`printf '#include <predicates.cpp>\n' > unity.cpp` and
+  `clang++ -isystem src ... -fno-honor-nans -c unity.cpp` compiles without
+  a message; with `-Wsystem-headers` it is refused again). The `#error`s
+  and clang's error for reassociation are not lost in either of the last
+  two ways (`library.refuses_finite_math` and
+  `library.refuses_reassociation` require that).
+
+Seen and not refused: `-fno-signed-zeros` with GCC, which defines
+`__NO_SIGNED_ZEROS__` for it. A returned zero can have the other sign, and
+no sign changes. (Clang refuses it, because its error cannot tell it from
+reassociation.)
 
 Each of these builds fails the test suite, when the suite is run on it:
 `differential.library` compares every returned value with a recorded hash,
@@ -295,7 +330,10 @@ looked at and are not in the library:
   `-fno-honor-nans`. That would close a part of the list for one compiler
   family, and it changes how the exactness-critical translation unit is
   compiled with every clang, which needs the same evidence for each of
-  them. GCC and MSVC have pragmas of their own, which were not tried.
+  them. GCC and MSVC have pragmas of their own, which were not tried. (The
+  `float_control` pragma of the guard is of another kind: it sets nothing,
+  between a push and a pop, and is there for the error that clang makes of
+  it under reassociation. With it reassociation is refused, not undone.)
 - *A self-test when the library is loaded.* It would need a constructor in
   a library that has no initialization and no state, an answer to what a
   library does when the test fails, and inputs the compiler cannot fold;
@@ -341,17 +379,25 @@ compiler says so. Only the test suite, run on that build, would.
   `negative_control.default_flags` and `negative_control.fast_math` show
   wrong signs.
 - **Options that change code generation behind the project's options.**
-  A back-end option on the link line of a link-time-optimized program (for
-  example `-fp-contract=fast` to the LLVM back end through the linker), or a
-  compiler wrapper that appends flags. Which appended flags the source
+  A compiler wrapper that appends flags, a file with a pragma in front of
+  the source, or a back-end option on the link line of a
+  link-time-optimized program. Which appended flags and pragmas the source
   refuses, and what the others do to the results (wrong signs under
-  contraction and under reassociation), is measured in
+  contraction), is measured in
   [Options behind the project's own](#options-behind-the-projects-own). A
   caller compiled with `-ffast-math`
   and link-time optimization, with those flags on the link line too, is
   supported and tested
   ([exactness.md](exactness.md#callers-flags-and-link-time-optimization));
-  back-end options are not tested.
+  back-end options are not tested. One was tried once, on macOS only:
+  `-fp-contract=fast` to the LLVM back end through the system linker
+  (`-Wl,-mllvm,-fp-contract=fast`, Apple clang 21 and LLVM clang 22, the
+  library compiled with `-flto` and the project's options). The linker's
+  LTO library takes the option (it rejects one it does not know), the
+  object it generates for a program that calls every predicate has no
+  fused multiply-add (828 and 803 `fmul`), and 80,000 calls return what
+  they return without the option. So that example changes nothing there;
+  lld on Linux and other back-end options were not tried.
 - **A floating-point environment other than the default.** The guarantee
   needs rounding to nearest and gradual underflow at the time of the call.
   A thread that has selected another rounding mode, or flush-to-zero or

@@ -42,7 +42,7 @@ Every claim holds only if all of these do.
 | # | Assumption | What enforces or checks it |
 |---|---|---|
 | 1 | `double` is IEEE 754 binary64, and every `+ - *` is one correctly rounded operation in round-to-nearest, ties-to-even. The rounding mode is never changed by the caller. | `#error` / `static_assert` on the format and on `FLT_EVAL_METHOD`. The rounding mode is the caller's responsibility: the predicates neither check nor set it. A caller can check it with `shewchuk_fp_environment()`, which returns 0 only if the calling thread rounds to nearest ([The check](#the-check-shewchuk_fp_environment); `library.fp_environment_function.*`). What happens under the three directed modes is pinned by `library.fp_environment.round_*`. Required there: the integer stage stays exact, and the 1996 code returns wrong signs on the corpus slice. Printed, not required: the library's own wrong signs, which so far were all decided in stages Bx and D ([The floating-point environment](#the-floating-point-environment)). Fast-Expansion-Sum specifically needs ties-to-even (paper, section 2.4). |
-| 2 | Operations are evaluated as written: no contraction into fused multiply-add, no reassociation, no extended precision. | The translation unit is compiled with flags set by the project (`cmake/StrictFloatingPoint.cmake`), plus `#error` on fast-math macros. Checked after the build by `library.no_fma` (no fused multiply-add in the object code) and by the value hash. |
+| 2 | Operations are evaluated as written: no contraction into fused multiply-add, no reassociation, no extended precision. | The translation unit is compiled with flags set by the project (`cmake/StrictFloatingPoint.cmake`), plus `#error` on fast-math macros and, for clang, which shows reassociation by no macro, a pragma that it makes an error under reassociation ([building.md](building.md#refused); `library.refuses_fast_math`, `library.refuses_reassociation`). Checked after the build by `library.no_fma` (no fused multiply-add in the object code) and by the value hash. |
 | 3 | No intermediate result of a floating-point stage that decides a call overflows or underflows in a way that changes a value. The paper does not analyse overflow or underflow; it states that the four predicates neither overflow nor underflow for inputs whose exponents are in [-142, 201]. | **Enforced at run time**, see [Input domain](#input-domain): the first filter returns only under a guard that proves it, the later stages run only inside a proven exponent domain, and the integer stage decides everything else. |
 | 4 | Gradual underflow is on (no flush-to-zero, no denormals-are-zero mode), so that `x - y == 0` only if `x == y`. A difference of coordinates in the subnormal range is then exact. Such a difference can occur in a call that the first filter decides with its guard holding, and the guard's proof relies on it being exact (Lemma D of [proofs/input-domain.md](proofs/input-domain.md)); the stages behind the first filter run only inside the [floating-point domain](#input-domain), where no operation is rounded in the subnormal range, or, for stages B and C of `orient2d`, under the window of its first test. This assumption is also what keeps the first sign tests meaningful at the edge. | The caller's responsibility: the predicates neither check nor set it. A caller can check it with `shewchuk_fp_environment()`, which returns 0 only if neither mode is on, and which reports the flush-to-zero that the start-up code of a program linked with `-ffast-math` enables ([The check](#the-check-shewchuk_fp_environment); `library.fp_environment_function.*`). What happens with flush-to-zero and with denormals-are-zero is pinned by `library.fp_environment.flush_to_zero`, `.denormals_are_zero` and `.flush_to_zero_and_denormals_are_zero`: the integer stage stays exact; `orient2d` returns zero for nonzero determinants of subnormal size; and every predicate can return the opposite nonzero sign, from its first filter with the filter's guard holding, when one subnormal difference is a factor of the term that decides the sign. Six calls of these two kinds are fixed known-wrong cases of the test ([The floating-point environment](#the-floating-point-environment)). |
 | 5 | Inputs are finite. | Checked: no stage decides a call with a coordinate that is not finite, and such a call returns a NaN, or `SHEWCHUK_SIGN_NOT_FINITE` from the sign-returning form. The second needs a translation unit whose compiler has not been told that no value is a NaN ([The two return-value contracts](#the-two-return-value-contracts)): the source refuses to compile under `-ffinite-math-only` and its relatives where the compiler shows them (`library.refuses_finite_math`). |
@@ -770,19 +770,22 @@ every non-finite call of the input-domain test, by `library.input_domain`.
 something only to a compiler that has not been told that no value is a NaN.
 With `-ffinite-math-only`, or with clang's `-fno-honor-nans` alone, behind
 the project's options, where their `-fno-fast-math` does not undo it, a
-compiler may take a value that is neither positive nor zero for a negative
-one, and the three compilers of the development machine do: the
+compiler may take it that one of the comparisons holds, and which one is
+its choice. The three compilers of the development machine do: the
 value-returning functions still returned a NaN on every one of 5,256,724
 calls with a coordinate that is not finite, and the sign-returning functions
-returned -1 for it (Apple clang 21, LLVM clang 22) or +1 (GCC 16) on every
-one of them, never `SHEWCHUK_SIGN_NOT_FINITE`. Nothing changed for finite
+returned a sign for it on every one of them, never
+`SHEWCHUK_SIGN_NOT_FINITE`: -1 with Apple clang 21 and LLVM clang 22, +1
+with GCC 16 (and 0 with GCC 14.2 and 15.2 for x86-64, on hosted runners).
+Nothing changed for finite
 coordinates (1,149,924 calls: the quick corpus and a slice of it at both
 ends of the format, every double and every int the shipped library's). The
 project's build never has such an option behind its own. For a build that
 does, `src/predicates.cpp` refuses to compile where the compiler shows the
 option: by `__FINITE_MATH_ONLY__`, and for clang's two options given alone,
 which define no macro, by a diagnostic of clang's
-(`library.refuses_finite_math`).
+(`library.refuses_finite_math`). That diagnostic is lost under `-w` and
+where the source is read as a system header.
 [building.md](building.md#options-behind-the-projects-own) has what the
 guards see, what they cannot see, and what was measured for every option of
 that family.

@@ -10,10 +10,12 @@
 // as it is shipped?
 //
 // Each row of the scan is one more build of the library in this tree
-// (CMakeLists.txt in this directory): the source without its #error lines, so
-// that an option the guard refuses can be measured as well, the project's
-// options, and the options of the row behind them. Row 0 has no option: it is
-// the control. Every build is called on
+// (CMakeLists.txt in this directory): the source without the lines of its
+// guards that stop a compiler, so that an option the guard refuses can be
+// measured as well, the project's options, and the options of the row behind
+// them. A row can also be the other spelling a build has for such a request:
+// a pragma in a file that the command line includes in front of the source.
+// Row 0 has no option: it is the control. Every build is called on
 //
 //   corpus          every case of the quick tier (inside the range of the
 //                   1996 paper);
@@ -358,9 +360,10 @@ std::string cell(const std::string& text) {
 }
 
 // The macros that change, as code: a name like __FAST_MATH__ would otherwise
-// be read as emphasis, and lose its underscores.
+// be read as emphasis, and lose its underscores. What is not a list of
+// macros ("none", "not listed" and why) stays text.
 std::string macros_cell(const std::string& text) {
-  if (text.empty() || text == "none" || text == "not listed") return text;
+  if (text.empty() || text == "none" || text.rfind("not listed", 0) == 0) return cell(text);
   return "`" + cell(text) + "`";
 }
 
