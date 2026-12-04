@@ -17,7 +17,9 @@
 #              macro. What happens is printed and never fails the test: a row
 #              "NOT refused" is a configuration docs/building.md lists as
 #              unsupported and undetected.
-# Each entry is "<flags>=><part of the expected #error message>".
+# Each entry is "<flags>=><part of the expected #error message>"; where the
+# guard that stops the compiler depends on the compiler, the messages of
+# both, separated by "||".
 #
 # Prints a line starting with "SKIPPED:" and exits successfully for a kind of
 # compiler it has no flags for; the test that runs this script declares that
@@ -25,6 +27,7 @@
 
 set(fast_math_error "the predicates are not exact under fast-math style floating-point flags")
 set(contract_error "the predicates are not exact when the compiler may contract")
+set(float_control_error "'#pragma float_control(except, on)' is illegal when precise is disabled")
 
 if(KIND STREQUAL "gnu")
   # -Wno-error, behind every other flag: this test is about the #error, and a
@@ -39,10 +42,14 @@ if(KIND STREQUAL "gnu")
     "-ffast-math=>${fast_math_error}"
     "-Ofast=>${fast_math_error}"
     "-Werror -Ofast=>${fast_math_error}")
+  # The first three: GCC shows them by a macro; clang, which has none, by
+  # the error of the float_control pragma in the source
+  # (cmake/CheckRefusesReassociation.cmake requires that, behind the
+  # project's options).
   set(reported
-    "-funsafe-math-optimizations=>${fast_math_error}"
-    "-fassociative-math -fno-signed-zeros -fno-trapping-math=>${fast_math_error}"
-    "-freciprocal-math=>${fast_math_error}"
+    "-funsafe-math-optimizations=>${fast_math_error}||${float_control_error}"
+    "-fassociative-math -fno-signed-zeros -fno-trapping-math=>${fast_math_error}||${float_control_error}"
+    "-freciprocal-math=>${fast_math_error}||${float_control_error}"
     "-ffp-contract=fast=>${contract_error}")
 elseif(KIND STREQUAL "msvc")
   set(syntax_only /nologo /std:c++20 /Zs)
@@ -77,16 +84,22 @@ endif()
 set(SOURCE "${ROOT}/src/predicates.cpp")
 
 # Compiles the source with one more set of flags. Sets `outcome` to "refused"
-# (stopped at the expected #error), "compiled" or "failed" (stopped elsewhere).
+# (stopped at an expected message), "compiled" or "failed" (stopped elsewhere).
 function(try_flags entry)
   string(REGEX REPLACE "=>.*$" "" extra "${entry}")
   string(REGEX REPLACE "^.*=>" "" expected "${entry}")
+  string(REPLACE "||" ";" alternatives "${expected}")
   separate_arguments(extra_list NATIVE_COMMAND "${extra}")
   execute_process(
     COMMAND "${CXX}" ${flags} ${extra_list} ${syntax_only}
       "${include_flag}${ROOT}/include" "${include_flag}${ROOT}/src" "${SOURCE}"
     OUTPUT_VARIABLE output ERROR_VARIABLE errors RESULT_VARIABLE result)
-  string(FIND "${output}${errors}" "${expected}" position)
+  set(position -1)
+  foreach(alternative IN LISTS alternatives)
+    if(position EQUAL -1)
+      string(FIND "${output}${errors}" "${alternative}" position)
+    endif()
+  endforeach()
   if(result EQUAL 0)
     set(outcome compiled PARENT_SCOPE)
   elseif(position EQUAL -1)

@@ -1,0 +1,139 @@
+name: Flag scan
+
+# What the floating-point options of the fast-math family do to the library
+# when they stand BEHIND the project's own options on the command line of
+# src/predicates.cpp (docs/building.md, "Options behind the project's own";
+# tests/build_flags). For every option and every compiler of the CI: which
+# predefined macros change, whether the source refuses to compile, and, from
+# one more build of the library per option, whether it returns something else
+# than the shipped library on the quick corpus, on finite inputs at both ends
+# of the format and on inputs that are not finite.
+#   * started by hand;
+#   * on a pull request that changes the scan, the list of options or this
+#     file, so that the scan keeps working.
+# A measurement: a row never fails a job. A job fails if the shipped library
+# is not exact on the inputs of the scan, if the control (no option behind
+# the project's) does not return the shipped library's results, or if one of
+# the two negative controls of the scan is not seen. The table of each job is
+# its summary and its artifact.
+on:
+  pull_request:
+    paths:
+      - "tests/build_flags/**"
+      - "cmake/FloatingPointOptionFacts.cmake"
+      - ".github/workflows/flag-scan.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# The jobs read the repository and upload artifacts; nothing is written back.
+permissions:
+  contents: read
+
+jobs:
+  # The compilers of the legs of ci.yml (docs/building.md), and GCC 14, which
+  # no leg has. No GMP: the scan uses the project's own oracle.
+  unix:
+    name: scan, ${{ matrix.target.name }}
+    runs-on: ${{ matrix.target.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - {name: gcc x86-64, id: gcc-x86-64, os: ubuntu-latest, cc: gcc, cxx: g++, flags: "-march=x86-64"}
+          - {name: gcc x86-64-v3, id: gcc-x86-64-v3, os: ubuntu-latest, cc: gcc, cxx: g++, flags: "-march=x86-64-v3"}
+          - {name: clang x86-64, id: clang-x86-64, os: ubuntu-latest, cc: clang, cxx: clang++, flags: "-march=x86-64"}
+          - {name: clang x86-64-v3, id: clang-x86-64-v3, os: ubuntu-latest, cc: clang, cxx: clang++, flags: "-march=x86-64-v3"}
+          - {name: gcc 14 x86-64-v3, id: gcc-14-x86-64-v3, os: ubuntu-24.04, cc: gcc-14, cxx: g++-14, flags: "-march=x86-64-v3"}
+          - {name: gcc arm64, id: gcc-arm64, os: ubuntu-24.04-arm, cc: gcc, cxx: g++, flags: ""}
+          - {name: clang arm64, id: clang-arm64, os: ubuntu-24.04-arm, cc: clang, cxx: clang++, flags: ""}
+          - {name: apple-clang arm64, id: apple-clang-arm64, os: macos-latest, cc: clang, cxx: clang++, flags: ""}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compiler
+        run: ${{ matrix.target.cxx }} --version
+      # The configuration asks the compiler about every option (accepted or
+      # not, the predefined macros, the guards of the source) and prints it.
+      - name: Configure
+        run: >
+          cmake -S . -B build
+          -DCMAKE_C_COMPILER=${{ matrix.target.cc }}
+          -DCMAKE_CXX_COMPILER=${{ matrix.target.cxx }}
+          "-DCMAKE_C_FLAGS=${{ matrix.target.flags }}"
+          "-DCMAKE_CXX_FLAGS=${{ matrix.target.flags }}"
+          -DCMAKE_BUILD_TYPE=Release
+          -DSHEWCHUK_BUILD_BENCH=OFF
+          -DSHEWCHUK_FLAG_SCAN=ON
+      - name: Build the library once per option
+        run: cmake --build build -j 4 --target test_flag_scan
+      - name: Scan
+        run: ctest --test-dir build -R "^build[.]flag_scan$" --verbose
+      - name: The table
+        if: always()
+        run: |
+          {
+            echo "### ${{ matrix.target.name }}: $(${{ matrix.target.cxx }} --version | head -1), ${{ matrix.target.flags }}"
+            echo
+            cat build/tests/build_flags/scan/flag-scan.md
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the table
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flag-scan-${{ matrix.target.id }}
+          path: |
+            build/tests/build_flags/scan/flag-scan.md
+            build/tests/build_flags/scan/rows.tsv
+          if-no-files-found: warn
+
+  # MSVC, with the Ninja generator inside the developer environment: the scan
+  # asks the compiler at configure time, which needs the standard headers,
+  # and an option behind the project's must stay behind it on the command
+  # line (the Visual Studio generator keeps one floating-point model per
+  # project).
+  windows:
+    name: scan, msvc ${{ matrix.flags }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {flags: "/fp:precise", id: msvc-fp-precise}
+          - {flags: "/fp:strict", id: msvc-fp-strict}
+          - {flags: "/fp:precise /arch:AVX2", id: msvc-fp-precise-avx2}
+    env:
+      CFLAGS: ${{ matrix.flags }}
+      CXXFLAGS: ${{ matrix.flags }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure, build and scan
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"
+          call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          cl 2>&1 | findstr /c:"Version"
+          cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl -DSHEWCHUK_BUILD_BENCH=OFF -DSHEWCHUK_FLAG_SCAN=ON || exit /b 1
+          cmake --build build -j 4 --target test_flag_scan || exit /b 1
+          ctest --test-dir build -R "^build[.]flag_scan$" --verbose || exit /b 1
+      - name: The table
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### msvc ${{ matrix.flags }}"
+            echo
+            cat build/tests/build_flags/scan/flag-scan.md
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the table
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: flag-scan-${{ matrix.id }}
+          path: |
+            build/tests/build_flags/scan/flag-scan.md
+            build/tests/build_flags/scan/rows.tsv
+          if-no-files-found: warn
