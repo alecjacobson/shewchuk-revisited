@@ -104,12 +104,15 @@
 //                              sign from the sign-returning form: -1 (clang),
 //                              +1 or 0 (GCC). Finite input: no difference.
 //   Seen, by an error of clang's and not by a macro:
-//     reassociation with clang, in every spelling that is not __FAST_MATH__:
-//     -fassociative-math -fno-signed-zeros -fno-trapping-math; for x86-64,
-//     where clang defines nothing for them, also -funsafe-math-optimizations,
-//     -ffp-model=fast and -ffast-math with a part of it taken back
-//     (-ffast-math -fno-finite-math-only); clang's own -Xclang -mreassociate;
-//     the pragma "clang fp reassociate(on)" in a file in front of this one.
+//     reassociation with clang, in every spelling that was tried and that
+//     is not __FAST_MATH__: -fassociative-math -fno-signed-zeros
+//     -fno-trapping-math; for x86-64, where clang defines nothing for them,
+//     also -funsafe-math-optimizations, -ffp-model=fast and -ffast-math with
+//     a part of it taken back (-ffast-math -fno-finite-math-only); the
+//     pragma "clang fp reassociate(on)" in a file in front of this one; and
+//     -Xclang -mreassociate, an option of the compiler proper, which the
+//     -fno-fast-math of the project's options does not take back wherever
+//     it stands, so that it is refused in front of them too.
 //     Wrong signs (66,345 of the 920,000 with the three options). Clang
 //     makes "#pragma float_control(except, on)" an error where
 //     reassociation, -fno-signed-zeros, -freciprocal-math or -fapprox-func
@@ -122,10 +125,12 @@
 //     although none of them changes a sign (-fno-signed-zeros: 31 of the
 //     920,000 values are a zero of the other sign; GCC shows it by
 //     __NO_SIGNED_ZEROS__, which is not refused). Clang 18 and newer were
-//     tried. Not for a target where clang ignores the pragma (32-bit Arm
-//     and WebAssembly, with clang 21 and 22): it says so in a warning,
-//     which is switched off below together with the warning for a pragma
-//     that a compiler does not know.
+//     tried. Not for a target where clang ignores the pragma: it says so in
+//     a warning, which is switched off below together with the warning for
+//     a pragma that a compiler does not know. Apple clang 21 and LLVM
+//     clang 22, given the lines of the guard alone, have the error for x86,
+//     arm64, RISC-V, PowerPC and SystemZ, and ignore the pragma for 32-bit
+//     Arm, WebAssembly, MIPS, LoongArch and SPARC.
 //   Seen, by a diagnostic of clang's and not by a macro:
 //     clang's -fno-honor-nans alone (the same loss as under
 //     __FINITE_MATH_ONLY__) and -fno-honor-infinities alone (no result
@@ -150,9 +155,12 @@
 //     Contraction: -ffp-contract=fast and =on, and clang's
 //     -ffp-model=precise, which is -ffp-contract=on; in a file in front of
 //     this one, the pragmas "GCC optimize("fp-contract=fast")", "clang fp
-//     contract(fast)" and "STDC FP_CONTRACT ON". Other values on a tenth of
-//     the corpus; wrong signs with GCC (34,293 of the 920,000) and with
-//     clang for x86-64 with FMA (502).
+//     contract(fast)" and "STDC FP_CONTRACT ON"; and clang's
+//     -Xclang -ffp-contract=fast, which like every option of its compiler
+//     proper is not undone in front of the project's options either. Where
+//     the target has a fused multiply-add: other values for 41,387 to
+//     140,490 of the 920,000 cases, and wrong signs with GCC (34,293) and
+//     with clang for x86-64 (502).
 //     With GCC 13.3, 14.2 and 15.2: the pragma "GCC optimize" in a file in
 //     front of this one, with "fast-math", "unsafe-math-optimizations", the
 //     three options of reassociation or "finite-math-only". The guard that

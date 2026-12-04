@@ -777,15 +777,14 @@ calls with a coordinate that is not finite, and the sign-returning functions
 returned a sign for it on every one of them, never
 `SHEWCHUK_SIGN_NOT_FINITE`: -1 with Apple clang 21 and LLVM clang 22, +1
 with GCC 16 (and 0 with GCC 14.2 and 15.2 for x86-64, on hosted runners).
-Nothing changed for finite
-coordinates (1,149,924 calls: the quick corpus and a slice of it at both
-ends of the format, every double and every int the shipped library's). The
-project's build never has such an option behind its own. For a build that
-does, `src/predicates.cpp` refuses to compile where the compiler shows the
-option: by `__FINITE_MATH_ONLY__`, and for clang's two options given alone,
-which define no macro, by a diagnostic of clang's
-(`library.refuses_finite_math`). That diagnostic is lost under `-w` and
-where the source is read as a system header.
+Nothing changed for finite coordinates (1,149,924 calls: the quick corpus
+and a slice of it at both ends of the format, every double and every int
+the shipped library's). The project's build never has such an option
+behind its own. For a build that does, `src/predicates.cpp` refuses to
+compile where the compiler shows the option: by `__FINITE_MATH_ONLY__`,
+and for clang's two options given alone, which define no macro, by a
+diagnostic of clang's (`library.refuses_finite_math`). That diagnostic is
+lost under `-w` and where the source is read as a system header.
 [building.md](building.md#options-behind-the-projects-own) has what the
 guards see, what they cannot see, and what was measured for every option of
 that family.
