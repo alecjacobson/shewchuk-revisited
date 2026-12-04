@@ -363,18 +363,157 @@ link line. This rests on how the compilers record floating-point semantics,
 not on anything the library does:
 
 - GCC stores the optimization options of each function in its link-time
-  representation and compiles each function with its own.
+  representation and compiles each function with its own. That covers a
+  function of the library for as long as it stays a function: a copy that
+  GCC inlines into a function of the caller is compiled as a part of that
+  function ("GCC goes wrong in another shape of caller" and "a
+  value-returning function that GCC inlines", below).
 - clang records the permission to contract or reassociate on each
   floating-point instruction, so library code that is inlined into a
   fast-math caller keeps its strict semantics.
 
-Observed on arm64 with GCC 16, LLVM 22 and Apple clang (thin and full LTO):
-clang inlines `shewchuk_orient2d` into the fast-math caller, GCC keeps every
-library function out of line, and in both cases the linked executable has no
-fused multiply-add in any code that came from the library.
+Observed on arm64 with GCC 16, LLVM 22 and Apple clang (thin and full LTO),
+in the caller of the test named below: clang inlines `shewchuk_orient2d`
+into the fast-math caller, GCC keeps every library function out of line, and
+in both cases the linked executable has no fused multiply-add in any code
+that came from the library.
+
+**That is true of the arithmetic and was not true of a comparison with a
+NaN.** What clang records per instruction is the permission to contract and
+to reassociate. That no value is a NaN it also records per function and per
+declaration: in a translation unit compiled with `-ffast-math`, Apple clang
+21 and LLVM 22 declare every function that returns a double as never
+returning a NaN or an infinity (`declare nofpclass(nan inf) double
+@shewchuk_orient3d(...)`, read in the LLVM IR of `tests/lto_caller.cpp`),
+the library's four among them. The value-returning functions return a NaN
+for a coordinate that is not finite, and the sign-returning ones test for
+it. With link-time optimization (`-flto=thin`), Apple clang 21 inlined
+`shewchuk_orient3d_sign()`, `shewchuk_incircle_sign()` and
+`shewchuk_insphere_sign()` of `main` into a caller compiled with
+`-O3 -ffast-math`, and in that copy the comparison that tells a NaN was
+gone (`fcmp d0, #0.0; csel w9, w9, wzr, mi; csel w0, w8, w9, gt`: a NaN
+gives 0). Through such a caller **42,813 of 57,500 calls with a NaN or
+infinite coordinate returned 0, "degenerate", and not
+`SHEWCHUK_SIGN_NOT_FINITE`**: every call of the three functions that were
+inlined, and none of `shewchuk_orient2d_sign()`, which was not. The signs
+for finite coordinates were exact in the same program (920,000 cases).
+LLVM 22 inlined the same three functions and kept the comparison. (GCC 16
+answered right through that caller, and wrong through a caller of another
+shape: below.) That was the conversion as a chain of comparisons, which it
+was until issue #107.
+
+**With the conversion as it is now, the same build goes wrong in another
+place.** With the four functions inlinable, Apple clang 21 inlines the same
+three into such a caller. The int that the copy computes is right, also for
+a NaN: it is made by the five instructions of the library's own function
+(`fcmp d0, #0.0; csetm w8, mi; mov w9, #0x2; csinc w9, w9, wzr, le;
+csel w0, w9, w8, hi`), and a caller that only hands the int on, to code
+that is compiled without such flags, loses nothing: 0 of 57,500 such calls
+returned a wrong int. What is lost is the caller's own question. Under its
+declaration of the predicate a value that is not `<= 0` is positive, so the
+conversion can give -1, 0 and +1 and nothing else, and
+`shewchuk_orient3d_sign(...) == SHEWCHUK_SIGN_NOT_FINITE` is false at
+compile time: a function of the caller that returns that comparison was
+compiled to a call of `shewchuk_orient3d()` followed by `mov w0, #0x0`. For
+**42,813 of 57,500 calls with a NaN or infinite coordinate the caller was
+told that the int is not `SHEWCHUK_SIGN_NOT_FINITE`**: again every call of
+the three functions that were inlined, and none of
+`shewchuk_orient2d_sign()`. Found in the review of pull request #114, which
+had called the attribute a precaution, and reproduced with a caller of a
+few lines. What it takes with clang:
+
+- clang 21 and `-flto=thin`: Apple clang 21 on arm64 macOS, and clang
+  21.1.8 on x86-64 Linux, where the same test counted the same 42,813 calls
+  (the hosted run of the mutant `sign.inlinable`,
+  [mutation.md](mutation.md); the object code of that build was not read).
+  With full `-flto` Apple clang 21 kept the comparison. LLVM 22 with
+  `-flto=thin` inlined the three functions as well and kept it
+  (`fcmp d0, d0; cset w0, vs`); LLVM 22 with full `-flto` gave the right
+  answers too;
+- a caller compiled with `-ffast-math` (at `-O1`, `-O2`, `-O3` or `-Os`),
+  with `-Ofast`, or with `-O3` and `-ffinite-math-only` or
+  `-fno-honor-nans` alone. With `-O3 -fno-honor-infinities` alone, and with
+  `-O3` and none of them, the comparison stayed;
+- a caller's file that also uses the value-returning function of the same
+  predicate somewhere: the declaration that says "no NaN" is written for a
+  function the file uses, and in a file that calls only the sign-returning
+  functions the comparison stayed;
+- the comparison in a function that calls one predicate, through the C
+  interface or through the C++ wrappers alike. In one function with a
+  `switch` over the four predicates the same compiler kept all four
+  comparisons.
+
+**GCC goes wrong in another shape of caller.** GCC compiles a function with
+one set of floating-point options. A copy of a library function that it
+inlines into a function of the caller is a part of that function, and which
+options the copy is compiled with depends on what else the function does.
+Found in a later review of the same pull request, whose documents had said
+that GCC keeps the comparison. What it takes with GCC is the third row of
+this table, measured with GCC 16.2 on arm64 macOS and `-flto`, the four
+functions inlinable and the conversion as it is. (The library of `main`,
+whose conversion is the chain, was tried with `-O3 -ffast-math` and with
+`-O3`, and answered as the table says.) The caller's function asks whether
+the int is `SHEWCHUK_SIGN_NOT_FINITE`, or hands the int on:
+
+| the caller's function | the caller's flags | what GCC makes of the call | for a NaN or infinite coordinate |
+|---|---|---|---|
+| computes with no double of its own | `-ffast-math` at `-O1`, `-O2`, `-O3` or `-Os`; `-Ofast`; `-O3 -ffinite-math-only`; `-O3` | a copy at `-O2` and `-O3`, a call at `-O1` and `-Os` | right |
+| counts its calls in a double | the same | a call | right |
+| counts its calls in a double and is marked `__attribute__((flatten))` | `-ffast-math` at `-O1`, `-O2`, `-O3` or `-Os`; `-Ofast`; `-O3 -ffinite-math-only` | a copy, compiled under the caller's promise that no value is a NaN | **wrong for each of the four predicates: the question is answered "no", and the int that is handed on is not `SHEWCHUK_SIGN_NOT_FINITE`**. 300 of 300 calls per predicate, and 57,500 of 57,500 calls of the test below |
+| the same | `-O3` | a copy | right |
+| is marked `flatten` and computes with no double of its own | all of the above | a copy | right |
+
+Whether a copy is contracted is the caller's option in every row. A copy
+can have the first filter of its predicate in it: those of `orient3d` and
+`incircle` at `-O3`, and in a function marked `flatten` also the one of
+`insphere`, at `-O2`, `-O3` and `-Os`. That filter then has 4, 7 and 12 or
+13 fused multiply-adds, which no code of the shipped library has
+(`library.no_fma`). GCC contracts by default, so this takes no fast-math
+flag: a caller at plain `-O3` has them, and one compiled with
+`-ffp-contract=off` has none. With the attribute each of these shapes
+calls the four functions (GCC does not inline a function marked noinline,
+also not into one marked `flatten`; tried with `-O3 -ffast-math` and with
+`-O3`), no fused multiply-add is in the caller's functions, and every
+answer is right.
+
+So the four sign-returning functions are marked `SHEWCHUK_NOINLINE` in
+`src/predicates.cpp`, and with the conversion of today the attribute is
+needed as much as it was with the chain. No compiler measured here inlines
+them by its own choice, and GCC not into a function marked `flatten`
+either: the comparisons are compiled where they stand, in the predicates'
+translation unit, as [the contract](#the-two-return-value-contracts)
+assumes, and a caller compares an int that a call returned. One way into a
+caller is left. clang with full `-flto` inlines a function marked noinline
+into a function of the caller that is marked `flatten` (Apple clang 21 and
+LLVM 22; with `-flto=thin` the call stays), and with it the first filter
+of the predicate. In the programs tried, callers compiled with `-O3
+-ffast-math`, every such copy answered right for a NaN and an infinite
+coordinate and had no fused multiply-add; nothing but those programs says
+that it always does. A caller compiled
+with `-ffast-math` that calls the **value-returning** functions with
+coordinates that are not finite, in a link-time-optimized program, has
+promised its compiler that the NaN it gets back cannot exist: there the
+library can keep nothing.
 
 Tested by `library.lto_fast_math_caller`, with a negative control
-(see [testing.md](testing.md)). What is not covered: options that change code
+(see [testing.md](testing.md)): the corpus through both forms of the
+interface, 57,500 calls of the sign-returning form with a NaN or an
+infinite coordinate, and for every one of these calls the answers of two
+functions of the caller per predicate that compare the int with
+`SHEWCHUK_SIGN_NOT_FINITE` in the file compiled with `-ffast-math`: one
+that does nothing else, and one that counts its calls in a double and is
+marked `flatten`. Without the attribute the first of the two fails with
+the two clang 21 above (the 42,813 calls), and with clang 21.1.8 on Linux
+no other test of the quick tier fails; the second fails with GCC 16 on
+arm64 macOS (the 57,500 calls). With LLVM 22, and with GCC 15.2 on x86-64
+Linux, which is the GCC of the CI's x86 legs, the test passes without the
+attribute (for GCC 15.2: a hosted run of the mutant `sign.inlinable`,
+[mutation.md](mutation.md); what that compiler makes of other shapes of
+caller was not tried). So the test holds the attribute on the legs of the
+CI whose compiler is a clang 21 and, with GCC, on the development machine.
+It does not hold it on the x86 legs of the CI that build with GCC; whether
+it does on the arm64 leg, whose GCC is 13, was not tried; and nothing holds
+it elsewhere. What is not covered: options that change code
 generation for the whole link regardless of how each translation unit was
 compiled (for example passing `-fp-contract=fast` to the LLVM back end
 through the linker), and compiling `src/predicates.cpp` outside the project's
@@ -383,6 +522,26 @@ program linked with `-ffast-math` may also start with flush-to-zero enabled
 (GCC links `crtfastmath.o` on some targets), which is assumption 4, and
 which [`shewchuk_fp_environment()`](#the-check-shewchuk_fp_environment)
 reports.
+
+**Not covered either, and not tested: a value-returning function that GCC
+inlines.** The predicates themselves are not marked noinline. With GCC and
+`-flto`, a function of the caller that is marked `flatten` and calls
+`shewchuk_orient3d()`, `shewchuk_incircle()` or `shewchuk_insphere()` gets
+the first filter of the predicate as a copy, contracted by the caller's
+option, which is on by default: 4, 7 and 12 fused multiply-adds with the
+caller at plain `-O3` (GCC 16.2, arm64 macOS; `shewchuk_orient2d()` is
+copied too and has none). The double that such a caller gets is then not
+the library's for a part of the inputs: 259,272 (`orient3d`), 296,031
+(`incircle`) and 168,371 (`insphere`) of 1,000,000 cases per predicate
+(uniform, nearly degenerate, exactly degenerate and rescaled inputs, a
+quarter each). Its sign was the library's in every one of those cases, and
+in as many with the caller compiled with `-O3 -ffast-math`; nothing proves
+that it always is, because the error bounds of the first filters are
+derived for arithmetic that is not contracted (assumption 2). The library
+of `main` behaves the same, and the sign-returning functions have no part
+in it. Without `flatten` GCC called the predicates in the caller tried, and
+the values were the library's. Found in that later review. No GCC on Linux
+was tried.
 
 Which builds are tested, which are refused at configure or compile time, and
 which are neither is listed in
@@ -755,16 +914,76 @@ or that tests only `x > 0` and `x < 0`, turns a NaN into "zero".
 sign). It is not an error code to be ignored: every value other than -1, 0
 and +1 means that there was no determinant to take the sign of.
 
-The sign-returning functions are the double-returning ones followed by
-`value > 0 ? 1 : value < 0 ? -1 : value == 0 ? 0 : SHEWCHUK_SIGN_NOT_FINITE`,
-inside the translation unit of the predicates (a caller compiled with
-`-ffinite-math-only` could not make the last comparison). That this is the
-contract above follows from [proofs/input-domain.md](proofs/input-domain.md),
+The sign-returning functions are the double-returning ones followed by a
+conversion of the value (`sign_of_result()` in `src/predicates.cpp`): +1 if
+`value > 0`, -1 if `value < 0`, 0 if `value == 0`, and
+`SHEWCHUK_SIGN_NOT_FINITE` otherwise, that is, for a NaN. The comparisons
+are made inside the translation unit of the predicates (a caller compiled
+with `-ffinite-math-only` could not tell a NaN), and they stay there when
+the program is link-time optimized: the four functions are kept out of
+their callers (`SHEWCHUK_NOINLINE`), because a copy inlined into a caller
+compiled with `-ffast-math` is compiled under that caller's promise that
+no value is a NaN: with the conversion as it was, such a copy lost the
+comparison that tells a NaN, and with the conversion as it is, the
+caller's own test for `SHEWCHUK_SIGN_NOT_FINITE` was answered "no" at
+compile time
+([Callers' flags and link-time optimization](#callers-flags-and-link-time-optimization),
+which also has the one way into a caller that the attribute leaves open).
+That this is the contract
+above follows from [proofs/input-domain.md](proofs/input-domain.md),
 Theorem 4: the double-returning function returns a finite value with the
-exact sign for finite coordinates and a NaN otherwise, so the three
-comparisons give the exact sign in the first case and all fail in the
-second. Tested by `library.api`, `library.api_c` and, on every case and
+exact sign for finite coordinates and a NaN otherwise, so the comparisons
+give the exact sign in the first case and all fail in the second.
+
+The conversion is written in three ways, one per kind of compiler, and all
+three are the same function of a double:
+
+```c
+/* clang */  return value <= 0 ? -(value < 0) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0);
+/* GCC */    sign = value == 0 ? 0 : SHEWCHUK_SIGN_NOT_FINITE;
+             sign = value < 0 ? -1 : sign;
+             sign = value > 0 ? 1 : sign;
+/* others */ value > 0 ? 1 : value < 0 ? -1 : value == 0 ? 0 : SHEWCHUK_SIGN_NOT_FINITE
+```
+
+The last is the chain that the function was for every compiler. Each form
+is a function of which of `value > 0`, `value < 0`, `value == 0` holds: at
+most one does, and none for a NaN. The second form applies the three
+selections one after the other, and since at most one comparison holds, the
+order does not matter. In the first, `value <= 0` is `value < 0 ||
+value == 0` for every double: where it holds the result is -1 or 0, and
+where it fails the value is positive or a NaN, and the result is
+`SHEWCHUK_SIGN_NOT_FINITE - 1`, which is +1 as long as the constant is 2
+(a `static_assert` next to the function), or `SHEWCHUK_SIGN_NOT_FINITE`.
+None of this needs an assumption about the floating-point environment: a
+thread in which subnormal operands are read as zero gets the same answers
+from the comparisons of every form.
+
+The reason for the forms is speed
+([benchmarking.md](benchmarking.md#the-sign-returning-functions)): the
+compilers turned the chain into branches on the sign of the result, and each
+compiler makes two conditional selects of another form. A fourth form,
+`positive - negative + SHEWCHUK_SIGN_NOT_FINITE * (!(value <= 0) - positive)`,
+which is the same function as well, was right in the source and **wrong in
+the object code of MSVC**: with `/fp:precise`, the model the project builds
+the library with, MSVC 19 compiled `!(value <= 0.0)` as `value > 0.0`, so
+that the term for a NaN vanished and the sign-returning functions reported
+a NaN or infinite coordinate as 0. `library.api` and
+`library.sign_of_result` failed on the two `/fp:precise` legs of the CI and
+passed with `/fp:strict`; that form was never merged. The rule it leaves
+behind: no comparison in the predicates' translation unit is written
+negated, and a form of this function is only as good as its object code
+with every compiler that compiles it.
+
+Tested by `library.sign_of_result`, which hands the conversion every class
+of double through the test-only build (both zeros, subnormal numbers, the
+largest and the smallest magnitudes, infinities, quiet and signalling NaNs
+with either sign bit; a predicate returns only some of these) and has a
+negative control; by `library.api`, `library.api_c`; and, on every case and
 every non-finite call of the input-domain test, by `library.input_domain`.
+`deep.library.sign_of_result` compares the conversion with the chain on 2^32
+bit patterns and on the values the predicates return for more than ten
+million cases of the corpus generators.
 
 ## What is and is not established
 
@@ -947,3 +1166,14 @@ Not arithmetic:
   other compiler and target the source is what it was after preprocessing
   (GCC 16's object is the same byte for byte). The reason is speed
   ([benchmarking.md](benchmarking.md#two-loads-256-bytes-apart)).
+- With clang `shewchuk_insphere_sign()` starts on a multiple of 32 bytes
+  and the other three `shewchuk_<name>_sign()` on a multiple of 16
+  (`SHEWCHUK_ALIGNED_INSPHERE_SIGN`, `SHEWCHUK_ALIGNED_SIGN`), and
+  `shewchuk_orient2d_sign()` is defined behind the other three. Again where
+  code lies and not what it is: every function but those four has the
+  instructions it has on `main`, where the four are in the order of the
+  header and have no such attribute (compared function by function with
+  Apple clang 21 and LLVM 22, for arm64 and for x86-64, and with GCC 16 for
+  arm64, which gets no attribute; the four differ in their conversion,
+  which is this change). The reason is speed
+  ([benchmarking.md](benchmarking.md#the-sign-returning-functions)).

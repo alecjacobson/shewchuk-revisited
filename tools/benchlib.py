@@ -9,6 +9,10 @@ EXIT_OK = 0
 EXIT_INVALID = 3  # measured, but some results are flagged invalid
 
 
+# What the timed loop of bench_predicates can do with a result (--use).
+USES = ("sum", "branch")
+
+
 class BenchError(Exception):
     """A benchmark process failed or produced unusable output."""
 
@@ -64,6 +68,8 @@ def selection_arguments(options):
         arguments += ["--workload", options.workload]
     if getattr(options, "latency", False):
         arguments += ["--latency"]
+    if getattr(options, "use", "sum") != "sum":
+        arguments += ["--use", options.use]
     return arguments
 
 
@@ -82,6 +88,11 @@ def add_suite_arguments(parser):
     parser.add_argument("--end-to-end", action="store_true",
                         help="with --suite delaunay: whole triangulations, per inserted point "
                              "(--impl recorded: the triangulator alone)")
+    parser.add_argument("--use", default="sum", choices=USES,
+                        help="what the timed loop does with a result. sum (default): it adds up "
+                             "the signs; branch: it branches on the sign and appends the call to "
+                             "one of two lists. With the implementation library_sign the loop "
+                             "calls the sign-returning functions")
 
 
 def median(values):

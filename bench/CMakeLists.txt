@@ -308,6 +308,161 @@ if(Python3_FOUND)
   set_tests_properties(bench.float_filter_suite_selftest PROPERTIES TIMEOUT 60)
 endif()
 
+# --- The sign-returning interface (docs/benchmarking.md, "The sign-returning
+# functions"). A block of its own: the implementation `library_sign`
+# (shewchuk_<name>_sign()), the loops that use a sign as a number and that
+# branch on it (--use), for both forms of the interface, and whole
+# triangulations whose triangulator calls the sign-returning functions.
+# Nothing here is part of the standard suite: a run measures these loops only
+# when it is asked to.
+target_sources(bench_predicates PRIVATE sign_delaunay.cpp sign_implementation.cpp sign_kernel.cpp)
+
+# The contract of those loops, of `library_sign` and of the triangulator on
+# the sign-returning interface (no timing).
+add_executable(test_bench_sign_kernel
+  test_sign_kernel.cpp sign_delaunay.cpp sign_implementation.cpp sign_kernel.cpp)
+target_link_libraries(test_bench_sign_kernel PRIVATE shewchuk_test_support)
+if(MSVC)
+  target_link_options(test_bench_sign_kernel PRIVATE /STACK:8388608)
+endif()
+add_test(NAME bench.sign_kernel COMMAND test_bench_sign_kernel)
+set_tests_properties(bench.sign_kernel PROPERTIES TIMEOUT 120)
+
+# Smoke tests: every loop runs on every workload, and its sum of signs is the
+# reference's (a mismatch is exit status 1); the whole triangulations built
+# with the sign-returning functions are the recorded ones.
+add_test(NAME bench.sign_smoke COMMAND bench_predicates --smoke --impl library_sign
+  --out "${CMAKE_CURRENT_BINARY_DIR}/sign_smoke.json")
+add_test(NAME bench.sign_branch_smoke COMMAND bench_predicates --smoke --impl library_sign
+  --use branch --out "${CMAKE_CURRENT_BINARY_DIR}/sign_branch_smoke.json")
+add_test(NAME bench.value_branch_smoke COMMAND bench_predicates --smoke --impl library
+  --use branch --out "${CMAKE_CURRENT_BINARY_DIR}/value_branch_smoke.json")
+add_test(NAME bench.sign_delaunay_smoke COMMAND bench_predicates --suite delaunay --smoke
+  --impl library_sign --use branch --out "${CMAKE_CURRENT_BINARY_DIR}/sign_delaunay_smoke.json")
+add_test(NAME bench.sign_end_to_end_smoke COMMAND bench_predicates --suite delaunay
+  --end-to-end --smoke --impl library_sign
+  --out "${CMAKE_CURRENT_BINARY_DIR}/sign_end_to_end_smoke.json")
+set_tests_properties(bench.sign_smoke bench.sign_branch_smoke bench.value_branch_smoke
+  bench.sign_delaunay_smoke bench.sign_end_to_end_smoke PROPERTIES TIMEOUT 600)
+# What has no such loop is refused, not measured with another one.
+add_test(NAME bench.sign_latency_refused COMMAND bench_predicates --smoke --latency
+  --impl library_sign)
+add_test(NAME bench.branch_latency_refused COMMAND bench_predicates --smoke --latency
+  --impl library --use branch)
+set_tests_properties(bench.sign_latency_refused bench.branch_latency_refused PROPERTIES
+  PASS_REGULAR_EXPRESSION "--latency has no loop for --impl library_sign or for --use branch"
+  TIMEOUT 60)
+add_test(NAME bench.branch_end_to_end_refused COMMAND bench_predicates --suite delaunay
+  --end-to-end --smoke --impl library_sign --use branch)
+set_tests_properties(bench.branch_end_to_end_refused PROPERTIES
+  PASS_REGULAR_EXPRESSION "--use branch is a use of the timed loops: not with --end-to-end"
+  TIMEOUT 60)
+if(Python3_FOUND)
+  # The comparison tool passes --use on and compares the two forms.
+  add_test(NAME bench.sign_compare_smoke COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/compare_revs.py"
+    --binary-a "$<TARGET_FILE:bench_predicates>" --binary-b "$<TARGET_FILE:bench_predicates>"
+    --impl-a library --impl-b library_sign --use branch
+    --rounds 6 --scale 0.002 --pred orient2d,insphere --workload uniform,mix_grid
+    --json "${CMAKE_CURRENT_BINARY_DIR}/sign_compare_smoke.json")
+  set_tests_properties(bench.sign_compare_smoke PROPERTIES TIMEOUT 600)
+  # The option --use of the Python tools, on a made-up benchmark program that
+  # writes down how it was started: no benchmark runs.
+  add_test(NAME bench.use_option_unit COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/test_benchlib.py")
+  set_tests_properties(bench.use_option_unit PROPERTIES TIMEOUT 120)
+endif()
+
+# The conversion behind every sign-returning function, sign_of_result() of
+# src/predicates.cpp, has no conditional branch in the object code of the
+# four shipped shewchuk_<name>_sign() and of the function of the test-only
+# build that is nothing but the conversion: no conditional branch between a
+# floating-point comparison and the return behind it
+# (cmake/CheckNoConditionalBranch.cmake reads the disassembly and states the
+# rule). Speed, not exactness: with branches on the sign of the result the
+# functions return the same ints and cost a misprediction on every second
+# call with random input. The shipped functions are what is judged, because
+# a compiler can make selects of a conversion that stands alone and branches
+# of the same source behind an inlined predicate (clang on arm64 did, of the
+# chain of comparisons that the function was).
+#   bench.sign_without_branch             the five functions of this build
+#   negative_control.sign_without_branch  the check on disassemblies whose
+#                                         verdict is known: it is failed by
+#                                         the chain as four compilers
+#                                         translated it, and by nothing else
+#                                         (cmake/TestCheckNoConditionalBranch.cmake;
+#                                         no compiler runs, every platform)
+# Judged in an optimized build without a sanitizer:
+#   clang, every target       no conditional branch
+#   GCC from 16 on, arm64     no conditional branch
+#   GCC from 15 on, x86       none but the one on the parity flag (jp), which
+#                             only a NaN takes: not a branch on the sign
+# The check of the stack protector's guard (a jne behind the comparison of
+# the guard, in front of the return of a function with a protected frame) is
+# not counted with any compiler: GCC on x86 has it behind the conversion of
+# shewchuk_insphere_sign(), into which it inlines the first filter.
+# Not judged, and reported as skipped with what was found: GCC before 16 on
+# arm64 and before 15 on x86, which make branches on the sign or on zero of
+# the form they are given, as they did of the chain; and every other
+# compiler, which has the chain. The disassembler is looked for as
+# tests/CMakeLists.txt looks for the one of library.no_fma.
+set(sign_disassembler "")
+if(MSVC)
+  get_filename_component(sign_linker_dir "${CMAKE_LINKER}" DIRECTORY)
+  find_program(SHEWCHUK_DUMPBIN dumpbin HINTS "${sign_linker_dir}")
+  if(SHEWCHUK_DUMPBIN)
+    set(sign_disassembler "-DDUMPBIN=${SHEWCHUK_DUMPBIN}")
+  endif()
+elseif(CMAKE_OBJDUMP)
+  set(sign_disassembler "-DOBJDUMP=${CMAKE_OBJDUMP}")
+else()
+  find_program(SHEWCHUK_OBJDUMP NAMES llvm-objdump objdump)
+  find_program(SHEWCHUK_OTOOL otool)
+  if(SHEWCHUK_OBJDUMP)
+    set(sign_disassembler "-DOBJDUMP=${SHEWCHUK_OBJDUMP}")
+  elseif(SHEWCHUK_OTOOL)
+    set(sign_disassembler "-DOTOOL=${SHEWCHUK_OTOOL}")
+  endif()
+endif()
+set(sign_arch "${CMAKE_SYSTEM_PROCESSOR}")
+if(CMAKE_OSX_ARCHITECTURES)
+  set(sign_arch "${CMAKE_OSX_ARCHITECTURES}")
+endif()
+set(sign_verdict "")
+if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
+  # Clang, AppleClang: no conditional branch.
+elseif(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  if(sign_arch MATCHES "^(aarch64|arm64|ARM64)$")
+    if(CMAKE_CXX_COMPILER_VERSION VERSION_LESS 16)
+      set(sign_verdict
+        "-DSKIP=GCC before version 16 makes branches on arm64 of the form it is given, as it did of the chain")
+    endif()
+  elseif(CMAKE_CXX_COMPILER_VERSION VERSION_LESS 15)
+    set(sign_verdict
+      "-DSKIP=GCC before version 15 keeps a branch on zero on x86 besides the one on the parity flag")
+  else()
+    set(sign_verdict "-DALLOW=jp")
+  endif()
+else()
+  set(sign_verdict
+    "-DSKIP=${CMAKE_CXX_COMPILER_ID} is given the chain of comparisons that the function always was")
+endif()
+if(NOT SHEWCHUK_SANITIZE)
+  add_test(NAME bench.sign_without_branch COMMAND "${CMAKE_COMMAND}"
+    "-DOBJECT=$<TARGET_OBJECTS:shewchuk_predicates_hooked>;$<TARGET_OBJECTS:shewchuk_predicates>"
+    "-DFUNCTIONS=shewchuk_hooked_sign_of_result;shewchuk_orient2d_sign;shewchuk_orient3d_sign;shewchuk_incircle_sign;shewchuk_insphere_sign"
+    "-DARCH=${sign_arch}" "-DCONFIG=$<CONFIG>" ${sign_disassembler} ${sign_verdict}
+    -P "${PROJECT_SOURCE_DIR}/cmake/CheckNoConditionalBranch.cmake")
+  set_tests_properties(bench.sign_without_branch PROPERTIES
+    SKIP_REGULAR_EXPRESSION "SKIPPED:" TIMEOUT 120)
+endif()
+add_test(NAME negative_control.sign_without_branch COMMAND "${CMAKE_COMMAND}"
+  "-DSCRIPT=${PROJECT_SOURCE_DIR}/cmake/CheckNoConditionalBranch.cmake"
+  "-DFIXTURES=${PROJECT_SOURCE_DIR}/cmake/sign_branch_fixtures"
+  "-DWORK=${CMAKE_CURRENT_BINARY_DIR}/sign_branch_derived"
+  -P "${PROJECT_SOURCE_DIR}/cmake/TestCheckNoConditionalBranch.cmake")
+set_tests_properties(negative_control.sign_without_branch PROPERTIES TIMEOUT 120)
+
 # --- tools/compare_revs.py --latency (tools/test_compare_revs.py) --------------
 # The tool compares two binaries in latency mode, and its result says which
 # mode the processes measured in: with --latency that must be latency mode,

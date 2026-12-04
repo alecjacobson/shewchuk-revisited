@@ -1217,6 +1217,51 @@ if(SHEWCHUK_DEEP_TESTS)
   set_tests_properties(deep.library.first_filter_forms PROPERTIES TIMEOUT 3600 LABELS deep)
 endif()
 
+# --- The conversion of a predicate's value to the int of the sign-returning
+# interface: sign_of_result() of src/predicates.cpp, which is written without
+# a branch (test_sign_of_result.cpp). A block of its own.
+#   library.sign_of_result           the conversion returns what the contract
+#                                    says for every class of double (both
+#                                    zeros, subnormal numbers, infinities,
+#                                    NaNs of every kind), reached through the
+#                                    test-only build; and the four
+#                                    shewchuk_<name>_sign() apply it
+#   negative_control.sign_of_result  the same checks ARE failed by three
+#                                    wrong conversions, each in exactly the
+#                                    classes it is wrong for
+#   deep.library.sign_of_result      a differential run: the conversion
+#                                    against the chain of comparisons it
+#                                    replaced, on 2^32 bit patterns and on
+#                                    the values the predicates return
+# That the object code has no branch is a matter of speed and is checked with
+# the benchmark harness (bench/CMakeLists.txt, bench.sign_without_branch).
+add_executable(test_sign_of_result test_sign_of_result.cpp)
+target_link_libraries(test_sign_of_result PRIVATE shewchuk_test_support)
+# The other test-only builds (shewchuk_predicates_hooked_loosened and
+# shewchuk_predicates_hooked_other_form, above) have the conversion too, and
+# every symbol of them needs a name of its own.
+target_compile_definitions(shewchuk_predicates_hooked_loosened PUBLIC
+  shewchuk_hooked_sign_of_result=shewchuk_hooked_loosened_sign_of_result)
+target_compile_definitions(shewchuk_predicates_hooked_other_form PRIVATE
+  shewchuk_hooked_sign_of_result=shewchuk_hooked_other_form_sign_of_result)
+shewchuk_add_test(library.sign_of_result test_sign_of_result)
+shewchuk_add_test(negative_control.sign_of_result test_sign_of_result controls)
+if(SHEWCHUK_DEEP_TESTS)
+  # 2^32 bit patterns, and the values the predicates return on more than ten
+  # million cases of the corpus generators.
+  shewchuk_add_test(deep.library.sign_of_result test_sign_of_result deep)
+  set_tests_properties(deep.library.sign_of_result PROPERTIES TIMEOUT 3600 LABELS deep)
+endif()
+
+# With clang shewchuk_insphere_sign() starts on a multiple of 32 bytes and the
+# other three sign-returning functions on a multiple of 16
+# (src/predicates.cpp, SHEWCHUK_ALIGNED_INSPHERE_SIGN and
+# SHEWCHUK_ALIGNED_SIGN, with the reasons). The program of
+# library.entry_alignment (above) reads their addresses in the shipped
+# library, in the hooked build and in the portable one; skipped with every
+# other compiler and in a sanitizer build.
+shewchuk_add_test(library.sign_entry_alignment test_entry_alignment sign)
+
 # --- The order of random draws, in every test and benchmark source -----------
 # The inputs of the tests and of the benchmarks come from deterministic
 # streams, and a statement that makes two draws from one stream in an order

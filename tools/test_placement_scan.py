@@ -8,6 +8,7 @@ Without arguments nothing is linked or measured: the link commands, the
 addresses and the processes are made up. With --smoke the tool scans three
 placements of a real build, and the test reads what it wrote (class Smoke).
 """
+import argparse
 import json
 import os
 import subprocess
@@ -126,6 +127,39 @@ class LinkCommand(unittest.TestCase):
                 file.write(LINK + "\n")
             with self.assertRaises(benchlib.BenchError):
                 placement_scan.find_link_command(build)
+
+
+class Arguments(unittest.TestCase):
+    """What the processes of a scan are started with, and whose entries are shown."""
+
+    def options(self, **values):
+        defaults = {"impl": "library", "scale": 1.0, "seed": 0, "workload": "uniform", "use": "sum"}
+        defaults.update(values)
+        return argparse.Namespace(**defaults)
+
+    def test_the_default_scan_starts_what_it_always_started(self):
+        self.assertEqual(
+            placement_scan.bench_arguments(self.options(), ["orient2d", "incircle"]),
+            ["--impl", "library", "--scale", "1.0", "--seed", "0", "--pred", "orient2d,incircle",
+             "--workload", "uniform"])
+        self.assertNotIn("--workload",
+                         placement_scan.bench_arguments(self.options(workload="all"), ["orient2d"]))
+
+    def test_the_use_is_passed_on(self):
+        arguments = placement_scan.bench_arguments(
+            self.options(impl="library_sign", use="branch"), ["orient3d"])
+        self.assertEqual(arguments[arguments.index("--use") + 1], "branch")
+        self.assertEqual(arguments[arguments.index("--impl") + 1], "library_sign")
+
+    def test_the_entries_are_those_of_the_functions_that_are_called(self):
+        self.assertEqual(placement_scan.entry_symbols(["orient2d", "insphere"], "library"),
+                         ["shewchuk_orient2d", "shewchuk_insphere"])
+        self.assertEqual(placement_scan.entry_symbols(["orient2d", "insphere"], "library_sign"),
+                         ["shewchuk_orient2d_sign", "shewchuk_insphere_sign"])
+        # Any other implementation is in another archive: the library's entries
+        # are still what the padding moves.
+        self.assertEqual(placement_scan.entry_symbols(["orient3d"], "reference"),
+                         ["shewchuk_orient3d"])
 
 
 class Moved(unittest.TestCase):
@@ -475,7 +509,7 @@ class Smoke(unittest.TestCase):
 def load_tests(loader, standard_tests, pattern):
     """Without --smoke: everything but the smoke test, which needs a build."""
     suite = unittest.TestSuite()
-    for case in (Pads, LinkCommand, Moved, SamePrograms, Cells, Files):
+    for case in (Pads, LinkCommand, Arguments, Moved, SamePrograms, Cells, Files):
         suite.addTests(loader.loadTestsFromTestCase(case))
     return suite
 

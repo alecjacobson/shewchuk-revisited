@@ -3,7 +3,7 @@
 
     tools/placement_scan.py --build-dir BUILD [--pads 0:4096:64] [--where library]
         [--pred orient2d] [--workload uniform,stage_A0,stage_A,mix_easy] [--rounds 3]
-        [--cell total] [--discard-binaries]
+        [--impl library] [--use sum] [--cell total] [--discard-binaries]
 
 What a call costs can depend on where the linker happens to put the function
 (docs/benchmarking.md, "Link placement"). This tool measures that. It takes
@@ -45,6 +45,11 @@ tools/placement_functions.py.)
 
 --no-run links the placements, prints the addresses and measures nothing.
 
+--impl library_sign measures the sign-returning functions, and the entries
+in the table are then theirs (shewchuk_<name>_sign); --use branch measures
+the loop that branches on each result (docs/benchmarking.md, "The
+sign-returning functions").
+
 The numbers are the harness's: CPU cycles per call over the chunks it kept,
 median over the rounds. A cell is marked `?` if its rounds differ by more
 than 3% and `!` if a round was invalid (too few undisturbed chunks: such a
@@ -84,9 +89,13 @@ import sys
 import benchlib
 
 PREDICATES = ["orient2d", "orient3d", "incircle", "insphere"]
-# The archive whose code --where library moves, and the symbol of a predicate.
+# The archive whose code --where library moves, and the symbol of a predicate:
+# of its value-returning function, and of its sign-returning one, which is
+# what the implementation SIGN_IMPLEMENTATION calls.
 LIBRARY_ARCHIVE = "libshewchuk_predicates.a"
 SYMBOL = "shewchuk_{}"
+SIGN_SYMBOL = "shewchuk_{}_sign"
+SIGN_IMPLEMENTATION = "library_sign"
 # A cell whose rounds differ by more than this is marked.
 SPREAD_MARK = 0.03
 # No code that the padding moves is assumed to be aligned to more than this.
@@ -129,6 +138,8 @@ def parse_arguments():
     parser.add_argument("--where", default="library", choices=["library", "all"],
                         help="what the padding stands in front of (default: library)")
     parser.add_argument("--impl", default="library", help="implementation (default: library)")
+    parser.add_argument("--use", default="sum", choices=benchlib.USES,
+                        help="what the timed loop does with a result: sum (default) or branch")
     parser.add_argument("--pred", default="orient2d",
                         help="comma-separated predicates, or `all` (default: orient2d)")
     parser.add_argument("--workload", default="uniform,stage_A0,stage_A,mix_easy",
@@ -463,6 +474,23 @@ def summarize(samples, key="value"):
     return median, min(values), mark
 
 
+def entry_symbols(predicates, implementation):
+    """The functions whose entries the table shows: the ones the timed loop calls."""
+    symbol = SIGN_SYMBOL if implementation == SIGN_IMPLEMENTATION else SYMBOL
+    return [symbol.format(name) for name in predicates]
+
+
+def bench_arguments(options, predicates):
+    """The arguments every process of the scan is started with."""
+    arguments = ["--impl", options.impl, "--scale", repr(options.scale),
+                 "--seed", str(options.seed), "--pred", ",".join(predicates)]
+    if options.workload != "all":
+        arguments += ["--workload", options.workload]
+    if options.use != "sum":
+        arguments += ["--use", options.use]
+    return arguments
+
+
 def describe(address):
     """Where an entry lies: its offset in a 4 KiB page and in a 64-byte line."""
     return f"{address % 4096:4d} ({address % 64:2d})"
@@ -504,7 +532,7 @@ def main():
         nm = shutil.which("nm")
         if not nm:
             raise benchlib.BenchError("no `nm` on the PATH: the scan cannot read the addresses")
-        symbols = [SYMBOL.format(name) for name in predicates]
+        symbols = entry_symbols(predicates, options.impl)
 
         # --- Link every placement
         flags = target_flags(tokens)
@@ -526,10 +554,7 @@ def main():
         measured = [placement for placement in placements if placement["pad"] not in repeated]
 
         # --- Measure
-        arguments = ["--impl", options.impl, "--scale", repr(options.scale),
-                     "--seed", str(options.seed), "--pred", ",".join(predicates)]
-        if options.workload != "all":
-            arguments += ["--workload", options.workload]
+        arguments = bench_arguments(options, predicates)
         columns, context = [], None
         load_before = benchlib.load_average()
         if not options.no_run:
@@ -567,7 +592,7 @@ def main():
     if options.json:
         with open(options.json, "w") as file:
             json.dump({"build_dir": os.path.basename(build_dir), "where": options.where,
-                       "implementation": options.impl, "cell": options.cell,
+                       "implementation": options.impl, "use": options.use, "cell": options.cell,
                        "rounds": 0 if options.no_run else options.rounds, "context": context,
                        "load_avg_1min": [load_before, load_after],
                        "placements": [{key: value for key, value in placement.items()
@@ -581,7 +606,8 @@ def main():
     print(f"Build: `{os.path.basename(build_dir)}`; the padding stands in front of {what}  ")
     if context:
         metric, metric_label = benchlib.metric_of(context)
-        print(f"Compiler: {context['c_compiler']}; implementation `{options.impl}`  ")
+        use = "" if options.use == "sum" else f", timed loop `--use {options.use}`"
+        print(f"Compiler: {context['c_compiler']}; implementation `{options.impl}`{use}  ")
         of_a_process = ("" if options.cell == "total" else
                         "; of each process the median of its kept chunks, not their total")
         print(f"Metric: {metric_label} per call, median of {options.rounds} fresh processes per "
@@ -597,7 +623,8 @@ def main():
     print()
     print("Entries: offset in the 4 KiB page (offset in the 64-byte line).")
     print()
-    header = ["padding"] + [f"`{name}` entry" for name in predicates] + [f"`{c}`" for c in columns]
+    header = (["padding"] + [f"`{symbol[len('shewchuk_'):]}` entry" for symbol in symbols] +
+              [f"`{c}`" for c in columns])
     print("| " + " | ".join(header) + " |")
     print("|" + "--:|" * len(header))
     cells = {name: [] for name in columns}  # per column: (padding, median, fastest round)

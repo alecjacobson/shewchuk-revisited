@@ -43,6 +43,8 @@
 #include "implementations.h"
 #include "kernel.h"
 #include "overhead.h"
+#include "sign_delaunay.h"
+#include "sign_kernel.h"
 #include "workloads.h"
 
 using namespace shewchuk_test;
@@ -128,6 +130,10 @@ void usage() {
       "  --seed N           seed of the input streams (default 0; same seed, same inputs)\n"
       "  --latency          make each call wait for the previous result (checked: the\n"
       "                     process stops if this processor lets the calls overlap)\n"
+      "  --use NAME         what the timed loop does with a result. sum (default): it adds\n"
+      "                     up the signs. branch: it branches on the sign and appends the\n"
+      "                     call to one of two lists. With --impl library_sign the loop\n"
+      "                     calls shewchuk_<name>_sign() and uses the returned int\n"
       "  --wall-clock       do not use hardware counters (tests the fallback)\n"
       "  --min-pcore-share F  a chunk counts as a performance-core chunk if at least this\n"
       "                     share of its cycles ran there (default 0.999; 0 keeps all)\n"
@@ -273,6 +279,12 @@ struct Settings {
   std::string suite = "standard";
   const std::vector<WorkloadSpec>* workloads = nullptr;
   const Implementation* implementation = nullptr;
+  // --impl library_sign: the sign-returning functions the timed loops and the
+  // triangulator call (sign_kernel.h). `implementation` is then the entry
+  // that describes them. Null for every other implementation.
+  const SignImplementation* sign = nullptr;
+  // --use: what the timed loop does with a result.
+  Use use = Use::Sum;
   bool check_checksum = true;
   Mode mode = Mode::Throughput;
   double scale = 1.0;
@@ -284,6 +296,9 @@ struct Settings {
   // a chunk in a random order instead of visiting every case once.
   bool revisit = false;
 };
+
+// --use branch: the two lists the timed loop sorts its calls into.
+BranchSides g_branch_sides;
 
 // --latency: what the latency loop of one predicate costs per call around the
 // `overhead` implementation (see PROBE_CALLS).
@@ -475,8 +490,16 @@ bool measure_stream(const Settings& settings, const CounterInfo& counters,
                  long long* checksum) {
     const int cpu_before = current_cpu();
     const CounterSample before = counters_read();
-    *checksum += run_kernel(*settings.implementation, pred, settings.mode, cases, where,
-                            static_cast<std::size_t>(count));
+    if (settings.sign) {
+      *checksum += run_sign_kernel(*settings.sign, pred, settings.use, cases,
+                                   static_cast<std::size_t>(count), &g_branch_sides);
+    } else if (settings.use == Use::Branch) {
+      *checksum += run_branch_kernel(*settings.implementation, pred, cases,
+                                     static_cast<std::size_t>(count), &g_branch_sides);
+    } else {
+      *checksum += run_kernel(*settings.implementation, pred, settings.mode, cases, where,
+                              static_cast<std::size_t>(count));
+    }
     const CounterSample after = counters_read();
     const int cpu_after = current_cpu();
 
@@ -550,37 +573,17 @@ bool measure_stream(const Settings& settings, const CounterInfo& counters,
   return true;
 }
 
-// Times the whole triangulation of a Delaunay replay workload, with the
-// implementation as its predicates. The unit is one inserted point, and a
-// chunk is a run of consecutive insertions. Before the timed run the same
-// triangulation runs once, untimed, with the library's test-only build: that
-// records the sign of every call (what the implementation `recorded` returns in
-// place of a predicate) and the counts that every exact implementation must
-// reproduce. Returns false with a message on an error.
-bool measure_end_to_end(const Settings& settings, const CounterInfo& counters,
+// Times `triangulation`, which has inserted nothing yet, chunk by chunk, and
+// compares what it built with the recorded triangulation of `trace`. With
+// `recorded` its predicates are the implementation `recorded`, whose tape
+// must then have been read to its end. Returns false with a message if the
+// triangulator refused its input.
+template <class Triangulation>
+bool time_triangulation(const Settings& settings, const CounterInfo& counters,
                         const CounterSample& read_overhead, const WorkloadSpec& workload,
-                        Result* result, std::string* error) {
-  const std::shared_ptr<const DelaunayTrace> trace =
-      trace_delaunay(workload, settings.seed, settings.scale, false, error);
-  if (!trace) return false;
-  const long points = static_cast<long>(trace->order.size());
-  long num_chunks, chunk_points;
-  plan_chunks(points, MAX_END_TO_END_CHUNKS, &num_chunks, &chunk_points);
-
-  result->end_to_end = true;
-  result->pred = workload.dimension == 2 ? ORIENT2D : ORIENT3D;
-  result->workload = &workload;
-  result->chunk_calls = chunk_points;
-  result->calls = result->candidates = num_chunks * chunk_points;
-  result->points = points;
-  result->vertices = trace->counts.vertices;
-  std::copy(trace->calls, trace->calls + NUM_PREDS, result->predicate_calls);
-  result->reference_checksum = trace->counts.created;
-
-  const bool recorded = settings.implementation == &recorded_implementation();
-  if (recorded) set_recorded_tape(&trace->tape);
-  AnyDelaunay triangulation(workload.dimension, *settings.implementation, trace->points.data(),
-                            trace->order);
+                        const DelaunayTrace& trace, long num_chunks, long chunk_points,
+                        bool recorded, Triangulation& triangulation, Result* result,
+                        std::string* error) {
   if (!triangulation.ok()) {
     *error = triangulation.error();
     return false;
@@ -629,12 +632,12 @@ bool measure_end_to_end(const Settings& settings, const CounterInfo& counters,
 
   // The triangulation of an exact implementation is the recorded one.
   const DelaunayCounts& counts = triangulation.counts();
-  const DelaunayCounts& expected = trace->counts;
+  const DelaunayCounts& expected = trace.counts;
   bool same = triangulation.ok() && counts.vertices == expected.vertices &&
               counts.duplicates == expected.duplicates && counts.created == expected.created &&
               counts.removed == expected.removed && counts.walk_steps == expected.walk_steps;
   for (int p = 0; p < NUM_PREDS; p++) same = same && counts.calls[p] == expected.calls[p];
-  if (recorded) same = same && recorded_position() == static_cast<long>(trace->tape.size());
+  if (recorded) same = same && recorded_position() == static_cast<long>(trace.tape.size());
   result->checksum = counts.created;
   result->checksum_checked = true;
   result->checksum_ok = same;
@@ -643,6 +646,53 @@ bool measure_end_to_end(const Settings& settings, const CounterInfo& counters,
                  triangulation.error().c_str());
   }
   return true;
+}
+
+// Times the whole triangulation of a Delaunay replay workload, with the
+// implementation as its predicates. The unit is one inserted point, and a
+// chunk is a run of consecutive insertions. Before the timed run the same
+// triangulation runs once, untimed, with the library's test-only build: that
+// records the sign of every call (what the implementation `recorded` returns in
+// place of a predicate) and the counts that every exact implementation must
+// reproduce. With --impl library_sign the triangulator calls the
+// sign-returning functions and compares the ints they return with zero.
+// Returns false with a message on an error.
+bool measure_end_to_end(const Settings& settings, const CounterInfo& counters,
+                        const CounterSample& read_overhead, const WorkloadSpec& workload,
+                        Result* result, std::string* error) {
+  const std::shared_ptr<const DelaunayTrace> trace =
+      trace_delaunay(workload, settings.seed, settings.scale, false, error);
+  if (!trace) return false;
+  const long points = static_cast<long>(trace->order.size());
+  long num_chunks, chunk_points;
+  plan_chunks(points, MAX_END_TO_END_CHUNKS, &num_chunks, &chunk_points);
+
+  result->end_to_end = true;
+  result->pred = workload.dimension == 2 ? ORIENT2D : ORIENT3D;
+  result->workload = &workload;
+  result->chunk_calls = chunk_points;
+  result->calls = result->candidates = num_chunks * chunk_points;
+  result->points = points;
+  result->vertices = trace->counts.vertices;
+  std::copy(trace->calls, trace->calls + NUM_PREDS, result->predicate_calls);
+  result->reference_checksum = trace->counts.created;
+
+  if (settings.sign && workload.dimension == 2) {
+    SignDelaunay2D triangulation(*settings.sign, trace->points.data(), trace->order);
+    return time_triangulation(settings, counters, read_overhead, workload, *trace, num_chunks,
+                              chunk_points, false, triangulation, result, error);
+  }
+  if (settings.sign) {
+    SignDelaunay3D triangulation(*settings.sign, trace->points.data(), trace->order);
+    return time_triangulation(settings, counters, read_overhead, workload, *trace, num_chunks,
+                              chunk_points, false, triangulation, result, error);
+  }
+  const bool recorded = settings.implementation == &recorded_implementation();
+  if (recorded) set_recorded_tape(&trace->tape);
+  AnyDelaunay triangulation(workload.dimension, *settings.implementation, trace->points.data(),
+                            trace->order);
+  return time_triangulation(settings, counters, read_overhead, workload, *trace, num_chunks,
+                            chunk_points, recorded, triangulation, result, error);
 }
 
 // Runs one (predicate, workload). Returns false with a message on a workload error.
@@ -705,6 +755,8 @@ bool probe_latency(const Settings& settings, const CounterInfo& counters,
   }
   Settings probe_settings = settings;
   probe_settings.implementation = &overhead_implementation();
+  probe_settings.sign = nullptr;
+  probe_settings.use = Use::Sum;
   probe_settings.check_checksum = false;
   probe_settings.scale = static_cast<double>(PROBE_CALLS) / static_cast<double>(uniform->calls[pred]);
   probe->pred = pred;
@@ -875,6 +927,12 @@ void write_json(std::FILE* out, const Settings& settings, const CounterInfo& cou
                      "unit)"
                    : "library call (function pointer into another translation unit)");
   std::fprintf(out, "    \"mode\": \"%s\",\n", settings.mode == Mode::Latency ? "latency" : "throughput");
+  // What the timed loop does with a result (--use), and which form of the
+  // predicates it calls. A whole triangulation has no such loop.
+  if (!settings.end_to_end) {
+    std::fprintf(out, "    \"use\": \"%s\",\n", settings.use == Use::Branch ? "branch" : "sum");
+  }
+  std::fprintf(out, "    \"interface\": \"%s\",\n", settings.sign ? "sign" : "value");
   if (settings.mode == Mode::Latency) {
     // The check that the calls of the latency loop did not overlap (see
     // PROBE_CALLS). "verified" is null where there is no cycle counter to
@@ -1020,6 +1078,7 @@ void write_json(std::FILE* out, const Settings& settings, const CounterInfo& cou
 const Implementation* find_bench_implementation(const char* name) {
   if (std::strcmp(name, overhead_implementation().name) == 0) return &overhead_implementation();
   if (std::strcmp(name, recorded_implementation().name) == 0) return &recorded_implementation();
+  if (std::strcmp(name, library_sign_entry().name) == 0) return &library_sign_entry();
   return find_implementation(name);
 }
 
@@ -1034,6 +1093,7 @@ void list_everything() {
   std::printf("  %-22s %s\n", overhead_implementation().name, overhead_implementation().description);
   std::printf("  %-22s %s\n", recorded_implementation().name,
               recorded_implementation().description);
+  std::printf("  %-22s %s\n", library_sign_entry().name, library_sign_entry().description);
   std::printf("predicates:\n ");
   for (int p = 0; p < NUM_PREDS; p++) std::printf(" %s", PRED_NAME[p]);
   std::printf("\nworkloads (calls at scale 1 for orient2d, orient3d, incircle, insphere):\n");
@@ -1087,6 +1147,13 @@ int main(int argc, char** argv) {
       out_path = argv[++i];
     } else if (arg == "--latency") {
       settings.mode = Mode::Latency;
+    } else if (arg == "--use" && has_value) {
+      const std::string use = argv[++i];
+      if (use != "sum" && use != "branch") {
+        std::fprintf(stderr, "unknown use '%s': sum or branch\n", use.c_str());
+        return EXIT_USAGE;
+      }
+      settings.use = use == "branch" ? Use::Branch : Use::Sum;
     } else if (arg == "--wall-clock") {
       force_wall_clock = true;
     } else if (arg == "--smoke") {
@@ -1143,6 +1210,20 @@ int main(int argc, char** argv) {
     return EXIT_UNAVAILABLE;
   }
   settings.check_checksum = settings.implementation != &overhead_implementation();
+  if (settings.implementation == &library_sign_entry()) {
+    settings.sign = &library_sign_implementation();
+  }
+  // The loops of sign_kernel.h measure throughput, and a whole triangulation
+  // has its own use of the signs.
+  if (settings.mode == Mode::Latency && (settings.sign || settings.use == Use::Branch)) {
+    std::fprintf(stderr, "--latency has no loop for --impl %s or for --use branch\n",
+                 library_sign_entry().name);
+    return EXIT_USAGE;
+  }
+  if (settings.use == Use::Branch && settings.end_to_end) {
+    std::fprintf(stderr, "--use branch is a use of the timed loops: not with --end-to-end\n");
+    return EXIT_USAGE;
+  }
   // A whole triangulation needs real signs; recorded signs need a triangulation.
   const bool is_overhead = settings.implementation == &overhead_implementation();
   const bool is_recorded = settings.implementation == &recorded_implementation();
