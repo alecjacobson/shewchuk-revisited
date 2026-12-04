@@ -2538,8 +2538,12 @@ lower than in the first versions of this table:
 - **With link-time optimization the sign-returning functions stay calls.**
   They are never inlined into a caller (`SHEWCHUK_NOINLINE`), because a
   copy inlined into a caller compiled with `-ffast-math` is compiled under
-  that caller's promise that no value is a NaN, and with Apple clang 21
-  and the conversion as it was such a copy returned 0 for a NaN coordinate
+  that caller's promise that no value is a NaN. With Apple clang 21 and
+  the conversion as it was such a copy returned 0 for a NaN coordinate;
+  with the conversion as it is the copy returns the right int, and the
+  caller's own test for `SHEWCHUK_SIGN_NOT_FINITE` is answered "no" at
+  compile time (clang 21 on macOS and on Linux), so the attribute is
+  needed now as it was then
   ([exactness.md](exactness.md#callers-flags-and-link-time-optimization)).
   The value-returning functions can still be inlined. The library as the
   project builds it is not link-time optimized, and its object code is the

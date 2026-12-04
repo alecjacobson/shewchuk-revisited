@@ -394,13 +394,54 @@ inlined, and none of `shewchuk_orient2d_sign()`, which was not. The signs
 for finite coordinates were exact in the same program (920,000 cases).
 LLVM 22 inlined the same three functions and kept the comparison; GCC 16
 compiles the inlined copy with the library's options. That was the
-conversion as a chain of comparisons, which it was until issue #107. With
-the conversion as it is now none of the three compilers dropped the
-comparison, also where it was inlined, but nothing in the source made
-them keep it. So the four sign-returning functions are now never inlined
-(`SHEWCHUK_NOINLINE` in `src/predicates.cpp`): the comparisons are compiled
+conversion as a chain of comparisons, which it was until issue #107.
+
+**With the conversion as it is now, the same build goes wrong in another
+place.** With the four functions inlinable, Apple clang 21 inlines the same
+three into such a caller. The int that the copy computes is right, also for
+a NaN: it is made by the five instructions of the library's own function
+(`fcmp d0, #0.0; csetm w8, mi; mov w9, #0x2; csinc w9, w9, wzr, le;
+csel w0, w9, w8, hi`), and a caller that only hands the int on, to code
+that is compiled without such flags, loses nothing: 0 of 57,500 such calls
+returned a wrong int. What is lost is the caller's own question. Under its
+declaration of the predicate a value that is not `<= 0` is positive, so the
+conversion can give -1, 0 and +1 and nothing else, and
+`shewchuk_orient3d_sign(...) == SHEWCHUK_SIGN_NOT_FINITE` is false at
+compile time: a function of the caller that returns that comparison was
+compiled to a call of `shewchuk_orient3d()` followed by `mov w0, #0x0`. For
+**42,813 of 57,500 calls with a NaN or infinite coordinate the caller was
+told that the int is not `SHEWCHUK_SIGN_NOT_FINITE`**: again every call of
+the three functions that were inlined, and none of
+`shewchuk_orient2d_sign()`. Found in the review of pull request #114, which
+had called the attribute a precaution, and reproduced with a caller of a
+few lines. What it takes:
+
+- clang 21 and `-flto=thin`: Apple clang 21 on arm64 macOS, and clang
+  21.1.8 on x86-64 Linux, where the same test counted the same 42,813 calls
+  (the hosted run of the mutant `sign.inlinable`,
+  [mutation.md](mutation.md)). With full `-flto` Apple clang 21 kept the
+  comparison. LLVM 22 with `-flto=thin` inlined the three functions as well
+  and kept it (`fcmp d0, d0; cset w0, vs`); LLVM 22 with full `-flto` and
+  GCC 16 gave the right answers too;
+- a caller compiled with `-ffast-math` (at `-O1`, `-O2`, `-O3` or `-Os`),
+  with `-Ofast`, or with `-O3` and `-ffinite-math-only` or
+  `-fno-honor-nans` alone. With `-O3 -fno-honor-infinities` alone, and with
+  `-O3` and none of them, the comparison stayed;
+- a caller's file that also uses the value-returning function of the same
+  predicate somewhere: the declaration that says "no NaN" is written for a
+  function the file uses, and in a file that calls only the sign-returning
+  functions the comparison stayed;
+- the comparison in a function that calls one predicate, through the C
+  interface or through the C++ wrappers alike. In one function with a
+  `switch` over the four predicates the same compiler kept all four
+  comparisons.
+
+So the four sign-returning functions are never inlined (`SHEWCHUK_NOINLINE`
+in `src/predicates.cpp`), and with the conversion of today the attribute is
+needed as much as it was with the chain: the comparisons are compiled
 where they stand, in the predicates' translation unit, as
-[the contract](#the-two-return-value-contracts) assumes. A caller compiled
+[the contract](#the-two-return-value-contracts) assumes, and a caller
+compares an int that a call returned. A caller compiled
 with `-ffast-math` that calls the **value-returning** functions with
 coordinates that are not finite, in a link-time-optimized program, has
 promised its compiler that the NaN it gets back cannot exist: there the
@@ -408,8 +449,16 @@ library can keep nothing.
 
 Tested by `library.lto_fast_math_caller`, with a negative control
 (see [testing.md](testing.md)): the corpus through both forms of the
-interface, and 57,500 calls of the sign-returning form with a NaN or an
-infinite coordinate. What is not covered: options that change code
+interface, 57,500 calls of the sign-returning form with a NaN or an
+infinite coordinate, and for every one of these calls the answer of a
+function of the caller, one per predicate, that compares the int with
+`SHEWCHUK_SIGN_NOT_FINITE` in the file compiled with `-ffast-math`. Without
+the attribute that last check fails with the two clang 21 above (the 42,813
+calls), and with clang 21.1.8 on Linux no other test of the quick tier
+fails; with LLVM 22 and GCC 16 the test passes without the attribute,
+because those compilers keep the comparison. So the test holds the
+attribute where a compiler of the CI is one that folds, and nothing holds
+it elsewhere. What is not covered: options that change code
 generation for the whole link regardless of how each translation unit was
 compiled (for example passing `-fp-contract=fast` to the LLVM back end
 through the linker), and compiling `src/predicates.cpp` outside the project's
@@ -798,7 +847,10 @@ are made inside the translation unit of the predicates (a caller compiled
 with `-ffinite-math-only` could not tell a NaN), and they stay there when
 the program is link-time optimized: the four functions are never inlined
 into a caller, because a copy inlined into a caller compiled with
-`-ffast-math` lost the comparison that tells a NaN
+`-ffast-math` is compiled under that caller's promise that no value is a
+NaN: with the conversion as it was, such a copy lost the comparison that
+tells a NaN, and with the conversion as it is, the caller's own test for
+`SHEWCHUK_SIGN_NOT_FINITE` was answered "no" at compile time
 ([Callers' flags and link-time optimization](#callers-flags-and-link-time-optimization)).
 That this is the contract
 above follows from [proofs/input-domain.md](proofs/input-domain.md),

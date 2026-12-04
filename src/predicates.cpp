@@ -3186,15 +3186,24 @@ double shewchuk_insphere(const double *pa, const double *pb, const double *pc,
 // A link-time optimizer can take them out of it again: it may inline a
 // sign-returning function into its caller, and then compiles the comparisons
 // as part of a function whose own flags say that no value is a NaN. Measured
-// with Apple clang 21 (-flto=thin), a caller compiled with -O3 -ffast-math
-// and the conversion as a chain of comparisons, which is what it was until
-// issue #107: shewchuk_orient3d_sign(), shewchuk_incircle_sign() and
-// shewchuk_insphere_sign() were inlined into the caller, the comparison with
-// zero that tells a NaN was gone from the copy, and the three returned 0 for
-// a NaN or infinite coordinate (42,813 of 57,500 such calls did not return
-// SHEWCHUK_SIGN_NOT_FINITE). The four functions are therefore never inlined
-// (SHEWCHUK_NOINLINE): their code stays what this translation unit made of
-// it. tests/test_lto_caller.cpp asks them through such a caller.
+// with Apple clang 21 (-flto=thin) and a caller compiled with -O3
+// -ffast-math, into which shewchuk_orient3d_sign(), shewchuk_incircle_sign()
+// and shewchuk_insphere_sign() were inlined:
+//   - with the conversion as a chain of comparisons, which is what it was
+//     until issue #107, the comparison with zero that tells a NaN was gone
+//     from the copy, and the three returned 0 for a NaN or infinite
+//     coordinate (42,813 of 57,500 such calls did not return
+//     SHEWCHUK_SIGN_NOT_FINITE);
+//   - with the conversion as it is below, the copy returns the right int,
+//     and the caller's own comparison of that int with
+//     SHEWCHUK_SIGN_NOT_FINITE is decided at compile time: false, for the
+//     same 42,813 calls (clang 21 on Linux does the same; LLVM 22 and GCC 16
+//     keep the comparison).
+// The four functions are therefore never inlined (SHEWCHUK_NOINLINE): their
+// code stays what this translation unit made of it, and a caller compares an
+// int that a call returned. The attribute is needed with the conversion as
+// it is, as it was with the chain: tests/test_lto_caller.cpp asks the four
+// functions through such a caller and fails without it.
 // ---------------------------------------------------------------------------
 #ifndef SHEWCHUK_PREDICATES_NO_INTEGER_STAGE
 namespace {

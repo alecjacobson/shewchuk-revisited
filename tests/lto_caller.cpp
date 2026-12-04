@@ -47,15 +47,17 @@ extern "C" int SHEWCHUK_LTO_PASTE(SHEWCHUK_LTO_CALLER, _sign)(int predicate, con
 // is this file's, and its flags allow it. What they must not do is decide it
 // at compile time. Handing the int on is not enough of a test: with the four
 // functions inlinable (the attribute SHEWCHUK_NOINLINE taken from them) and
-// `-flto=thin`, Apple clang 21 inlines three of them into the function above
-// and into the three below, the int that the function above hands on is
-// still right, and the comparison below is gone: the three functions return
-// the constant 0, because the inlined conversion reads a double that the
-// declaration calls no NaN (test_lto_caller.cpp has the numbers).
+// `-flto=thin`, clang 21 (Apple's on macOS, and 21.1.8 on Linux) inlines
+// three of them into the function above and into the three below, the int
+// that the function above hands on is still right, and the comparison below
+// is gone: the three functions return the constant 0, because the inlined
+// conversion reads a double that the declaration calls no NaN
+// (test_lto_caller.cpp has the numbers).
 //
-// One small function per predicate, through the C interface: that is the
-// shape in which the comparison was folded. Behind a switch over the four
-// predicates, as in the function above, the same compiler kept it.
+// One function per predicate: that is the shape in which the comparison was
+// folded, through the C interface, as here, and through the C++ wrappers
+// alike. In one function with a switch over the four predicates, like the
+// function above, the same compiler kept it.
 extern "C" int SHEWCHUK_LTO_PASTE(SHEWCHUK_LTO_CALLER, _orient2d_is_not_finite)(const double* c) {
   return shewchuk_orient2d_sign(c, c + 2, c + 4) == SHEWCHUK_SIGN_NOT_FINITE;
 }

@@ -24,7 +24,10 @@
 //     42,813 of the 57,500 such calls of this test returned 0;
 //   - with the conversion as it is now the int that is handed on is right,
 //     and the caller's question is answered at compile time: "no", for
-//     42,813 of the 57,500 calls. Only the second check sees that.
+//     42,813 of the 57,500 calls. Only the second check sees that. Clang
+//     21.1.8 on x86-64 Linux does the same, with the same count; LLVM 22
+//     and GCC 16 keep the comparison, and this test passes there without
+//     the attribute.
 //
 //   test_lto_caller exact       The library as the project builds it (strict
 //                               flags last), with the caller's flags in front
