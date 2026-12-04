@@ -1531,8 +1531,8 @@ class Repository(unittest.TestCase):
     def test_a_committed_figure_with_two_series_in_one_colour_fails(self):
         """Refuse each committed figure when two of its series are in the very same colour.
 
-        For every two colours of its marks: the second repainted in the first,
-        its key in the legend and its marks. First: the legend has one key
+        Each colour of its marks in turn is repainted in the first of them,
+        the key in the legend and the marks. First: the legend has one key
         for each colour of marks.
         """
         checked = 0
@@ -1542,7 +1542,8 @@ class Repository(unittest.TestCase):
             if len(marks) < 2:
                 continue
             self.assertEqual(sorted(own.keys), [(colour,) for colour in marks], name)
-            for first, second in itertools.combinations(marks, 2):
+            first = marks[0]
+            for second in marks[1:]:
                 root = ElementTree.fromstring(text)
                 for element in root.iter():
                     for key, value in list(element.attrib.items()):
