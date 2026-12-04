@@ -64,8 +64,10 @@ its slow exact stages; "hardest cases" need its last stage.
 
 <p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/img/performance-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="docs/img/performance-light.svg">
+  <source media="(prefers-color-scheme: dark) and (min-width: 1100px)" srcset="docs/img/performance-dark.svg" width="872">
+  <source media="(prefers-color-scheme: light) and (min-width: 1100px)" srcset="docs/img/performance-light.svg" width="872">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/img/performance-narrow-dark.svg" width="332">
+  <source media="(prefers-color-scheme: light)" srcset="docs/img/performance-narrow-light.svg" width="332">
   <img src="docs/img/performance-light.svg" width="872"
        alt="Bar chart: how many times faster this library is than the 1996 code, per predicate, workload and compiler. The numbers are tabulated in docs/benchmarking.md.">
 </picture>
