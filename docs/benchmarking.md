@@ -1216,7 +1216,7 @@ placement, the range of their medians (load average 4 to 6):
 | the code behind the product 0 to 960 bytes further on, 16 placements | 52.08 to 52.45 | 52.41 to 52.85 |
 | the library as a whole at the 8 places a linker can give it in 4 KiB | 52.19 to 52.42 | 52.31 to 52.57 |
 | the same 8 places, measured again with the sign-returning functions as they are now in the library (load average 5 to 7) | 51.97 to 52.05 | 52.18 to 52.25 |
-| the library of the last revision without the alignment, as a whole at 16 placements 64 bytes apart (load average 2 to 3) | 51.96 to 52.24 at 12, 56.53 to 56.54 at 4 | 52.21 to 52.27 at 12, 56.65 to 56.74 at 4 |
+| the library of the last revision without the alignment, as a whole at 16 placements 64 bytes apart (load average 1.5 to 3) | 51.96 to 52.24 at 12, 56.53 to 56.54 at 4 | 52.21 to 52.27 at 12, 56.65 to 56.74 at 4 |
 
 The last two rows were measured later than the rest. Everything in this
 section and in [Two loads 256 bytes apart](#two-loads-256-bytes-apart)
@@ -1400,8 +1400,10 @@ average 4):
   medians: `near_degenerate` 71.72 to 72.17 without the alignment and
   72.12 to 72.47 with it, `degenerate_lattice` 72.58 to 73.31 and 73.12 to
   73.37, `degenerate_53bit` 73.02 to 73.28 and 73.43 to 74.08, `stage_B`
-  72.74 to 73.87 and 73.10 to 73.42, `stage_Bx` 72.85 to 73.53 and 73.11
-  to 73.97, `stage_C` 72.77 to 73.41 and 72.88 to 73.49. So with LLVM 22
+  72.74 to 73.64 and 73.10 to 73.42 (without two placements of the first
+  library whose three processes disagreed by more than 3%, at 73.20 and
+  73.87), `stage_Bx` 72.85 to 73.53 and 73.11 to 73.97, `stage_C` 72.77 to
+  73.41 and 72.88 to 73.49. So with LLVM 22
   these rows cost 0.3% to 0.8% more with the alignment at most places a
   link can give either library: that fits what the 32 bytes within the
   line do to them (the scans above), and it is not what a link draws. (Why
