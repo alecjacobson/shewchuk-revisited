@@ -100,7 +100,7 @@
 //                              with -fno-honor-infinities. With it, every
 //                              one of those 5.3 million calls returned a
 //                              sign from the sign-returning form: -1 (clang),
-//                              +1 or 0 (GCC). Finite input: no difference.
+//                              -1, +1 or 0 (GCC). Finite input: no difference.
 //     _M_FP_FAST,              MSVC's /fp:fast and /fp:contract. Clang has
 //     _M_FP_CONTRACT           the two macros as well, for a Windows target
 //                              with the MSVC environment (clang-cl, and

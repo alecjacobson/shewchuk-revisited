@@ -453,9 +453,13 @@ of the twelve positions (the NaN copied into the array as bytes) and
 `-fno-honor-nans`, `-ffinite-math-only` or `-ffast-math`, the library with
 the same flag in front of the project's options, all with `-flto=thin`:
 with Apple clang 21, 0 of the 12 calls returned `SHEWCHUK_SIGN_NOT_FINITE`
-before (the first returned 0), and 12 of 12 do now; so do 12 of 12 with
-full `-flto` and without link-time optimization, with LLVM 22 (`-flto=thin`
-and `-flto`) and with GCC 16 (`-flto`). A consumer project that takes the
+before (the first returned 0), and 12 of 12 do now. So do 12 of 12 in
+every other build of that program that was made of the library as it is:
+Apple clang 21 with `-ffast-math` and full `-flto`, with `-ffast-math` and
+no link-time optimization, and with none of the flags and `-flto=thin`;
+LLVM 22 with each of the three flags and `-flto=thin`, and with
+`-ffast-math` and `-flto`; GCC 16 with `-flto` and `-ffinite-math-only`,
+and with `-flto` and `-ffast-math`. A consumer project that takes the
 library with `add_subdirectory()`, has `-ffast-math` in `CMAKE_C_FLAGS` and
 `CMAKE_CXX_FLAGS` and `CMAKE_INTERPROCEDURAL_OPTIMIZATION` on, and calls
 both forms of the four predicates, 164 times with a NaN or an infinite
@@ -1014,8 +1018,10 @@ its choice. The three compilers of the development machine do: the
 value-returning functions still returned a NaN on every one of 5,256,724
 calls with a coordinate that is not finite, and the sign-returning functions
 returned a sign for it on every one of them, never
-`SHEWCHUK_SIGN_NOT_FINITE`: -1 with Apple clang 21 and LLVM clang 22, +1
-with GCC 16 (and 0 with GCC 14.2 and 15.2 for x86-64, on hosted runners).
+`SHEWCHUK_SIGN_NOT_FINITE`: -1 with Apple clang 21, LLVM clang 22 and
+GCC 16 (on hosted runners +1 with GCC 13.3 for arm64, and 0 with GCC 14.2
+and 15.2 for x86-64; GCC 16 returned +1 until the conversion was rewritten
+for issue #107, with the same option).
 Nothing changed for finite coordinates (1,149,924 calls: the quick corpus
 and a slice of it at both ends of the format, every double and every int
 the shipped library's). The project's build never has such an option
