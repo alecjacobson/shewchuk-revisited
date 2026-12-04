@@ -14,9 +14,9 @@ took 5.03 cycles in place of 4.13, and 4.23 with the branch that closes the
 loop as the first instruction of a 64-byte line or as the last instruction
 in front of a 4 KiB boundary. So the harness gives every timed loop a place
 of its own (bench/placement.h): a function per loop, and in front of the
-loop a branch to the next multiple of 128 bytes, behind which the loop
+loop a branch to the next multiple of 256 bytes, behind which the loop
 starts after a fixed number of instructions that do nothing. Whatever is
-linked in front of the loop moves it by whole blocks of 128 bytes, and a
+linked in front of the loop moves it by whole blocks of 256 bytes, and a
 4 KiB boundary can stand only between two blocks.
 
 This script reads a linked program and checks, for every function that holds
@@ -24,17 +24,17 @@ a timed loop (throughput_, latency_, sign_sum_, sign_branch_ and
 value_branch_ of the four predicates: 20 functions):
 
   1. the function has exactly one such branch (a `b` to the next instruction
-     or over nothing but `nop`s), and its target is a multiple of 128 bytes:
+     or over nothing but `nop`s), and its target is a multiple of 256 bytes:
      the place the source asks for;
   2. behind it lies a loop with exactly one call: the instructions from which
      the first instruction behind the boundary can be reached again;
-  3. the whole loop lies in the block of 128 bytes behind the boundary, the
+  3. the whole loop lies in the block of 256 bytes behind the boundary, the
      boundary included: then no link puts a 4 KiB boundary inside it;
   4. no branch of the loop that goes back (to an instruction of the loop at
      or in front of itself) is the first instruction of a 64-byte line, that
      is, lies 64 bytes behind the boundary;
   5. none of them is the last instruction of the block, which is the last
-     instruction in front of a 4 KiB boundary in one link of 32.
+     instruction in front of a 4 KiB boundary in one link of 16.
 
 Points 4 and 5 are what was measured on the M4 for the loop around the first
 test of orient2d; for the other loops they are a precaution (the summing
@@ -45,8 +45,8 @@ measured.
 
 The addresses are those of one link, and the alignment of the block is read
 from that link too: a loop whose source lost its place has no such branch
-and fails point 1, and one whose block is aligned to less than 128 bytes
-fails it in every link that leaves the boundary off a multiple of 128.
+and fails point 1, and one whose block is aligned to less than 256 bytes
+fails it in every link that leaves the boundary off a multiple of 256.
 
 --loops N         the program must contain N functions with a timed loop
                   (default 20): fewer would be checked than are meant to be

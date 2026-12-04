@@ -623,10 +623,14 @@ endif()
 if(Python3_FOUND)
   add_test(NAME bench.stack_scan_unit COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/test_harness_placement.py")
+  set(placement_smoke_sanitizer --no-sanitizer)
+  if(SHEWCHUK_SANITIZE)
+    set(placement_smoke_sanitizer --sanitizer)
+  endif()
   add_test(NAME bench.placement_smoke COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/test_harness_placement.py" --smoke
     "$<TARGET_FILE:bench_predicates>" "${CMAKE_CURRENT_BINARY_DIR}/placement_smoke"
-    "$<IF:$<BOOL:${SHEWCHUK_SANITIZE}>,--sanitizer,--no-sanitizer>")
+    ${placement_smoke_sanitizer})
   set_tests_properties(bench.stack_scan_unit PROPERTIES TIMEOUT 120)
   set_tests_properties(bench.placement_smoke PROPERTIES TIMEOUT 600)
 endif()

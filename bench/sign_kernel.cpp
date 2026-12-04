@@ -2,7 +2,7 @@
 
 #include "placement.h"
 
-// Where a loop starts in its 128-byte block, in instructions (placement.h).
+// Where a loop starts in its 256-byte block, in instructions (placement.h).
 #ifndef SHEWCHUK_BENCH_SUM_SLOT
 #define SHEWCHUK_BENCH_SUM_SLOT 0
 #endif

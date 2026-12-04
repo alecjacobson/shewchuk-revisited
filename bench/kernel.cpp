@@ -10,7 +10,7 @@
 
 #include "placement.h"
 
-// Where a loop starts in its 128-byte block, in instructions (placement.h).
+// Where a loop starts in its 256-byte block, in instructions (placement.h).
 // Experiments move the loops with these; the check of the built harness
 // (tools/check_loop_placement.py) says whether a place is a good one.
 #ifndef SHEWCHUK_BENCH_THROUGHPUT_SLOT
@@ -50,7 +50,7 @@ inline long long sign_of(double x) { return (x > 0.0) - (x < 0.0); }
 // Where a loop lies and where the stack of its calls lies is fixed here, next
 // to the loop (placement.h): the stack pointer of every call stands at one
 // offset in its page, and the loop's first instruction SLOT instructions
-// behind a 128-byte boundary. The variables a loop reads and writes are all
+// behind a 256-byte boundary. The variables a loop reads and writes are all
 // declared in front of it and pass through SHEWCHUK_BENCH_LOOP_HEAD, and the
 // loop counts down to zero: nothing is left for the compiler to compute
 // between the boundary and the loop.
