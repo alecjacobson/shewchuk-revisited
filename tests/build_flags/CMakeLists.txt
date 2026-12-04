@@ -197,8 +197,9 @@ function(shewchuk_add_scan_row index entry)
     if(is_pragma)
       # The macros are listed by the preprocessor alone, which passes a
       # pragma on and does not act on it. Where the compiler proper changes
-      # a macro for a pragma (GCC, for its optimize pragma), the column
-      # "the source as it is" shows it: the guard on that macro refuses.
+      # a macro for a pragma before it reads the guard (GCC 16.2 does, for
+      # its optimize pragma; GCC 13.3 to 15.2 do not), the column "the
+      # source as it is" shows it: the guard on that macro refuses.
       set(changes "not listed (a pragma: the preprocessor alone does not act on it)")
     endif()
     shewchuk_fp_guard_verdict(verdict "${CMAKE_CXX_COMPILER}" "${SHEWCHUK_FP_COMPILER_KIND}"

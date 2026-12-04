@@ -268,7 +268,7 @@ bit patterns.
 | `-ffp-contract=fast` | none | **compiles** | with FMA, GCC: **wrong signs** for 34,293 of the 920,000 corpus cases (13.3, 14.2, 15.2, 16.2); clang 21.1 for x86-64-v3: **wrong signs** for 502; clang for arm64: 92,574 to 93,338 other values and no wrong sign. Without FMA: the same object code |
 | `-ffp-contract=on`; clang's `-ffp-model=precise`, which means it | none | compiles | with FMA: 71,397 other values (GCC 14.2, 15.2, 16.2) or 94,416 (clang), no wrong sign; GCC 13.3 reads `on` as `off` |
 | `-fno-signed-zeros` | GCC: `__NO_SIGNED_ZEROS__`; clang: none | GCC: compiles; clang: **refused**, by its error, which cannot tell the option from reassociation | 31 of the 920,000 values are a zero of the other sign; no sign changes (every compiler) |
-| `-freciprocal-math`; clang's `-fapprox-func` | GCC: `__RECIPROCAL_MATH__`; clang: none | **refused**: GCC by the macro, clang by its error | no result differs (the source has no division and calls no function of the math library); clang: the same object code |
+| `-freciprocal-math`; clang's `-fapprox-func` | GCC: `__RECIPROCAL_MATH__`; clang: none | **refused**: GCC by the macro, clang by its error | no result differs (the source has no division); clang: the same object code |
 | `-fassociative-math` alone | none | compiles | the same object code: it takes effect only with the two options of the row further up |
 | `-frounding-math` (GCC and clang); `-fno-trapping-math`, `-fsignaling-nans`, `-ffloat-store` (GCC); `-ffp-model=strict`, `-ffp-exception-behavior=maytrap` and `=strict`, `-fdenormal-fp-math=preserve-sign` (clang) | GCC: `__ROUNDING_MATH__`, `__NO_TRAPPING_MATH__`, `__SUPPORT_SNAN__`; clang: none | compiles | other object code, and no result differs |
 | `-fno-math-errno`, `-fmath-errno`, `-fcx-limited-range`, `-fexcess-precision=fast` (GCC and clang); `-fno-trapping-math`, `-ffp-exception-behavior=ignore`, `-fdenormal-fp-math=positive-zero`, and `-ffloat-store` and `-fsignaling-nans`, which it ignores with a warning (clang) | `__NO_MATH_ERRNO__`, or none | compiles | the same object code |
@@ -421,7 +421,8 @@ compiler says so. Only the test suite, run on that build, would.
   the source, or a back-end option on the link line of a
   link-time-optimized program. Which appended flags and pragmas the source
   refuses, and what the others do to the results (wrong signs under
-  contraction), is measured in
+  contraction, and with GCC before 16 under its `optimize` pragma), is
+  measured in
   [Options behind the project's own](#options-behind-the-projects-own). A
   caller compiled with `-ffast-math`
   and link-time optimization, with those flags on the link line too, is
