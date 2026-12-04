@@ -914,13 +914,13 @@ tools/placement_functions.py --build-dir build --only 'mul_out_of_line<5, 10>' \
   loop, 57.0 to 57.1 at the four placements, and the load of `a[i]` out of
   line 256 bytes *in front of* the other load, with the same three taken
   branches per row as the last row of the table, 55.30 to 55.35. With the
-  same relation of the two addresses, then, a call lost 5.0, 4.5, 4.0,
-  3.3, 0.4 or 0.0 cycles: what stands in front of the first load matters,
-  and so does which of the two loads has the lower address. A record that
-  two loads share because of their addresses alone explains neither. What
-  does was not found (whether the branches taken on the way to a load are
-  part of what the processor keeps for it would be the first thing to
-  try); no counter of the processor was read.
+  same relation of the two addresses, then, a call lost 5.1, 5.0, 4.5,
+  4.0, 3.3, 0.4 or 0.0 cycles: what stands in front of the first load
+  matters, and so does which of the two loads has the lower address. A
+  record that two loads share because of their addresses alone explains
+  neither. What does was not found (whether the branches taken on the way
+  to a load are part of what the processor keeps for it would be the first
+  thing to try); no counter of the processor was read.
 - **The addresses of code, not of data.** The buffers and the stack are
   where they were at every placement of the function. The review moved
   them instead: with the stack 16, 64, 256, 512, 1024, 2048 and 4096 bytes
@@ -1157,10 +1157,12 @@ libraries lie, and two kinds of row move with that:
   (0.997, 0.991 to 1.005, and 0.9994, 0.9986 to 1.0025); `mix_surface`
   undecided in the three runs of 12 and no difference in 24 and in 36.
 - **The `incircle` rows of the integer stage read 0.2% to 0.7% higher with
-  LLVM 22**, below what the rule calls slower and with every interval above
-  1.0 in four runs: in 36 rounds `degenerate_53bit` 1.0058 (1.0044 to
-  1.0085), `degenerate_lattice` 1.0039 (1.0027 to 1.0050), `stage_C` 1.0027
-  (1.0005 to 1.0043). The padding in front of the first aligned product
+  LLVM 22**, with every interval above 1.0 in four runs and below what the
+  rule calls slower in three of them (the review's run of 12 rounds calls
+  `degenerate_53bit` slower: 1.0076, 1.0041 to 1.0108): in 36 rounds
+  `degenerate_53bit` 1.0058 (1.0044 to 1.0085), `degenerate_lattice` 1.0039
+  (1.0027 to 1.0050), `stage_C` 1.0027 (1.0005 to 1.0043). The padding in
+  front of the first aligned product
   moves the code between the two products by 736 bytes, which is 32 bytes
   within a 64-byte line (`orient3dadapt()` starts 20 bytes behind a line in
   the revision before and 52 now), and these rows depend on that slot by
