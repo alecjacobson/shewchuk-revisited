@@ -181,9 +181,7 @@ def chart(theme, variant="wide"):
     c = coordinate
     width, above = layout["width"], layout["above"]
     names = [text for _, text in CHART_WORKLOADS]
-    panel_width, indent, _, _, _ = frame(layout, names, len(CHART_SERIES), "0.01×")
-    block = len(CHART_SERIES) * (BAR + BAR_GAP) - BAR_GAP
-    group = (HEAD if above else 0) + block + GROUP_GAP
+    panel_width, indent, block, group = frame(layout, names, len(CHART_SERIES), BAR, "0.01×")
     panel_height = PANEL_HEAD + len(CHART_WORKLOADS) * group + PANEL_FOOT
     # What is drawn behind each bar, and the decade that leaves room for it:
     # the label of a bar to the left stands right of the axis.
@@ -207,9 +205,10 @@ def chart(theme, variant="wide"):
         sys.exit(f"the {variant} chart has no room for its labels: {room:g} units behind the "
                  "start of the axis")
     head, top_of_panels = heading(
-        ink, width, "Times faster than the 1996 code (bars to the left: slower)",
-        f"Labels: speedup, then CPU cycles per call. {compiler_label}, Apple M4; logarithmic "
-        "axis. † wrong signs on this workload; ‡ answers a different question.",
+        ink, width, ["Times faster than the 1996 code", "(bars to the left: slower)"],
+        ["Labels: speedup, then CPU cycles per call.",
+         f"{compiler_label}, Apple M4; logarithmic axis.",
+         ["† wrong signs on this workload;", "‡ answers a different question."]],
         [label for _, label in CHART_SERIES])
     rows = math.ceil(len(PREDICATES) / layout["columns"])
     height = top_of_panels + rows * panel_height - (PANEL_FOOT - 20)
@@ -238,9 +237,11 @@ def chart(theme, variant="wide"):
         for row, (workload, text) in enumerate(CHART_WORKLOADS):
             y = y0 + row * group + GROUP_GAP / 2
             if above:
-                out.append(f'<text x="{c(left)}" y="{c(y + 12)}" fill="{ink["text"]}">{text}</text>')
+                out.append(f'<text x="{c(left)}" y="{c(y + 12)}" fill="{ink["text"]}">{text}'
+                           "</text>")
                 y += HEAD
-                out.append(f'<path d="M{c(one)} {c(y - 2)}v{c(block + 4)}" stroke="{ink["axis"]}"/>')
+                out.append(f'<path d="M{c(one)} {c(y - 2)}v{c(block + 4)}" '
+                           f'stroke="{ink["axis"]}"/>')
             else:
                 out.append(f'<text x="{c(x0 - NAME_GAP)}" y="{c(y + block / 2 + 4)}" '
                            f'text-anchor="end" fill="{ink["text"]}">{text}</text>')

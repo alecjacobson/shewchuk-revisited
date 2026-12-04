@@ -182,14 +182,38 @@ hand. Each of the two must be legible by itself on a page of any colour: it
 is drawn on an opaque surface of its own, its text has a contrast ratio of
 at least 4.5:1 against that surface and its marks at least 3:1. A page shows
 the figure through a `<picture>` element with a source for the dark and one
-for the light colour scheme. The test `bench.figures` checks the surface,
-the two contrast ratios and the `<picture>` element, for every figure and
-every Markdown file; [docs/benchmarking.md](docs/benchmarking.md#figures)
-lists what it leaves unchecked. That a figure is what its tool writes is
-checked by a test of that tool (`bench.readme_chart`,
-`bench.comparator_table`): a new figure needs one of its own. No test sees a
-rendering: look at both files on a white and on a dark page before the pull
-request, and say in it what you looked at.
+for the light colour scheme. Three more things hold for every figure:
+
+- **Colours.** Any two colours of marks, not only those of neighbours, are
+  apart for a reader with deuteranopia, protanopia or tritanopia (8) and for
+  normal vision (15; 100 times the distance in OKLab). A palette is
+  computed, not judged by eye: `THEMES` in `tools/readme_chart.py` has one
+  for five series, and the comment there says what it was held to.
+- **Room.** The tool lays the figure out with the text widths of
+  `tools/figure_text.py`, which are those of the widest font the figure may
+  be drawn with: no two texts overlap there, no text lies on a mark or is
+  crossed by a grid line, an axis line or a tick, and every text ends at
+  least 8 units inside the image.
+- **Narrow screens.** On a screen 360 CSS pixels wide the file the page
+  shows has no text below 8 pixels. A figure that is too wide for that gets
+  a second pair of files, `NAME-narrow-light.svg` and
+  `NAME-narrow-dark.svg`, which the same tool writes and the same test of
+  that tool compares. The `<picture>` then has four sources: the two for
+  wide screens first, with `(min-width: ...)` beside the colour scheme, the
+  two for narrow screens after them, each with the `width` of its file. In
+  the other order a reader who has chosen a theme in GitHub's settings gets
+  the narrow figure on a wide screen.
+
+The test `bench.figures` checks all of this for every figure and every
+Markdown file, with made-up figures and pages that fail each rule;
+[docs/benchmarking.md](docs/benchmarking.md#figures) says how, what GitHub
+does with a `<picture>`, and what the test leaves unchecked. That a figure is
+what its tool writes is checked by a test of that tool
+(`bench.readme_chart`, `bench.comparator_table`): a new figure needs one of
+its own. No test sees a rendering: look at every file on a white and on a
+dark page before the pull request, the wide ones also at half their width
+and one with a wide font (Verdana) in the place of the font stack, and say
+in the pull request what you looked at.
 
 ## The budgets
 

@@ -91,7 +91,7 @@ LAYOUTS = {
     "narrow": {"width": 300, "columns": 1, "decade": 88, "above": True},
 }
 DECADES = 2
-BAR, BAR_GAP, GROUP_GAP = 10, 4, 12           # a bar, between the bars of a workload, between workloads
+BAR, BAR_GAP, GROUP_GAP = 10, 4, 12           # a bar, between two bars, between two workloads
 PAD, CORNER = 16, 6                           # the surface: margin around the chart, corner radius
 NAME_GAP, LABEL_GAP, HEAD = 8, 5, 18          # name to axis, bar to label, the line of a name above
 PANEL_HEAD, PANEL_FOOT, TICK = 28, 32, 4      # the name of a panel, its tick labels, a tick
@@ -149,10 +149,9 @@ def bar_path(x, y, length, thickness):
 
 def svg_open(width, height):
     """The <svg> tag of a chart drawn in 0..width by 0..height: PAD more on every side."""
-    return (f'<svg xmlns="http://www.w3.org/2000/svg" '
-            f'viewBox="{-PAD} {-PAD} {width + 2 * PAD} {height + 2 * PAD}" '
-            f'width="{width + 2 * PAD}" height="{height + 2 * PAD}" role="img" '
-            f'font-family="{SANS}" font-size="12">')
+    wide, high = coordinate(width + 2 * PAD), coordinate(height + 2 * PAD)
+    return (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{-PAD} {-PAD} {wide} {high}" '
+            f'width="{wide}" height="{high}" role="img" font-family="{SANS}" font-size="12">')
 
 
 def surface(width, height, ink):
@@ -166,7 +165,8 @@ def surface(width, height, ink):
 def heading(ink, width, title, note, legend):
     """(elements, height) of the title, the note under it and the legend of a chart `width` wide.
 
-    The title and the note are broken into lines that fit; the legend stands
+    title and note are lists of parts (sentences, clauses) that figure_text
+    puts on lines that fit, a part whole where it can. The legend stands
     right of the title where there is room for it on that line, else in rows
     under the note. The height is where the first panel starts.
     """
@@ -175,7 +175,8 @@ def heading(ink, width, title, note, legend):
     lines = wrapped(title, 13, width, "bold")
     entries = [(label, 17 + text_width(label, 12)) for label in legend]
     row = sum(wide for _, wide in entries) + LEGEND_GAP * (len(entries) - 1)
-    beside = len(lines) == 1 and text_width(title, 13, "bold") + 2 * LEGEND_GAP + row <= width
+    beside = (len(lines) == 1
+              and text_width(lines[0], 13, "bold") + 2 * LEGEND_GAP + row <= width)
     for line in lines:
         out.append(f'<text x="0" y="{y}" font-size="13" font-weight="600" '
                    f'fill="{ink["text"]}">{line}</text>')
@@ -195,14 +196,14 @@ def heading(ink, width, title, note, legend):
     return out, (y + 1 if beside else top + 24)
 
 
-def frame(layout, names, bars, first_tick):
+def frame(layout, names, bars, bar, first_tick):
     """The measures of a panel that both charts share.
 
     names are the names of the groups of bars (the workloads), bars the
-    number of bars in a group, first_tick the label of the first tick of the
-    axis. Returns the width of a panel, the distance from its left edge to
-    where its axis starts, the height of the bars of a group, of a group with
-    its gap, and of a panel.
+    number of bars in a group, bar the thickness of one, first_tick the label
+    of the first tick of the axis. Returns the width of a panel, the distance
+    from its left edge to where its axis starts, the height of the bars of a
+    group, and the height of a group with what is above and below it.
     """
     panel_width = layout["width"] / layout["columns"]
     if layout["above"]:
@@ -210,9 +211,8 @@ def frame(layout, names, bars, first_tick):
         indent = math.ceil(text_width(first_tick, 11) / 2)
     else:
         indent = math.ceil(max(text_width(name, 12) for name in names)) + NAME_GAP
-    block = bars * BAR + (bars - 1) * BAR_GAP
-    group = (HEAD if layout["above"] else 0) + block + GROUP_GAP
-    return panel_width, indent, block, group, PANEL_HEAD + len(names) * group + PANEL_FOOT
+    block = bars * bar + (bars - 1) * BAR_GAP
+    return panel_width, indent, block, (HEAD if layout["above"] else 0) + block + GROUP_GAP
 
 
 def chart(data, theme, variant="wide"):
@@ -220,7 +220,8 @@ def chart(data, theme, variant="wide"):
     c = coordinate
     width, above = layout["width"], layout["above"]
     names = [text for _, text in WORKLOADS]
-    panel_width, indent, block, group, panel_height = frame(layout, names, len(COMPILERS), "1×")
+    panel_width, indent, block, group = frame(layout, names, len(COMPILERS), BAR, "1×")
+    panel_height = PANEL_HEAD + len(WORKLOADS) * group + PANEL_FOOT
     # What is drawn behind each bar, and the decade that leaves room for it.
     labels, decade = {}, layout["decade"]
     room = panel_width - indent - LABEL_GAP - COLUMN_GAP
@@ -241,9 +242,9 @@ def chart(data, theme, variant="wide"):
                                  for _, s, m in labels.values()):
         sys.exit(f"the {variant} chart has no room for its labels: {room:g} units behind the axis")
     head, top_of_panels = heading(
-        ink, width, "Times faster than the 1996 code",
-        "Labels: speedup, then CPU cycles per call, 1996 code → this library. "
-        "Apple M4; logarithmic axis.", [label for _, label in COMPILERS])
+        ink, width, ["Times faster than the 1996 code"],
+        ["Labels: speedup, then CPU cycles per call, 1996 code → this library.",
+         "Apple M4; logarithmic axis."], [label for _, label in COMPILERS])
     rows = math.ceil(len(PREDICATES) / layout["columns"])
     height = top_of_panels + rows * panel_height - (PANEL_FOOT - 20)
     out = [
@@ -269,7 +270,8 @@ def chart(data, theme, variant="wide"):
         for row, (workload, text) in enumerate(WORKLOADS):
             y = y0 + row * group + GROUP_GAP / 2
             if above:
-                out.append(f'<text x="{c(left)}" y="{c(y + 12)}" fill="{ink["text"]}">{text}</text>')
+                out.append(f'<text x="{c(left)}" y="{c(y + 12)}" fill="{ink["text"]}">{text}'
+                           "</text>")
                 y += HEAD
                 out.append(f'<path d="M{c(x0)} {c(y - 2)}v{c(block + 4)}" stroke="{ink["axis"]}"/>')
             else:
@@ -283,7 +285,8 @@ def chart(data, theme, variant="wide"):
                     out.append(f'<path d="{bar_path(x0, by, length, BAR)}" '
                                f'fill="{ink["series"][index]}"/>')
                 out.append(
-                    f'<text x="{c(x0 + length + LABEL_GAP)}" y="{c(by + BAR - 1)}" font-size="10.5">'
+                    f'<text x="{c(x0 + length + LABEL_GAP)}" y="{c(by + BAR - 1)}" '
+                    'font-size="10.5">'
                     f'<tspan font-weight="600" fill="{ink["text"]}">{speedup}</tspan>'
                     f'<tspan dx="5" fill="{ink["muted"]}">{medians}</tspan>'
                     "</text>")

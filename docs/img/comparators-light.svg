@@ -3,8 +3,8 @@
 <desc>Bars: how many times fewer CPU cycles per call than the 1996 code each implementation needs, logarithmic axis, bars to the left are slower than the 1996 code. The numbers are in the table of the Comparators section.</desc>
 <rect x="-15.5" y="-15.5" width="871" height="901" rx="6" fill="#ffffff" stroke="#d1d9e0"/>
 <text x="0" y="14" font-size="13" font-weight="600" fill="#191919">Times faster than the 1996 code (bars to the left: slower)</text>
-<text x="0" y="31" font-size="11" fill="#666666">Labels: speedup, then CPU cycles per call. Apple clang 21, Apple M4; logarithmic axis. † wrong signs on this workload; ‡ answers a different</text>
-<text x="0" y="45" font-size="11" fill="#666666">question.</text>
+<text x="0" y="31" font-size="11" fill="#666666">Labels: speedup, then CPU cycles per call. Apple clang 21, Apple M4; logarithmic axis.</text>
+<text x="0" y="45" font-size="11" fill="#666666">† wrong signs on this workload; ‡ answers a different question.</text>
 <rect x="0" y="56" width="11" height="11" rx="2" fill="#1873d6"/>
 <text x="17" y="66" fill="#666666">this library</text>
 <rect x="104.2" y="56" width="11" height="11" rx="2" fill="#d62a00"/>

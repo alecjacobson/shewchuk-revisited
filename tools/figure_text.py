@@ -60,7 +60,8 @@ REGULAR = {
     "_": 636, "`": 636, "a": 613, "b": 635, "c": 550, "d": 635, "e": 616, "f": 353, "g": 635,
     "h": 634, "i": 278, "j": 345, "k": 592, "l": 278, "m": 975, "n": 634, "o": 612, "p": 635,
     "q": 635, "r": 427, "s": 521, "t": 395, "u": 634, "v": 592, "w": 819, "x": 592, "y": 592,
-    "z": 526, "{": 637, "|": 455, "}": 637, "~": 838, "×": 838, "→": 1000, "†": 636, "‡": 636,
+    "z": 526, "{": 637, "|": 455, "}": 637, "~": 838, "×": 838, "→": 1000, "†": 636,
+    "‡": 636,
 }
 BOLD = {
     " ": 349, "!": 457, '"': 588, "#": 868, "$": 711, "%": 1272, "&": 873, "'": 333, "(": 544,
@@ -73,7 +74,8 @@ BOLD = {
     "_": 711, "`": 711, "a": 675, "b": 716, "c": 593, "d": 716, "e": 679, "f": 436, "g": 716,
     "h": 713, "i": 343, "j": 403, "k": 671, "l": 343, "m": 1059, "n": 713, "o": 688, "p": 716,
     "q": 716, "r": 498, "s": 596, "t": 479, "u": 713, "v": 652, "w": 980, "x": 669, "y": 652,
-    "z": 597, "{": 712, "|": 637, "}": 712, "~": 868, "×": 868, "→": 1000, "†": 711, "‡": 711,
+    "z": 597, "{": 712, "|": 637, "}": 712, "~": 868, "×": 868, "→": 1000, "†": 711,
+    "‡": 711,
 }
 MONO = 619
 # The line, in thousandths of the font size: (above the baseline, below it).
@@ -82,7 +84,7 @@ TABLES = {"regular": REGULAR, "bold": BOLD, "mono": {character: MONO for charact
 
 
 def table_of(family, weight):
-    """Which table draws a text: "regular", "bold" or "mono"; None for a family this file does not know.
+    """Which table a text is drawn with: "regular", "bold" or "mono"; None for another family.
 
     family is a font-family list; it is judged by its last entry, the generic
     family. weight is a font-weight: "normal", "bold" or a number.
@@ -100,7 +102,10 @@ def table_of(family, weight):
 
 
 def text_width(text, size, table="regular"):
-    """The width of a text at a font size in the widest font; KeyError for a character without a width."""
+    """The width of a text at a font size in the widest font.
+
+    KeyError for a character that has no width in the table.
+    """
     advances = TABLES[table]
     return sum(advances[character] for character in text) * size / 1000
 
@@ -111,17 +116,33 @@ def line_box(size, table="regular"):
     return above * size / 1000, below * size / 1000
 
 
-def wrapped(text, size, room, table="regular"):
-    """A text broken at spaces into the fewest lines that are each at most `room` wide.
+def wrapped(parts, size, room, table="regular"):
+    """The parts of a text (sentences, clauses) on lines that are each at most `room` wide.
 
-    A word that is wider than the room gets a line of its own.
+    A part goes behind the part before it where the line has room for both,
+    else onto a line of its own; a part that is wider than the room is broken
+    at its spaces. A word that is wider than the room keeps its line. A part
+    may be a list of smaller parts: they stay together where one line has
+    room for all of them.
     """
-    lines = []
-    for word in text.split():
-        if lines and text_width(lines[-1] + " " + word, size, table) <= room:
-            lines[-1] += " " + word
+    flat = []
+    for part in parts:
+        if isinstance(part, str):
+            flat.append(part)
+        elif text_width(" ".join(part), size, table) <= room:
+            flat.append(" ".join(part))
         else:
-            lines.append(word)
+            flat += part
+    lines = []
+    for part in flat:
+        whole = text_width(part, size, table) <= room
+        for index, piece in enumerate([part] if whole else part.split()):
+            # A part that has to be broken starts a line.
+            behind = lines and (whole or index > 0)
+            if behind and text_width(lines[-1] + " " + piece, size, table) <= room:
+                lines[-1] += " " + piece
+            else:
+                lines.append(piece)
     return lines
 
 
@@ -240,7 +261,8 @@ def up(value):
 
 def main():
     arguments = sys.argv[1:]
-    if len(arguments) < 3 or arguments[0] not in ("--measure", "--covers") or arguments[1] not in TABLES:
+    if (len(arguments) < 3 or arguments[0] not in ("--measure", "--covers")
+            or arguments[1] not in TABLES):
         sys.exit(__doc__.split("\n\n")[1])
     mode, table, fonts = arguments[0], arguments[1], arguments[2:]
     widest, above, below = {}, 0, 0
