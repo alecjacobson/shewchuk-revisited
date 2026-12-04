@@ -58,7 +58,9 @@ set_tests_properties(library.refuses_finite_math PROPERTIES SKIP_REGULAR_EXPRESS
 # command line: Windows with the MSVC environment (clang++ on Windows). There
 # clang defines _M_FP_FAST under each of these options, and the guard has an
 # #error for that macro: which message stops a row is not what it is for
-# every other target. Run on the lines of the guard alone (GUARD_ONLY,
+# every other target, and one of clang's two options alone must be refused
+# there also with -w and as a system header, which only that #error does.
+# Run on the lines of the guard alone (GUARD_ONLY,
 # cmake/RefusalRows.cmake), with the flag that names the target in place of
 # the build's flags, so it needs no header of that target. With a clang
 # only: no other compiler of the project takes that flag.

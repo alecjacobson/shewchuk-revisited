@@ -171,11 +171,20 @@ the tested ones compute.
   Windows with the MinGW environment clang defines neither. So there the
   `#error` for `_M_FP_FAST` stops what clang's error and clang's
   diagnostic stop for other targets, and `-w` or a system header does not
-  lose it. `library.refuses_finite_math.windows_target` runs the rows of
+  lose it. Not with `-frounding-math` or `-ffp-model=strict` among the
+  same flags: clang then defines `_M_FP_FAST` under none of these options
+  (the same two clangs, x86-64), they are stopped as for every other
+  target, and `-w` and a system header lose `-fno-honor-nans` and
+  `-fno-honor-infinities` given alone as they do there.
+  `library.refuses_finite_math.windows_target` runs the rows of
   `library.refuses_finite_math` for that target with every clang of the
   CI, on the lines of the guard alone (they need no header of the
-  target); the rows of `library.refuses_reassociation` were run that way
-  by hand, with Apple clang 21 and LLVM clang 22, and passed.
+  target), and requires what is only reported for other targets: one of
+  the two options alone stops at the `#error` for `_M_FP_FAST` also with
+  `-w` and with the lines read as a system header. The rows of
+  `library.refuses_reassociation` were run that way by hand, with Apple
+  clang 21 and LLVM clang 22, and passed; no test runs them for that
+  target.
 - Optimization levels other than `-O0`, `-O2` and `-O3` (`-O1`, `-Os`,
   `-Og`, ...).
 - `-frounding-math`, GCC's `-ffloat-store` and clang's `-ffp-model=strict` in
@@ -242,7 +251,7 @@ behind it does not take back.
 | What | Guard | Test |
 |---|---|---|
 | `-ffast-math`, `-Ofast` (GCC, clang) | `__FAST_MATH__` | `library.refuses_fast_math` |
-| MSVC `/fp:fast`; with clang for a Windows target with the MSVC environment, each option of the rows below that is not `__FINITE_MATH_ONLY__` (reassociation in every spelling, `-fno-signed-zeros`, `-freciprocal-math`, `-fapprox-func`, `-fno-honor-nans` or `-fno-honor-infinities` alone) | `_M_FP_FAST` (and with MSVC `FLT_EVAL_METHOD`, which is -1 there) | `library.refuses_fast_math` (MSVC); `library.refuses_finite_math.windows_target` (clang, for its two options given alone) |
+| MSVC `/fp:fast`; with clang for a Windows target with the MSVC environment, each option of the rows below that is not `__FINITE_MATH_ONLY__` (reassociation in every spelling, `-fno-signed-zeros`, `-freciprocal-math`, `-fapprox-func`, `-fno-honor-nans` or `-fno-honor-infinities` alone) | `_M_FP_FAST` (and with MSVC `FLT_EVAL_METHOD`, which is -1 there) | `library.refuses_fast_math` (MSVC); `library.refuses_finite_math.windows_target` (clang: one of its two options alone with `-w`, and with the lines of the guard read as a system header, where clang's diagnostic is lost and only this `#error` stops the compiler; no test has the other options of this row for that target) |
 | reassociation in a spelling that is not `__FAST_MATH__`, with GCC: `-fassociative-math -fno-signed-zeros -fno-trapping-math`, `-funsafe-math-optimizations`, `-ffast-math` with a part of it taken back (`-ffast-math -fno-finite-math-only`); and `-freciprocal-math`. The pragma `GCC optimize` with one of them, in a file in front of the source, is refused by GCC 16.2 and not by GCC 13.3, 14.2 and 15.2 ([Options behind the project's own](#options-behind-the-projects-own)) | `__ASSOCIATIVE_MATH__`, `__RECIPROCAL_MATH__` | `library.refuses_reassociation` |
 | the same with clang, which defines no macro for it (for an Arm target `__ARM_FP_FAST`, for some of the spellings); clang's `-ffp-model=fast` and the pragma `clang fp reassociate(on)` in a file in front of the source; and `-Xclang -mreassociate`, also in front of the project's options: it is an option of the compiler proper, which their `-fno-fast-math` does not take back wherever it stands. With clang also `-fno-signed-zeros`, `-freciprocal-math` and `-fapprox-func`, which change no sign and which this guard cannot tell from reassociation | an error of clang's: `#pragma float_control(except, on)` "is illegal when precise is disabled". The source has that pragma between a push and a pop, where it changes nothing if clang accepts it (the test requires that strict exception semantics are off again behind the guard). An error and not a warning: `-w` does not silence it, and it is not lost where the source is read as a system header. Clang 18 and newer were tried; not for a target where clang ignores the pragma ([What the guards cannot see](#options-behind-the-projects-own)) | `library.refuses_reassociation` |
 | `-ffinite-math-only` (GCC, clang); clang's `-fno-honor-nans` together with `-fno-honor-infinities` | `__FINITE_MATH_ONLY__` is not 0 | `library.refuses_finite_math` |

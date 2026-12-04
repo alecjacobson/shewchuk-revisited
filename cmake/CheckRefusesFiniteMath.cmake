@@ -34,7 +34,8 @@
 # So the rows for one option alone are
 #   required   where the compiler has the diagnostic (asked the way the guard
 #              asks) and the build's flags have no -w;
-#   reported   otherwise, and always for the two ways of losing it.
+#   reported   otherwise, and for the two ways of losing it (but see the
+#              next paragraph).
 # A clang of a version that is known to have the diagnostic must have it:
 # the test fails if the probe does not find it there, so that "passed" on
 # such a compiler says that one option alone is refused.
@@ -44,8 +45,16 @@
 # of reassociation and their relatives), and the guard has an #error for that
 # macro in front of the two lines of the diagnostic. So there one option
 # alone stops at that #error, also with -w and as a system header, and the
-# rows for one option alone take either message. -ffinite-math-only must
-# stop at its own message there as everywhere: the guard tests
+# rows for one option alone take either message. The script asks the
+# compiler whether it defines the macro under each of the two options. Where
+# it does, the rows for the two ways of losing the diagnostic are REQUIRED,
+# at the message of that #error and no other: nothing else in the guard
+# stops them, so they are the rows that hold that #error with a clang. A
+# compiler that names MSVC's floating-point model for its target at all
+# (_M_FP_PRECISE with the project's options) must name it _M_FP_FAST under
+# each of the two options: the test fails if it does not, so that "passed"
+# for such a target says that those rows were required. -ffinite-math-only
+# must stop at its own message there as everywhere: the guard tests
 # __FINITE_MATH_ONLY__ in front of _M_FP_FAST. No leg of the CI builds for
 # that target with a GCC-style command line (clang++ on Windows), so a
 # second test runs this script for it with GUARD_ONLY=ON
@@ -115,6 +124,24 @@ set(silenced OFF)
 if(NOT position_of_w EQUAL -1)
   set(silenced ON)
 endif()
+# Whether the compiler defines a macro with the build's flags, the project's
+# options and the given options behind them: asked with a file of its own
+# that does not read the source.
+function(compiler_defines out macro)
+  set(macro_probe "${WORK_DIR}/defines${macro}.cpp")
+  file(WRITE "${macro_probe}"
+    "#if defined(${macro})\n"
+    "#error \"this compiler defines ${macro}\"\n"
+    "#endif\n")
+  execute_process(COMMAND "${CXX}" ${refusal_flags} ${refusal_strict} ${ARGN}
+      ${refusal_syntax_only} "${macro_probe}"
+    OUTPUT_VARIABLE macro_output ERROR_VARIABLE macro_errors RESULT_VARIABLE macro_result)
+  if("${macro_output}${macro_errors}" MATCHES "this compiler defines ${macro}")
+    set(${out} ON PARENT_SCOPE)
+  else()
+    set(${out} OFF PARENT_SCOPE)
+  endif()
+endfunction()
 
 set(refused
   "{strict} -ffinite-math-only=>${finite_error}"
@@ -129,6 +156,7 @@ set(controls
   "{system-header} {strict}")
 set(reported "")
 set(single_required OFF)
+set(error_for_single OFF)
 if(has_honor_options)
   message(STATUS "this compiler has -fno-honor-nans and -fno-honor-infinities")
   list(APPEND refused
@@ -164,13 +192,42 @@ if(has_honor_options)
       math(EXPR REFUSAL_FAILURES "${REFUSAL_FAILURES} + 1")
     endif()
   endif()
-  # The two ways in which the diagnostic is lost where the compiler has it.
-  # (Not for a Windows target: an #error is not lost.)
-  list(APPEND reported
-    "{strict} -fno-honor-nans -w=>${nan_error}||${m_fp_fast_error}"
-    "{strict} -fno-honor-infinities -w=>${infinity_error}||${m_fp_fast_error}"
-    "{system-header} {strict} -fno-honor-nans=>${nan_error}||${m_fp_fast_error}"
-    "{system-header} {strict} -fno-honor-infinities=>${infinity_error}||${m_fp_fast_error}")
+  # The two ways in which the diagnostic is lost where the compiler has it:
+  # reported. Not where the compiler defines _M_FP_FAST under each of the two
+  # options (a Windows target with the MSVC environment): the guard's #error
+  # for that macro stands in front of the diagnostic, an #error is not lost
+  # in either way, and nothing else stops these rows. Required there, at
+  # that message.
+  compiler_defines(names_the_model _M_FP_PRECISE)
+  compiler_defines(fast_under_no_nans _M_FP_FAST -fno-honor-nans)
+  compiler_defines(fast_under_no_infinities _M_FP_FAST -fno-honor-infinities)
+  if(fast_under_no_nans AND fast_under_no_infinities)
+    set(error_for_single ON)
+    message(STATUS "and it defines _M_FP_FAST under each of the two: the guard's #error for that "
+      "macro must stop one of them alone where the diagnostic is lost, with -w and with the "
+      "source read as a system header")
+    list(APPEND refused
+      "{strict} -fno-honor-nans -w=>${m_fp_fast_error}"
+      "{strict} -fno-honor-infinities -w=>${m_fp_fast_error}"
+      "{system-header} {strict} -fno-honor-nans=>${m_fp_fast_error}"
+      "{system-header} {strict} -fno-honor-infinities=>${m_fp_fast_error}")
+  else()
+    list(APPEND reported
+      "{strict} -fno-honor-nans -w=>${nan_error}||${m_fp_fast_error}"
+      "{strict} -fno-honor-infinities -w=>${infinity_error}||${m_fp_fast_error}"
+      "{system-header} {strict} -fno-honor-nans=>${nan_error}||${m_fp_fast_error}"
+      "{system-header} {strict} -fno-honor-infinities=>${infinity_error}||${m_fp_fast_error}")
+    if(names_the_model)
+      message(SEND_ERROR
+        "this compiler names MSVC's floating-point model for its target (it defines "
+        "_M_FP_PRECISE with the project's options), and it does not define _M_FP_FAST under "
+        "each of -fno-honor-nans and -fno-honor-infinities behind them (the first: "
+        "${fast_under_no_nans}, the second: ${fast_under_no_infinities}): the guard's #error "
+        "for _M_FP_FAST does not stop one of the two alone there, and this test requires "
+        "nothing for it with -w or with the source read as a system header")
+      math(EXPR REFUSAL_FAILURES "${REFUSAL_FAILURES} + 1")
+    endif()
+  endif()
 else()
   message(STATUS "this compiler has no -fno-honor-nans and -fno-honor-infinities")
 endif()
@@ -182,6 +239,11 @@ if(REFUSAL_FAILURES EQUAL 0)
     message(STATUS "the library refuses to compile under -ffinite-math-only, as it must, and "
       "compiles where the project's options come last. This compiler has no option for one of "
       "the two assumptions alone")
+  elseif(single_required AND error_for_single)
+    message(STATUS "the library refuses to compile where the compiler may assume that no value "
+      "is a NaN or an infinity, as it must, also under one of clang's two options given alone, "
+      "and there also with -w and with the source read as a system header (for this target the "
+      "#error for _M_FP_FAST stops them), and compiles where the project's options come last")
   elseif(single_required)
     message(STATUS "the library refuses to compile where the compiler may assume that no value "
       "is a NaN or an infinity, as it must, also under one of clang's two options given alone, "
