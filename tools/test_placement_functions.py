@@ -384,6 +384,40 @@ class Smoke(unittest.TestCase):
         self.assertIsNotNone(result["until"])
         self.assertEqual(first["samples"], {})
 
+    def test_a_padding_that_moves_nothing_is_not_a_second_placement(self):
+        """Four bytes of padding in front of a function either move it or fit into the gap
+        that its alignment leaves in front of it (with clang on arm64 the product by ten limbs
+        is aligned to 512 bytes). The tool must say which: a placement that is the program of
+        padding 0 is named as that."""
+        os.makedirs(self.work_dir, exist_ok=True)
+        status, output, _ = self.scan("--list")
+        self.assertEqual(status, 0, "--list failed")
+        # The product, by its symbol (the list has the readable name where
+        # there is a c++filt); a build that has no such function: any other.
+        product = "mul_out_of_lineILi5ELi10E"
+        has_product = product in output or "mul_out_of_line<5, 10>" in output
+        function = product if has_product else "shewchuk_orient3d"
+        status, output, result = self.scan(
+            "--from", function, "--pads", "0,4", "--no-run", "--discard-binaries")
+        self.assertEqual(status, 0, "the scan failed")
+        first, second = result["placements"]
+        # The padding stands in front of the function: where the function
+        # stayed, everything behind it stayed, and nothing in front moves.
+        moved = second["address"] != first["address"]
+        print(f"4 bytes of padding in front of {function}",
+              "moved it" if moved else "moved nothing")
+        if moved:
+            self.assertIsNone(second["same_program_as"])
+            self.assertNotIn("NOTE:", output)
+            self.assertNotIn("The same program", output)
+        else:
+            self.assertEqual(second["same_program_as"], 0,
+                             "two paddings gave every function of the library the same "
+                             "address, and the tool did not say that they are one placement")
+            self.assertIn("NOTE: 1 placement, not 2: 1 of the 2 paddings", output)
+            self.assertIn("The same program: padding 4 = padding 0", output)
+        self.assertIsNone(first["same_program_as"])
+
 
 def load_tests(loader, standard_tests, pattern):
     """Without --smoke: everything but the smoke test, which needs a build."""

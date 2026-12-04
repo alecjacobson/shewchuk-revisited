@@ -2099,6 +2099,21 @@ CI it is the leg `linux clang coverage`, which takes about three minutes;
   from it: like every test that does not run the library's code, they write
   no profile.
 
+  `library.row_alignment` is a test of the object code too, and is not
+  left out either: in such a tree it is registered as skipped, with the
+  reason, for a plain `ctest` as for the gate. It reads which loads of the
+  multi-limb products lie how far apart, and the counters change that code:
+  with LLVM 22 for arm64 macOS four products then have a pair of loads
+  that the test refuses (`mul_out_of_line<5, 10>` among them: it stands on
+  its boundary, and the first load of its pair lies 280 bytes behind it,
+  where the code that ships has it at 56), so there it would fail for code
+  that does not ship. Before it was skipped it ran
+  there, and the gate failed on the development machine with `FAILED TESTS
+  in the coverage tree` while the list was right; the leg of the CI is for
+  x86-64, where the test is skipped anyway, and did not show it.
+  `negative_control.row_alignment`, whose library is a test-only build
+  without counters, runs as in any tree.
+
 ### The items
 
 From the counts and the function bodies the script makes items, and the list

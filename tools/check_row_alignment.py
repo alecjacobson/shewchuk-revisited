@@ -12,9 +12,11 @@ placements of the function, and every such placement was one at which two
 loads of the loop had addresses that differ in bit 8 and in bit 9 and in no
 other bit (docs/benchmarking.md, "Two loads 256 bytes apart"). That relation
 of two addresses was necessary in every program that was measured. It is
-not sufficient: with it, a row of ten limbs took from nothing to 11 cycles
-longer, depending on which store the second load reads and on what stands
-in front of the first load, and what the processor does there is not known.
+not sufficient: with it, a row of ten limbs took from nothing to 13 cycles
+longer (10.6 in the product of five rows as the compiler writes it, 12.9 in
+the one of ten), depending on which store the second load reads, on what
+stands in front of the first load and on which of the two has the lower
+address, and what the processor does there is not known.
 So what this script finds is a place to measure, never a measurement. It
 reads a linked program that contains the library and checks, for every copy
 of the library's source in it:

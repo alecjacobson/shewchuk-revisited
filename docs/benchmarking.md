@@ -674,7 +674,8 @@ placement in fresh processes. Nothing is compiled again.
 # the library at every place a link can give it in one 4 KiB period: 64 with
 # GCC (steps of a 64-byte line), 8 with clang on arm64 (steps of 512 bytes)
 tools/placement_scan.py --build-dir build --pred all
-# the harness and the library together, in steps of one instruction
+# the harness, with its timed loop, in steps of one instruction (the library
+# behind it moves in steps of its alignment: here, not at all)
 tools/placement_scan.py --build-dir build --where all --pads 0:64:4
 tools/placement_scan.py --build-dir build --no-run --pred all   # the addresses only
 ```
@@ -688,18 +689,34 @@ can then measure one placement against another build;
 A padding moves the code behind it only in steps of that code's alignment:
 the linker rounds the address up. The library is aligned to 64 bytes with
 GCC and to 512 with clang on arm64 ([below](#what-the-library-does)), so
-with clang on arm64 the 64 paddings of the first command are 8 placements:
-a padding of 64 bytes moves the library by 512 bytes or, where it fits into
-the gap in front of it, not at all (Apple clang 21, `--pads 0:1024:64`: the
-entry of `orient3d` at offset 3408 in its page for the paddings 0 to 384,
-at 3920 for 448 to 896, at 336 for 960). The tool compares where every
-symbol of the code lies. A padding that gives the program of an earlier one
-is not measured again; its row reads `= padding N`, and a note above the
-table says how many placements the scan has. `--pads 0:4096:512` asks for
-the eight directly. To move code in smaller steps than its alignment, move
-a part of it relative to the rest: `tools/placement_functions.py`
+with clang on arm64 the 64 paddings of the first command are 9 placements
+(Apple clang 21 and LLVM 22): the eight places that a 4 KiB period has for
+such a library and, with the largest paddings, the first of them again,
+4 KiB further on. A padding of 64 bytes moves the library by 512 bytes or,
+where it fits into the gap in front of it, not at all (Apple clang 21,
+`--pads 0:1024:64`: the entry of `orient3d` at offset 3408 in its page for
+the paddings 0 to 384, at 3920 for 448 to 896, at 336 for 960). The tool
+compares where every symbol of the code lies. A padding that gives the
+program of an earlier one is not measured again; its row reads
+`= padding N`, and a note above the table says how many placements the
+scan has. `--pads 0:4096:512` asks for the eight directly. To move code in
+smaller steps than its alignment, move a part of it relative to the rest:
+`tools/placement_functions.py`
 ([Two loads 256 bytes apart](#two-loads-256-bytes-apart)), which says the
 same when two of its paddings give one program.
+
+For the same reason `--where all` no longer moves the harness and the
+library together in steps smaller than the library's alignment. With
+`--pads 0:64:4` the harness moves by one instruction per placement, and the
+library, behind it, not at all (Apple clang 21 and LLVM 22: sixteen
+programs, the entry of `orient2d` at one address in all of them; before the
+library had an aligned function, both moved. GCC 16, whose harness moves
+in steps of 32 bytes: three programs, the library at two addresses). That
+is the scan that tells where the timed loop lies
+([below](#when-a-beforeafter-measurement-needs-a-scan)), and it still does;
+it is no longer one that keeps the distance between the loop and the
+library. The tool says above its table at how many addresses the library
+lies when that is fewer than the scan has placements.
 
 ### What was found
 
@@ -1138,7 +1155,7 @@ libraries lie, and two kinds of row move with that:
   at the two, 8.48 to 8.57 at the fourteen, 8.51 to 8.57 at the eight. The
   rounds of the comparisons show the two values as well: 30 of 36 ratios
   at 1.014 to 1.022 and 6 between 0.996 and 1.005; in the review's 36,
-  thirteen at 1.015 to 1.022, eighteen between 0.996 and 1.011, five at
+  twelve at 1.015 to 1.022, nineteen between 0.996 and 1.011, five at
   0.982 to 0.990. The row runs `orient2d`'s first test and
   `orient2dadapt()`, the first two functions of the object, which did not
   change and did not move relative to each other; what changed for them
@@ -1156,12 +1173,21 @@ libraries lie, and two kinds of row move with that:
   of 12 (1.0127, 1.0010 to 1.0205), no difference in 24 rounds and in 36
   (0.997, 0.991 to 1.005, and 0.9994, 0.9986 to 1.0025); `mix_surface`
   undecided in the three runs of 12 and no difference in 24 and in 36.
-- **The `incircle` rows of the integer stage read 0.2% to 0.7% higher with
-  LLVM 22**, with every interval above 1.0 in four runs and below what the
-  rule calls slower in three of them (the review's run of 12 rounds calls
-  `degenerate_53bit` slower: 1.0076, 1.0041 to 1.0108): in 36 rounds
-  `degenerate_53bit` 1.0058 (1.0044 to 1.0085), `degenerate_lattice` 1.0039
-  (1.0027 to 1.0050), `stage_C` 1.0027 (1.0005 to 1.0043). The padding in
+- **Three `incircle` rows of the integer stage read higher with LLVM 22 in
+  every run**: `degenerate_53bit` by 0.5% to 0.8%, `degenerate_lattice` by
+  0.3% to 0.6% and `stage_C` by 0.1% to 0.4%, in six runs of the suite or
+  of `incircle` (two of 12 rounds before the review of the change, the
+  review's 12 and 36, and 12 and 36 after it). By the rule
+  `degenerate_53bit` is slower in one of the six, the review's 12 rounds
+  (1.0076, 1.0041 to 1.0108), and `degenerate_lattice` undecided in one,
+  the first, which ran while the machine was in other use (1.0060, 0.9992
+  to 1.0108; 24 rounds right after it: 1.0061, 1.0034 to 1.0091). Every
+  other verdict on the three rows is "no difference", with the whole
+  interval above 1.0: in the 36 rounds after the review `degenerate_53bit`
+  1.0058 (1.0044 to 1.0085), `degenerate_lattice` 1.0039 (1.0027 to
+  1.0050), `stage_C` 1.0027 (1.0005 to 1.0043). (The other three rows of
+  that stage, `near_degenerate`, `stage_B` and `stage_Bx`, read between
+  0.1% lower and 0.4% higher, no difference in every run.) The padding in
   front of the first aligned product
   moves the code between the two products by 736 bytes, which is 32 bytes
   within a 64-byte line (`orient3dadapt()` starts 20 bytes behind a line in
@@ -1172,7 +1198,10 @@ libraries lie, and two kinds of row move with that:
   same range: `degenerate_53bit` 73.43 to 74.65 before and 73.49 to 74.54
   now (as linked 73.66 and 74.12), `degenerate_lattice` 72.82 to 73.86 and
   73.15 to 74.19 (73.22 and 73.61), `stage_C` 73.23 to 74.35 and 73.18 to
-  74.14 (73.37 and 73.59).
+  74.14 (73.37 and 73.59). And with `orient3dadapt()` back in the slot it
+  has in the revision before, 20 bytes behind a line, the library reads
+  now what that revision reads as linked: 73.65 and 73.66, 73.24 and 73.22,
+  73.35 and 73.37.
 
 Every other row is no difference by the rule: with LLVM 22 the 48 others
 in the run of 12 rounds that reads `mix_grid` slower; with Apple clang 43,
@@ -1224,7 +1253,9 @@ such pairs in four products, which is why the test is skipped there).
   `row_alignment_known_pairs` of `tests/CMakeLists.txt`, with the issue.
   The test then lists the pair as known and passes. A name whose product
   has no such pair fails it, so the entry cannot outlive the pair, and the
-  two aligned products cannot be named.
+  two aligned products cannot be named. For the same reason a name stands
+  under a condition on the compiler whose code has the pair, wherever
+  another clang for arm64 macOS (Apple's, LLVM's) has none in that product.
 - **The measurement** needs an Apple M-series machine (the development
   machine, while holding the benchmark lock; no hosted runner has a cycle
   counter): `tools/placement_functions.py --build-dir BUILD --only
@@ -1286,7 +1317,9 @@ such pairs in four products, which is why the test is skipped there).
   `orient2d` (`uniform`, `stage_A0`, `stage_A`, and with them `mix_easy`,
   `mix_grid`, `wide_exponents`) move together by a tenth of a cycle or by a
   whole one and the change cannot explain it, scan both builds with
-  `--where all --pads 0:64:4`. The row of padding 0 is the build as it is;
+  `--where all --pads 0:64:4` (the harness moves by one instruction per
+  placement; the library, which is aligned, stays where it is, and the
+  tool says so). The row of padding 0 is the build as it is;
   if it reads higher than the rows around it, the loop of that build lies
   at one of the two places above, and the difference is not the change's.
   The loop has no alignment of its own yet.
@@ -2564,7 +2597,9 @@ must stand in front of the library or of everything and nothing else may
 change, and a placement in which the padding moved, or the code did not
 follow it, must be refused, and two paddings that give the same program
 must be told from two that do not (the same library address is not enough:
-the harness may have moved). `bench.placement_scan_smoke` lets the tool link
+the harness may have moved), and a scan whose placements differ while the
+library lies at one address in several of them must say so.
+`bench.placement_scan_smoke` lets the tool link
 three placements of the build it runs in (0, 512 and 4096 bytes of padding)
 and run each once, and then reads the addresses in the file the tool wrote:
 the entry of `orient2d` must lie somewhere else in each placement, 4096
@@ -2583,9 +2618,12 @@ to stay moved, or one that was to move did not, must be refused.
 build it runs in to assembly, which must give the build's object byte for
 byte, put 0, 64 and 4096 bytes in front of `shewchuk_orient3d` and run each
 placement once, and then move that function alone; the test reads the
-addresses in the file the tool wrote (a Release build without a sanitizer,
-of GCC or of clang for arm64; not on Windows; a Makefile or Ninja
-generator).
+addresses in the file the tool wrote. It then puts 0 and 4 bytes in front
+of the product of five limbs by ten: if the file says that the function
+did not move (it is aligned to 512 bytes with clang on arm64), the tool
+must have named the second padding as the program of the first; if it
+moved, it must not (a Release build without a sanitizer, of GCC or of clang
+for arm64; not on Windows; a Makefile or Ninja generator).
 `bench.readme_chart`,
 `bench.comparator_table`, `bench.hosted_table` and `bench.delaunay_table`
 check that the generated charts and tables agree with the committed result

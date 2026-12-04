@@ -620,7 +620,10 @@ endif()
 # that tracks its measurement or with the measurement that showed what the
 # pair costs (docs/benchmarking.md, "When library.row_alignment fails"). A
 # name whose product has no such pair fails the test as well: the entry goes.
-# None is known.
+# The pair is one compiler's code, so a name is appended under a condition
+# on the compiler that has it (CMAKE_CXX_COMPILER_ID, and the version if it
+# takes one) wherever another clang for arm64 macOS has no such pair in that
+# product: its build would fail for the name. None is known.
 set(row_alignment_known_pairs "")
 
 if(row_alignment_shipped_skipped)

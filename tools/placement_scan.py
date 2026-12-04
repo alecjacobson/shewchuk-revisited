@@ -19,7 +19,13 @@ lie and the cycles per call of every workload.
                       library's code moves, the harness (the timed loop that
                       calls it) does not. The default.
     --where all       the padding stands in front of the first object: the
-                      harness and the library move together.
+                      harness moves, and the library behind it in steps of
+                      the library's own alignment. With a padding that is a
+                      multiple of that alignment the two move together; with
+                      a smaller one (--pads 0:64:4, to move the timed loop
+                      by single instructions) the harness moves and the
+                      library stays where it is, and a note above the table
+                      says at how many addresses the library lies.
 
 --pads takes single numbers and ranges START:STOP:STEP (STOP excluded),
 separated by commas. The linker rounds the address of what follows the
@@ -28,11 +34,13 @@ in steps of its alignment; the table shows the addresses that resulted. Two
 paddings can therefore give the same program: with clang on arm64 the
 library is aligned to 512 bytes (two of its functions are), a padding of 64
 bytes moves it by 512 or, where it fits into the gap in front of it, not at
-all, and the default paddings give 8 placements, not 64. The tool compares
-where every symbol of the code lies; a placement that an earlier padding
-gave already is not measured again, its row says which one it is, and a
-note above the table says how many placements the scan has. (To move the
-code in smaller steps than its alignment allows, move a part of it:
+all, and the 64 default paddings give 9 placements (Apple clang 21 and
+LLVM 22): the eight places that a 4 KiB period has for such a library, and
+the first of them again, 4 KiB further on. The tool compares where every
+symbol of the code lies; a placement that an earlier padding gave already
+is not measured again, its row says which one it is, and a note above the
+table says how many placements the scan has. (To move the code in smaller
+steps than its alignment allows, move a part of it:
 tools/placement_functions.py.)
 
 --no-run links the placements, prints the addresses and measures nothing.
@@ -116,7 +124,8 @@ def parse_arguments():
                              "(Makefile or Ninja generator)")
     parser.add_argument("--pads", default="0:4096:64",
                         help="paddings in bytes (default 0:4096:64: one 4 KiB period in "
-                             "steps of a 64-byte line)")
+                             "steps of a 64-byte line, or of the library's alignment where "
+                             "that is more)")
     parser.add_argument("--where", default="library", choices=["library", "all"],
                         help="what the padding moves (default: library)")
     parser.add_argument("--impl", default="library", help="implementation (default: library)")
@@ -348,7 +357,9 @@ def repeated_note(placements, repeated, entry):
     if not repeated:
         return ""
     distinct = [placement for placement in placements if placement["pad"] not in repeated]
-    entries = sorted(entry(placement) for placement in distinct)
+    # The addresses the function has: two placements may have it at one
+    # (--where all, where the code in front of it moved), which is no step.
+    entries = sorted({entry(placement) for placement in distinct})
     steps = sorted({later - earlier for earlier, later in zip(entries, entries[1:])})
     moved = ("" if not steps else
              f" The code moved in steps of {', '.join(str(step) for step in steps)} bytes.")
@@ -361,6 +372,30 @@ def repeated_note(placements, repeated, entry):
             "which one it is. Code moves in smaller steps than its alignment only relative to "
             "other code: with a padding in front of a function that stands in front of the "
             "aligned one (tools/placement_functions.py --from).  ")
+
+
+def stayed_note(placements, repeated, entry, name):
+    """What a scan says above its table if the entry it reports on lies at fewer addresses
+    than the scan has placements, or "".
+
+    `entry(placement)` is the address of the function `name`. Placements
+    that are different programs and have that function at one address
+    differ in the code in front of it only: --where all with paddings
+    smaller than the library's alignment, where the harness moves and the
+    library does not. A table of such a scan shows one address in every
+    row, and its header says that the padding moves both.
+    """
+    distinct = [placement for placement in placements if placement["pad"] not in repeated]
+    addresses = {entry(placement) for placement in distinct}
+    if len(addresses) == len(distinct):
+        return ""
+    return (f"NOTE: `{name}` lies at {len(addresses)} "
+            f"address{'' if len(addresses) == 1 else 'es'} in the {len(distinct)} placements of "
+            "this scan. The padding stands in front of other code, which moved with it; the "
+            "library is aligned to more than the steps of the padding (64 bytes with GCC, 512 "
+            "with clang on arm64) and moved only where a padding did not fit into the gap in "
+            "front of it. Placements that have the library at one address differ in where the "
+            "code in front of it lies, and in nothing else.  ")
 
 
 def check_moved(placements, symbols):
@@ -554,10 +589,12 @@ def main():
               f"placement{of_a_process}  ")
         load = "" if load_before is None else f", load average {load_before:.1f} to {load_after:.1f}"
         print(f"Machine: {context['cpu']} ({context['hardware_model']}), {context['os']}{load}")
-    note = repeated_note(placements, repeated,
-                         lambda placement: placement["addresses"][symbols[0]])
-    if note:
-        print(note)
+    for note in (repeated_note(placements, repeated,
+                               lambda placement: placement["addresses"][symbols[0]]),
+                 stayed_note(placements, repeated,
+                             lambda placement: placement["addresses"][symbols[0]], symbols[0])):
+        if note:
+            print(note)
     print()
     print("Entries: offset in the 4 KiB page (offset in the 64-byte line).")
     print()

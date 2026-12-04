@@ -75,6 +75,11 @@ set_tests_properties(bench.kernel PROPERTIES TIMEOUT 60)
 #                               entry of orient2d lies somewhere else in each
 #                               placement (4096 bytes further in the third),
 #                               so a tool that scans nothing does not pass.
+#                               A second scan has 0 and 4 bytes of padding:
+#                               where the file says that the library did not
+#                               move, the tool must have named the second
+#                               padding as the program of the first and must
+#                               not have run it.
 # The tool is for linkers with a GCC-style command line that lay their input
 # out in the order of that line: not registered on Windows. The smoke test
 # needs the link command that a Makefile or Ninja generator leaves in the
@@ -106,7 +111,13 @@ endif()
 #                                    moves that function alone. The test reads
 #                                    the file the tool wrote and fails unless
 #                                    the function, and what stands behind it,
-#                                    lie where the paddings put them.
+#                                    lie where the paddings put them. A last
+#                                    scan puts 0 and 4 bytes in front of the
+#                                    product of five limbs by ten, which clang
+#                                    aligns to 512 bytes on arm64: where the
+#                                    file says that it did not move, the tool
+#                                    must have named the second padding as the
+#                                    program of the first.
 # As the scan above: not on Windows, and the smoke test needs a Makefile or
 # Ninja build. It also needs a build whose assembly output, assembled, is the
 # object the compiler writes directly, which the tool requires: a Release

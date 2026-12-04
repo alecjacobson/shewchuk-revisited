@@ -226,6 +226,50 @@ class SamePrograms(unittest.TestCase):
                                (64, listing(64, 0x100004200, behind=0x100034240)))
         self.assertEqual(placement_scan.repeated_placements(scan), {})
 
+    def stayed(self, scan):
+        return placement_scan.stayed_note(
+            scan, placement_scan.repeated_placements(scan),
+            lambda placement: placement["addresses"]["shewchuk_orient2d"], "shewchuk_orient2d")
+
+    def test_a_library_that_stays_while_the_harness_moves_is_named(self):
+        # --where all in steps of one instruction: three programs, and the
+        # library, which is aligned to 512 bytes, at one address in all.
+        scan = self.placements(*[(pad, listing(pad, 0x100004200, loop=0x100003f40 + pad))
+                                 for pad in (0, 4, 8)])
+        self.assertEqual(placement_scan.repeated_placements(scan), {})
+        self.assertIn("NOTE: `shewchuk_orient2d` lies at 1 address in the 3 placements",
+                      self.stayed(scan))
+        # The last padding did not fit into the gap: two addresses.
+        scan = self.placements((0, listing(0, 0x100004200)),
+                               (4, listing(4, 0x100004200, loop=0x100003f44)),
+                               (8, listing(8, 0x100004400, loop=0x100003f48)))
+        self.assertIn("NOTE: `shewchuk_orient2d` lies at 2 addresses in the 3 placements",
+                      self.stayed(scan))
+        # With a harness that moves in steps of its own alignment, two of
+        # three paddings give one program, and the library has one address
+        # in the two programs: no step of the library, and none of 0 bytes.
+        scan = self.placements((0, listing(0, 0x100004200)),
+                               (4, listing(4, 0x100004200, loop=0x100003f60)),
+                               (8, listing(8, 0x100004200, loop=0x100003f60)))
+        repeated = placement_scan.repeated_placements(scan)
+        self.assertEqual(repeated, {8: 4})
+        note = placement_scan.repeated_note(
+            scan, repeated, lambda placement: placement["addresses"]["shewchuk_orient2d"])
+        self.assertIn("NOTE: 2 placements, not 3", note)
+        self.assertNotIn("The code moved in steps", note)
+        self.assertIn("lies at 1 address in the 2 placements", self.stayed(scan))
+
+    def test_a_library_that_moves_with_every_placement_is_not_named(self):
+        scan = self.placements(*[(pad, listing(pad, 0x100004200 + pad)) for pad in (0, 64, 128)])
+        self.assertEqual(self.stayed(scan), "")
+        # Paddings that gave the same program are one placement: the library
+        # did not stay behind in a second one.
+        scan = self.placements(
+            *[(pad, listing(pad, 0x100004200 if pad <= 448 else 0x100004400))
+              for pad in range(0, 1024, 64)])
+        self.assertEqual(len(placement_scan.repeated_placements(scan)), 14)
+        self.assertEqual(self.stayed(scan), "")
+
 
 class Cells(unittest.TestCase):
     """What the table makes of the rounds of one placement and workload."""
