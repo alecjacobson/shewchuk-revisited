@@ -229,7 +229,9 @@ compiler says so. Only the test suite, run on that build, would.
   compiler wrapper that appends flags. A caller compiled with `-ffast-math`
   and link-time optimization, with those flags on the link line too, is
   supported and tested
-  ([exactness.md](exactness.md#callers-flags-and-link-time-optimization));
+  ([exactness.md](exactness.md#callers-flags-and-link-time-optimization),
+  which also says what is not covered: with GCC, a function of the caller
+  that is marked `flatten`);
   back-end options are not tested.
 - **A floating-point environment other than the default.** The guarantee
   needs rounding to nearest and gradual underflow at the time of the call.

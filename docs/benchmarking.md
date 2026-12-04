@@ -352,20 +352,25 @@ the address
 of a variable of `main()`, started the way the tool starts a benchmark, had
 it 16 bytes lower for every 8 characters more (paths 0, 8, 16, 24 and 32
 characters longer, sixteen processes per length; Apple clang 21, macOS on
-arm64; addresses read, nothing timed). How the sixteen processes of one
-length are spread depends on the path that is made longer. Counted from one
-path, all sixteen had one place at each of those lengths, and two places,
-16 bytes apart, at 2 to 5 characters more. Counted again from two other
-paths, the sixteen had two places, 16 bytes apart, at each of those lengths
-(for example 1084 and 1100 modulo 4096, and 1068 and 1084 at 8 characters
-more), and the rule of 16 bytes for 8 characters held for both. The
-arguments stand on the stack as well, once each: with one path, sixteen
-processes started with `--impl library` had two places and sixteen started
-with `--impl library_sign` one, an argument 8 characters longer had one
-place where the shorter one had two, and one 16 characters longer stood 16
-bytes lower. So the two sides of `--impl-a library --impl-b library_sign`
-do not have the same stack either. What that does to a row was not timed,
-and the tool's note (below) is about the paths only.
+arm64; addresses read, nothing timed). The path is not all that stands
+there: the arguments do, once each, and the environment. So how the
+sixteen processes of one command line are spread differs from one count to
+the next. At each of those path lengths all sixteen had one place in the
+first count (and two places, 16 bytes apart, at 2 to 5 characters more);
+two places at each of them in a count from another path, in a later review
+of pull request #114, and in one from a third path (for example 1084 and
+1100 modulo 4096, and 1068 and 1084 at 8 characters more); and one place
+again in a count from that third path an hour later, from another shell.
+The rule of 16 bytes for 8 characters of the path held in all of them, and
+an argument 16 characters longer stood 16 bytes lower. For the two sides
+of `--impl-a library --impl-b library_sign`, whose command lines differ by
+5 characters, it depends on the rest: with an environment variable made 0
+to 16 characters longer, both sides had one and the same place at 0, 1, 15
+and 16 characters, and in between the side with the longer name stood 16
+bytes lower in most or in some of its sixteen processes where the other
+side did not. So two implementations whose names differ in length can have
+two stacks in one comparison. What that does to a row was not timed, and
+the tool's note (below) is about the paths only.
 The slow stages keep their expansions on the stack. What that does to a
 comparison was measured once, in the review of pull request #114 (LLVM 22,
 the standard suite, 12 rounds), and not again since: a program against the
