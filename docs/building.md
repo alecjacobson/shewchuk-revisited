@@ -125,6 +125,11 @@ the tested ones compute.
   `dumpbin` next to its linker), and it has no reassociation control.
   Without those options clang-cl contracts, also under `/fp:precise`, and
   says so with `_M_FP_CONTRACT`: the library's `#error` stops such a build.
+  That run was before the guard had clang's `float_control` pragma
+  ([Refused](#refused)); for this target the pragma was tried in a file of
+  its own only (Apple clang 21 and LLVM clang 22 with
+  `--target=x86_64-pc-windows-msvc`: it is accepted without a message),
+  not with the source.
 - Optimization levels other than `-O0`, `-O2` and `-O3` (`-O1`, `-Os`,
   `-Og`, ...).
 - `-frounding-math`, GCC's `-ffloat-store` and clang's `-ffp-model=strict` in
