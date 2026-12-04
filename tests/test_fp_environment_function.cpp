@@ -1099,6 +1099,13 @@ int main(int argc, char** argv) {
     // write and in no other, and no other check.
     const Flags shows_it = subject->write_shows_with;
     const Flags hides_it = shows_it == FLAGS_RAISED ? FLAGS_CLEAR : FLAGS_RAISED;
+    if (ALL_EXCEPTION_FLAGS == 0) {
+      // WebAssembly: <cfenv> names no exception, and the stores of this
+      // control write nothing.
+      std::printf("SKIPPED: this target has no floating-point exception flags: there is none "
+                  "that a function could write\n");
+      return EXIT_SKIPPED;
+    }
     if (calls_compared[shows_it] == 0) {
       std::printf("SKIPPED: no call was made with %s\n", FLAGS_NAME[shows_it]);
       return EXIT_SKIPPED;
@@ -1143,8 +1150,17 @@ int main(int argc, char** argv) {
   if (all) {
     std::printf("%d parts ran, %d could not be set here and are reported as skipped by the test "
                 "of their own\n", passed, were_skipped);
-    // The rounding modes can be set wherever this test has run.
+#if defined(__wasm__)
+    // WebAssembly has one floating-point environment: no rounding mode but
+    // to nearest, no flush-to-zero, no trap. Nothing but the default could
+    // be set, and the parts above say so one by one.
+    std::printf("this target has no environment but the default one: the function was called "
+                "in no other\n");
+    CHECK(environments_checked == 0);
+#else
+    // The rounding modes can be set wherever else this test has run.
     CHECK(environments_checked >= 3);
+#endif
   }
   return finish("shewchuk_fp_environment() returns exactly the bits of the environment it is "
                 "called in");

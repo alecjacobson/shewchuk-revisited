@@ -12,7 +12,8 @@
 # must fail where a step of a CI leg that shows nothing, or shows the output
 # of another run, has to fail. The second must count the verdicts, name what
 # was skipped and why, and fail unless every test that a leg names ran and
-# passed.
+# passed; for a leg that ran one part of the tests, every named test of that
+# part, and unless every name is a test of the build.
 #
 # tools/ci_target.sh, if a compiler is given (one with a GCC-style command
 # line): of "fma" and "no-fma" it accepts exactly one for the compiler at
@@ -309,6 +310,52 @@ if [ $? -ne 2 ]; then
   echo "WRONG STATUS: no argument must be a usage error"
   failures=$((failures + 1))
 fi
+
+# One part of the tests, `ctest -I 1,,3`: the tests number 1 and 4 of five.
+# count_part <name> <expected status> <directory> <k>/<n> <names ...>
+count_part() {
+  part_name=$1
+  part_status=$2
+  part_run=$3
+  shift 3
+  sh "$script" "$part_run" --part "$@" > "$work/out" 2>&1
+  status=$?
+  if [ "$status" -eq "$part_status" ]; then
+    echo "as it must be (status $status): $part_name"
+  else
+    echo "WRONG STATUS $status, expected $part_status: $part_name"
+    sed 's/^/    /' "$work/out"
+    failures=$((failures + 1))
+  fi
+}
+run=$work/part
+write_run "$run"
+grep -E 'a[.]one|c[.]four' "$run/ctest-console.log" > "$run/console" && mv "$run/console" "$run/ctest-console.log"
+cat > "$run/ctest-list.log" <<'LIST'
+Test project /somewhere/build
+  Test #1: a.one
+  Test #2: a.two
+  Test #3: b.three
+  Test #4: c.four
+  Test #5: a.very_long_name_that_leaves_ctest_no_room_for_its_dots
+
+Total Tests: 5
+LIST
+count_part "counts: a part of the tests: the named tests of this part passed, the others are tests of the build" 0 "$run" 1/3 a.one a.two c.four
+has "part 1 of 3 of the 5 tests of the build (the tests number 1, 4, 7, ...)"
+has "2 tests ran: 2 passed, 0 reported themselves as skipped, 0 have another verdict"
+has "of the 3 tests that these legs are there for, the 2 of this part all ran and passed; the other 1 are tests of the build and belong to the other parts"
+count_part "counts: a part of the tests: a name that is no test of the build fails every part" 1 "$run" 1/3 a.one nosuch
+has "REQUIRED of this leg and NOT A TEST of the build: nosuch"
+count_part "counts: a part of the tests: a named test of this part that did not run fails it" 1 "$run" 2/3 a.one a.two
+has "REQUIRED of this leg and NOT RUN: a.two (no such test in the run)"
+cp "$run/ctest-list.log" "$work/lf/ctest-list.log"
+count_part "counts: a part of the tests: a named test of this part that was skipped fails it" 1 "$work/lf" 2/3 a.one a.two
+has "REQUIRED of this leg and NOT PASSED: a.two: Skipped"
+rm "$work/lf/ctest-list.log"
+count_part "counts: a part of the tests without the list of ctest -N fails the step" 1 "$work/lf" 2/3 a.one
+count_part "counts: part 4 of 3 is a usage error" 2 "$run" 4/3 a.one
+count_part "counts: a part that is no part is a usage error" 2 "$run" third a.one
 
 # --- tools/ci_target.sh --------------------------------------------------------
 if [ $# -ge 1 ]; then

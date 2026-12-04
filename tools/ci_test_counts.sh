@@ -1,5 +1,6 @@
 #!/bin/sh
-# ci_test_counts.sh <build directory> [<name of a test that must have passed> ...]
+# ci_test_counts.sh <build directory> [--part <k>/<n>]
+#                   [<name of a test that must have passed> ...]
 #
 # Says how many tests the ctest run of a CI leg ran and with which verdicts,
 # names every test that reported itself as skipped, with the lines of its
@@ -13,22 +14,49 @@
 # skipped would be green and worth nothing. So such a leg names the tests it
 # is there for, and this script requires of each: it ran, and it passed.
 #
+# --part <k>/<n>: the leg ran one part of the tests, `ctest -I <k>,,<n>`,
+# which is the tests number k, k + n, k + 2n, ... of the build (an emulated
+# target takes several legs for the suite). Then the script requires of a
+# named test that it IS a test of the build, by the list that the leg wrote
+# with `ctest -N`, and, if its number is one of this part, that it ran here
+# and passed. So the legs of the n parts, each with the same names, require
+# every named test once; and a name that is no test of the build fails all
+# of them.
+#
 # What is read, as tools/ci_show_tests.sh reads it:
 #   <build directory>/ctest-console.log            the verdicts (ctest's -O)
 #   <build directory>/Testing/Temporary/LastTest.log   what the tests printed
+# and with --part:
+#   <build directory>/ctest-list.log               `ctest -N`: every test of
+#                                                  the build, with its number
 #
-# Exit status: 0 if every named test passed and no test of the run has a
-# verdict other than passed or skipped; 1 otherwise, also if the run has no
-# test or a file is missing; 2 usage error.
+# Exit status: 0 if every named test (of this part) passed and no test of
+# the run has a verdict other than passed or skipped; 1 otherwise, also if
+# the run has no test or a file is missing; 2 usage error.
 set -u
-if [ $# -lt 1 ]; then
-  echo "usage: ci_test_counts.sh <build directory> [<name of a test that must have passed> ...]"
+usage() {
+  echo "usage: ci_test_counts.sh <build directory> [--part <k>/<n>] [<name of a test that must have passed> ...]"
   exit 2
-fi
+}
+[ $# -ge 1 ] || usage
 build=$1
 shift
+part=0
+parts=0
+if [ $# -ge 1 ] && [ "$1" = "--part" ]; then
+  [ $# -ge 2 ] || usage
+  case "$2" in
+    [1-9]/[1-9]) ;;
+    *) usage ;;
+  esac
+  part=${2%%/*}
+  parts=${2##*/}
+  [ "$part" -le "$parts" ] || usage
+  shift 2
+fi
 log=$build/Testing/Temporary/LastTest.log
 console=$build/ctest-console.log
+list=$build/ctest-list.log
 for file in "$log" "$console"; do
   if [ ! -f "$file" ]; then
     echo "ci_test_counts.sh: no file $file: ctest has not run in $build with -O $console,"
@@ -36,16 +64,37 @@ for file in "$log" "$console"; do
     exit 1
   fi
 done
+if [ "$parts" -ne 0 ] && [ ! -f "$list" ]; then
+  echo "ci_test_counts.sh: no file $list: with --part the leg writes it with 'ctest -N'"
+  exit 1
+fi
+[ "$parts" -ne 0 ] || list=/dev/null
 
-REQUIRED_TESTS="$*" awk '
+REQUIRED_TESTS="$*" PART=$part PARTS=$parts awk '
   BEGIN {
     required_count = split(ENVIRON["REQUIRED_TESTS"], required, " ")
+    part = ENVIRON["PART"] + 0
+    parts = ENVIRON["PARTS"] + 0
     state = "none"
   }
   { sub(/\r$/, "") }
 
-  # --- the console output: " 12/163 Test  #14: name .....   Passed    1.23 sec"
+  # --- the list of ctest -N: "  Test  #14: name"
   FILENAME == ARGV[1] {
+    if ($0 !~ /^ *Test +#[0-9]+: /) next
+    line = $0
+    sub(/^ *Test +#/, "", line)
+    number = line
+    sub(/:.*$/, "", number)
+    sub(/^[0-9]+: */, "", line)
+    sub(/ .*$/, "", line)
+    number_of[line] = number + 0
+    listed++
+    next
+  }
+
+  # --- the console output: " 12/163 Test  #14: name .....   Passed    1.23 sec"
+  FILENAME == ARGV[2] {
     if ($0 !~ /^ *[0-9]+\/[0-9]+ Test +#[0-9]+: /) next
     line = $0
     sub(/^ *[0-9]+\/[0-9]+ Test +#[0-9]+: /, "", line)
@@ -86,11 +135,19 @@ REQUIRED_TESTS="$*" awk '
       else if (verdict[name] == "Skipped") skipped++
       else other++
     }
+    if (parts > 0) {
+      printf "part %d of %d of the %d tests of the build (the tests number %d, %d, %d, ...)\n", \
+        part, parts, listed, part, part + parts, part + 2 * parts
+    }
     printf "%d tests ran: %d passed, %d reported themselves as skipped, %d have another verdict\n", \
       tests, passed, skipped, other
     failed = 0
     if (tests == 0) {
       print "ci_test_counts.sh: the console output of the run names no test"
+      failed = 1
+    }
+    if (parts > 0 && listed == 0) {
+      print "ci_test_counts.sh: the list of ctest -N names no test"
       failed = 1
     }
     if (other > 0) {
@@ -113,9 +170,21 @@ REQUIRED_TESTS="$*" awk '
       }
     }
     if (required_count > 0) {
-      missing = 0
+      missing = 0; here = 0; elsewhere = 0
       for (i = 1; i <= required_count; i++) {
         name = required[i]
+        if (parts > 0) {
+          if (!(name in number_of)) {
+            print "REQUIRED of this leg and NOT A TEST of the build: " name
+            missing++
+            continue
+          }
+          if (number_of[name] < part || (number_of[name] - part) % parts != 0) {
+            elsewhere++
+            continue
+          }
+        }
+        here++
         if (!(name in verdict)) {
           print "REQUIRED of this leg and NOT RUN: " name " (no such test in the run)"
           missing++
@@ -126,10 +195,13 @@ REQUIRED_TESTS="$*" awk '
       }
       if (missing > 0) {
         failed = 1
+      } else if (parts > 0) {
+        printf "of the %d tests that these legs are there for, the %d of this part all ran and passed; the other %d are tests of the build and belong to the other parts\n", \
+          required_count, here, elsewhere
       } else {
         printf "the %d tests that this leg is there for all ran and passed\n", required_count
       }
     }
     exit failed
   }
-' "$console" "$log"
+' "$list" "$console" "$log"
