@@ -10,16 +10,28 @@ pristine 1996 reference) with bench/results/library-<machine>-<compiler>.json
 median CPU cycles per call, reference / library, on a logarithmic axis that
 starts at 1 (no difference); its label repeats the ratio and both medians.
 
-Written: docs/img/performance-light.svg and performance-dark.svg (the README
-shows one or the other, by the reader's colour scheme; each is drawn on an
-opaque surface of its own and can be read on a page of any colour), and the
-same numbers as a table in docs/benchmarking.md between the performance-table
-markers. Only the standard library is used and the output is deterministic.
+Written: four files under docs/img. performance-light.svg and
+performance-dark.svg are the chart for a wide screen, two panels side by
+side; performance-narrow-light.svg and performance-narrow-dark.svg are the
+same bars and numbers for a narrow one, the panels one under the other and
+the name of a workload above its bars. The README shows one of the four, by
+the reader's colour scheme and the width of the screen; each is drawn on an
+opaque surface of its own and can be read on a page of any colour. And the
+same numbers as a table in docs/benchmarking.md between the
+performance-table markers. Only the standard library is used and the output
+is deterministic.
+
+The room of every text is reserved for the widest font the chart may be
+drawn with (figure_text.py): the column of the workload names is as wide as
+the longest of them there, and a decade of the axis shrinks if a label would
+not fit behind its bar.
 """
 import json
 import math
 import os
 import sys
+
+from figure_text import text_width, wrapped
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MACHINE = "apple-m4"
@@ -34,37 +46,56 @@ PREDICATES = ["orient2d", "orient3d", "incircle", "insphere"]
 BEGIN, END = "<!-- performance-table:begin -->", "<!-- performance-table:end -->"
 TABLE_FILE = os.path.join("docs", "benchmarking.md")
 CHART_FILES = {
-    "light": os.path.join("docs", "img", "performance-light.svg"),
-    "dark": os.path.join("docs", "img", "performance-dark.svg"),
+    ("wide", "light"): os.path.join("docs", "img", "performance-light.svg"),
+    ("wide", "dark"): os.path.join("docs", "img", "performance-dark.svg"),
+    ("narrow", "light"): os.path.join("docs", "img", "performance-narrow-light.svg"),
+    ("narrow", "dark"): os.path.join("docs", "img", "performance-narrow-dark.svg"),
 }
 # The colours of this chart and of the comparator chart (which uses all five
 # series, this one the first two). Each variant is drawn on an opaque surface
 # of its own, so that either file can be read on a page of any colour: white
 # for the light variant and the canvas of GitHub's dark theme for the dark
 # one, which is the page's own colour where the page shows the variant of its
-# colour scheme. "border" is the hairline around the surface; "series" has one
-# colour per compiler or implementation, each at least 3:1 against the
-# surface (which is why the light variant has the darker orange, aqua and
-# magenta of the dark one, and a yellow darkened further at the same hue);
-# "text" and "muted" are the inks of all text, at least 4.5:1; "grid" and
-# "axis" are the rules. tools/test_figures.py checks the contrasts in the
-# files that are written (docs/benchmarking.md, "Figures").
+# colour scheme. "border" is the hairline around the surface; "text" and
+# "muted" are the inks of all text, at least 4.5:1 against the surface;
+# "axis" is the rule at 1x and the ticks.
+#
+# "series" has one colour per compiler or implementation: blue, vermilion,
+# aqua, yellow, magenta. Any two of the five are apart for a reader with
+# deuteranopia, protanopia or tritanopia (at least 9.2, where 8 is the
+# target: 100 times the distance in OKLab of the two colours as that reader
+# sees them) and for normal vision (at least 17.3, where 15 is the floor),
+# and each has 3:1 against its surface. Hue alone does not give that for
+# five colours: the series are also steps of lightness (in the light
+# variant blue, vermilion and magenta are dark, aqua and yellow light). The
+# dark variant has a lighter step of each hue. tools/test_figures.py holds
+# the files that are written to all of this (docs/benchmarking.md,
+# "Figures").
 THEMES = {
     "light": {"surface": "#ffffff", "border": "#d1d9e0",
-              "series": ["#257de0", "#e76624", "#00a888", "#c48601", "#e24d8b"],
-              "text": "#191919", "muted": "#666666", "grid": "#e7e7e7", "axis": "#c2c2c2"},
+              "series": ["#1873d6", "#d62a00", "#00a888", "#c48601", "#bc3995"],
+              "text": "#191919", "muted": "#666666", "axis": "#c2c2c2"},
     "dark": {"surface": "#0d1117", "border": "#3d444d",
-             "series": ["#338ced", "#e76624", "#00a888", "#d28e05", "#e24d8b"],
-             "text": "#efefef", "muted": "#9c9c9c", "grid": "#303030", "axis": "#474747"},
+             "series": ["#2582e3", "#e33301", "#14b795", "#d28e05", "#ca459d"],
+             "text": "#efefef", "muted": "#9c9c9c", "axis": "#474747"},
 }
 SANS = "-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif"
 MONO = "ui-monospace,SFMono-Regular,Menlo,Consolas,monospace"
 
-# Geometry, in SVG user units.
-WIDTH, PANEL_WIDTH, PANEL_HEIGHT, TOP = 840, 420, 204, 46
-GUTTER, DECADE, DECADES = 126, 76, 2          # label column; axis is 1x..100x
-BAR, BAR_GAP, ROW = 10, 2, 36
+# Geometry, in SVG user units. A chart is drawn in 0..width; "decade" is the
+# length of a factor of ten on the axis (1x..100x) unless a label needs it
+# shorter; "above" puts the name of a workload on a line above its bars
+# instead of into a column left of them.
+LAYOUTS = {
+    "wide": {"width": 840, "columns": 2, "decade": 76, "above": False},
+    "narrow": {"width": 300, "columns": 1, "decade": 88, "above": True},
+}
+DECADES = 2
+BAR, BAR_GAP, GROUP_GAP = 10, 4, 12           # a bar, between the bars of a workload, between workloads
 PAD, CORNER = 16, 6                           # the surface: margin around the chart, corner radius
+NAME_GAP, LABEL_GAP, HEAD = 8, 5, 18          # name to axis, bar to label, the line of a name above
+PANEL_HEAD, PANEL_FOOT, TICK = 28, 32, 4      # the name of a panel, its tick labels, a tick
+COLUMN_GAP, LEGEND_GAP = 6, 22                # between a label and the next panel, legend entries
 
 
 def cycles(kind, compiler):
@@ -128,67 +159,136 @@ def surface(width, height, ink):
     """The opaque surface under such a chart: the whole viewBox, its border just inside."""
     c = coordinate
     return (f'<rect x="{c(0.5 - PAD)}" y="{c(0.5 - PAD)}" width="{width + 2 * PAD - 1}" '
-            f'height="{height + 2 * PAD - 1}" rx="{CORNER}" fill="{ink["surface"]}" '
+            f'height="{c(height + 2 * PAD - 1)}" rx="{CORNER}" fill="{ink["surface"]}" '
             f'stroke="{ink["border"]}"/>')
 
 
-def chart(data, theme):
-    ink = THEMES[theme]
+def heading(ink, width, title, note, legend):
+    """(elements, height) of the title, the note under it and the legend of a chart `width` wide.
+
+    The title and the note are broken into lines that fit; the legend stands
+    right of the title where there is room for it on that line, else in rows
+    under the note. The height is where the first panel starts.
+    """
+    out = []
+    y = 14
+    lines = wrapped(title, 13, width, "bold")
+    entries = [(label, 17 + text_width(label, 12)) for label in legend]
+    row = sum(wide for _, wide in entries) + LEGEND_GAP * (len(entries) - 1)
+    beside = len(lines) == 1 and text_width(title, 13, "bold") + 2 * LEGEND_GAP + row <= width
+    for line in lines:
+        out.append(f'<text x="0" y="{y}" font-size="13" font-weight="600" '
+                   f'fill="{ink["text"]}">{line}</text>')
+        y += 17
+    for line in wrapped(note, 11, width):
+        out.append(f'<text x="0" y="{y}" font-size="11" fill="{ink["muted"]}">{line}</text>')
+        y += 14
+    x, top = (width - row, 4) if beside else (0, y - 3)
+    for index, (label, wide) in enumerate(entries):
+        if not beside and x > 0 and x + wide > width:
+            x, top = 0, top + 18
+        out.append(f'<rect x="{coordinate(x)}" y="{top}" width="11" height="11" rx="2" '
+                   f'fill="{ink["series"][index]}"/>')
+        out.append(f'<text x="{coordinate(x + 17)}" y="{top + 10}" fill="{ink["muted"]}">'
+                   f"{label}</text>")
+        x += wide + LEGEND_GAP
+    return out, (y + 1 if beside else top + 24)
+
+
+def frame(layout, names, bars, first_tick):
+    """The measures of a panel that both charts share.
+
+    names are the names of the groups of bars (the workloads), bars the
+    number of bars in a group, first_tick the label of the first tick of the
+    axis. Returns the width of a panel, the distance from its left edge to
+    where its axis starts, the height of the bars of a group, of a group with
+    its gap, and of a panel.
+    """
+    panel_width = layout["width"] / layout["columns"]
+    if layout["above"]:
+        # The first tick label is centred on the start of the axis.
+        indent = math.ceil(text_width(first_tick, 11) / 2)
+    else:
+        indent = math.ceil(max(text_width(name, 12) for name in names)) + NAME_GAP
+    block = bars * BAR + (bars - 1) * BAR_GAP
+    group = (HEAD if layout["above"] else 0) + block + GROUP_GAP
+    return panel_width, indent, block, group, PANEL_HEAD + len(names) * group + PANEL_FOOT
+
+
+def chart(data, theme, variant="wide"):
+    ink, layout = THEMES[theme], LAYOUTS[variant]
     c = coordinate
-    height = TOP + 2 * PANEL_HEIGHT
+    width, above = layout["width"], layout["above"]
+    names = [text for _, text in WORKLOADS]
+    panel_width, indent, block, group, panel_height = frame(layout, names, len(COMPILERS), "1×")
+    # What is drawn behind each bar, and the decade that leaves room for it.
+    labels, decade = {}, layout["decade"]
+    room = panel_width - indent - LABEL_GAP - COLUMN_GAP
+    for predicate in PREDICATES:
+        for workload, _ in WORKLOADS:
+            for index, (reference, library) in enumerate(data):
+                old, new = reference[(predicate, workload)], library[(predicate, workload)]
+                ratio = old / new
+                speedup, medians = f"{ratio:.1f}×", f"{number(old)} → {number(new)}"
+                wide = text_width(speedup, 10.5, "bold") + 5 + text_width(medians, 10.5)
+                # A ratio below 1 (slower) would need a bar to the left: clamp
+                # the bar, the label still states the ratio.
+                decades = min(max(math.log10(ratio), 0.0), DECADES)
+                if decades > 0:
+                    decade = min(decade, math.floor((room - wide) / decades))
+                labels[(predicate, workload, index)] = (decades, speedup, medians)
+    if decade < 20 or room < max(text_width(s, 10.5, "bold") + 5 + text_width(m, 10.5)
+                                 for _, s, m in labels.values()):
+        sys.exit(f"the {variant} chart has no room for its labels: {room:g} units behind the axis")
+    head, top_of_panels = heading(
+        ink, width, "Times faster than the 1996 code",
+        "Labels: speedup, then CPU cycles per call, 1996 code → this library. "
+        "Apple M4; logarithmic axis.", [label for _, label in COMPILERS])
+    rows = math.ceil(len(PREDICATES) / layout["columns"])
+    height = top_of_panels + rows * panel_height - (PANEL_FOOT - 20)
     out = [
-        svg_open(WIDTH, height),
+        svg_open(width, height),
         "<title>Speedup of this library over the 1996 predicates.c</title>",
         "<desc>Bars: how many times fewer CPU cycles per call than the 1996 code, "
         "logarithmic axis, for four predicates, four workloads and two compilers. "
         "The numbers are tabulated in docs/benchmarking.md.</desc>",
-        surface(WIDTH, height, ink),
-        f'<text x="0" y="14" font-size="13" font-weight="600" fill="{ink["text"]}">'
-        "Times faster than the 1996 code</text>",
-        f'<text x="0" y="31" font-size="11" fill="{ink["muted"]}">'
-        "Labels: speedup, then CPU cycles per call, 1996 code → this library. "
-        "Apple M4; logarithmic axis.</text>",
-    ]
-    for index, (_, label) in enumerate(COMPILERS):  # legend: fixed slots at the right
-        x = WIDTH - (len(COMPILERS) - index) * 125
-        out.append(f'<rect x="{x}" y="4" width="11" height="11" rx="2" '
-                   f'fill="{ink["series"][index]}"/>')
-        out.append(f'<text x="{x + 17}" y="14" fill="{ink["muted"]}">{label}</text>')
+        surface(width, height, ink),
+    ] + head
     for position, predicate in enumerate(PREDICATES):
-        left = (position % 2) * PANEL_WIDTH
-        top = TOP + (position // 2) * PANEL_HEIGHT
-        x0, y0 = left + GUTTER, top + 28
-        bottom = y0 + len(WORKLOADS) * ROW
-        out.append(f'<text x="{left}" y="{top + 14}" font-family="{MONO}" font-size="13" '
+        left = (position % layout["columns"]) * panel_width
+        top = top_of_panels + (position // layout["columns"]) * panel_height
+        x0, y0 = left + indent, top + PANEL_HEAD
+        bottom = y0 + len(WORKLOADS) * group
+        out.append(f'<text x="{c(left)}" y="{top + 14}" font-family="{MONO}" font-size="13" '
                    f'font-weight="600" fill="{ink["text"]}">{predicate}</text>')
-        for decade in range(1, DECADES + 1):
-            gx = x0 + decade * DECADE
-            out.append(f'<path d="M{gx} {y0}V{bottom}" stroke="{ink["grid"]}"/>')
-        for decade in range(DECADES + 1):
-            out.append(f'<text x="{x0 + decade * DECADE}" y="{bottom + 15}" font-size="11" '
-                       f'text-anchor="middle" fill="{ink["muted"]}">{10 ** decade}×</text>')
+        for decade_index in range(DECADES + 1):
+            gx = x0 + decade_index * decade
+            out.append(f'<path d="M{c(gx)} {bottom}v{TICK}" stroke="{ink["axis"]}"/>')
+            out.append(f'<text x="{c(gx)}" y="{bottom + 16}" font-size="11" '
+                       f'text-anchor="middle" fill="{ink["muted"]}">{10 ** decade_index}×</text>')
         for row, (workload, text) in enumerate(WORKLOADS):
-            y = y0 + row * ROW + (ROW - 2 * BAR - BAR_GAP) / 2
-            out.append(f'<text x="{x0 - 8}" y="{c(y + BAR + BAR_GAP / 2 + 4)}" '
-                       f'text-anchor="end" fill="{ink["text"]}">{text}</text>')
-            for index, (reference, library) in enumerate(data):
-                old, new = reference[(predicate, workload)], library[(predicate, workload)]
-                ratio = old / new
-                # A ratio below 1 (slower) would need a bar to the left: clamp
-                # the bar, the label still states the ratio.
-                length = min(max(math.log10(ratio), 0.0), DECADES) * DECADE
+            y = y0 + row * group + GROUP_GAP / 2
+            if above:
+                out.append(f'<text x="{c(left)}" y="{c(y + 12)}" fill="{ink["text"]}">{text}</text>')
+                y += HEAD
+                out.append(f'<path d="M{c(x0)} {c(y - 2)}v{c(block + 4)}" stroke="{ink["axis"]}"/>')
+            else:
+                out.append(f'<text x="{c(x0 - NAME_GAP)}" y="{c(y + block / 2 + 4)}" '
+                           f'text-anchor="end" fill="{ink["text"]}">{text}</text>')
+            for index in range(len(COMPILERS)):
+                decades, speedup, medians = labels[(predicate, workload, index)]
+                length = decades * decade
                 by = y + index * (BAR + BAR_GAP)
                 if length > 0:
                     out.append(f'<path d="{bar_path(x0, by, length, BAR)}" '
                                f'fill="{ink["series"][index]}"/>')
-                speedup = f"{ratio:.1f}×"
-                lx = x0 + length + 5
                 out.append(
-                    f'<text x="{c(lx)}" y="{c(by + BAR - 1)}" font-size="10.5">'
+                    f'<text x="{c(x0 + length + LABEL_GAP)}" y="{c(by + BAR - 1)}" font-size="10.5">'
                     f'<tspan font-weight="600" fill="{ink["text"]}">{speedup}</tspan>'
-                    f'<tspan dx="5" fill="{ink["muted"]}">{number(old)} → {number(new)}</tspan>'
+                    f'<tspan dx="5" fill="{ink["muted"]}">{medians}</tspan>'
                     "</text>")
-        out.append(f'<path d="M{x0} {y0}V{bottom}" stroke="{ink["axis"]}"/>')
+        if not above:
+            out.append(f'<path d="M{c(x0)} {y0}V{bottom}" stroke="{ink["axis"]}"/>')
     out.append("</svg>")
     return "\n".join(out) + "\n"
 
@@ -202,7 +302,7 @@ def with_table(document, text):
 
 def main():
     data = measurements()
-    wanted = {path: chart(data, theme) for theme, path in CHART_FILES.items()}
+    wanted = {path: chart(data, theme, variant) for (variant, theme), path in CHART_FILES.items()}
     with open(os.path.join(ROOT, TABLE_FILE), encoding="utf-8") as file:
         wanted[TABLE_FILE] = with_table(file.read(), table(data))
     if "--check" not in sys.argv[1:]:

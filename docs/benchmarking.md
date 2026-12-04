@@ -5,8 +5,10 @@ called faster. Exactness comes first and is covered in [testing.md](testing.md).
 
 <p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/comparators-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="img/comparators-light.svg">
+  <source media="(prefers-color-scheme: dark) and (min-width: 840px)" srcset="img/comparators-dark.svg" width="872">
+  <source media="(prefers-color-scheme: light) and (min-width: 840px)" srcset="img/comparators-light.svg" width="872">
+  <source media="(prefers-color-scheme: dark)" srcset="img/comparators-narrow-dark.svg" width="332">
+  <source media="(prefers-color-scheme: light)" srcset="img/comparators-narrow-light.svg" width="332">
   <img src="img/comparators-light.svg" width="872"
        alt="Bar chart: this library, Indirect_Predicates, Geogram PCK, CGAL EPICK and GeometricPredicates, each as times faster or slower than the 1996 code, per predicate and workload. The numbers are in the table of the Comparators section.">
 </picture>

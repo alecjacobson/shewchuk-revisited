@@ -5,11 +5,15 @@
     tools/comparator_table.py --check    # fail if either is out of date
     tools/comparator_table.py --losses   # list the benchmarks where a comparator beats the library
 
-The chart (docs/img/comparators-light.svg and comparators-dark.svg, one or
-the other shown by the reader's colour scheme, each on an opaque surface of
-its own) summarizes the first compiler of the table: for every
+The chart summarizes the first compiler of the table: for every
 implementation, how many times fewer CPU cycles per call than the 1996 code,
-on a logarithmic axis around 1 (no difference).
+on a logarithmic axis around 1 (no difference). It is four files under
+docs/img: comparators-light.svg and comparators-dark.svg for a wide screen,
+comparators-narrow-light.svg and comparators-narrow-dark.svg with the same
+bars and numbers for a narrow one. The page shows one of the four, by the
+reader's colour scheme and the width of the screen; each is drawn on an
+opaque surface of its own, with room for its texts in the widest font it may
+be drawn with (readme_chart.py, figure_text.py).
 
 One table per compiler: for each predicate and workload, median CPU cycles
 per call of the 1996 reference, of this library and of every comparator
@@ -28,7 +32,10 @@ import math
 import os
 import sys
 
-from readme_chart import MONO, THEMES, bar_path, coordinate, surface, svg_open
+from figure_text import text_width
+from readme_chart import (BAR_GAP, COLUMN_GAP, GROUP_GAP, HEAD, LABEL_GAP, MONO, NAME_GAP,
+                          PANEL_HEAD, THEMES, TICK, bar_path, coordinate, frame, heading, surface,
+                          svg_open)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MACHINE = "apple-m4"
@@ -128,8 +135,10 @@ def losses():
 
 TABLE_FILE = os.path.join("docs", "benchmarking.md")
 CHART_FILES = {
-    "light": os.path.join("docs", "img", "comparators-light.svg"),
-    "dark": os.path.join("docs", "img", "comparators-dark.svg"),
+    ("wide", "light"): os.path.join("docs", "img", "comparators-light.svg"),
+    ("wide", "dark"): os.path.join("docs", "img", "comparators-dark.svg"),
+    ("narrow", "light"): os.path.join("docs", "img", "comparators-narrow-light.svg"),
+    ("narrow", "dark"): os.path.join("docs", "img", "comparators-narrow-dark.svg"),
 }
 # The chart: (file name prefix, legend label), one colour each, in this order.
 CHART_SERIES = [
@@ -146,71 +155,100 @@ CHART_WORKLOADS = [
     ("stage_D", "hardest cases"),
     ("wide_exponents", "wide exponents"),
 ]
-# The colours are those of readme_chart.py, THEMES. Geometry, in SVG user
-# units. The axis runs from 0.01x to 100x.
-WIDTH, PANEL_WIDTH, TOP = 840, 420, 66
-GUTTER, DECADE, LOW_DECADE, HIGH_DECADE = 126, 46, -2, 2
-BAR, BAR_GAP, ROW_GAP = 8, 3, 12
-ROW = len(CHART_SERIES) * (BAR + BAR_GAP) - BAR_GAP + ROW_GAP
-PANEL_HEIGHT = 28 + len(CHART_WORKLOADS) * ROW + 34
+# The colours are those of readme_chart.py, THEMES, and the measures of a
+# panel those of its frame(). Geometry, in SVG user units, for the chart of a
+# wide screen (two panels side by side) and of a narrow one (one under the
+# other, the name of a workload above its bars). The axis runs from 0.01x to
+# 100x; "decade" is the length of a factor of ten unless a label needs it
+# shorter.
+LAYOUTS = {
+    "wide": {"width": 840, "columns": 2, "decade": 46, "above": False},
+    "narrow": {"width": 300, "columns": 1, "decade": 56, "above": True},
+}
+LOW_DECADE, HIGH_DECADE = -2, 2
+BAR = 8
+PANEL_FOOT = 34
 
 
-def chart(theme):
+def chart(theme, variant="wide"):
     """The SVG text of the chart, or None if a result file is missing."""
     compiler, compiler_label = COMPILERS[0]
     reference = load("baseline", compiler)
     series = [load(kind, compiler) for kind, _ in CHART_SERIES]
     if reference is None or any(data is None for data in series):
         return None
-    ink = THEMES[theme]
+    ink, layout = THEMES[theme], LAYOUTS[variant]
     c = coordinate
-    height = TOP + 2 * PANEL_HEIGHT
-    out = [
-        svg_open(WIDTH, height),
-        "<title>Exact predicate implementations compared with the 1996 predicates.c</title>",
-        "<desc>Bars: how many times fewer CPU cycles per call than the 1996 code each "
-        "implementation needs, logarithmic axis, bars to the left are slower than the 1996 "
-        "code. The numbers are in the table of the Comparators section.</desc>",
-        surface(WIDTH, height, ink),
-        f'<text x="0" y="14" font-size="13" font-weight="600" fill="{ink["text"]}">'
-        "Times faster than the 1996 code (bars to the left: slower)</text>",
-        f'<text x="0" y="31" font-size="11" fill="{ink["muted"]}">'
-        f"Labels: speedup, then CPU cycles per call. {compiler_label}, Apple M4; logarithmic "
-        "axis. † wrong signs on this workload; ‡ answers a different question.</text>",
-    ]
-    x = 0
-    for index, (_, label) in enumerate(CHART_SERIES):       # legend: fixed slots
-        out.append(f'<rect x="{x}" y="42" width="11" height="11" rx="2" '
-                   f'fill="{ink["series"][index]}"/>')
-        out.append(f'<text x="{x + 17}" y="52" fill="{ink["muted"]}">{label}</text>')
-        x += 168
-    for position, predicate in enumerate(PREDICATES):
-        left = (position % 2) * PANEL_WIDTH
-        top = TOP + (position // 2) * PANEL_HEIGHT
-        x0, y0 = left + GUTTER, top + 28
-        one = x0 - LOW_DECADE * DECADE                      # where 1x is
-        bottom = y0 + len(CHART_WORKLOADS) * ROW
-        out.append(f'<text x="{left}" y="{top + 14}" font-family="{MONO}" font-size="13" '
-                   f'font-weight="600" fill="{ink["text"]}">{predicate}</text>')
-        for decade in range(LOW_DECADE, HIGH_DECADE + 1):
-            gx = one + decade * DECADE
-            if decade != 0:
-                out.append(f'<path d="M{gx} {y0}V{bottom}" stroke="{ink["grid"]}"/>')
-            tick = f"{10 ** decade}×" if decade >= 0 else f"{10.0 ** decade:g}×"
-            out.append(f'<text x="{gx}" y="{bottom + 15}" font-size="11" '
-                       f'text-anchor="middle" fill="{ink["muted"]}">{tick}</text>')
-        for row, (workload, text) in enumerate(CHART_WORKLOADS):
-            y = y0 + row * ROW + ROW_GAP / 2
-            block = len(CHART_SERIES) * (BAR + BAR_GAP) - BAR_GAP
-            out.append(f'<text x="{x0 - 8}" y="{c(y + block / 2 + 4)}" '
-                       f'text-anchor="end" fill="{ink["text"]}">{text}</text>')
+    width, above = layout["width"], layout["above"]
+    names = [text for _, text in CHART_WORKLOADS]
+    panel_width, indent, _, _, _ = frame(layout, names, len(CHART_SERIES), "0.01×")
+    block = len(CHART_SERIES) * (BAR + BAR_GAP) - BAR_GAP
+    group = (HEAD if above else 0) + block + GROUP_GAP
+    panel_height = PANEL_HEAD + len(CHART_WORKLOADS) * group + PANEL_FOOT
+    # What is drawn behind each bar, and the decade that leaves room for it:
+    # the label of a bar to the left stands right of the axis.
+    labels, decade = {}, layout["decade"]
+    room = panel_width - indent - LABEL_GAP - COLUMN_GAP
+    for predicate in PREDICATES:
+        for workload, _ in CHART_WORKLOADS:
             old = reference[(predicate, workload)]["cycles"]
             for index, data in enumerate(series):
                 entry = data.get((predicate, workload))
                 if entry is None:
                     continue
                 ratio = old / entry["cycles"]
-                length = min(max(math.log10(ratio), LOW_DECADE), HIGH_DECADE) * DECADE
+                speedup = f"{ratio:.1f}×" if ratio >= 0.95 else f"{ratio:.2f}×"
+                count = number(entry["cycles"]) + mark(entry)
+                wide = text_width(speedup, 9.5, "bold") + 4 + text_width(count, 9.5)
+                decades = min(max(math.log10(ratio), LOW_DECADE), HIGH_DECADE)
+                decade = min(decade, math.floor((room - wide) / (max(decades, 0.0) - LOW_DECADE)))
+                labels[(predicate, workload, index)] = (decades, speedup, count)
+    if decade < 12:
+        sys.exit(f"the {variant} chart has no room for its labels: {room:g} units behind the "
+                 "start of the axis")
+    head, top_of_panels = heading(
+        ink, width, "Times faster than the 1996 code (bars to the left: slower)",
+        f"Labels: speedup, then CPU cycles per call. {compiler_label}, Apple M4; logarithmic "
+        "axis. † wrong signs on this workload; ‡ answers a different question.",
+        [label for _, label in CHART_SERIES])
+    rows = math.ceil(len(PREDICATES) / layout["columns"])
+    height = top_of_panels + rows * panel_height - (PANEL_FOOT - 20)
+    out = [
+        svg_open(width, height),
+        "<title>Exact predicate implementations compared with the 1996 predicates.c</title>",
+        "<desc>Bars: how many times fewer CPU cycles per call than the 1996 code each "
+        "implementation needs, logarithmic axis, bars to the left are slower than the 1996 "
+        "code. The numbers are in the table of the Comparators section.</desc>",
+        surface(width, height, ink),
+    ] + head
+    for position, predicate in enumerate(PREDICATES):
+        left = (position % layout["columns"]) * panel_width
+        top = top_of_panels + (position // layout["columns"]) * panel_height
+        x0, y0 = left + indent, top + PANEL_HEAD
+        one = x0 - LOW_DECADE * decade                      # where 1x is
+        bottom = y0 + len(CHART_WORKLOADS) * group
+        out.append(f'<text x="{c(left)}" y="{top + 14}" font-family="{MONO}" font-size="13" '
+                   f'font-weight="600" fill="{ink["text"]}">{predicate}</text>')
+        for decade_index in range(LOW_DECADE, HIGH_DECADE + 1):
+            gx = one + decade_index * decade
+            out.append(f'<path d="M{c(gx)} {bottom}v{TICK}" stroke="{ink["axis"]}"/>')
+            tick = f"{10 ** decade_index}×" if decade_index >= 0 else f"{10.0 ** decade_index:g}×"
+            out.append(f'<text x="{c(gx)}" y="{bottom + 16}" font-size="11" '
+                       f'text-anchor="middle" fill="{ink["muted"]}">{tick}</text>')
+        for row, (workload, text) in enumerate(CHART_WORKLOADS):
+            y = y0 + row * group + GROUP_GAP / 2
+            if above:
+                out.append(f'<text x="{c(left)}" y="{c(y + 12)}" fill="{ink["text"]}">{text}</text>')
+                y += HEAD
+                out.append(f'<path d="M{c(one)} {c(y - 2)}v{c(block + 4)}" stroke="{ink["axis"]}"/>')
+            else:
+                out.append(f'<text x="{c(x0 - NAME_GAP)}" y="{c(y + block / 2 + 4)}" '
+                           f'text-anchor="end" fill="{ink["text"]}">{text}</text>')
+            for index in range(len(CHART_SERIES)):
+                if (predicate, workload, index) not in labels:
+                    continue
+                decades, speedup, count = labels[(predicate, workload, index)]
+                length = decades * decade
                 by = y + index * (BAR + BAR_GAP)
                 if length >= 0.5:
                     path = bar_path(one, by, length, BAR)
@@ -221,13 +259,13 @@ def chart(theme):
                     path = None
                 if path:
                     out.append(f'<path d="{path}" fill="{ink["series"][index]}"/>')
-                speedup = f"{ratio:.1f}×" if ratio >= 0.95 else f"{ratio:.2f}×"
                 out.append(
-                    f'<text x="{c(one + max(length, 0.0) + 5)}" y="{c(by + BAR)}" font-size="9.5">'
+                    f'<text x="{c(one + max(length, 0.0) + LABEL_GAP)}" y="{c(by + BAR)}" '
+                    f'font-size="9.5">'
                     f'<tspan font-weight="600" fill="{ink["text"]}">{speedup}</tspan>'
-                    f'<tspan dx="4" fill="{ink["muted"]}">{number(entry["cycles"])}'
-                    f"{mark(entry)}</tspan></text>")
-        out.append(f'<path d="M{one} {y0}V{bottom}" stroke="{ink["axis"]}"/>')
+                    f'<tspan dx="4" fill="{ink["muted"]}">{count}</tspan></text>')
+        if not above:
+            out.append(f'<path d="M{c(one)} {y0}V{bottom}" stroke="{ink["axis"]}"/>')
     out.append("</svg>")
     return "\n".join(out) + "\n"
 
@@ -247,8 +285,8 @@ def main():
     with open(os.path.join(ROOT, TABLE_FILE), encoding="utf-8") as file:
         document = file.read()
     wanted = {TABLE_FILE: with_table(document, table())}
-    for theme, path in CHART_FILES.items():
-        text = chart(theme)
+    for (variant, theme), path in CHART_FILES.items():
+        text = chart(theme, variant)
         if text is not None:
             wanted[path] = text
     if "--check" not in arguments:
