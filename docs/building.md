@@ -28,10 +28,12 @@ code):
 
 They are target options, which CMake places behind `CMAKE_<LANG>_FLAGS` and
 `CMAKE_<LANG>_FLAGS_<CONFIG>` on the command line, so they win over flags
-from the user, the build type or a consuming project. Not over an option
-that clang's driver hands on to the compiler proper as it is
-(`-Xclang <option>`): the driver puts such an option behind every option
-of its own, wherever it stands on the command line
+from the user, the build type or a consuming project. Not over two things
+that a flag can bring with it, wherever the flag stands on the command
+line: an option that clang's driver hands on to the compiler proper as it
+is (`-Xclang <option>`), which the driver puts behind every option of its
+own; and a pragma in a file that the command line includes in front of
+the source (`-include <file>`)
 ([Options behind the project's own](#options-behind-the-projects-own)).
 Checked: with
 `-ffast-math`, `-funsafe-math-optimizations`, `-fassociative-math
@@ -303,8 +305,14 @@ The same requests have a second spelling, which needs no option: a pragma
 in a file that stands in front of the source. The scan has it as a file of
 one line that the command line includes first (`-include`), behind the
 project's options; a forced include or a file earlier in a unity build
-does the same. `-dM -E` does not show what a pragma does to the macros,
-because the preprocessor alone does not act on it.
+does the same. Where the `-include` stands on the command line does not
+matter, so a forced include among a consumer's flags reaches the library
+too: with it in front of the project's options the object code is the one
+with it behind them, and not the project's (Apple clang 21 with
+`clang fp contract(fast)`: 526 fused multiply-adds; GCC 16 with
+`GCC optimize("fp-contract=fast")`: 1,019; the project's build has none).
+`-dM -E` does not show what a pragma does to the macros, because the
+preprocessor alone does not act on it.
 
 | Pragma in front of the source | The source | What the build without the guard returns |
 |---|---|---|
@@ -381,9 +389,18 @@ Rosetta, the library returns -0x1.3b8ec354ec74ap-235 for `incircle` of
 (-0x1.201b3b2010556p-125, 0x1.f14ca240e8edfp+162) twice,
 (0x1.201b3b2010556p-125, -0x1.f14ca240e8edfp+162) and
 (-0x1.f14ca240e8edfp+162, 0x1.201b3b2010556p-125), whose determinant is
-zero; with `-ffp-contract=fast` in that place it returns zero.
+zero; with `-ffp-contract=fast` in that place it returns zero. In the
+project's own tree, configured with `-Xclang -ffp-contract=fast` in
+`CMAKE_CXX_FLAGS` (Apple clang 21, arm64), the library builds without a
+message, and `library.no_fma` and `differential.library` fail.
 `-Xclang -ffinite-math-only` does nothing there: the object code for arm64
-is the project's.
+is the project's. What takes the option back is the same option with
+`off`, behind it: with `-Xclang -ffp-contract=off` behind the project's
+options the object code is the project's again, and without the user's
+option it leaves the project's object code as it is (Apple clang 21, arm64
+and x86-64-v3). The project does not give that option: it would change
+the command line of every clang build, which wants the same evidence for
+each clang of the CI and for clang-cl.
 
 Seen and not refused: `-fno-signed-zeros` with GCC, which defines
 `__NO_SIGNED_ZEROS__` for it. A returned zero can have the other sign, and
@@ -475,10 +492,11 @@ compiler says so. Only the test suite, run on that build, would.
   `negative_control.default_flags` and `negative_control.fast_math` show
   wrong signs.
 - **Options that change code generation behind the project's options.**
-  A compiler wrapper that appends flags, a file with a pragma in front of
-  the source, an option for clang's compiler proper (`-Xclang`) anywhere
-  on the command line, also among a consumer's flags, or a back-end option
-  on the link line of a link-time-optimized program. Which appended flags
+  A compiler wrapper that appends flags; a file with a pragma in front of
+  the source, or an option for clang's compiler proper (`-Xclang`), both
+  of which can also come from a consumer's flags in front of the project's
+  options; or a back-end option on the link line of a link-time-optimized
+  program. Which appended flags
   and pragmas the source
   refuses, and what the others do to the results (wrong signs under
   contraction, and with GCC before 16 under its `optimize` pragma), is

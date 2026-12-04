@@ -374,7 +374,11 @@ library function out of line, and in both cases the linked executable has no
 fused multiply-add in any code that came from the library.
 
 Tested by `library.lto_fast_math_caller`, with a negative control
-(see [testing.md](testing.md)). What is not covered: options that change code
+(see [testing.md](testing.md)), for finite coordinates. For coordinates that
+are not finite one such caller was measured to lose
+`SHEWCHUK_SIGN_NOT_FINITE`, with Apple clang 21 and thin link-time
+optimization ([The two return-value contracts](#the-two-return-value-contracts)).
+What is not covered: options that change code
 generation for the whole link regardless of how each translation unit was
 compiled (for example passing `-fp-contract=fast` to the LLVM back end
 through the linker), and compiling `src/predicates.cpp` outside the project's
@@ -788,6 +792,31 @@ lost under `-w` and where the source is read as a system header.
 [building.md](building.md#options-behind-the-projects-own) has what the
 guards see, what they cannot see, and what was measured for every option of
 that family.
+
+**A caller that loses it.** The sign-returning function calls the
+value-returning one by its exported name, and that is a name which a
+caller's translation unit declares for itself. Measured with Apple clang 21
+and the library as the project builds it: a caller compiled with
+`-fno-honor-nans` (or `-ffinite-math-only`, or `-ffast-math`) and with thin
+link-time optimization (`-flto=thin`, which is what
+`CMAKE_INTERPROCEDURAL_OPTIMIZATION` gives with clang), whose file also
+calls `shewchuk_orient3d()` somewhere, with finite coordinates, gets **0**
+from `shewchuk_orient3d_sign()` for a NaN coordinate, on 12 of 12 calls
+(one coordinate of four points with small integer coordinates replaced by
+a NaN, each of the twelve in turn). Clang declares the value-returning
+function in such a file as never returning a NaN (`nofpclass(nan)` on the
+declaration), the sign-returning function is inlined into the caller, and
+its last comparison is then decided by that declaration and not by the
+options of the library. With the sign-returning form alone in the caller's
+file all 12 calls return `SHEWCHUK_SIGN_NOT_FINITE`; so do both programs
+with full link-time optimization (`-flto`), without link-time
+optimization, with LLVM clang 22 (thin) and with GCC 16. In a larger
+program of the same kind `shewchuk_incircle_sign()` and
+`shewchuk_insphere_sign()` lost it the same way (every one of the 140
+calls of the three returned 0), and `shewchuk_orient2d_sign()` kept it on
+its 24 calls. Nothing in the library or
+in its tests holds this today: `library.lto_fast_math_caller` calls the
+value-returning functions, with the finite coordinates of the corpus.
 
 ## What is and is not established
 
