@@ -47,8 +47,11 @@ A "loop" is what lies between a branch and its target when the target is
 at a lower address in the same function and nothing in between ends the
 straight line (a return, an unconditional branch): a compiler also branches
 back to a block that several paths share, which is no loop. A loop with an
-unconditional branch inside is therefore not read as one (none of the
-products has one with the compilers of the test legs).
+unconditional branch inside is therefore not read as one. With Apple clang
+21 and LLVM 22 no product has such a loop: the one branch back per product
+that is not read as a loop there goes to a block of the sign correction
+behind the rows, which ends in a return or in a branch to the return.
+(Not looked at for other compilers.)
 
 --run            run the program first; it must exit with status 0 (a program
                  that does not run is not read as one that does)
