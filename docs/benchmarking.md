@@ -350,10 +350,22 @@ the system hands the program besides), so its length decides where every
 stack frame lies in its 64-byte line and in its page: a program that prints
 the address
 of a variable of `main()`, started the way the tool starts a benchmark, had
-it 16 bytes lower for every 8 characters more, in each of sixteen processes
-per length (paths 0, 8, 16, 24 and 32 characters longer; at 2 to 5
-characters more some processes had the one place and some the other; Apple
-clang 21, macOS on arm64; addresses read, nothing timed).
+it 16 bytes lower for every 8 characters more (paths 0, 8, 16, 24 and 32
+characters longer, sixteen processes per length; Apple clang 21, macOS on
+arm64; addresses read, nothing timed). How the sixteen processes of one
+length are spread depends on the path that is made longer. Counted from one
+path, all sixteen had one place at each of those lengths, and two places,
+16 bytes apart, at 2 to 5 characters more. Counted again from two other
+paths, the sixteen had two places, 16 bytes apart, at each of those lengths
+(for example 1084 and 1100 modulo 4096, and 1068 and 1084 at 8 characters
+more), and the rule of 16 bytes for 8 characters held for both. The
+arguments stand on the stack as well, once each: with one path, sixteen
+processes started with `--impl library` had two places and sixteen started
+with `--impl library_sign` one, an argument 8 characters longer had one
+place where the shorter one had two, and one 16 characters longer stood 16
+bytes lower. So the two sides of `--impl-a library --impl-b library_sign`
+do not have the same stack either. What that does to a row was not timed,
+and the tool's note (below) is about the paths only.
 The slow stages keep their expansions on the stack. What that does to a
 comparison was measured once, in the review of pull request #114 (LLVM 22,
 the standard suite, 12 rounds), and not again since: a program against the
@@ -2569,13 +2581,17 @@ lower than in the first versions of this table:
   `SHEWCHUK_SIGN_NOT_FINITE`, which code that tests `> 0` takes for
   positive.
 - **With link-time optimization the sign-returning functions stay calls.**
-  They are never inlined into a caller (`SHEWCHUK_NOINLINE`), because a
+  They are marked `SHEWCHUK_NOINLINE`, and no compiler measured inlines
+  them into a caller by its own choice (clang with full `-flto` does into a
+  function that is marked `flatten`), because a
   copy inlined into a caller compiled with `-ffast-math` is compiled under
   that caller's promise that no value is a NaN. With Apple clang 21 and
   the conversion as it was such a copy returned 0 for a NaN coordinate;
   with the conversion as it is the copy returns the right int, and the
   caller's own test for `SHEWCHUK_SIGN_NOT_FINITE` is answered "no" at
-  compile time (clang 21 on macOS and on Linux), so the attribute is
+  compile time (clang 21 on macOS and on Linux; GCC 16 in a function of
+  the caller that is marked `flatten` and computes with a double of its
+  own, where the int is wrong too), so the attribute is
   needed now as it was then
   ([exactness.md](exactness.md#callers-flags-and-link-time-optimization)).
   The value-returning functions can still be inlined. The library as the

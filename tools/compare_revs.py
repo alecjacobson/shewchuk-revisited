@@ -15,7 +15,8 @@ Other ways to choose what is compared:
     --binary-a PATH --binary-b PATH       two existing bench_predicates
 (two programs chosen this way should stand at paths of one length: the path is
 on the stack of the process and moves it; the tool says so under its verdict
-when the lengths differ)
+when the lengths differ. The arguments are on the stack too: implementations
+whose names differ in length get no note, and what that does was not timed)
 and what is measured:
     --latency                        each call waits for the result of the one
                                      before (default: throughput)

@@ -3186,24 +3186,39 @@ double shewchuk_insphere(const double *pa, const double *pb, const double *pc,
 // A link-time optimizer can take them out of it again: it may inline a
 // sign-returning function into its caller, and then compiles the comparisons
 // as part of a function whose own flags say that no value is a NaN. Measured
-// with Apple clang 21 (-flto=thin) and a caller compiled with -O3
-// -ffast-math, into which shewchuk_orient3d_sign(), shewchuk_incircle_sign()
-// and shewchuk_insphere_sign() were inlined:
-//   - with the conversion as a chain of comparisons, which is what it was
-//     until issue #107, the comparison with zero that tells a NaN was gone
-//     from the copy, and the three returned 0 for a NaN or infinite
-//     coordinate (42,813 of 57,500 such calls did not return
-//     SHEWCHUK_SIGN_NOT_FINITE);
-//   - with the conversion as it is below, the copy returns the right int,
-//     and the caller's own comparison of that int with
-//     SHEWCHUK_SIGN_NOT_FINITE is decided at compile time: false, for the
-//     same 42,813 calls (clang 21 on Linux does the same; LLVM 22 and GCC 16
-//     keep the comparison).
-// The four functions are therefore never inlined (SHEWCHUK_NOINLINE): their
-// code stays what this translation unit made of it, and a caller compares an
-// int that a call returned. The attribute is needed with the conversion as
-// it is, as it was with the chain: tests/test_lto_caller.cpp asks the four
-// functions through such a caller and fails without it.
+// with a caller compiled with -O3 -ffast-math and the four functions
+// inlinable (docs/exactness.md, "Callers' flags and link-time
+// optimization"):
+//   - Apple clang 21 (-flto=thin) inlined shewchuk_orient3d_sign(),
+//     shewchuk_incircle_sign() and shewchuk_insphere_sign(). With the
+//     conversion as a chain of comparisons, which is what it was until issue
+//     #107, the comparison with zero that tells a NaN was gone from the
+//     copy, and the three returned 0 for a NaN or infinite coordinate
+//     (42,813 of 57,500 such calls did not return
+//     SHEWCHUK_SIGN_NOT_FINITE). With the conversion as it is below, the
+//     copy returns the right int, and the caller's own comparison of that
+//     int with SHEWCHUK_SIGN_NOT_FINITE is decided at compile time: false,
+//     for the same 42,813 calls (clang 21.1.8 on Linux gives the same
+//     count);
+//   - GCC 16 inlined all four. In a function of the caller that computes
+//     with no double of its own the copy is right. In one that computes
+//     with a double of its own and is marked `flatten` the copy is compiled
+//     with the caller's flags: for every call with a NaN or infinite
+//     coordinate the int was not SHEWCHUK_SIGN_NOT_FINITE, with the
+//     conversion as it is and with the chain. Either copy can have the
+//     first filter of its predicate in it, and GCC then fuses the
+//     multiplications and additions of that filter unless the caller is
+//     compiled with -ffp-contract=off;
+//   - LLVM 22 inlined three, and every answer was right.
+// The four functions are therefore SHEWCHUK_NOINLINE: no compiler measured
+// inlines them by its own choice, and GCC not into a function marked
+// `flatten` either, so their code stays what this translation unit made of
+// it and a caller compares an int that a call returned. (clang with full
+// -flto does inline them into a caller's function marked `flatten`, in
+// spite of the attribute, and kept every comparison in the programs tried.)
+// The attribute is needed with the conversion as it is, as it was with the
+// chain: tests/test_lto_caller.cpp asks the four functions through such
+// callers and fails without it with clang 21 and with GCC 16.
 // ---------------------------------------------------------------------------
 #ifndef SHEWCHUK_PREDICATES_NO_INTEGER_STAGE
 namespace {
