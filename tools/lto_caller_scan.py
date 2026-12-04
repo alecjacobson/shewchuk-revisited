@@ -1,0 +1,557 @@
+#!/usr/bin/env python3
+"""What a link-time optimizer makes of a caller of the value-returning predicates.
+
+    tools/lto_caller_scan.py --cxx CXX [--work DIR] [--cases N] [--jobs N]
+                             [--source ROOT] [--lto NAMES] [--flags SETS] [--shapes NAMES]
+                             [--target-flags "FLAGS"] [--library-sees-caller-flags]
+                             [--without-remedy] [--only-without-remedy]
+                             [--markdown FILE] [--tsv FILE] [--require-library-values]
+
+The library is built as the project builds it (its floating-point options
+last on the command line), for link-time optimization, and linked with a
+caller (tests/lto_callers/caller.cpp) that is compiled with a caller's flags.
+A link-time optimizer may put a copy of a predicate into a function of the
+caller. Whether the copy is compiled with the library's floating-point
+options or with the caller's is the compiler's choice, and GCC chooses the
+caller's: the copy of a first filter then has fused multiply-adds, which no
+proof of the project covers (docs/exactness.md, "Callers' flags and
+link-time optimization"; issue #126). This script measures it: one row per
+kind of link-time optimization, set of caller's flags and shape of caller,
+and per predicate
+  - whether the caller's function still calls the predicate (read in the
+    disassembly of the linked program, where there is a disassembler);
+  - the fused multiply-adds in the caller's function (the same);
+  - how many of the returned doubles are not the ones the same source
+    returns when it is built without link-time optimization, bit for bit;
+    how many have another sign; and how many calls with a NaN or infinite
+    coordinate did not return a NaN (tests/lto_callers/judge.cpp).
+
+--without-remedy adds each row once more for the source with the attribute
+that keeps the predicates out of their callers taken away (the edit
+REMEDY_EDITS below, which is the mutant that tools/mutants.json should get):
+what the compiler at hand does without it, which is what says whether it
+needs it. --only-without-remedy makes those rows alone.
+
+A measurement: the rows fail nothing, unless --require-library-values is
+given. Then the exit status is 1 if a row of the source as it is returned
+another double, another sign or something else than a NaN for a coordinate
+that is not finite, in any shape of caller of the scan. Exit status 2: a
+command of the scan failed (a compiler that does not take an option of a
+row makes that row "not built", which is not a failure).
+
+Needs nothing but a C++ compiler and, for the two columns that are read in
+the object code, a disassembler: objdump or llvm-objdump (otool on macOS),
+dumpbin with MSVC. Every process is small: the compiler's, and the judge,
+which keeps no input.
+"""
+import argparse
+import concurrent.futures
+import os
+import re
+import shutil
+import subprocess
+import sys
+import threading
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+ROOT = os.path.dirname(HERE)
+PREDICATES = ("orient2d", "orient3d", "incircle", "insphere")
+FAMILIES = ("uniform", "near", "threshold", "lattice", "scaled")
+
+# The edit that takes the remedy away: the attribute of the exported
+# value-returning functions. Each `find` must occur exactly once in
+# src/predicates.cpp. A source that has none of them has no remedy (main,
+# before issue #126), and --without-remedy then adds nothing.
+REMEDY_EDITS = (
+    ("#define SHEWCHUK_KEPT_OUT_OF_CALLERS SHEWCHUK_NOINLINE",
+     "#define SHEWCHUK_KEPT_OUT_OF_CALLERS"),
+)
+
+# The project's floating-point options (cmake/StrictFloatingPoint.cmake), and
+# the options of a Release build.
+GNU_STRICT = ["-fno-fast-math", "-ffp-contract=off"]
+GNU_RELEASE = ["-O3", "-DNDEBUG", "-std=c++20"]
+MSVC_STRICT = ["/fp:precise"]
+MSVC_RELEASE = ["/O2", "/Ob2", "/DNDEBUG", "/std:c++20", "/EHsc", "/nologo"]
+CLANG_CL_STRICT = ["/clang:-fno-fast-math", "/clang:-ffp-contract=off"]
+
+FMA = re.compile(r"\b(fmadd|fmsub|fnmadd|fnmsub|fmla|fmls|vfn?m(add|sub)\d+[ps][sd])\b")
+
+
+class Kind:
+    """What the scan knows about a compiler: gcc, clang, msvc or clang-cl."""
+
+    def __init__(self, cxx):
+        self.cxx = cxx
+        base = os.path.basename(cxx).lower()
+        if base in ("cl", "cl.exe"):
+            self.name = "msvc"
+            self.version = first_line(run([cxx], check=False).stderr)
+        elif base.startswith("clang-cl"):
+            self.name = "clang-cl"
+            self.version = first_line(run([cxx, "--version"]).stdout)
+        else:
+            self.version = first_line(run([cxx, "--version"]).stdout)
+            self.name = "clang" if "clang" in self.version.lower() else "gcc"
+        self.msvc_style = self.name in ("msvc", "clang-cl")
+        machine = ""
+        if not self.msvc_style:
+            machine = run([cxx, "-dumpmachine"]).stdout.strip()
+        self.x86 = bool(re.match(r"(x86_64|amd64|i[3-6]86)", machine)) or self.msvc_style
+        self.macos = "apple" in machine or "darwin" in machine
+        self.linker = []
+
+    def choose_linker(self, work):
+        """clang where the system's linker does not read bitcode: lld."""
+        if self.name != "clang" or self.macos:
+            return
+        source = os.path.join(work, "linker_probe.cpp")
+        with open(source, "w", encoding="utf-8") as out:
+            out.write("int main() { return 0; }\n")
+        program = os.path.join(work, "linker_probe")
+        if run([self.cxx, "-flto=thin", source, "-o", program], check=False).returncode != 0:
+            self.linker = ["-fuse-ld=lld"]
+
+    def lto_modes(self):
+        """name -> (options of a compilation, options of the link)."""
+        if self.name == "gcc":
+            return {
+                "-flto": (["-flto"], ["-flto"]),
+                "-flto -flto-partition=none": (["-flto"], ["-flto", "-flto-partition=none"]),
+                "-flto -flto-partition=one": (["-flto"], ["-flto", "-flto-partition=one"]),
+                "-flto -flto-partition=max": (["-flto"], ["-flto", "-flto-partition=max"]),
+                "-flto -fwhole-program": (["-flto"], ["-flto", "-fwhole-program"]),
+            }
+        if self.name == "clang":
+            return {
+                "-flto=thin": (["-flto=thin"], ["-flto=thin"] + self.linker),
+                "-flto=full": (["-flto=full"], ["-flto=full"] + self.linker),
+            }
+        if self.name == "msvc":
+            return {"/GL": (["/GL"], ["/LTCG"])}
+        # clang-cl: lld-link reads the bitcode; the link needs no option.
+        return {"-flto=thin": (["-flto=thin"], []), "-flto=full": (["-flto=full"], [])}
+
+    def flag_sets(self):
+        """The caller's flags, and with which kinds of link-time optimization."""
+        if self.name == "gcc":
+            everywhere = ["-O3"]
+            first = ["-O3 -ffast-math", "-O2", "-Os", "-O3 -ffp-contract=off"]
+        elif self.name == "clang":
+            everywhere = ["-O3 -ffast-math -ffp-contract=fast", "-O3 -ffp-contract=fast", "-O3"]
+            first = []
+        elif self.name == "msvc":
+            everywhere = ["/O2 /fp:fast", "/O2 /fp:fast /arch:AVX2", "/O2 /fp:precise /arch:AVX2"]
+            first = []
+        else:
+            everywhere = ["/O2 /fp:fast /arch:AVX2", "/O2 /clang:-ffast-math /arch:AVX2"]
+            first = []
+        modes = list(self.lto_modes())
+        return [(mode, flags) for mode in modes for flags in everywhere] + \
+               [(modes[0], flags) for flags in first]
+
+    def shapes(self):
+        shapes = ["plain", "plain, own double", "flatten", "flatten, own double"]
+        if self.name != "gcc":
+            shapes.append("forced")
+        return shapes
+
+    def target_flags(self):
+        """So that the compiler has a fused multiply-add to contract to."""
+        if self.msvc_style or not self.x86:
+            return []
+        return ["-mfma"]
+
+
+def first_line(text):
+    return text.strip().splitlines()[0].strip() if text.strip() else ""
+
+
+def run(command, check=True, cwd=None):
+    done = subprocess.run(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
+                          cwd=cwd, errors="replace")
+    if check and done.returncode != 0:
+        raise RuntimeError("command failed (%d): %s\n%s%s" % (
+            done.returncode, " ".join(command), done.stdout[-4000:], done.stderr[-4000:]))
+    return done
+
+
+SHAPE_DEFINES = {
+    "plain": [],
+    "plain, own double": ["SHAPE_FP"],
+    "flatten": ["SHAPE_FLATTEN"],
+    "flatten, own double": ["SHAPE_FLATTEN", "SHAPE_FP"],
+    "forced": ["SHAPE_FORCED"],
+}
+
+
+class Scan:
+    def __init__(self, args, kind):
+        self.args = args
+        self.kind = kind
+        self.work = os.path.abspath(args.work)
+        self.source_root = os.path.abspath(args.source)
+        self.callers = os.path.join(ROOT, "tests", "lto_callers")
+        self.target = args.target_flags.split() if args.target_flags is not None \
+            else kind.target_flags()
+        self.object_suffix = ".obj" if kind.msvc_style else ".o"
+        self.program_suffix = ".exe" if kind.msvc_style else ""
+        self.lock = threading.Lock()
+        self.libraries = {}
+        self.library_results = {}
+
+    # --- command lines -----------------------------------------------------
+    def define(self, name, value=None):
+        text = name if value is None else "%s=%s" % (name, value)
+        return ("/D" if self.kind.msvc_style else "-D") + text
+
+    def include(self, directory):
+        return ("/I" if self.kind.msvc_style else "-I") + directory
+
+    def compile(self, source, output, options, cwd=None):
+        if self.kind.msvc_style:
+            command = [self.kind.cxx, "/c", source, "/Fo" + output] + options
+        else:
+            command = [self.kind.cxx, "-c", source, "-o", output] + options
+        return run(command, check=False, cwd=cwd)
+
+    def strict(self):
+        if self.kind.name == "msvc":
+            return MSVC_STRICT
+        if self.kind.name == "clang-cl":
+            return CLANG_CL_STRICT
+        return GNU_STRICT
+
+    def release(self):
+        return MSVC_RELEASE if self.kind.msvc_style else GNU_RELEASE
+
+    def library_options(self, in_front):
+        includes = [self.include(os.path.join(self.source_root, "include")),
+                    self.include(os.path.join(self.source_root, "src"))]
+        return in_front + self.release() + self.target + self.strict() + includes
+
+    # --- the pieces --------------------------------------------------------
+    def library_source(self, without_remedy):
+        """The source as it is, or a copy with the remedy taken away."""
+        source = os.path.join(self.source_root, "src", "predicates.cpp")
+        if not without_remedy:
+            return source
+        text = open(source, encoding="utf-8").read()
+        for find, replace in REMEDY_EDITS:
+            if text.count(find) != 1:
+                return None
+            text = text.replace(find, replace)
+        path = os.path.join(self.work, "without_remedy", "predicates.cpp")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as out:
+            out.write(text)
+        return path
+
+    def build_common(self):
+        """The reference (the source as it is, not link-time optimized, under
+        other names) and the judge."""
+        os.makedirs(self.work, exist_ok=True)
+        self.kind.choose_linker(self.work)
+        self.reference = os.path.join(self.work, "reference" + self.object_suffix)
+        renames = []
+        for predicate in PREDICATES:
+            renames.append(self.define("shewchuk_" + predicate, "ref_" + predicate))
+            renames.append(self.define("shewchuk_%s_sign" % predicate, "ref_%s_sign" % predicate))
+        done = self.compile(os.path.join(self.source_root, "src", "predicates.cpp"),
+                            self.reference, self.library_options([]) + renames)
+        if done.returncode != 0:
+            raise RuntimeError("the reference does not compile:\n" + done.stdout + done.stderr)
+        self.judge = os.path.join(self.work, "judge" + self.object_suffix)
+        options = (["/O2", "/std:c++20", "/EHsc", "/nologo"] if self.kind.msvc_style
+                   else ["-O2", "-std=c++20"])
+        done = self.compile(os.path.join(self.callers, "judge.cpp"), self.judge, options)
+        if done.returncode != 0:
+            raise RuntimeError("the judge does not compile:\n" + done.stdout + done.stderr)
+
+    def library_object(self, without_remedy, in_front, compile_lto):
+        """The library compiled for link-time optimization: once per source,
+        set of flags in front and kind of link-time optimization. Returns
+        (path, None) or (None, the compiler's message)."""
+        key = (without_remedy, tuple(in_front), tuple(compile_lto))
+        with self.lock:
+            if key not in self.libraries:
+                self.libraries[key] = threading.Lock()
+                self.library_results[key] = None
+            waiting = self.libraries[key]
+        with waiting:
+            if self.library_results[key] is None:
+                path = os.path.join(self.work, "library%02d%s" % (
+                    list(self.libraries).index(key), self.object_suffix))
+                done = self.compile(self.library_source(without_remedy), path,
+                                    self.library_options(in_front) + compile_lto)
+                self.library_results[key] = (path, None) if done.returncode == 0 else \
+                    (None, last_line(done))
+            return self.library_results[key]
+
+    def row(self, index, mode, flags, shape, without_remedy):
+        """Builds and runs one row. Returns a dict."""
+        compile_lto, link_lto = self.kind.lto_modes()[mode]
+        result = {"lto": mode, "flags": flags, "shape": shape,
+                  "library": "without the remedy" if without_remedy else "as it is",
+                  "status": "ok", "predicates": {}}
+        directory = os.path.join(self.work, "row%03d" % index)
+        os.makedirs(directory, exist_ok=True)
+        caller_flags = flags.split()
+        in_front = caller_flags if self.args.library_sees_caller_flags else []
+        library, message = self.library_object(without_remedy, in_front, compile_lto)
+        if library is None:
+            result["status"] = "not built: the library: " + message
+            return result
+        caller = os.path.join(directory, "caller" + self.object_suffix)
+        defines = [self.define(name) for name in SHAPE_DEFINES[shape]]
+        standard = ["/std:c++20", "/EHsc", "/nologo"] if self.kind.msvc_style else ["-std=c++20"]
+        done = self.compile(os.path.join(self.callers, "caller.cpp"), caller,
+                            caller_flags + standard + self.target + defines + compile_lto +
+                            [self.include(os.path.join(self.source_root, "include"))])
+        if done.returncode != 0:
+            result["status"] = "not built: the caller: " + last_line(done)
+            return result
+        program = os.path.join(directory, "program" + self.program_suffix)
+        objects = [self.judge, caller, library, self.reference]
+        if self.kind.name == "msvc":
+            # /DEBUG: the names of the functions, for the disassembler.
+            command = [self.kind.cxx, "/nologo"] + caller_flags + objects + \
+                ["/Fe" + program, "/link", "/DEBUG", "/OPT:REF", "/INCREMENTAL:NO"] + link_lto
+        elif self.kind.name == "clang-cl":
+            command = [self.kind.cxx, "/nologo", "-fuse-ld=lld"] + caller_flags + objects + \
+                ["/Fe" + program, "/link", "/DEBUG", "/OPT:REF", "/INCREMENTAL:NO"] + link_lto
+        else:
+            command = [self.kind.cxx] + caller_flags + self.target + link_lto + objects + \
+                ["-o", program]
+        done = run(command, check=False, cwd=directory)
+        if done.returncode != 0:
+            result["status"] = "not built: the link: " + last_line(done)
+            return result
+        code = self.disassembly(program)
+        done = run([program, str(self.args.cases)], check=False)
+        if done.returncode != 0:
+            result["status"] = "the program failed (%d)" % done.returncode
+            return result
+        for line in done.stdout.splitlines():
+            fields = line.split("\t")
+            numbers = [int(float(field)) for field in fields[1:]]
+            entry = dict(zip(("cases", "other_values", "other_signs", "values_not_finite",
+                              "not_finite_calls", "lost_nan", "counted"), numbers[:7]))
+            entry["by_family"] = dict(zip(FAMILIES, numbers[7:]))
+            entry.update(code.get(fields[0], {"instructions": None, "fma": None, "calls": None}))
+            result["predicates"][fields[0]] = entry
+        if not self.args.keep:
+            shutil.rmtree(directory, ignore_errors=True)
+        return result
+
+    # --- the object code ---------------------------------------------------
+    def disassembly(self, program):
+        """Per predicate: instructions, fused multiply-adds and calls of the
+        predicate in the caller's function scan_<predicate>. {} if nothing
+        here can read the program."""
+        text = None
+        if self.kind.msvc_style:
+            tool = shutil.which("dumpbin") or shutil.which("llvm-objdump")
+            if tool and "dumpbin" in os.path.basename(tool).lower():
+                done = run([tool, "/nologo", "/disasm:nobytes", program], check=False)
+                text = done.stdout if done.returncode == 0 else None
+            elif tool:
+                done = run([tool, "-d", "--no-show-raw-insn", program], check=False)
+                text = done.stdout if done.returncode == 0 else None
+        else:
+            candidates = []
+            if self.kind.name == "clang":
+                beside = os.path.join(os.path.dirname(self.kind.cxx), "llvm-objdump")
+                candidates.append(beside)
+            candidates += ["objdump", "llvm-objdump"]
+            for tool in candidates:
+                path = tool if os.path.isabs(tool) and os.path.exists(tool) else shutil.which(tool)
+                if not path:
+                    continue
+                done = run([path, "-d", "--no-show-raw-insn", program], check=False)
+                if done.returncode == 0 and done.stdout.strip():
+                    text = done.stdout
+                    break
+        if text is None:
+            return {}
+        return read_functions(text)
+
+
+def last_line(done):
+    lines = [line for line in (done.stdout + "\n" + done.stderr).splitlines() if line.strip()]
+    errors = [line for line in lines if "error" in line.lower()]
+    return (errors or lines or ["no message"])[0].strip()[:200]
+
+
+LABEL = re.compile(r"^(?:[0-9a-fA-F]+\s+)?<?_?([A-Za-z_][\w.$@?]*)>?:\s*$")
+
+
+def read_functions(text):
+    """The functions scan_<predicate> in a disassembly of objdump, otool or
+    dumpbin: a label line, then one instruction per line up to the next
+    label."""
+    found = {}
+    current = None
+    for line in text.splitlines():
+        label = LABEL.match(line.strip())
+        if label:
+            name = label.group(1)
+            current = name[5:] if name.startswith("scan_") and name[5:] in PREDICATES else None
+            if current:
+                found[current] = {"instructions": 0, "fma": 0, "calls": 0}
+            continue
+        if current is None or not line.strip():
+            continue
+        # An instruction line: an address, then a mnemonic.
+        parts = line.strip().split(None, 2)
+        if len(parts) < 2 or not re.match(r"^[0-9a-fA-F]+:?$", parts[0]):
+            continue
+        entry = found[current]
+        entry["instructions"] += 1
+        rest = " ".join(parts[1:])
+        if FMA.search(rest):
+            entry["fma"] += 1
+        mnemonic = parts[1].lower()
+        if mnemonic in ("bl", "b", "call", "callq", "jmp", "jmpq") and \
+                re.search(r"shewchuk_%s(?![a-z_])" % current, rest):
+            entry["calls"] += 1
+    return found
+
+
+def describe(entry):
+    """One cell of the table."""
+    parts = []
+    if entry["calls"] is None:
+        parts.append("object code not read")
+    elif entry["calls"] > 0 and not entry["fma"]:
+        parts.append("a call")
+    elif entry["calls"] > 0:
+        parts.append("a call, and %d fused multiply-adds" % entry["fma"])
+    else:
+        parts.append("**a copy**: %d instructions, %d fused multiply-adds" %
+                     (entry["instructions"], entry["fma"]))
+    if entry["other_values"] or entry["other_signs"]:
+        parts.append("**%s of %s other values**, %s other signs" % (
+            format(entry["other_values"], ","), format(entry["cases"], ","),
+            format(entry["other_signs"], ",")))
+    else:
+        parts.append("the library's values")
+    if entry["lost_nan"]:
+        parts.append("**%s of %s calls with a coordinate that is not finite did not return a NaN**"
+                     % (format(entry["lost_nan"], ","), format(entry["not_finite_calls"], ",")))
+    return "; ".join(parts)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    parser.add_argument("--cxx", required=True)
+    parser.add_argument("--work", default="lto-caller-scan")
+    parser.add_argument("--source", default=ROOT, help="the tree whose src/ and include/ are built")
+    parser.add_argument("--cases", type=int, default=100000, help="inputs per family and predicate")
+    parser.add_argument("--jobs", type=int, default=2)
+    parser.add_argument("--lto", help="kinds of link-time optimization, separated by ';'")
+    parser.add_argument("--flags", help="sets of caller's flags, separated by ';'")
+    parser.add_argument("--shapes", help="shapes of caller, separated by ';'")
+    parser.add_argument("--target-flags", help="in place of -mfma for an x86 target")
+    parser.add_argument("--library-sees-caller-flags", action="store_true",
+                        help="the caller's flags stand in front of the project's on the command "
+                             "line of the library too, as in a consumer project that has them in "
+                             "CMAKE_CXX_FLAGS")
+    parser.add_argument("--without-remedy", action="store_true")
+    parser.add_argument("--only-without-remedy", action="store_true")
+    parser.add_argument("--require-library-values", action="store_true")
+    parser.add_argument("--keep", action="store_true", help="keep the programs of the rows")
+    parser.add_argument("--markdown")
+    parser.add_argument("--tsv")
+    args = parser.parse_args()
+
+    kind = Kind(args.cxx)
+    scan = Scan(args, kind)
+    scan.build_common()
+    cells = kind.flag_sets()
+    if args.lto:
+        wanted = [name.strip() for name in args.lto.split(";")]
+        cells = [cell for cell in cells if cell[0] in wanted]
+    if args.flags:
+        wanted = [name.strip() for name in args.flags.split(";")]
+        modes = sorted({cell[0] for cell in cells}, key=list(kind.lto_modes()).index)
+        cells = [(mode, flags) for mode in modes for flags in wanted]
+    shapes = kind.shapes()
+    if args.shapes:
+        shapes = [name.strip() for name in args.shapes.split(";")]
+    variants = [False]
+    if args.without_remedy or args.only_without_remedy:
+        if scan.library_source(True) is None:
+            print("this source has no remedy to take away (the text of REMEDY_EDITS is not in "
+                  "it, or not exactly once): no rows without it", file=sys.stderr)
+            if args.only_without_remedy:
+                return 2
+        else:
+            variants = [True] if args.only_without_remedy else [False, True]
+
+    jobs = [(mode, flags, shape, variant) for variant in variants for mode, flags in cells
+            for shape in shapes]
+    with concurrent.futures.ThreadPoolExecutor(max_workers=max(1, args.jobs)) as pool:
+        futures = [pool.submit(scan.row, index, *job) for index, job in enumerate(jobs)]
+        rows = [future.result() for future in futures]
+
+    lines = []
+    lines.append("Compiler: `%s`. Target flags: `%s`. The library: `%s`%s, the project's options "
+                 "last. %s inputs per predicate, and %s calls with a coordinate that is not "
+                 "finite." % (
+                     kind.version, " ".join(scan.target) or "none", " ".join(scan.release()),
+                     " behind the caller's flags" if args.library_sees_caller_flags else "",
+                     format(args.cases * len(FAMILIES), ","),
+                     format((args.cases + 7) // 8, ",")))
+    lines.append("")
+    lines.append("| link-time optimization | the caller's flags | the caller's function | the "
+                 "library | " + " | ".join("`%s`" % name for name in PREDICATES) + " |")
+    lines.append("|---|---|---|---|" + "---|" * len(PREDICATES))
+    for row in rows:
+        if row["status"] != "ok":
+            cells_text = [row["status"]] + [""] * (len(PREDICATES) - 1)
+        else:
+            cells_text = [describe(row["predicates"][name]) for name in PREDICATES]
+        lines.append("| `%s` | `%s` | %s | %s | %s |" % (
+            row["lto"], row["flags"], row["shape"], row["library"], " | ".join(cells_text)))
+    markdown = "\n".join(lines) + "\n"
+    print(markdown)
+    if args.markdown:
+        with open(args.markdown, "w", encoding="utf-8") as out:
+            out.write(markdown)
+    if args.tsv:
+        with open(args.tsv, "w", encoding="utf-8") as out:
+            out.write("lto\tflags\tshape\tlibrary\tstatus\tpredicate\tcases\tother_values\t"
+                      "other_signs\tvalues_not_finite\tnot_finite_calls\tlost_nan\tcounted\t"
+                      "instructions\tfma\tcalls\t" + "\t".join(FAMILIES) + "\n")
+            for row in rows:
+                head = "\t".join((row["lto"], row["flags"], row["shape"], row["library"],
+                                  row["status"]))
+                if row["status"] != "ok":
+                    out.write(head + "\n")
+                    continue
+                for name in PREDICATES:
+                    entry = row["predicates"][name]
+                    numbers = [entry[key] for key in (
+                        "cases", "other_values", "other_signs", "values_not_finite",
+                        "not_finite_calls", "lost_nan", "counted", "instructions", "fma",
+                        "calls")] + [entry["by_family"][family] for family in FAMILIES]
+                    out.write(head + "\t" + name + "\t" +
+                              "\t".join("" if n is None else str(n) for n in numbers) + "\n")
+
+    bad = [row for row in rows if row["library"] == "as it is" and row["status"] == "ok" and any(
+        entry["other_values"] or entry["other_signs"] or entry["lost_nan"]
+        for entry in row["predicates"].values())]
+    failed = [row for row in rows if row["status"].startswith("the program failed")]
+    if failed:
+        print("%d rows: the program failed" % len(failed), file=sys.stderr)
+        return 2
+    if args.require_library_values and bad:
+        print("FAIL: %d rows of the library as it is returned something else than the library "
+              "built without link-time optimization" % len(bad), file=sys.stderr)
+        return 1
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

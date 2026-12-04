@@ -1,0 +1,134 @@
+name: LTO caller scan
+
+# What a link-time optimizer makes of a program that calls the
+# value-returning predicates (docs/exactness.md, "Callers' flags and
+# link-time optimization"; tools/lto_caller_scan.py; issue #126). For every
+# compiler of the CI, every kind of link-time optimization it has, a few sets
+# of caller's flags and every shape of caller of tests/lto_callers/caller.cpp:
+# does the caller's function still call the predicate or did it get a copy,
+# how many fused multiply-adds does the copy have, and are the doubles the
+# caller gets the ones the library returns when it is built without link-time
+# optimization. Each row twice: for the source as it is, and for the source
+# with the attribute that keeps the predicates out of their callers taken
+# away, which is what says whether a compiler needs it.
+#   * started by hand;
+#   * on a pull request that changes the predicates' translation unit, the
+#     scan or this file.
+# A job fails if the library AS IT IS returns, through any caller of the scan,
+# another double or another sign than the library built without link-time
+# optimization, or something else than a NaN for a coordinate that is not
+# finite. The rows without the attribute never fail a job: they are the
+# measurement. The table of each job is its summary and its artifact.
+on:
+  pull_request:
+    paths:
+      - "src/predicates.cpp"
+      - "tests/lto_callers/**"
+      - "tools/lto_caller_scan.py"
+      - ".github/workflows/lto-caller-scan.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# The jobs read the repository and upload artifacts; nothing is written back.
+permissions:
+  contents: read
+
+jobs:
+  # The compilers of the legs of ci.yml (docs/building.md), and GCC 14, which
+  # no leg has. Each twice: the library with the project's options alone, and
+  # with the caller's flags in front of them, as in a consumer project that
+  # has its flags in CMAKE_CXX_FLAGS.
+  unix:
+    name: scan, ${{ matrix.target.name }}
+    runs-on: ${{ matrix.target.os }}
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - {name: gcc 13 x86-64, id: gcc-13-x86-64, os: ubuntu-24.04, cxx: g++-13}
+          - {name: gcc 14 x86-64, id: gcc-14-x86-64, os: ubuntu-24.04, cxx: g++-14}
+          - {name: gcc x86-64, id: gcc-x86-64, os: ubuntu-latest, cxx: g++}
+          - {name: gcc arm64, id: gcc-arm64, os: ubuntu-24.04-arm, cxx: g++}
+          - {name: clang x86-64, id: clang-x86-64, os: ubuntu-latest, cxx: clang++}
+          - {name: clang arm64, id: clang-arm64, os: ubuntu-24.04-arm, cxx: clang++}
+          - {name: apple-clang arm64, id: apple-clang-arm64, os: macos-latest, cxx: clang++}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compiler
+        run: ${{ matrix.target.cxx }} --version
+      - name: Scan, the library with the project's options
+        run: >
+          python3 tools/lto_caller_scan.py --cxx ${{ matrix.target.cxx }}
+          --work scan/own --jobs 4 --without-remedy --require-library-values
+          --markdown scan/lto-caller-scan.md --tsv scan/lto-caller-scan.tsv
+      - name: Scan, the library with the caller's flags in front of the project's
+        if: always()
+        run: >
+          python3 tools/lto_caller_scan.py --cxx ${{ matrix.target.cxx }}
+          --work scan/in-front --jobs 4 --without-remedy --require-library-values
+          --library-sees-caller-flags
+          --markdown scan/lto-caller-scan.in-front.md --tsv scan/lto-caller-scan.in-front.tsv
+      - name: The tables
+        if: always()
+        run: |
+          {
+            echo "### ${{ matrix.target.name }}: the library with the project's options"
+            echo
+            cat scan/lto-caller-scan.md || echo "no table"
+            echo
+            echo "### ${{ matrix.target.name }}: the library with the caller's flags in front of the project's"
+            echo
+            cat scan/lto-caller-scan.in-front.md || echo "no table"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the tables
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lto-caller-scan-${{ matrix.target.id }}
+          path: |
+            scan/*.md
+            scan/*.tsv
+          if-no-files-found: warn
+
+  # MSVC with /GL and /LTCG, and clang-cl with lld-link, inside the developer
+  # environment.
+  windows:
+    name: scan, ${{ matrix.target.name }}
+    runs-on: windows-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - {name: msvc, id: msvc, cxx: cl}
+          - {name: clang-cl, id: clang-cl, cxx: clang-cl}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Scan
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"
+          call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          python tools\lto_caller_scan.py --cxx ${{ matrix.target.cxx }} --work scan\own --jobs 4 --without-remedy --require-library-values --markdown scan\lto-caller-scan.md --tsv scan\lto-caller-scan.tsv || exit /b 1
+      - name: The table
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### ${{ matrix.target.name }}"
+            echo
+            cat scan/lto-caller-scan.md || echo "no table"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the table
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: lto-caller-scan-${{ matrix.target.id }}
+          path: |
+            scan/*.md
+            scan/*.tsv
+          if-no-files-found: warn

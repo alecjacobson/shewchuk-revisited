@@ -128,3 +128,52 @@ SHEWCHUK_LTO_NAME(_insphere_is_not_finite_flat)(const double* c, double* calls) 
   *calls += 1.0;
   return shewchuk_insphere_sign(c, c + 3, c + 6, c + 9, c + 12) == SHEWCHUK_SIGN_NOT_FINITE;
 }
+
+// The value-returning form in a function of that shape (issue #126). Here it
+// is not a comparison that is lost but the arithmetic: GCC compiles a copy
+// of a predicate that it inlines into a function of this file with this
+// file's options, and contraction into fused multiply-add is one of them,
+// on by default. Measured with GCC 16.2 on arm64 macOS and the library as it
+// was until that issue, the predicates inlinable:
+//   - with these flags (-O3 -ffast-math) GCC calls the predicates from the
+//     function at the top of this file, because the floating-point options
+//     of the two sides differ, and inlines them into a function marked
+//     `flatten`, where it does not ask: the first filters of orient3d,
+//     incircle and insphere then have 4, 7 and 13 fused multiply-adds, which
+//     the library's code never has, and the functions below returned another
+//     double than the library for 96,528 of the 920,000 cases of the corpus
+//     (no other sign). The error bound of a first filter is derived for
+//     operations that are each rounded once; no proof of the project covers
+//     a filter with fused operations;
+//   - a caller compiled with plain -O3 needs no `flatten` for it: GCC's
+//     options for contraction are not among those that have to agree, so
+//     the plainest function that calls a predicate from one place gets the
+//     copy (tools/lto_caller_scan.py has that shape, and every other one
+//     that was measured).
+// With the predicates kept out of their callers (SHEWCHUK_KEPT_OUT_OF_CALLERS
+// in src/predicates.cpp) the functions below call them, and every double is
+// the library's.
+//
+// For a coordinate that is not finite the double is a NaN, and this file's
+// flags say that there is none. The functions only hand it on; the test
+// tells the NaN by its bits, behind a volatile object.
+extern "C" SHEWCHUK_LTO_FLATTEN double
+SHEWCHUK_LTO_NAME(_orient2d_flat)(const double* c, double* calls) {
+  *calls += 1.0;
+  return shewchuk_orient2d(c, c + 2, c + 4);
+}
+extern "C" SHEWCHUK_LTO_FLATTEN double
+SHEWCHUK_LTO_NAME(_orient3d_flat)(const double* c, double* calls) {
+  *calls += 1.0;
+  return shewchuk_orient3d(c, c + 3, c + 6, c + 9);
+}
+extern "C" SHEWCHUK_LTO_FLATTEN double
+SHEWCHUK_LTO_NAME(_incircle_flat)(const double* c, double* calls) {
+  *calls += 1.0;
+  return shewchuk_incircle(c, c + 2, c + 4, c + 6);
+}
+extern "C" SHEWCHUK_LTO_FLATTEN double
+SHEWCHUK_LTO_NAME(_insphere_flat)(const double* c, double* calls) {
+  *calls += 1.0;
+  return shewchuk_insphere(c, c + 3, c + 6, c + 9, c + 12);
+}
