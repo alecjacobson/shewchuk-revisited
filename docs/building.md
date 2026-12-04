@@ -614,7 +614,7 @@ recorded for it.
 <!-- budgets-consumer:begin -->
 | configuration | code, bytes | stack below a call, bytes: `orient2d` | `orient3d` | `incircle` | `insphere` |
 |---|--:|--:|--:|--:|--:|
-| `clang-18/linux-arm64/baseline` | 166,668 | 3,584 | 8,032 | 26,112 | 233,584 |
+| `clang-18/linux-arm64/baseline` | 167,128 | 3,584 | 8,032 | 26,112 | 233,584 |
 | `gcc-13/linux-arm64/baseline` | 189,968 | 3,648 | 8,048 | 26,064 | 213,968 |
 | `clang-21/linux-x86-32/baseline` | 438,257 | 4,596 | 8,980 | 26,592 | 235,348 |
 | `gcc-15/linux-x86-32/baseline` | 707,325 | 4,864 | 10,432 | 26,324 | 214,196 |
@@ -622,7 +622,7 @@ recorded for it.
 | `gcc-15/linux-x86-64/baseline` | 318,193 | 4,256 | 8,808 | 26,344 | 214,040 |
 | `clang-21/linux-x86-64/avx2+fma` | 224,999 | 3,920 | 8,112 | 26,568 | 233,784 |
 | `gcc-15/linux-x86-64/avx2+fma` | 321,359 | 4,400 | 8,920 | 26,408 | 214,088 |
-| `apple-clang-21/darwin-arm64/baseline` | 151,840 | 3,520 | 7,664 | 26,336 | 233,328 |
+| `apple-clang-21/darwin-arm64/baseline` | 152,260 | 3,520 | 7,664 | 26,336 | 233,328 |
 | `msvc-19.52/windows-x86-64/baseline` | 302,364 | 4,224 | 8,240 | 22,176 | 164,384 |
 | `msvc-19.52/windows-x86-64/avx2` | 308,934 | 4,192 | 8,272 | 22,224 | 164,384 |
 | `msvc-19.52/windows-x86-64/baseline+fp-strict` | 304,528 | 4,256 | 8,272 | 22,288 | 164,192 |

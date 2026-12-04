@@ -19,12 +19,31 @@ lie and the cycles per call of every workload.
                       library's code moves, the harness (the timed loop that
                       calls it) does not. The default.
     --where all       the padding stands in front of the first object: the
-                      harness and the library move together.
+                      harness moves, and the library behind it in steps of
+                      the library's own alignment. With a padding that is a
+                      multiple of that alignment the two move together; with
+                      a smaller one (--pads 0:64:4, to move the timed loop
+                      by single instructions) the harness moves and the
+                      library stays where it is, and a note above the table
+                      says at how many addresses the library lies.
 
 --pads takes single numbers and ranges START:STOP:STEP (STOP excluded),
 separated by commas. The linker rounds the address of what follows the
 padding up to the alignment of that code, so a padding moves a function only
-in steps of its alignment; the table shows the addresses that resulted.
+in steps of its alignment; the table shows the addresses that resulted. Two
+paddings can therefore give the same program: with clang on arm64 the
+library is aligned to 512 bytes (two of its functions are), a padding of 64
+bytes moves it by 512 or, where it fits into the gap in front of it, not at
+all, and the 64 default paddings give 8 or 9 placements: the eight places
+that a 4 KiB period has for such a library, and the first of them again,
+4 KiB further on, if the gap is smaller than 448 bytes (8 with Apple
+clang 21, 9 with LLVM 22, as the benchmark was linked when this was
+written). The tool compares where every
+symbol of the code lies; a placement that an earlier padding gave already
+is not measured again, its row says which one it is, and a note above the
+table says how many placements the scan has. (To move the code in smaller
+steps than its alignment allows, move a part of it:
+tools/placement_functions.py.)
 
 --no-run links the placements, prints the addresses and measures nothing.
 
@@ -116,9 +135,10 @@ def parse_arguments():
                              "(Makefile or Ninja generator)")
     parser.add_argument("--pads", default="0:4096:64",
                         help="paddings in bytes (default 0:4096:64: one 4 KiB period in "
-                             "steps of a 64-byte line)")
+                             "steps of a 64-byte line, or of the library's alignment where "
+                             "that is more)")
     parser.add_argument("--where", default="library", choices=["library", "all"],
-                        help="what the padding moves (default: library)")
+                        help="what the padding stands in front of (default: library)")
     parser.add_argument("--impl", default="library", help="implementation (default: library)")
     parser.add_argument("--use", default="sum", choices=benchlib.USES,
                         help="what the timed loop does with a result: sum (default) or branch")
@@ -288,13 +308,14 @@ def make_padding(compiler, flags, source, target, size):
     run([compiler, *flags, "-c", source, "-o", target])
 
 
-def symbol_addresses(nm, binary, names):
-    """{name: address} of the defined symbols `names` (with or without a leading underscore)."""
+def symbol_addresses(nm_output, binary, names):
+    """{name: address} of the defined symbols `names` (with or without a leading underscore)
+    in the output of `nm` for `binary`."""
     wanted = {}
     for name in names:
         wanted[name] = wanted["_" + name] = name
     found = {}
-    for line in run([nm, binary]).splitlines():
+    for line in nm_output.splitlines():
         fields = line.split()
         if len(fields) == 3 and fields[2] in wanted and fields[1] in "Tt":
             found[wanted[fields[2]]] = int(fields[0], 16)
@@ -302,6 +323,91 @@ def symbol_addresses(nm, binary, names):
     if missing:
         raise benchlib.BenchError(f"{binary}: no symbol {', '.join(missing)}")
     return found
+
+
+def code_layout(nm_output):
+    """Where the code of a linked program lies: (address, symbol) of every symbol of its text
+    in the output of `nm`, sorted, without the label at the end of the padding (which lies
+    where the padding ends, whatever the code does).
+
+    Two placements with the same layout are the same program but for the
+    bytes of the padding, which are never executed: the linker rounded the
+    address of the code behind the padding up to that code's alignment, and
+    both paddings fit into the gap in front of it.
+    """
+    layout = []
+    for line in nm_output.splitlines():
+        fields = line.split()
+        if (len(fields) == 3 and fields[1] in "Tt"
+                and fields[2].lstrip("_") != PADDING_END_MARKER):
+            layout.append((int(fields[0], 16), fields[2]))
+    return tuple(sorted(layout))
+
+
+def repeated_placements(placements):
+    """{padding: the first padding of the scan whose placement is the same program}.
+
+    Every placement has a "layout": something that is equal for two
+    placements exactly if every symbol of their code has the same address
+    (code_layout). A scan that measured such placements again would report
+    more placements than it has.
+    """
+    first, repeated = {}, {}
+    for placement in placements:
+        if placement["layout"] in first:
+            repeated[placement["pad"]] = first[placement["layout"]]
+        else:
+            first[placement["layout"]] = placement["pad"]
+    return repeated
+
+
+def repeated_note(placements, repeated, entry):
+    """What a scan says above its table if some of its paddings gave the same program, or "".
+
+    `entry(placement)` is the address of a function that the padding moves:
+    the note says in which steps it moved.
+    """
+    if not repeated:
+        return ""
+    distinct = [placement for placement in placements if placement["pad"] not in repeated]
+    # The addresses the function has: two placements may have it at one
+    # (--where all, where the code in front of it moved), which is no step.
+    entries = sorted({entry(placement) for placement in distinct})
+    steps = sorted({later - earlier for earlier, later in zip(entries, entries[1:])})
+    moved = ("" if not steps else
+             f" The code moved in steps of {', '.join(str(step) for step in steps)} bytes.")
+    return (f"NOTE: {len(distinct)} placement{'' if len(distinct) == 1 else 's'}, not "
+            f"{len(placements)}: {len(repeated)} of the {len(placements)} paddings give a "
+            "program that an earlier padding of this scan gave already, with every symbol of "
+            "the code at the same address. The address of aligned code behind a padding is "
+            "rounded up to its alignment, and a padding that fits into the gap in front of it "
+            f"moves nothing.{moved} Such a placement is not measured again, and its row says "
+            "which one it is. Code moves in smaller steps than its alignment only relative to "
+            "other code: with a padding in front of a function that stands in front of the "
+            "aligned one (tools/placement_functions.py --from).  ")
+
+
+def stayed_note(placements, repeated, entry, name):
+    """What a scan says above its table if the entry it reports on lies at fewer addresses
+    than the scan has placements, or "".
+
+    `entry(placement)` is the address of the function `name`. Placements
+    that are different programs and have that function at one address
+    differ in the code in front of it only: --where all with paddings
+    smaller than the library's alignment, where the harness moves and the
+    library does not. The table of such a scan shows one address in every
+    row.
+    """
+    distinct = [placement for placement in placements if placement["pad"] not in repeated]
+    addresses = {entry(placement) for placement in distinct}
+    if len(addresses) == len(distinct):
+        return ""
+    return (f"NOTE: `{name}` lies at {len(addresses)} "
+            f"address{'' if len(addresses) == 1 else 'es'} in the {len(distinct)} placements of "
+            "this scan. The padding stands in front of other code, which moved with it; the "
+            "library is aligned to more than the steps of the padding and moved only where a "
+            "padding did not fit into the gap in front of it. Placements that have the library "
+            "at one address differ in where the code in front of it lies, and in nothing else.  ")
 
 
 def check_moved(placements, symbols):
@@ -437,9 +543,17 @@ def main():
             binary, pad_source, pad_object = placement_files(work, pad)
             make_padding(tokens[0], flags, pad_source, pad_object, pad)
             run(placement_command(tokens, options.where, pad_object, binary), cwd=directory)
+            listing = run([nm, binary])
             placements.append({"pad": pad, "binary": binary, "addresses": symbol_addresses(
-                nm, binary, symbols + [PADDING_MARKER, PADDING_END_MARKER])})
+                listing, binary, symbols + [PADDING_MARKER, PADDING_END_MARKER]),
+                "layout": code_layout(listing)})
         check_moved(placements, symbols)
+        # Paddings that gave the same program are one placement, measured once.
+        repeated = repeated_placements(placements)
+        for placement in placements:
+            if placement["pad"] in repeated:
+                placement["same_program_as"] = repeated[placement["pad"]]
+        measured = [placement for placement in placements if placement["pad"] not in repeated]
 
         # --- Measure
         arguments = bench_arguments(options, predicates)
@@ -449,7 +563,7 @@ def main():
             for index in range(options.rounds):
                 # There and back again, so that a drift of the machine does
                 # not look like a pattern over the placements.
-                order = placements if index % 2 == 0 else placements[::-1]
+                order = measured if index % 2 == 0 else measured[::-1]
                 print(f"round {index + 1}/{options.rounds}", file=sys.stderr, flush=True)
                 for placement in order:
                     result = benchlib.run_bench(placement["binary"], arguments)
@@ -484,13 +598,14 @@ def main():
                        "rounds": 0 if options.no_run else options.rounds, "context": context,
                        "load_avg_1min": [load_before, load_after],
                        "placements": [{key: value for key, value in placement.items()
-                                       if key != "binary"} for placement in placements]},
+                                       if key not in ("binary", "layout")}
+                                      for placement in placements]},
                       file, indent=1)
             file.write("\n")
 
     # --- The table
     what = "the library's code" if options.where == "library" else "the harness and the library"
-    print(f"Build: `{os.path.basename(build_dir)}`; the padding moves {what}  ")
+    print(f"Build: `{os.path.basename(build_dir)}`; the padding stands in front of {what}  ")
     if context:
         metric, metric_label = benchlib.metric_of(context)
         use = "" if options.use == "sum" else f", timed loop `--use {options.use}`"
@@ -501,6 +616,12 @@ def main():
               f"placement{of_a_process}  ")
         load = "" if load_before is None else f", load average {load_before:.1f} to {load_after:.1f}"
         print(f"Machine: {context['cpu']} ({context['hardware_model']}), {context['os']}{load}")
+    for note in (repeated_note(placements, repeated,
+                               lambda placement: placement["addresses"][symbols[0]]),
+                 stayed_note(placements, repeated,
+                             lambda placement: placement["addresses"][symbols[0]], symbols[0])):
+        if note:
+            print(note)
     print()
     print("Entries: offset in the 4 KiB page (offset in the 64-byte line).")
     print()
@@ -514,6 +635,9 @@ def main():
         row = [str(placement["pad"])]
         row += [describe(placement["addresses"][symbol]) for symbol in symbols]
         for name in columns:
+            if "same_program_as" in placement:
+                row.append(f"= padding {placement['same_program_as']}")
+                continue
             median, fastest, mark = summarize(placement["samples"][name], cell_key)
             if median is None:
                 row.append("invalid")
@@ -521,6 +645,11 @@ def main():
                 row.append(benchlib.format_number(median) + mark)
                 cells[name].append((placement["pad"], median, fastest))
         print("| " + " | ".join(row) + " |")
+    if repeated and not columns:
+        # Nothing was measured (--no-run): the rows have no cell to say it in.
+        print()
+        print("The same program: " + "; ".join(
+            f"padding {pad} = padding {first}" for pad, first in sorted(repeated.items())) + "  ")
     print()
     for name in columns:
         if not cells[name]:

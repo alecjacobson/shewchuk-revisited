@@ -291,7 +291,7 @@ Code, in bytes of the executable sections, and the largest frame of any function
 
 | configuration | recorded with | `predicates` | `fp_environment` | together | largest frame | in | called outside the library |
 |---|---|--:|--:|--:|--:|---|---|
-| `clang-18/linux-arm64/baseline` | clang 18.1.3 | 166,596 | 72 | 166,668 | 214,016 [#50] | `insphere_after_filter` | `memset` |
+| `clang-18/linux-arm64/baseline` | clang 18.1.3 | 167,056 | 72 | 167,128 | 214,016 [#50] | `insphere_after_filter` | `memset` |
 | `gcc-13/linux-arm64/baseline` | GCC 13.3.0 | 189,900 | 68 | 189,968 | 213,872 [#50] | `insphereadapt` | `__stack_chk_fail`, `__stack_chk_guard`, `memset` |
 | `clang-21/linux-x86-32/baseline` | clang 21.1.8 | 438,193 | 64 | 438,257 | 214,000 [#50] | `insphere_after_filter` | `memset` |
 | `gcc-15/linux-x86-32/baseline` | GCC 15.2.0 | 707,223 | 102 | 707,325 | 213,808 [#50] | `insphereadapt` | `__stack_chk_fail_local` |
@@ -299,7 +299,7 @@ Code, in bytes of the executable sections, and the largest frame of any function
 | `gcc-15/linux-x86-64/baseline` | GCC 15.2.0 | 318,080 | 113 | 318,193 | 213,744 [#50] | `insphereadapt` | `__stack_chk_fail` |
 | `clang-21/linux-x86-64/avx2+fma` | clang 21.1.8 | 224,939 | 60 | 224,999 | 213,872 [#50] | `insphere_after_filter` | `memset` |
 | `gcc-15/linux-x86-64/avx2+fma` | GCC 15.2.0 | 321,246 | 113 | 321,359 | 213,792 [#50] | `insphereadapt` | `__stack_chk_fail` |
-| `apple-clang-21/darwin-arm64/baseline` | Apple clang 21.0.0 | 151,764 | 76 | 151,840 | 213,840 [#50] | `insphere_after_filter` | `__chkstk_darwin`, `__stack_chk_fail`, `__stack_chk_guard`, `bzero` |
+| `apple-clang-21/darwin-arm64/baseline` | Apple clang 21.0.0 | 152,184 | 76 | 152,260 | 213,840 [#50] | `insphere_after_filter` | `__chkstk_darwin`, `__stack_chk_fail`, `__stack_chk_guard`, `bzero` |
 | `msvc-19.52/windows-x86-64/baseline` | MSVC 19.52.37029 | 302,209 | 155 | 302,364 | 137,488 [#50] | `insphereexact` | `__chkstk`, `__security_check_cookie`, `__security_cookie`, `memcpy`, `memset` |
 | `msvc-19.52/windows-x86-64/avx2` | MSVC 19.52.37029 | 308,778 | 156 | 308,934 | 137,472 [#50] | `insphereexact` | `__chkstk`, `__security_check_cookie`, `__security_cookie`, `memcpy`, `memset` |
 | `msvc-19.52/windows-x86-64/baseline+fp-strict` | MSVC 19.52.37029 | 304,373 | 155 | 304,528 | 137,360 [#50] | `insphereexact` | `__chkstk`, `__security_check_cookie`, `__security_cookie`, `fabs`, `memcpy`, `memset` |
@@ -487,7 +487,7 @@ Measured with Apple clang 21.0.0 on the development machine (arm64 macOS), each 
 | `30cc499` (#76) | integer tiers 4 and 5, up to 317 bits | 187,280 | 213,952 | `shewchuk_insphere` | 0 | 6,048 | 0 | 11,040 | 0 | 26,320 | 213,952 | 241,552 |
 | `26a8eda` (#77) | the wide tier with as many limbs as the width needs | 156,664 | 213,952 | `shewchuk_insphere` | 0 | 4,656 | 0 | 13,104 | 0 | 26,320 | 213,952 | 244,032 |
 | `d1db606` (#92) | integer stage: checked dispatch, no copies of half-written integers; with `shewchuk_fp_environment()` of #99 | 151,696 | 213,952 | `shewchuk_insphere` | 0 | 3,504 | 0 | 7,648 | 0 | 26,320 | 213,952 | 233,568 |
-| this tree | what `apple-clang-21/darwin-arm64/baseline` records above | 151,840 | 213,840 | `insphere_after_filter` | 0 | 3,504 | 0 | 7,648 | 0 | 26,320 | 32 | 233,312 |
+| this tree | what `apple-clang-21/darwin-arm64/baseline` records above | 152,260 | 213,840 | `insphere_after_filter` | 0 | 3,504 | 0 | 7,648 | 0 | 26,320 | 32 | 233,312 |
 <!-- budgets-history:end -->
 
 Three things in this table would each have been a failed test on the day

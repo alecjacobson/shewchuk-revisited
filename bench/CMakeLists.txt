@@ -67,7 +67,7 @@ set_tests_properties(bench.kernel PROPERTIES TIMEOUT 60)
 #                               addresses: nothing is linked or run;
 #   bench.placement_scan_smoke  the tool on this build: it finds the link
 #                               command of the harness, links three placements
-#                               of the library (0, 64 and 4096 bytes of
+#                               of the library (0, 512 and 4096 bytes of
 #                               padding), checks that the padding stands where
 #                               it put it and the library behind it, and runs
 #                               each once at a tiny scale. The test then reads
@@ -75,6 +75,11 @@ set_tests_properties(bench.kernel PROPERTIES TIMEOUT 60)
 #                               entry of orient2d lies somewhere else in each
 #                               placement (4096 bytes further in the third),
 #                               so a tool that scans nothing does not pass.
+#                               A second scan has 0 and 4 bytes of padding:
+#                               where the file says that the library did not
+#                               move, the tool must have named the second
+#                               padding as the program of the first and must
+#                               not have run it.
 # The tool is for linkers with a GCC-style command line that lay their input
 # out in the order of that line: not registered on Windows. The smoke test
 # needs the link command that a Makefile or Ninja generator leaves in the
@@ -89,6 +94,62 @@ if(Python3_FOUND AND NOT WIN32)
       "${PROJECT_SOURCE_DIR}/tools/test_placement_scan.py" --smoke "${PROJECT_BINARY_DIR}"
       "${CMAKE_CURRENT_BINARY_DIR}/placement_scan_smoke")
     set_tests_properties(bench.placement_scan_smoke PROPERTIES TIMEOUT 600)
+  endif()
+endif()
+
+# --- Single functions of the library at other addresses
+# (tools/placement_functions.py; docs/benchmarking.md, "Link placement"). No
+# timing is judged.
+#   bench.placement_functions_unit   the tool on made-up assembly, symbol
+#                                    tables and commands: nothing is compiled;
+#   bench.placement_functions_smoke  the tool on this build: it compiles the
+#                                    library to assembly once more, requires
+#                                    that assembly to give the build's object
+#                                    byte for byte, puts 0, 64 and 4096 bytes
+#                                    in front of shewchuk_orient3d and runs
+#                                    each placement once at a tiny scale, then
+#                                    moves that function alone. The test reads
+#                                    the file the tool wrote and fails unless
+#                                    the function, and what stands behind it,
+#                                    lie where the paddings put them. A last
+#                                    scan puts 0 and 4 bytes in front of the
+#                                    product of five limbs by ten, which clang
+#                                    aligns to 512 bytes on arm64: where the
+#                                    file says that it did not move, the tool
+#                                    must have named the second padding as the
+#                                    program of the first. And every command of
+#                                    the tool that docs/benchmarking.md shows
+#                                    must make its placements on this build
+#                                    (nothing is measured): the page showed
+#                                    three that stopped once two products were
+#                                    aligned. A command with --insert is for
+#                                    clang's code and is run where the compiler
+#                                    is a clang, which the test is told.
+# As the scan above: not on Windows, and the smoke test needs a Makefile or
+# Ninja build. It also needs a build whose assembly output, assembled, is the
+# object the compiler writes directly, which the tool requires: a Release
+# build without a sanitizer (the build the benchmarks measure), of GCC, which
+# always goes through the assembler, or of clang for arm64. clang's assembly
+# for x86 gives the same instructions in other encodings (seen on the CI legs
+# with clang 21 for x86-64 and for 32-bit x86), and the tool refuses it.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND AND NOT WIN32)
+  add_test(NAME bench.placement_functions_unit COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/test_placement_functions.py")
+  set_tests_properties(bench.placement_functions_unit PROPERTIES TIMEOUT 120)
+  set(placement_functions_arch "${CMAKE_SYSTEM_PROCESSOR}")
+  if(CMAKE_OSX_ARCHITECTURES)
+    set(placement_functions_arch "${CMAKE_OSX_ARCHITECTURES}")
+  endif()
+  if(NOT CMAKE_CONFIGURATION_TYPES AND CMAKE_GENERATOR MATCHES "Makefiles|Ninja"
+      AND NOT MSVC AND CMAKE_BUILD_TYPE STREQUAL "Release" AND NOT SHEWCHUK_SANITIZE
+      AND (CMAKE_CXX_COMPILER_ID STREQUAL "GNU"
+           OR (CMAKE_CXX_COMPILER_ID MATCHES "Clang"
+               AND placement_functions_arch MATCHES "^(aarch64|arm64|ARM64)$")))
+    add_test(NAME bench.placement_functions_smoke COMMAND "${Python3_EXECUTABLE}"
+      "${PROJECT_SOURCE_DIR}/tools/test_placement_functions.py" --smoke "${PROJECT_BINARY_DIR}"
+      "${CMAKE_CURRENT_BINARY_DIR}/placement_functions_smoke" "${CMAKE_CXX_COMPILER_ID}")
+    set_tests_properties(bench.placement_functions_smoke PROPERTIES TIMEOUT 600)
   endif()
 endif()
 
