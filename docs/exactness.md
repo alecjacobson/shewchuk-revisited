@@ -359,18 +359,31 @@ Assumption 2 is about the translation unit of the predicates,
 the library may be compiled with any flags of its own, including `-Ofast` /
 `-ffast-math`, and the whole program may be link-time optimized (`-flto`,
 `CMAKE_INTERPROCEDURAL_OPTIMIZATION`, MSVC `/GL`), with those flags on the
-link line. This rests on how the compilers record floating-point semantics,
-not on anything the library does:
+link line. With clang and MSVC this rests on how the compilers record
+floating-point semantics. With GCC it rests on the project's build, which
+keeps the library out of link-time optimization:
 
 - GCC stores the optimization options of each function in its link-time
   representation and compiles each function with its own. That covers a
-  function of the library for as long as it stays a function: a copy that
-  GCC inlines into a function of the caller is compiled as a part of that
-  function ("GCC goes wrong in another shape of caller" and "a
-  value-returning function that GCC inlines", below).
+  function of the library for as long as it stays a function. A copy that
+  GCC inlines into a function of another translation unit is compiled as a
+  part of that function, with that function's options, and GCC does inline
+  the predicates: into the plainest function of a program compiled with
+  `-O3`, where the copy is then contracted ("The value-returning functions
+  in a caller's function", below). So with GCC the project's build never
+  compiles the library for link-time optimization: `-fno-lto` stands behind
+  every other option on its command line (`src/CMakeLists.txt`), the object
+  holds machine code and nothing a link can inline from, and every caller
+  calls.
 - clang records the permission to contract or reassociate on each
   floating-point instruction, so library code that is inlined into a
   fast-math caller keeps its strict semantics.
+- MSVC with `/GL` inlined a predicate only into a function compiled under
+  the library's own floating-point model, where the copy has the library's
+  arithmetic; under another model (`/fp:fast`, or `/fp:precise` with
+  `/fp:contract`) every shape of caller that was tried called
+  (`[[msvc::flatten]]` and `[[msvc::forceinline_calls]]` among them; MSVC
+  19.52).
 
 "Of its own": a flag that a consuming project also puts on the command
 line of `src/predicates.cpp`, in `CMAKE_CXX_FLAGS`, is a flag of the
@@ -382,9 +395,13 @@ included with `-include`
 
 Observed on arm64 with GCC 16, LLVM 22 and Apple clang (thin and full LTO),
 in the caller of the test named below: clang inlines `shewchuk_orient2d`
-into the fast-math caller, GCC keeps every library function out of line, and
-in both cases the linked executable has no fused multiply-add in any code
-that came from the library.
+into the fast-math caller, and the linked executable has no fused
+multiply-add in any code that came from the library. With GCC that is so
+because the library is not compiled for link-time optimization. Until issue
+#126 it was. GCC called the library from the first function of that caller,
+and this page said of GCC that it keeps every library function out of line
+and that no code that came from the library has a fused multiply-add:
+neither was true of other functions and other callers (below).
 
 **That is true of the arithmetic and was not true of a comparison with a
 NaN.** What clang records per instruction is the permission to contract and
@@ -506,7 +523,11 @@ flag: a caller at plain `-O3` has them, and one compiled with
 calls the four functions (GCC does not inline a function marked noinline,
 also not into one marked `flatten`; tried with `-O3 -ffast-math` and with
 `-O3`), no fused multiply-add is in the caller's functions, and every
-answer is right.
+answer is right. (The table is what GCC makes of a library that is compiled
+for link-time optimization. With GCC the project's build no longer compiles
+it so, and no row of the table can occur in a program that links the
+library as the project builds it; the table is why the attribute is in the
+source all the same.)
 
 So the four sign-returning functions are marked `SHEWCHUK_NOINLINE` in
 `src/predicates.cpp`, and with the conversion of today the attribute is
@@ -536,15 +557,17 @@ functions of the caller per predicate that compare the int with
 that does nothing else, and one that counts its calls in a double and is
 marked `flatten`. Without the attribute the first of the two fails with
 the two clang 21 above (the 42,813 calls), and with clang 21.1.8 on Linux
-no other test of the quick tier fails; the second fails with GCC 16 on
-arm64 macOS (the 57,500 calls). With LLVM 22, and with GCC 15.2 on x86-64
-Linux, which is the GCC of the CI's x86 legs, the test passes without the
-attribute (for GCC 15.2: a hosted run of the mutant `sign.inlinable`,
-[mutation.md](mutation.md); what that compiler makes of other shapes of
-caller was not tried). So the test holds the attribute on the legs of the
-CI whose compiler is a clang 21 and, with GCC, on the development machine.
-It does not hold it on the x86 legs of the CI that build with GCC; whether
-it does on the arm64 leg, whose GCC is 13, was not tried; and nothing holds
+no other test of the quick tier fails; the second failed with GCC 16 on
+arm64 macOS (the 57,500 calls) for as long as the library of that test was
+compiled for link-time optimization with GCC. With LLVM 22, and with GCC
+15.2 on x86-64 Linux, which is the GCC of the CI's x86 legs, the test
+passed without the attribute (for GCC 15.2: a hosted run of the mutant
+`sign.inlinable`, [mutation.md](mutation.md)). Since issue #126 the library
+of the test is built as the shipped one, with GCC's `-fno-lto` behind its
+other options, so with GCC there is nothing to inline from and the test
+cannot tell the source with the attribute from the source without it. So
+the test holds the attribute on the legs of the CI whose compiler is a
+clang 21, and nothing holds
 it elsewhere. What is not covered: options that change code
 generation for the whole link regardless of how each translation unit was
 compiled (for example passing `-fp-contract=fast` to the LLVM back end
@@ -555,26 +578,198 @@ program linked with `-ffast-math` may also start with flush-to-zero enabled
 which [`shewchuk_fp_environment()`](#the-check-shewchuk_fp_environment)
 reports.
 
-**Not covered either, and not tested: a value-returning function that GCC
-inlines (issue #126).** The predicates themselves are not marked noinline.
-With GCC and
-`-flto`, a function of the caller that is marked `flatten` and calls
-`shewchuk_orient3d()`, `shewchuk_incircle()` or `shewchuk_insphere()` gets
-the first filter of the predicate as a copy, contracted by the caller's
-option, which is on by default: 4, 7 and 12 fused multiply-adds with the
-caller at plain `-O3` (GCC 16.2, arm64 macOS; `shewchuk_orient2d()` is
-copied too and has none). The double that such a caller gets is then not
-the library's for a part of the inputs: 259,272 (`orient3d`), 296,031
-(`incircle`) and 168,371 (`insphere`) of 1,000,000 cases per predicate
-(uniform, nearly degenerate, exactly degenerate and rescaled inputs, a
-quarter each). Its sign was the library's in every one of those cases, and
-in as many with the caller compiled with `-O3 -ffast-math`; nothing proves
-that it always is, because the error bounds of the first filters are
-derived for arithmetic that is not contracted (assumption 2). The library
-of `main` behaves the same, and the sign-returning functions have no part
-in it. Without `flatten` GCC called the predicates in the caller tried, and
-the values were the library's. Found in that later review. No GCC on Linux
-was tried.
+**The value-returning functions in a caller's function (issue #126).**
+Until that issue the library could be compiled for link-time optimization
+with GCC, and a link then inlined the predicates into the program's own
+functions, where GCC compiles the copy with the options of the function it
+is in. GCC's own option for contraction is `-ffp-contract=fast`, so this
+took no unusual flag and no unusual caller. Measured by
+`tools/lto_caller_scan.py` (`tests/lto_callers/`) with the library compiled
+for link-time optimization with the project's flags, as a consumer with
+`CMAKE_INTERPROCEDURAL_OPTIMIZATION` got it, and a program that calls each
+value-returning predicate from one function: GCC 13.3, 14.2 and 15.2 for
+x86-64 and GCC 13.3 for arm64 on hosted Linux runners, GCC 16.2 on arm64
+macOS; 500,000 inputs per predicate and row (uniform, nearly degenerate, at
+the threshold of the filter, exactly degenerate, rescaled), compared bit
+for bit with the same source built without link-time optimization:
+
+| the caller's flags | the caller's function | what GCC makes of the call |
+|---|---|---|
+| `-O3` | every shape that was tried: the plainest function there is, one that counts its calls in a double, and either of them marked `flatten`; with `-flto`, with each `-flto-partition`, with `-fwhole-program` | **a copy of each predicate.** `orient2d` with no fused operation and the library's values; `orient3d` with 4 fused multiply-adds, `incircle` with 7, `insphere` with 12 two-lane ones, and another double than the library's for 119,184 to 119,358 (`orient3d`), 166,267 to 167,573 (`incircle`) and 81,979 to 82,195 (`insphere`) of the 500,000 |
+| `-O2` | marked `flatten` | the same copies |
+| `-O2` | not marked | a copy of `orient2d`; the other three are called |
+| `-Os` | any | GCC for x86-64: calls. GCC 13.3 for arm64: as at `-O2` |
+| `-O3 -ffast-math` | marked `flatten` | GCC for arm64 (13.3 and 16.2): the copies, `insphere` with 13 fused operations and another double for 98,360 of the 500,000. GCC for x86-64: calls |
+| `-O3 -ffast-math` | not marked | calls |
+| `-O3 -ffp-contract=off` | any | copies with no fused operation, and the library's values |
+
+(GCC 16.2 was run with `-flto` and the first and the fifth and sixth row
+only; the other rows are the four compilers of the hosted runners. With the
+caller's flags also in front of the project's on the library's command
+line, as in a consumer project that has them in `CMAKE_CXX_FLAGS`, every
+row was the same.) No double had another sign than the library's, and each
+of the 12,500 calls per predicate and row with a NaN or an infinite
+coordinate returned a NaN. So the first statement of this section, that the
+code calling the library may be compiled with any flags, was not true of
+the values the library returns, for a caller with no flag at all.
+
+*Which operations a copy fuses* (read in the object code of GCC 16.2 for
+arm64). The differences of coordinates and the products of two differences
+are the library's in every copy that was read: each such product is used by
+the estimate and by the bound, and no product with two uses was fused. Fused
+into the addition behind them are
+
+- `orient3d`: the second and the third product of a z difference with a
+  2x2 minor in the estimate, and the same two in the bound (4);
+- `incircle`: the second square of each of the three lifted coordinates,
+  and the second and the third product with a lift in the estimate and in
+  the bound (3 + 2 + 2);
+- `insphere`, whose first filter computes on pairs: the second and the
+  third square of each lift, the second and the third product of each 3x3
+  minor (one of them subtracted), and the second and the third product of
+  each sum of the bound (4 + 4 + 4 two-lane operations). With `-ffast-math`
+  the last three additions of the estimate and of the bound are also made
+  in another order (`((a - b) + c) - d` where the source has
+  `(a - b) + (c - d)`), with one product more fused into them.
+
+With `-ffast-math` the arrangement also depends on the function the copy is
+in: in the callers of the scan the copies of `orient3d` and `incircle` were
+those of `-O3`, and in the callers of the search below (four pointers as
+arguments, a count of the calls in a double) their estimates were other
+doubles on the same inputs.
+
+*What no proof covers.* The bound of a first filter is the 1996 bound for
+the operations as they are written, each rounded once ([Stages](#stages));
+it has not been derived for a filter in which some products are not
+rounded. To first order a fused operation takes a rounding away and adds
+none: the count of rounded operations on a monomial
+([How much of each bound the filters need](#how-much-of-each-bound-the-filters-need))
+stays 7 for `orient3d`, 10 for `incircle` and 15 for `insphere`. With the
+order of the last additions changed under `-ffast-math` it is 16 for
+`insphere`, the leading factor of its constant, and what the second-order
+term of the constant then has to cover was not derived. The guard of the
+filter is proved for sums of doubles and for rounded products
+([proofs/input-domain.md](proofs/input-domain.md), Lemmas D, P and S, and
+Theorem 1 on them): the product inside a fused multiply-add is not a
+double, and the step that makes a sum "controlled" when one addend was
+rounded in the subnormal range does not apply to it.
+
+*What was searched.* For an input on which a copy returns another sign
+than the exact one, with GCC 16.2 on arm64 macOS and the library source of
+`main` at 8039e11 (the first filters are the same text today), through
+functions marked `flatten` of a caller compiled with `-O3` and of one
+compiled with `-O3 -ffast-math` that counts its calls in a double; about 90
+minutes of machine time:
+
+- *Signs through the copies*, with the exact oracle: the test programs of
+  the suite, linked with those callers in place of the library. The quick
+  corpus (920,000 cases) and the deep corpus (18,400,000) per caller
+  (`differential`): **no wrong sign**; 1,710,971 and 2,006,007 of the
+  18,400,000 values are not the ones the library's contract fixes. The
+  sweeps of `library.input_domain` over the whole exponent range (158,585
+  calls per caller): no wrong sign.
+- *The claim of each filter at every evaluation*, with the exact
+  determinant ([Stages](#stages); `library.filter_soundness`, linked with
+  the test-only build of the library inlined into such callers, so that the
+  hooks record what the copy computes; the copies with hooks and the copies
+  without returned the same double on all 920,000 cases of the quick
+  corpus, for both callers): the quick corpus and its rescaled slice for
+  both callers, and the deep corpus for the caller at `-O3` (4,500,000 to
+  4,700,000 evaluations per filter): **no violation**.
+- *Inputs constructed for the bounds*: the search that made
+  `tests/filter_extremes.h` ([testing.md](testing.md#the-filters-and-their-error-bounds)),
+  run with its recorded command lines against the copies. 24 runs,
+  3.9 billion evaluations of a filter, 140 million of them with the exact
+  determinant; **no evaluation violated the claim.** The largest shares of a
+  bound that it reached, next to those known for the library's own filters:
+
+  | filter | kind of input | the library | the copy at `-O3` | the copy at `-O3 -ffast-math` |
+  |---|---|--:|--:|--:|
+  | `orient3d` | needs | 0.99999 | 0.999992 | 0.9999992 |
+  | | not certified | 0.92857 | 0.857142 | 0.857142 |
+  | | **wrong sign** | 0.714 | **0.785711** | **0.856882** |
+  | `incircle` | needs | 0.9972 | 0.8916 | 0.9065 |
+  | | not certified | 0.698 | 0.688 | 0.680 |
+  | | wrong sign | 0.599 | 0.614 | 0.595 |
+  | `insphere` | needs | 0.932 | 0.868 | 0.835 |
+  | | not certified | 0.597 | 0.534 | 0.475 |
+  | | wrong sign | 0.431 | 0.446 | 0.452 |
+
+  "Wrong sign" is an estimate that has the sign the determinant does not
+  have, as a share of its bound: beyond 1 the filter would return it. By
+  this measure the copies come nearer to a wrong sign than the library's
+  own filters do: for `orient3d` 0.786 of the bound, and with `-ffast-math`
+  0.857, against 0.714; for `insphere` 0.446 and 0.452 against 0.431; for
+  `incircle` 0.614 at `-O3` against 0.599. None reaches 1.
+
+So no input with a wrong sign was found, and none with a lost NaN. That is
+what a search reached in the time it had, and no proof: the shares are
+lower limits, as they are for the library's own filters.
+
+*The remedy.* With GCC the project's build never compiles the library for
+link-time optimization: `src/CMakeLists.txt` puts `-fno-lto` last on the
+library's command line (the INTERFACE library
+`shewchuk_kept_out_of_callers`), behind a consumer's `-flto` and behind what
+`CMAKE_INTERPROCEDURAL_OPTIMIZATION` adds. The object then holds machine
+code and nothing a link can inline from, in every row of the table above,
+and with it every row is a call and returns the library's values (the same
+scan: "as the project builds it"). Like the floating-point flags it is a
+property of the project's build: a build that compiles `src/predicates.cpp`
+some other way does not have it, and the source cannot tell.
+
+It is not the attribute that keeps the sign-returning functions out of
+their callers, because for the value-returning functions both forms of the
+attribute change a build that has no link-time optimization. Measured with
+GCC 16.2 on the M4 ([the acceptance rule](benchmarking.md#the-acceptance-rule),
+12 rounds each; cycles per call on `uniform` input; the tables are in the
+pull request of the issue):
+
+| | the object of a build without link-time optimization | what it costs there |
+|---|---|---|
+| noinline on the four value-returning functions | at `-O0` and `-O2` byte for byte the one of `main`; at `-O3` the four sign-returning functions, into which GCC had inlined the predicates, are a call and a conversion | `shewchuk_orient2d_sign()` 4.26 → 6.01 (1.41x), `shewchuk_orient3d_sign()` 11.33 → 12.04 (1.06x); `incircle` 13.20 → 13.14 and `insphere` 25.34 → 24.86, no difference by the rule; 17 rows of the standard suite slower |
+| the code of each predicate in an internal function that both exported forms inline | at `-O0` the one of `main`; at `-O2` and `-O3` the four predicates have other instructions (88 → 92 for `orient3d`), and at `-O2` the sign-returning functions hold the code where they called | the value-returning `orient3d` 11.04 → 11.29 (1.023x), `incircle` 12.08 → 12.32 (1.020x), `insphere` 24.80 → 25.13 (1.013x), `orient2d` unchanged; 12 rows of the standard suite slower; the sign-returning functions unchanged |
+| `-fno-lto` in the build | byte for byte the one of `main` at `-O0`, `-O2` and `-O3`, in the shipped build and the three test-only ones (the source is not touched, and the option changes no byte of an object that is not compiled for link-time optimization) | nothing |
+
+*What it costs.* A program built with GCC and link-time optimization calls
+the predicates where a link could have inlined their first filters. Measured
+with the timed loops of the benchmark harness calling a predicate directly
+(not through a pointer, as the harness does), compiled for link-time
+optimization with the library's own flags, GCC 16.2, `uniform` input, 12
+rounds, cycles per call; before: the library compiled for link-time
+optimization too, as on `main`; after: as the project builds it now:
+
+| | `orient2d` | `orient3d` | `incircle` | `insphere` |
+|---|--:|--:|--:|--:|
+| a plain loop, before | 3.68 (the first filter in the loop) | 11.29 (in the loop) | 12.07 (in the loop) | 24.81 (a call) |
+| a plain loop, after | 4.21 (1.144x) | 11.03 (0.978x) | 12.01 | 24.79 |
+| the loop in a function marked `flatten`, before | 3.68 (in the loop) | 11.29 (in the loop) | 12.06 (in the loop) | 24.94 (in the loop) |
+| the same, after | 4.21 (1.145x) | 11.03 (0.978x) | 12.00 | 24.81 |
+
+So the price is half a cycle per call of `orient2d` (14%) in a loop that
+GCC inlined it into; the other three cost such a loop nothing, and
+`orient3d` was slower inlined than called. With clang and with MSVC nothing
+changes: their link-time-optimized callers get what they got.
+
+*Only GCC.* clang 18.1 and 21.1 on Linux, Apple clang 21, LLVM 22 and
+clang-cl 20.1 inline the predicates as well (with `-flto=thin`
+`shewchuk_orient2d()` alone, with full `-flto` all four, into the plainest
+caller too), also into callers compiled with
+`-O3 -ffast-math -ffp-contract=fast`; no copy has a fused multiply-add, and
+every double is the library's in every row of the same scan. That is the per-instruction record of the
+first paragraph of this section, measured. MSVC is described there. So the
+option is given to GCC alone, and the others keep what a link-time
+optimizer gains them.
+
+Tested by `library.lto_fast_math_caller`, which gives its
+link-time-optimized library the option as the shipped one gets it and asks
+four functions of each of two callers for the value: the fast-math caller,
+and one compiled with `-O3` and nothing else. Without the option it fails
+on every GCC leg of the CI (85,543 of 920,000 values from the second caller
+are not the library's with GCC 15.2 for x86-64, 85,481 with GCC 13.3 for
+arm64, where the first caller's are not either, 96,528) and with GCC 16.2
+here. The workflow `LTO caller scan` runs the scan of the table with the
+compilers of the CI and fails if the library as the project builds it
+returns another double through any caller of it.
 
 Which builds are tested, which are refused at configure or compile time, and
 which are neither is listed in

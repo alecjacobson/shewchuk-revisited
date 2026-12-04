@@ -19,8 +19,13 @@ although the project's options come last (`-Xclang <option>` or
 [Options behind the project's own](#options-behind-the-projects-own)). What
 the flags of a caller can and cannot do to the library's code in a
 link-time-optimized program is in
-[exactness.md](exactness.md#callers-flags-and-link-time-optimization); one
-shape of caller is open there too (issue #126).
+[exactness.md](exactness.md#callers-flags-and-link-time-optimization). With
+GCC a link-time optimizer compiled the copy of a predicate that it inlined
+into a caller with the caller's options (issue #126), so with GCC the
+project's build never compiles the library for link-time optimization:
+`-fno-lto` stands behind every other option on its command line
+(`src/CMakeLists.txt`), also behind a consumer's `-flto` and behind
+`CMAKE_INTERPROCEDURAL_OPTIMIZATION`.
 
 ## Supported, refused and unsupported build configurations
 
@@ -575,8 +580,9 @@ compiler says so. Only the test suite, run on that build, would.
   and link-time optimization, with those flags on the link line too, is
   supported and tested
   ([exactness.md](exactness.md#callers-flags-and-link-time-optimization),
-  which also says what is not covered: with GCC, a function of the caller
-  that is marked `flatten`, issue #126);
+  which also says what keeps the library's arithmetic out of a caller's
+  functions with GCC: the library is not compiled for link-time
+  optimization there, issue #126);
   back-end options are not tested. One was tried once, on macOS only:
   `-fp-contract=fast` to the LLVM back end through the system linker
   (`-Wl,-mllvm,-fp-contract=fast`, Apple clang 21 and LLVM clang 22, the

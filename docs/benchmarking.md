@@ -3336,11 +3336,22 @@ lower than in the first versions of this table:
   own, where the int is wrong too), so the attribute is
   needed now as it was then
   ([exactness.md](exactness.md#callers-flags-and-link-time-optimization)).
-  The value-returning functions can still be inlined. The library as the
-  project builds it is not link-time optimized, and its object code is the
-  same with and without the attribute; what a call costs a link-time
-  optimized caller that could have had the function inlined was not
-  measured (the harness is not built that way).
+  The library as the project builds it is not link-time optimized, and its
+  object code is the same with and without the attribute.
+- **With link-time optimization and GCC the value-returning functions stay
+  calls too**, and with clang and MSVC they can be inlined. GCC compiles a
+  copy of a first filter that a link inlines with the caller's options, so
+  with GCC the project's build does not compile the library for link-time
+  optimization at all (issue #126;
+  [exactness.md](exactness.md#callers-flags-and-link-time-optimization)).
+  What that costs a link-time-optimized program was measured with the
+  timed loops of this harness calling a predicate directly, compiled with
+  the library's own flags (GCC 16, `uniform` input, 12 rounds; the patched
+  harness is not a part of the repository, and the standard suite is not
+  built that way): `orient2d`, whose first filter GCC had inlined into the
+  loop, 3.68 → 4.21 cycles per call (1.144x); `orient3d` 11.29 → 11.03,
+  `incircle` 12.07 → 12.01 and `insphere` 24.81 → 24.79, which are no
+  slower called than inlined.
 - **Which compilers.** The numbers are those of the Apple M4 with the three
   compilers of this page. What other compilers make of the conversion alone
   (compiled by Compiler Explorer's builds of them with the project's flags):
