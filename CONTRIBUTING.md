@@ -188,7 +188,11 @@ for the light colour scheme. Three more things hold for every figure:
   apart for a reader with deuteranopia, protanopia or tritanopia (8) and for
   normal vision (15; 100 times the distance in OKLab). A palette is
   computed, not judged by eye: `THEMES` in `tools/readme_chart.py` has one
-  for five series, and the comment there says what it was held to.
+  for five series, and the comment there says what it was held to. And
+  every series has a colour of its own: a figure with marks in more than
+  one colour has a legend, written as `<g id="legend">` with one key per
+  series (a mark in the colour of the series), no two keys have the same
+  colour, and every other mark has the colour of a key.
 - **Room.** The tool lays the figure out with the text widths of
   `tools/figure_text.py`, which are those of the widest font the figure may
   be drawn with: no two texts overlap there, no text lies on a mark or is
@@ -202,7 +206,10 @@ for the light colour scheme. Three more things hold for every figure:
   wide screens first, with `(min-width: ...)` beside the colour scheme, the
   two for narrow screens after them, each with the `width` of its file. In
   the other order a reader who has chosen a theme in GitHub's settings gets
-  the narrow figure on a wide screen.
+  the narrow figure on a wide screen. No file is shown wider than it is:
+  no `<source>` says more than the width of its file, and the `<img>`,
+  which is all that a viewer without `<picture>` shows, names a file that
+  is as wide as the `<img>` says.
 
 The test `bench.figures` checks all of this for every figure and every
 Markdown file, with made-up figures and pages that fail each rule;

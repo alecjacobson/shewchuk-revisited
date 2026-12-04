@@ -68,8 +68,12 @@ CHART_FILES = {
 # and each has 3:1 against its surface. Hue alone does not give that for
 # five colours: the series are also steps of lightness (in the light
 # variant blue, vermilion and magenta are dark, aqua and yellow light). The
-# dark variant has a lighter step of each hue. tools/test_figures.py holds
-# the files that are written to all of this (docs/benchmarking.md,
+# dark variant has a lighter step of each hue. The numbers are those of the
+# simulation of Machado et al. (2009), which the thresholds belong to. They
+# depend on it: under that of Brettel et al. (1997) vermilion and magenta
+# are 7.7 (light) and 7.9 (dark) apart for tritanopia, below the target.
+# tools/test_figures.py holds the files that are written to all of this, and
+# to a colour of its own for every series of the legend (docs/benchmarking.md,
 # "Figures").
 THEMES = {
     "light": {"surface": "#ffffff", "border": "#d1d9e0",
