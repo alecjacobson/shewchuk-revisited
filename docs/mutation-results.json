@@ -1,9 +1,9 @@
 {
  "format": 4,
  "run": {
-  "commit": "1b5f4758b32f8cac89088031e455e537f5783658",
+  "commit": "87e26ecd55f39a166725e144eb8eeaadb7872aa8",
   "uncommitted_changes": false,
-  "tree": "a46507f645176d75dd12f72f7347dbf4c852dcc605b1748b8780df29a97a8630",
+  "tree": "0e23581198ee29663218a10c11af50c5cd64f545887e6c5876d543a7428d17e0",
   "compiler": "Clang 21.1.8",
   "system": "Linux x86_64",
   "build": "Release",
@@ -122,8 +122,8 @@
    "library.refuses_x87"
   ],
   "object_code_reproducible": true,
-  "date": "2026-12-03",
-  "url": "https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47205788599"
+  "date": "2026-12-04",
+  "url": "https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47266867678"
  },
  "mutants": [
   {
@@ -8193,8 +8193,10 @@
    "object_changed": false,
    "tests": {
     "build": "normal",
-    "outcome": "survives",
-    "failed": [],
+    "outcome": "killed",
+    "failed": [
+     "library.lto_fast_math_caller"
+    ],
     "wrong_results": [],
     "crashed": [],
     "timed_out": []
