@@ -1356,3 +1356,50 @@ shewchuk_add_test(negative_control.filter_guard test_filter_guard --expect-viola
 # of the script (tests/coverage/CMakeLists.txt). A block of its own, in a file
 # of its own.
 add_subdirectory(coverage)
+
+# --- The scripts of the CI legs, and the legs for other targets (issue 7;
+# docs/testing.md, "Other targets"). A block of its own: it builds nothing
+# and depends on nothing above but shewchuk_add_test().
+#   ci.scripts                 the scripts that the legs of
+#                              .github/workflows/ci.yml run, on input whose
+#                              answer is known (tools/test_ci_scripts.sh):
+#                              tools/ci_show_tests.sh, which prints what the
+#                              tests of the leg's one ctest run printed
+#                              instead of running them again, shows a test
+#                              under the verdict it had and fails where it
+#                              has nothing to show; tools/ci_test_counts.sh
+#                              fails unless every test that a leg names ran
+#                              and passed; tools/ci_target.sh accepts what
+#                              the compiler at hand says of its target and
+#                              refuses what it does not. Where there is a
+#                              POSIX shell; not on Windows, where the steps
+#                              of the legs run the first script themselves
+#   library.refuses_clang_cl   clang-cl only: the guard at the top of
+#                              src/predicates.cpp refuses what it must for a
+#                              Windows target (cmake/CheckRefusesClangCl.cmake):
+#                              the source without the project's options, also
+#                              with no option at all (clang-cl's default
+#                              contracts), and a request to contract, to
+#                              assume that no value is a NaN or an infinity,
+#                              or to reorder, behind the project's options;
+#                              and the project's options compile, alone and
+#                              behind a consumer's /fp:fast
+find_program(SHEWCHUK_SH sh)
+if(SHEWCHUK_SH AND NOT WIN32)
+  set(ci_scripts_compiler "")
+  if(SHEWCHUK_FP_COMPILER_KIND STREQUAL "gnu")
+    # The compiler and the flags of this build: what a leg hands to
+    # tools/ci_target.sh.
+    separate_arguments(ci_scripts_flags NATIVE_COMMAND "${CMAKE_CXX_FLAGS}")
+    set(ci_scripts_compiler "${CMAKE_CXX_COMPILER}" ${ci_scripts_flags})
+  endif()
+  shewchuk_add_test(ci.scripts
+    "${SHEWCHUK_SH}" "${PROJECT_SOURCE_DIR}/tools/test_ci_scripts.sh" "${PROJECT_SOURCE_DIR}/tools"
+    "${CMAKE_CURRENT_BINARY_DIR}/ci_scripts" ${ci_scripts_compiler})
+endif()
+if(SHEWCHUK_FP_COMPILER_KIND STREQUAL "clang-cl")
+  shewchuk_add_test(library.refuses_clang_cl
+    "${CMAKE_COMMAND}" "-DCXX=${CMAKE_CXX_COMPILER}" "-DFLAGS=${CMAKE_CXX_FLAGS}"
+    "-DROOT=${PROJECT_SOURCE_DIR}" -P "${PROJECT_SOURCE_DIR}/cmake/CheckRefusesClangCl.cmake")
+  set_tests_properties(library.refuses_clang_cl PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
+endif()

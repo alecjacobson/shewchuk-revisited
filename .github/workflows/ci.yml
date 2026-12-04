@@ -17,6 +17,14 @@ env:
 
 # docs/building.md lists the legs. A job added here must also be added to the
 # `needs` of the last job, all-legs (that job checks it).
+#
+# A leg runs every test once, in its step "Test", and ctest's option -O keeps
+# what that run printed. The steps behind it that show the stage tables, the
+# hashes, the smoke runs of the benchmarks and the budgets run no test again:
+# tools/ci_show_tests.sh prints, from ctest's log of that one run, what the
+# tests they name printed, each under its verdict, and fails if one of them
+# failed or if it has nothing to show. (They used to run those tests a second
+# time with --verbose, which in a Debug build was more than half of the leg.)
 jobs:
   # Baseline x86-64 (no AVX, no FMA): -O3 with the deep tier, -O2 and -O0.
   # The target is named: what a compiler targets without an -march belongs to
@@ -61,21 +69,21 @@ jobs:
       - name: Build
         run: cmake --build build -j 4
       - name: Test
-        run: ctest --test-dir build --output-on-failure -j 4
+        run: ctest --test-dir build --output-on-failure -j 4 -O ${{ github.workspace }}/build/ctest-console.log
       - name: Stage tables, hashes, constants and negative controls
         if: always()
-        run: ctest --test-dir build -R "^(stages.coverage|differential.reference|negative_control.fp_contract|negative_control.default_flags|negative_control.fast_math|negative_control.fast_math_without_fma|differential.library|differential.library_expansion_only|differential.library_portable|integer_stage.checked|integer_stage.checked_portable|integer_stage.widths|library.lto_fast_math_caller|negative_control.lto_fast_math_caller|library.stages|library.no_fma|negative_control.no_fma|negative_control.no_fma_call|negative_control.no_fma_vector|library.constants|library.refuses_x87|library.refuses_fast_math|ci.all_legs|negative_control.ci_all_legs|library.refuses_unknown_compiler|library.fp_environment[.a-z_]*)$" --verbose
+        run: sh tools/ci_show_tests.sh build "^(stages.coverage|differential.reference|negative_control.fp_contract|negative_control.default_flags|negative_control.fast_math|negative_control.fast_math_without_fma|differential.library|differential.library_expansion_only|differential.library_portable|integer_stage.checked|integer_stage.checked_portable|integer_stage.widths|library.lto_fast_math_caller|negative_control.lto_fast_math_caller|library.stages|library.no_fma|negative_control.no_fma|negative_control.no_fma_call|negative_control.no_fma_vector|library.constants|library.refuses_x87|library.refuses_fast_math|ci.all_legs|negative_control.ci_all_legs|library.refuses_unknown_compiler|library.fp_environment[.a-z_]*)$"
       # No performance gating: this only shows that the harness runs here and
       # which counter backend it found (hosted runners usually have none).
       - name: Benchmark smoke run
         if: always()
-        run: ctest --test-dir build -R "^bench[.]" --verbose
+        run: sh tools/ci_show_tests.sh build "^bench[.]"
       # The budget gate with what it measured in this leg (docs/budgets.md).
       # The measurement is kept: `tools/budgets.py record --run <this run>`
       # reads the numbers of every leg from these artifacts.
       - name: Budgets
         if: always()
-        run: ctest --test-dir build -R "^(library[.]budgets|negative_control[.]budgets|budgets[.].*)$" --verbose
+        run: sh tools/ci_show_tests.sh build "^(library[.]budgets|negative_control[.]budgets|budgets[.].*)$"
       - name: Keep the budget measurement
         if: always()
         uses: actions/upload-artifact@v4
@@ -145,16 +153,16 @@ jobs:
       - name: Build
         run: cmake --build build -j 4
       - name: Test
-        run: ctest --test-dir build --output-on-failure -j 4
+        run: ctest --test-dir build --output-on-failure -j 4 -O ${{ github.workspace }}/build/ctest-console.log
       - name: Stage tables, hashes, constants and negative controls
         if: always()
-        run: ctest --test-dir build -R "^(stages.coverage|oracle.gmp_crosscheck|differential.reference|negative_control.fp_contract|negative_control.default_flags|negative_control.fast_math|negative_control.fast_math_without_fma|differential.library|library.stages|library.no_fma|negative_control.no_fma|negative_control.no_fma_call|negative_control.no_fma_vector|library.constants|library.refuses_x87|library.refuses_fast_math|ci.all_legs|negative_control.ci_all_legs|library.fp_environment[.a-z_]*)$" --verbose
+        run: sh tools/ci_show_tests.sh build "^(stages.coverage|oracle.gmp_crosscheck|differential.reference|negative_control.fp_contract|negative_control.default_flags|negative_control.fast_math|negative_control.fast_math_without_fma|differential.library|library.stages|library.no_fma|negative_control.no_fma|negative_control.no_fma_call|negative_control.no_fma_vector|library.constants|library.refuses_x87|library.refuses_fast_math|ci.all_legs|negative_control.ci_all_legs|library.fp_environment[.a-z_]*)$"
       # The budget gate with what it measured in this leg (docs/budgets.md).
       # The measurement is kept: `tools/budgets.py record --run <this run>`
       # reads the numbers of every leg from these artifacts.
       - name: Budgets
         if: always()
-        run: ctest --test-dir build -R "^(library[.]budgets|negative_control[.]budgets|budgets[.].*)$" --verbose
+        run: sh tools/ci_show_tests.sh build "^(library[.]budgets|negative_control[.]budgets|budgets[.].*)$"
       - name: Keep the budget measurement
         if: always()
         uses: actions/upload-artifact@v4
@@ -190,13 +198,13 @@ jobs:
       - name: Build
         run: cmake --build build -j 4
       - name: Test
-        run: ctest --test-dir build --output-on-failure -j 4
+        run: ctest --test-dir build --output-on-failure -j 4 -O ${{ github.workspace }}/build/ctest-console.log
       # The budget gate with what it measured in this leg (docs/budgets.md).
       # The measurement is kept: `tools/budgets.py record --run <this run>`
       # reads the numbers of every leg from these artifacts.
       - name: Budgets
         if: always()
-        run: ctest --test-dir build -R "^(library[.]budgets|negative_control[.]budgets|budgets[.].*)$" --verbose
+        run: sh tools/ci_show_tests.sh build "^(library[.]budgets|negative_control[.]budgets|budgets[.].*)$"
       - name: Keep the budget measurement
         if: always()
         uses: actions/upload-artifact@v4
@@ -243,10 +251,10 @@ jobs:
       - name: Build
         run: cmake --build build -j 4
       - name: Test
-        run: ctest --test-dir build --output-on-failure -j 4
+        run: ctest --test-dir build --output-on-failure -j 4 -O ${{ github.workspace }}/build/ctest-console.log
       - name: Comparators against the oracle
         if: always()
-        run: ctest --test-dir build -R "^comparator[.]" --verbose
+        run: sh tools/ci_show_tests.sh build "^comparator[.]"
       - name: Benchmark smoke run of every comparator
         if: always()
         run: |
@@ -258,7 +266,7 @@ jobs:
       # reads the numbers of every leg from these artifacts.
       - name: Budgets
         if: always()
-        run: ctest --test-dir build -R "^(library[.]budgets|negative_control[.]budgets|budgets[.].*)$" --verbose
+        run: sh tools/ci_show_tests.sh build "^(library[.]budgets|negative_control[.]budgets|budgets[.].*)$"
       - name: Keep the budget measurement
         if: always()
         uses: actions/upload-artifact@v4
@@ -279,21 +287,21 @@ jobs:
       - name: Build
         run: cmake --build build -j 3
       - name: Test
-        run: ctest --test-dir build --output-on-failure -j 3
+        run: ctest --test-dir build --output-on-failure -j 3 -O ${{ github.workspace }}/build/ctest-console.log
       - name: Stage tables, hashes, constants and negative controls
         if: always()
-        run: ctest --test-dir build -R "^(stages.coverage|differential.reference|negative_control.fp_contract|negative_control.default_flags|negative_control.fast_math|negative_control.fast_math_without_fma|differential.library|differential.library_expansion_only|differential.library_portable|integer_stage.checked|integer_stage.checked_portable|integer_stage.widths|library.lto_fast_math_caller|negative_control.lto_fast_math_caller|library.stages|library.no_fma|negative_control.no_fma|negative_control.no_fma_call|negative_control.no_fma_vector|library.constants|library.refuses_fast_math|ci.all_legs|negative_control.ci_all_legs|library.refuses_unknown_compiler|library.fp_environment[.a-z_]*)$" --verbose
+        run: sh tools/ci_show_tests.sh build "^(stages.coverage|differential.reference|negative_control.fp_contract|negative_control.default_flags|negative_control.fast_math|negative_control.fast_math_without_fma|differential.library|differential.library_expansion_only|differential.library_portable|integer_stage.checked|integer_stage.checked_portable|integer_stage.widths|library.lto_fast_math_caller|negative_control.lto_fast_math_caller|library.stages|library.no_fma|negative_control.no_fma|negative_control.no_fma_call|negative_control.no_fma_vector|library.constants|library.refuses_fast_math|ci.all_legs|negative_control.ci_all_legs|library.refuses_unknown_compiler|library.fp_environment[.a-z_]*)$"
       # No performance gating: this only shows that the harness runs here and
       # which counter backend it found (hosted runners usually have none).
       - name: Benchmark smoke run
         if: always()
-        run: ctest --test-dir build -R "^bench[.]" --verbose
+        run: sh tools/ci_show_tests.sh build "^bench[.]"
       # The budget gate with what it measured in this leg (docs/budgets.md).
       # The measurement is kept: `tools/budgets.py record --run <this run>`
       # reads the numbers of every leg from these artifacts.
       - name: Budgets
         if: always()
-        run: ctest --test-dir build -R "^(library[.]budgets|negative_control[.]budgets|budgets[.].*)$" --verbose
+        run: sh tools/ci_show_tests.sh build "^(library[.]budgets|negative_control[.]budgets|budgets[.].*)$"
       - name: Keep the budget measurement
         if: always()
         uses: actions/upload-artifact@v4
@@ -329,21 +337,24 @@ jobs:
       - name: Build
         run: cmake --build build --config Release -j 4
       - name: Test
-        run: ctest --test-dir build -C Release --output-on-failure -j 4
+        run: ctest --test-dir build -C Release --output-on-failure -j 4 -O ${{ github.workspace }}/build/ctest-console.log
       - name: Stage tables, hashes, constants and negative controls
         if: always()
-        run: ctest --test-dir build -C Release -R "^(stages.coverage|differential.reference|negative_control.fp_contract|negative_control.default_flags|negative_control.fast_math|negative_control.fast_math_without_fma|differential.library|differential.library_expansion_only|differential.library_portable|integer_stage.checked|integer_stage.checked_portable|integer_stage.widths|library.lto_fast_math_caller|negative_control.lto_fast_math_caller|library.stages|library.no_fma|negative_control.no_fma|negative_control.no_fma_call|negative_control.no_fma_vector|library.constants|library.refuses_fast_math|ci.all_legs|negative_control.ci_all_legs|library.refuses_unknown_compiler|library.fp_environment[.a-z_]*)$" --verbose
+        shell: bash
+        run: sh tools/ci_show_tests.sh build "^(stages.coverage|differential.reference|negative_control.fp_contract|negative_control.default_flags|negative_control.fast_math|negative_control.fast_math_without_fma|differential.library|differential.library_expansion_only|differential.library_portable|integer_stage.checked|integer_stage.checked_portable|integer_stage.widths|library.lto_fast_math_caller|negative_control.lto_fast_math_caller|library.stages|library.no_fma|negative_control.no_fma|negative_control.no_fma_call|negative_control.no_fma_vector|library.constants|library.refuses_fast_math|ci.all_legs|negative_control.ci_all_legs|library.refuses_unknown_compiler|library.fp_environment[.a-z_]*)$"
       # No performance gating: this only shows that the harness runs here and
       # which counter backend it found (hosted runners usually have none).
       - name: Benchmark smoke run
         if: always()
-        run: ctest --test-dir build -C Release -R "^bench[.]" --verbose
+        shell: bash
+        run: sh tools/ci_show_tests.sh build "^bench[.]"
       # The budget gate with what it measured in this leg (docs/budgets.md).
       # The measurement is kept: `tools/budgets.py record --run <this run>`
       # reads the numbers of every leg from these artifacts.
       - name: Budgets
         if: always()
-        run: ctest --test-dir build -C Release -R "^(library[.]budgets|negative_control[.]budgets|budgets[.].*)$" --verbose
+        shell: bash
+        run: sh tools/ci_show_tests.sh build "^(library[.]budgets|negative_control[.]budgets|budgets[.].*)$"
       - name: Keep the budget measurement
         if: always()
         uses: actions/upload-artifact@v4

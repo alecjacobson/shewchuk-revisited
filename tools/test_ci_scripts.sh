@@ -1,22 +1,35 @@
 #!/bin/sh
-# test_ci_show_tests.sh <tools/ci_show_tests.sh> <scratch directory>
+# test_ci_scripts.sh <tools directory> <scratch directory> [<C++ compiler> [flags ...]]
 #
-# tools/ci_show_tests.sh on a made-up ctest run: a console output and a
-# LastTest.log of five tests, written here in the form ctest writes them.
-# The script must show what the matching tests printed and nothing else,
-# under the verdict of the console output (a test that reported itself as
-# skipped by its exit status is "Test Passed." in ctest's log), and must fail
-# where a step of a CI leg that shows nothing, or shows the output of another
-# run, has to fail. Registered as the test ci.show_tests.
+# The scripts that the legs of .github/workflows/ci.yml run, on input whose
+# answer is known. Registered as the test ci.scripts.
+#
+# tools/ci_show_tests.sh and tools/ci_test_counts.sh, on a made-up ctest run:
+# a console output and a LastTest.log of five tests, written here in the form
+# ctest writes them. The first must show what the matching tests printed and
+# nothing else, under the verdict of the console output (a test that reported
+# itself as skipped by its exit status is "Test Passed." in ctest's log), and
+# must fail where a step of a CI leg that shows nothing, or shows the output
+# of another run, has to fail. The second must count the verdicts, name what
+# was skipped and why, and fail unless every test that a leg names ran and
+# passed.
+#
+# tools/ci_target.sh, if a compiler is given (one with a GCC-style command
+# line): of "fma" and "no-fma" it accepts exactly one for the compiler at
+# hand, it accepts the size of a pointer and the byte order that the compiler
+# states and refuses another size and the other byte order, and it refuses a
+# macro that is defined where the leg says that it is not.
 #
 # Exit status: 0 every check held, 1 one did not, 2 usage error.
 set -u
-if [ $# -ne 2 ] || [ ! -f "$1" ]; then
-  echo "usage: test_ci_show_tests.sh <tools/ci_show_tests.sh> <scratch directory>"
+if [ $# -lt 2 ] || [ ! -f "$1/ci_show_tests.sh" ]; then
+  echo "usage: test_ci_scripts.sh <tools directory> <scratch directory> [<C++ compiler> [flags ...]]"
   exit 2
 fi
-script=$1
+tools=$1
+script=$tools/ci_show_tests.sh
 work=$2
+shift 2
 rm -rf "$work"
 mkdir -p "$work"
 failures=0
@@ -243,8 +256,116 @@ if [ $? -ne 2 ]; then
   failures=$((failures + 1))
 fi
 
+# --- tools/ci_test_counts.sh ---------------------------------------------------
+script=$tools/ci_test_counts.sh
+
+check "counts: a run with a failed test fails the step" 1 "$work/lf" a.one
+has "5 tests ran: 2 passed, 1 reported themselves as skipped, 2 have another verdict"
+has "  b.three: Failed"
+has "  a.very_long_name_that_leaves_ctest_no_room_for_its_dots: Timeout"
+
+# The same run without the two tests that did not pass.
+run=$work/green
+write_run "$run"
+grep -v -E 'b[.]three|very_long' "$run/ctest-console.log" > "$run/console" && mv "$run/console" "$run/ctest-console.log"
+check "counts: every test passed or was skipped, and the test the leg names passed" 0 "$run" a.one
+has "3 tests ran: 2 passed, 1 reported themselves as skipped, 0 have another verdict"
+has "  a.two"
+has "      SKIPPED: a.two has no way to do it here"
+has "the 1 tests that this leg is there for all ran and passed"
+sh "$script" "$run" > "$work/out" 2>&1
+if [ $? -ne 0 ]; then
+  echo "WRONG STATUS: a run of passed and skipped tests, with no test named, must pass"
+  failures=$((failures + 1))
+fi
+sh "$script" "$run" a.one c.four > "$work/out" 2>&1
+if [ $? -ne 0 ] || ! grep -q -x -F "the 2 tests that this leg is there for all ran and passed" "$work/out"; then
+  echo "WRONG: two named tests that passed must pass"
+  failures=$((failures + 1))
+fi
+sh "$script" "$run" a.one a.two > "$work/out" 2>&1
+if [ $? -ne 1 ] || ! grep -q -x -F "REQUIRED of this leg and NOT PASSED: a.two: Skipped" "$work/out"; then
+  echo "WRONG: a named test that was skipped must fail the step"
+  sed 's/^/    /' "$work/out"
+  failures=$((failures + 1))
+else
+  echo "as it must be (status 1): counts: a test that the leg names and that was skipped fails the step"
+fi
+sh "$script" "$run" a.one nosuch > "$work/out" 2>&1
+if [ $? -ne 1 ] || ! grep -q -x -F "REQUIRED of this leg and NOT RUN: nosuch (no such test in the run)" "$work/out"; then
+  echo "WRONG: a named test that is not in the run must fail the step"
+  sed 's/^/    /' "$work/out"
+  failures=$((failures + 1))
+else
+  echo "as it must be (status 1): counts: a test that the leg names and that is not in the run fails the step"
+fi
+run=$work/empty
+write_run "$run"
+: > "$run/ctest-console.log"
+check "counts: a console output that names no test fails the step" 1 "$run" a.one
+has "ci_test_counts.sh: the console output of the run names no test"
+sh "$script" > "$work/out" 2>&1
+if [ $? -ne 2 ]; then
+  echo "WRONG STATUS: no argument must be a usage error"
+  failures=$((failures + 1))
+fi
+
+# --- tools/ci_target.sh --------------------------------------------------------
+if [ $# -ge 1 ]; then
+  script=$tools/ci_target.sh
+  sh "$script" fma "$@" > "$work/fma" 2>&1
+  with_fma=$?
+  sh "$script" no-fma "$@" > "$work/no-fma" 2>&1
+  without_fma=$?
+  if [ "$with_fma" -eq 0 ] && [ "$without_fma" -eq 1 ]; then
+    kind=fma
+  elif [ "$with_fma" -eq 1 ] && [ "$without_fma" -eq 0 ]; then
+    kind=no-fma
+  else
+    kind=""
+    echo "WRONG: of fma and no-fma, ci_target.sh must accept exactly one for $* (statuses $with_fma and $without_fma)"
+    sed 's/^/    /' "$work/fma"
+    failures=$((failures + 1))
+  fi
+  if [ -n "$kind" ]; then
+    echo "as it must be: target: $* is accepted as $kind and refused as the other"
+    sed 's/^/    /' "$work/$kind"
+    pointer=$(sed -n 's/^#define __SIZEOF_POINTER__ //p' "$work/$kind" | head -n 1)
+    order=$(sed -n 's/^#define __BYTE_ORDER__ //p' "$work/$kind" | head -n 1)
+    if [ -z "$pointer" ] || [ -z "$order" ]; then
+      echo "WRONG: ci_target.sh did not print the size of a pointer and the byte order"
+      failures=$((failures + 1))
+    else
+      other_order=__ORDER_BIG_ENDIAN__
+      [ "$order" = "$other_order" ] && other_order=__ORDER_LITTLE_ENDIAN__
+      # target <expected status> <arguments of ci_target.sh behind fma|no-fma>
+      target() {
+        expected_status=$1
+        shift
+        sh "$script" "$kind" "$@" > "$work/out" 2>&1
+        status=$?
+        if [ "$status" -ne "$expected_status" ]; then
+          echo "WRONG STATUS $status, expected $expected_status: ci_target.sh $kind $*"
+          sed 's/^/    /' "$work/out"
+          failures=$((failures + 1))
+        fi
+      }
+      target 0 --expect "__SIZEOF_POINTER__=$pointer" --expect "__BYTE_ORDER__=$order" "$@"
+      target 1 --expect "__SIZEOF_POINTER__=3" "$@"
+      target 1 --expect "__SIZEOF_POINTER__=$pointer" --expect "__BYTE_ORDER__=$other_order" "$@"
+      target 1 --expect-undefined __SIZEOF_POINTER__ "$@"
+      target 0 --expect-undefined __SHEWCHUK_NO_SUCH_MACRO__ "$@"
+      target 1 --expect "__SHEWCHUK_NO_SUCH_MACRO__=1" "$@"
+      target 2 --expect "__SIZEOF_POINTER__" "$@"
+      echo "as it must be: target: the size of a pointer ($pointer) and the byte order ($order) are accepted; another size, the other byte order, a macro that must not be defined and one that is not defined where it must be are refused"
+    fi
+  fi
+else
+  echo "tools/ci_target.sh: not checked (no compiler with a GCC-style command line was given)"
+fi
+
 if [ "$failures" -ne 0 ]; then
-  echo "$failures check(s) of tools/ci_show_tests.sh FAILED"
+  echo "$failures check(s) of the scripts of the CI legs FAILED"
   exit 1
 fi
-echo "tools/ci_show_tests.sh shows the matching tests of a run under their verdicts, and fails where it must"
+echo "the scripts of the CI legs show, count and check what they must, and fail where they must"
