@@ -8,21 +8,25 @@ name: LTO caller scan
 # does the caller's function still call the predicate or did it get a copy,
 # how many fused multiply-adds does the copy have, and are the doubles the
 # caller gets the ones the library returns when it is built without link-time
-# optimization. Each row twice: for the source as it is, and for the source
-# with the attribute that keeps the predicates out of their callers taken
-# away, which is what says whether a compiler needs it.
+# optimization. With GCC each row twice: for the library as the project
+# builds it, which there is never for link-time optimization (-fno-lto behind
+# every other option, src/CMakeLists.txt), and for the library without that
+# option, which is what says whether a compiler needs it. The other compilers
+# get no such option from the project: their rows are rows without one.
 #   * started by hand;
 #   * on a pull request that changes the predicates' translation unit, the
-#     scan or this file.
-# A job fails if the library AS IT IS returns, through any caller of the scan,
-# another double or another sign than the library built without link-time
-# optimization, or something else than a NaN for a coordinate that is not
-# finite. The rows without the attribute never fail a job: they are the
-# measurement. The table of each job is its summary and its artifact.
+#     library's build, the scan or this file.
+# A job fails if the library AS THE PROJECT BUILDS IT returns, through any
+# caller of the scan, another double or another sign than the library built
+# without link-time optimization, or something else than a NaN for a
+# coordinate that is not finite. The rows without the option never fail a
+# job: they are the measurement. The table of each job is its summary and
+# its artifact.
 on:
   pull_request:
     paths:
       - "src/predicates.cpp"
+      - "src/CMakeLists.txt"
       - "tests/lto_callers/**"
       - "tools/lto_caller_scan.py"
       - ".github/workflows/lto-caller-scan.yml"

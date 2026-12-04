@@ -25,27 +25,35 @@
 // What the fourth check is for (issue #126). GCC compiles a copy of a
 // predicate that it inlines into a function of a caller with the caller's
 // floating-point options, and contraction, which GCC has on by default, is
-// one of them. With the predicates inlinable, as they were until that
-// issue, the first filters of orient3d, incircle and insphere were a part
-// of the caller's functions, with 4, 7 and 12 or 13 fused multiply-adds, and
-// the doubles those functions returned were not the library's:
+// one of them. With the library compiled for link-time optimization, as it
+// was until that issue, the first filters of orient3d, incircle and insphere
+// were a part of the caller's functions, with 4, 7 and 12 or 13 fused
+// multiply-adds, and the doubles those functions returned were not the
+// library's:
 //   - from the caller with the compiler's own options, with every GCC that
 //     was tried: 13.3, 14.2 and 15.2 on x86-64 Linux, 13.3 on arm64 Linux,
 //     16.2 on arm64 macOS (85,481 of the 920,000 cases of the corpus with
 //     that last one);
 //   - from the fast-math caller, with GCC for arm64 only (96,528 of the
-//     920,000 with GCC 16.2 on macOS): on x86-64 the two sides then differ
-//     in an option of the target that GCC does compare, and it calls.
+//     920,000 with GCC 16.2 on macOS and with GCC 13.3 on Linux): GCC for
+//     x86-64 calls the predicates from that caller.
 // No sign was another, and a search at the bounds of such filters found no
 // input with a wrong sign (docs/exactness.md); nothing proves that there is
 // none, because the error bounds of the first filters are derived for
-// operations that are each rounded once. With the predicates kept out of
-// their callers (SHEWCHUK_KEPT_OUT_OF_CALLERS in src/predicates.cpp) all
-// eight functions call them. The function of the first shape, which the
-// first check uses, does not see any of this: with fast-math flags GCC calls
-// the predicates from it either way. clang and MSVC pass this check with and
-// without the attribute, which they do not have: a copy that they inline
-// keeps the library's arithmetic (tools/lto_caller_scan.py measures that).
+// operations that are each rounded once. With GCC the project's build
+// therefore never compiles the library for link-time optimization (-fno-lto
+// behind every other option: shewchuk_kept_out_of_callers in
+// src/CMakeLists.txt, which the library of this test is given as the
+// shipped one is), and all eight functions call the predicates. The
+// function of the first shape, which the first check uses, does not see any
+// of this: with fast-math flags GCC calls the predicates from it either way.
+// clang and MSVC pass this check with their library compiled for link-time
+// optimization: a copy that they inline keeps the library's arithmetic
+// (tools/lto_caller_scan.py measures that).
+//
+// With GCC the first three checks then pass whatever the source does: its
+// library is no longer one that a link can inline from. They hold the
+// attribute of the sign-returning functions with clang, as before.
 //
 // What the first three checks are for. The four sign-returning functions are
 // kept out of their callers (SHEWCHUK_NOINLINE in src/predicates.cpp). Without
@@ -182,7 +190,7 @@ double through_memory(double value) {
 // that is not finite that did not return a NaN, and the count of the calls.
 struct FlatValues {
   const char* flags;           // the flags the caller is compiled with
-  const ValueFlat* functions;  // one per predicate, or null: not built
+  const ValueFlat* functions;  // one per predicate, or null: not a part of the run
   Hash64 hash;
   long other_values[NUM_PREDS] = {};
   long other_values_total = 0, wrong_signs = 0, not_nan = 0;
@@ -278,7 +286,7 @@ int run(double (*call)(int, const double*), int (*sign_call)(int, const double*)
   for (const FlatValues& flat : flat_values) {
     if (flat.functions == nullptr) {
       std::printf("the value-returning form in functions that inline whatever they call, of a "
-                  "caller compiled with %s: not built with this compiler\n", flat.flags);
+                  "caller compiled with %s: not a part of this run\n", flat.flags);
       continue;
     }
     std::printf("the value-returning form in functions that inline whatever they call and count "

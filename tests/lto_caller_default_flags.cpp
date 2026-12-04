@@ -8,17 +8,17 @@
 // -ffp-contract=fast, and GCC compiles a copy of a predicate that it inlines
 // into a function of this file with this file's options. Whether the options
 // of the two sides allow the inlining GCC asks only for some options, and
-// contraction is not one of them. Measured with the predicates inlinable, as
-// they were until that issue (tools/lto_caller_scan.py, GCC 13.3, 14.2 and
-// 15.2 on x86-64 Linux, GCC 16.2 on arm64 macOS): a program that calls a
-// predicate from one place gets the first filter of orient3d, incircle and
-// insphere as a part of the calling function, with 4, 7 and 12 fused
-// multiply-adds, whatever the shape of that function; and the doubles it
-// gets are not the library's for a quarter of its calls. With the flags of
-// lto_caller.cpp the same compilers call the predicates on x86-64 (the two
-// sides then differ in options that GCC does ask for), so the functions of
-// that file fail without the remedy only where GCC does not ask, which is
-// GCC for arm64. The functions below fail without it with every GCC.
+// contraction is not one of them. Measured with the library compiled for
+// link-time optimization, as it was until that issue
+// (tools/lto_caller_scan.py; GCC 13.3, 14.2 and 15.2 on x86-64 Linux, 13.3
+// on arm64 Linux, 16.2 on arm64 macOS): a program that calls a predicate
+// from one place gets the first filter of orient3d, incircle and insphere as
+// a part of the calling function, with 4, 7 and 12 fused multiply-adds,
+// whatever the shape of that function; and the doubles it gets are not the
+// library's for a quarter of its calls. With the flags of lto_caller.cpp the
+// same compilers call the predicates on x86-64, so the functions of that
+// file tell a library that can be inlined from one that cannot only with GCC
+// for arm64. The functions below do with every GCC.
 //
 // They are marked `flatten` because this test's program calls each predicate
 // from several places, where GCC inlines by its own estimate of the gain;

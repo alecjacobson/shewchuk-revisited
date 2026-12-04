@@ -1338,17 +1338,29 @@ shewchuk_add_test(negative_control.filter_guard test_filter_guard --expect-viola
 # of its own.
 add_subdirectory(coverage)
 
-# --- One more caller for library.lto_fast_math_caller: -O3 and the
-# compiler's own floating-point options (lto_caller_default_flags.cpp; issue
-# #126). A block of its own. It adds one object file to test_lto_caller,
-# linked with the link-time-optimized library of the "exact" test: four
-# functions that call the value-returning predicates and that the test
-# requires the library's values from. With GCC that is the caller into which
-# the first filters are copied, with fused multiply-adds, unless the
-# predicates are kept out of their callers (SHEWCHUK_KEPT_OUT_OF_CALLERS in
-# src/predicates.cpp): GCC's own option for contraction is "fast", and it is
-# the caller's options that a copy is compiled with. Not with MSVC, whose own
+# --- library.lto_fast_math_caller and issue #126: the library of the "exact"
+# test built as the shipped one is, and one more caller. A block of its own.
+#
+# With GCC the project never compiles the library for link-time optimization
+# (shewchuk_kept_out_of_callers, src/CMakeLists.txt). The link-time-optimized
+# library of the "exact" test stands for what a consumer with fast-math flags
+# and interprocedural optimization gets, so it gets that option too, behind
+# its other options, as the shipped library does: with GCC it is then an
+# ordinary object, and with every other compiler what it was. (The library
+# of the negative control is left as it is: built for link-time
+# optimization, with contraction.)
+#
+# The caller: -O3 and the compiler's own floating-point options
+# (lto_caller_default_flags.cpp), four functions that call the
+# value-returning predicates and that the test requires the library's values
+# from. With GCC that is the caller into which the first filters are copied,
+# with fused multiply-adds, from a library that is compiled for link-time
+# optimization: GCC's own option for contraction is "fast", and it is the
+# caller's options that a copy is compiled with. Not with MSVC, whose own
 # options do not contract and which has no `flatten` for a function.
+if(lto_supported)
+  target_link_libraries(shewchuk_predicates_lto_exact PRIVATE shewchuk_kept_out_of_callers)
+endif()
 if(lto_supported AND NOT MSVC)
   add_library(shewchuk_lto_caller_default_flags OBJECT lto_caller_default_flags.cpp)
   target_compile_definitions(shewchuk_lto_caller_default_flags PRIVATE

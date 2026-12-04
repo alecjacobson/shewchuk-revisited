@@ -7,17 +7,17 @@
                              [--without-remedy] [--only-without-remedy]
                              [--markdown FILE] [--tsv FILE] [--require-library-values]
 
-The library is built as the project builds it (its floating-point options
-last on the command line), for link-time optimization, and linked with a
-caller (tests/lto_callers/caller.cpp) that is compiled with a caller's flags.
-A link-time optimizer may put a copy of a predicate into a function of the
-caller. Whether the copy is compiled with the library's floating-point
-options or with the caller's is the compiler's choice, and GCC chooses the
-caller's: the copy of a first filter then has fused multiply-adds, which no
-proof of the project covers (docs/exactness.md, "Callers' flags and
-link-time optimization"; issue #126). This script measures it: one row per
-kind of link-time optimization, set of caller's flags and shape of caller,
-and per predicate
+The library is built as the project builds it for a consumer that asks for
+link-time optimization (the project's options last on the command line), and
+linked with a caller (tests/lto_callers/caller.cpp) that is compiled with a
+caller's flags. A link-time optimizer may put a copy of a predicate into a
+function of the caller. Whether the copy is compiled with the library's
+floating-point options or with the caller's is the compiler's choice, and
+GCC chooses the caller's: the copy of a first filter then has fused
+multiply-adds, which no proof of the project covers (docs/exactness.md,
+"Callers' flags and link-time optimization"; issue #126). This script
+measures it: one row per kind of link-time optimization, set of caller's
+flags and shape of caller, and per predicate
   - whether the caller's function still calls the predicate (read in the
     disassembly of the linked program, where there is a disassembler);
   - the fused multiply-adds in the caller's function (the same);
@@ -26,18 +26,30 @@ and per predicate
     how many have another sign; and how many calls with a NaN or infinite
     coordinate did not return a NaN (tests/lto_callers/judge.cpp).
 
---without-remedy adds each row once more for the source with the attribute
-that keeps the predicates out of their callers taken away (the edit
-REMEDY_EDITS below, which is the mutant that tools/mutants.json should get):
-what the compiler at hand does without it, which is what says whether it
-needs it. --only-without-remedy makes those rows alone.
+THE REMEDY, and the rows without it. With GCC the project's build never
+compiles the library for link-time optimization: src/CMakeLists.txt puts
+-fno-lto behind every other option (the INTERFACE library
+shewchuk_kept_out_of_callers). The scan reads that option from the
+CMakeLists.txt of the tree it scans and gives it to the library as that
+build does. --without-remedy adds each row once more for the library
+compiled without it: what the compiler at hand does when nothing keeps the
+predicates out of their callers, which is what says whether it needs the
+option. --only-without-remedy makes those rows alone. For a compiler that
+gets no such option from the project (clang, MSVC), and for a tree that has
+none (main before issue #126), every row is a row without a remedy, and the
+two options add nothing.
+
+The mutant that tools/mutants.json should get for it, a sibling of
+`sign.inlinable` (its texts occur exactly once in src/CMakeLists.txt):
+    find     target_compile_options(shewchuk_kept_out_of_callers INTERFACE -fno-lto)
+    replace  target_compile_options(shewchuk_kept_out_of_callers INTERFACE)
 
 A measurement: the rows fail nothing, unless --require-library-values is
-given. Then the exit status is 1 if a row of the source as it is returned
-another double, another sign or something else than a NaN for a coordinate
-that is not finite, in any shape of caller of the scan. Exit status 2: a
-command of the scan failed (a compiler that does not take an option of a
-row makes that row "not built", which is not a failure).
+given. Then the exit status is 1 if a row of the library as the project
+builds it returned another double, another sign or something else than a NaN
+for a coordinate that is not finite, in any shape of caller of the scan.
+Exit status 2: a command of the scan failed (a compiler that does not take
+an option of a row makes that row "not built", which is not a failure).
 
 Needs nothing but a C++ compiler and, for the two columns that are read in
 the object code, a disassembler: objdump or llvm-objdump (otool on macOS),
@@ -58,14 +70,12 @@ ROOT = os.path.dirname(HERE)
 PREDICATES = ("orient2d", "orient3d", "incircle", "insphere")
 FAMILIES = ("uniform", "near", "threshold", "lattice", "scaled")
 
-# The edit that takes the remedy away: the attribute of the exported
-# value-returning functions. Each `find` must occur exactly once in
-# src/predicates.cpp. A source that has none of them has no remedy (main,
-# before issue #126), and --without-remedy then adds nothing.
-REMEDY_EDITS = (
-    ("#define SHEWCHUK_KEPT_OUT_OF_CALLERS SHEWCHUK_NOINLINE",
-     "#define SHEWCHUK_KEPT_OUT_OF_CALLERS"),
-)
+# The option of the project's build that keeps the predicates out of their
+# callers, as src/CMakeLists.txt has it, and the compilers it is given to
+# there (CMAKE_CXX_COMPILER_ID STREQUAL "GNU").
+REMEDY_LINE = re.compile(
+    r"target_compile_options\(shewchuk_kept_out_of_callers INTERFACE([^)]*)\)")
+REMEDY_COMPILERS = ("gcc",)
 
 # The project's floating-point options (cmake/StrictFloatingPoint.cmake), and
 # the options of a Release build.
@@ -239,21 +249,15 @@ class Scan:
         return in_front + self.release() + self.target + self.strict() + includes
 
     # --- the pieces --------------------------------------------------------
-    def library_source(self, without_remedy):
-        """The source as it is, or a copy with the remedy taken away."""
-        source = os.path.join(self.source_root, "src", "predicates.cpp")
-        if not without_remedy:
-            return source
-        text = open(source, encoding="utf-8").read()
-        for find, replace in REMEDY_EDITS:
-            if text.count(find) != 1:
-                return None
-            text = text.replace(find, replace)
-        path = os.path.join(self.work, "without_remedy", "predicates.cpp")
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as out:
-            out.write(text)
-        return path
+    def remedy(self):
+        """The options the project's build gives the library, behind every
+        other, to keep it out of its callers: [] if the tree has none, or
+        none for this compiler."""
+        if self.kind.name not in REMEDY_COMPILERS:
+            return []
+        path = os.path.join(self.source_root, "src", "CMakeLists.txt")
+        found = REMEDY_LINE.search(open(path, encoding="utf-8").read())
+        return found.group(1).split() if found else []
 
     def build_common(self):
         """The reference (the source as it is, not link-time optimized, under
@@ -291,8 +295,11 @@ class Scan:
             if self.library_results[key] is None:
                 path = os.path.join(self.work, "library%02d%s" % (
                     list(self.libraries).index(key), self.object_suffix))
-                done = self.compile(self.library_source(without_remedy), path,
-                                    self.library_options(in_front) + compile_lto)
+                options = self.library_options(in_front) + compile_lto
+                if not without_remedy:
+                    options += self.remedy()
+                done = self.compile(os.path.join(self.source_root, "src", "predicates.cpp"),
+                                    path, options)
                 self.library_results[key] = (path, None) if done.returncode == 0 else \
                     (None, last_line(done))
             return self.library_results[key]
@@ -301,7 +308,9 @@ class Scan:
         """Builds and runs one row. Returns a dict."""
         compile_lto, link_lto = self.kind.lto_modes()[mode]
         result = {"lto": mode, "flags": flags, "shape": shape,
-                  "library": "without the remedy" if without_remedy else "as it is",
+                  "library": "without %s" % " ".join(self.remedy()) if without_remedy
+                  else ("as the project builds it" if self.remedy() else
+                        "as the project builds it (no remedy)"),
                   "status": "ok", "predicates": {}}
         directory = os.path.join(self.work, "row%03d" % index)
         os.makedirs(directory, exist_ok=True)
@@ -491,11 +500,10 @@ def main():
         shapes = [name.strip() for name in args.shapes.split(";")]
     variants = [False]
     if args.without_remedy or args.only_without_remedy:
-        if scan.library_source(True) is None:
-            print("this source has no remedy to take away (the text of REMEDY_EDITS is not in "
-                  "it, or not exactly once): no rows without it", file=sys.stderr)
-            if args.only_without_remedy:
-                return 2
+        if not scan.remedy():
+            print("the project's build has no option that keeps the predicates out of their "
+                  "callers for this compiler, or this tree has none: every row is a row without "
+                  "one", file=sys.stderr)
         else:
             variants = [True] if args.only_without_remedy else [False, True]
 
@@ -507,10 +515,11 @@ def main():
 
     lines = []
     lines.append("Compiler: `%s`. Target flags: `%s`. The library: `%s`%s, the project's options "
-                 "last. %s inputs per predicate, and %s calls with a coordinate that is not "
-                 "finite." % (
+                 "last (`%s`). %s inputs per predicate, and %s calls with a coordinate that is "
+                 "not finite." % (
                      kind.version, " ".join(scan.target) or "none", " ".join(scan.release()),
                      " behind the caller's flags" if args.library_sees_caller_flags else "",
+                     " ".join(scan.strict() + scan.remedy()),
                      format(args.cases * len(FAMILIES), ","),
                      format((args.cases + 7) // 8, ",")))
     lines.append("")
@@ -549,7 +558,8 @@ def main():
                     out.write(head + "\t" + name + "\t" +
                               "\t".join("" if n is None else str(n) for n in numbers) + "\n")
 
-    bad = [row for row in rows if row["library"] == "as it is" and row["status"] == "ok" and any(
+    bad = [row for row in rows if row["library"].startswith("as the project builds it") and
+           row["status"] == "ok" and any(
         entry["other_values"] or entry["other_signs"] or entry["lost_nan"]
         for entry in row["predicates"].values())]
     failed = [row for row in rows if row["status"].startswith("the program failed")]
@@ -557,8 +567,9 @@ def main():
         print("%d rows: the program failed" % len(failed), file=sys.stderr)
         return 2
     if args.require_library_values and bad:
-        print("FAIL: %d rows of the library as it is returned something else than the library "
-              "built without link-time optimization" % len(bad), file=sys.stderr)
+        print("FAIL: %d rows of the library as the project builds it returned something else "
+              "than the library built without link-time optimization" % len(bad),
+              file=sys.stderr)
         return 1
     return 0
 
