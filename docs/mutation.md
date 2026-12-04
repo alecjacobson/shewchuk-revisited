@@ -434,7 +434,7 @@ What a `shewchuk_<name>_sign()` makes of the value its predicate returned (`sign
 - `sign.gcc.nan-as-zero`: GCC's form: the selection of `SHEWCHUK_SIGN_NOT_FINITE` dropped, a NaN gives 0. GCC's form of the conversion, which clang does not compile: in the run of this table the object code is the unmutated one and no test can tell the mutant from the original. A run with GCC (GCC 15.2 on Linux x86-64, the workflow's `compiler` input, [run 47064686578](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47064686578), commit `96a412b7014c`) killed it: `library.api`, `library.api_c`, `library.input_domain`, the four `library.metamorphic.*`, `library.sign_of_result` and `fuzz.seed_corpus` failed.
 - `sign.gcc.zero-is-negative`: GCC's form: `value <= 0.0` in place of `value < 0.0`, a zero gives -1. GCC's form of the conversion, which clang does not compile: in the run of this table the object code is the unmutated one and no test can tell the mutant from the original. A run with GCC (GCC 15.2 on Linux x86-64, the workflow's `compiler` input, [run 47064686578](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47064686578), commit `96a412b7014c`) killed it: `library.api`, `library.api_c`, `library.input_domain`, the four `library.metamorphic.*`, `library.sign_of_result` and `fuzz.seed_corpus` failed.
 - `sign.gcc.opposite`: GCC's form: the two comparisons with zero exchanged, every nonzero value gets the opposite sign. GCC's form of the conversion, which clang does not compile: in the run of this table the object code is the unmutated one and no test can tell the mutant from the original. A run with GCC (GCC 15.2 on Linux x86-64, the workflow's `compiler` input, [run 47064686578](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47064686578), commit `96a412b7014c`) killed it: `library.api`, `library.api_c`, `library.input_domain`, the four `library.metamorphic.*`, `library.sign_of_result` and `fuzz.seed_corpus` failed.
-- `sign.inlinable`: the four sign-returning functions may be inlined into a caller (`SHEWCHUK_NOINLINE` dropped). Not a wrong library: the attribute is a precaution, and with the conversion as it is no test can tell the mutant from the original. It keeps the comparisons of the conversion out of a caller that a link-time optimizer would inline the function into, where they are compiled under the caller's flags. With the conversion as the chain of comparisons that it was until issue #107, Apple clang 21 (`-flto=thin`, the caller compiled with `-O3 -ffast-math`) dropped the comparison that tells a NaN from the inlined copy, and 42,813 of 57,500 calls of `library.lto_fast_math_caller` with a NaN or infinite coordinate did not return `SHEWCHUK_SIGN_NOT_FINITE`; with the attribute, none. With clang's and GCC's forms of today the compilers tried keep that comparison where they inline it, so the test passes with and without the attribute, and the shipped library, which is not link-time optimized, has the unmutated object code.
+- `sign.inlinable`: the four sign-returning functions may be inlined into a caller (`SHEWCHUK_NOINLINE` dropped). Not an equivalent mutant: the attribute is needed, and what a run makes of this mutant depends on its compiler and on its tests. The attribute keeps a link-time optimizer from inlining the four functions into a caller, where their comparisons are compiled under the caller's flags. Clang 21 with `-flto=thin` (Apple clang 21 on arm64 macOS; clang 21.1.8 on x86-64 Linux) inlines three of them into a caller compiled with `-O3 -ffast-math`. With the conversion as it is, the inlined copy still returns the right int, and the caller's own comparison of that int with `SHEWCHUK_SIGN_NOT_FINITE` is decided at compile time: `library.lto_fast_math_caller`, since its caller makes that comparison, fails for 42,813 of its 57,500 calls with a NaN or infinite coordinate, and no other test fails. (With the conversion as the chain of comparisons that it was until issue #107, the copy itself returned 0 for those calls.) The mutant survives a run made before that test asked the question, and a run with a compiler that keeps the comparison: LLVM 22 and GCC 16 do (arm64 macOS), and there the test passes without the attribute. Neither says that the attribute can go. The shipped library, which is not link-time optimized, has the unmutated object code.
 
 ### Mutants a single test kills
 
@@ -557,12 +557,19 @@ is regenerated.
   the sense of this page. The three mutants of GCC's form survive with the
   unmutated object code, because clang does not compile that form; a run
   of those three with GCC killed them (their notes). `sign.inlinable`
-  survives with the unmutated object code as well: it removes the
-  attribute that keeps the four functions from being inlined into a caller
-  by a link-time optimizer, and while the conversion has the form it has
-  no test can tell that from the original (its note says what the
-  attribute is for, and what was measured without it and with the
-  conversion as it was). No run of the table compiles the third form, the
+  survives in this table with the unmutated object code as well, and that
+  was a gap of the tests of that run, not a harmless mutant: it removes
+  the attribute that keeps the four functions from being inlined into a
+  caller by a link-time optimizer, and the compiler of this table then
+  decides the caller's own comparison of the int with
+  `SHEWCHUK_SIGN_NOT_FINITE` at compile time (its note). The caller of
+  `library.lto_fast_math_caller` only handed the int on when the table
+  was made. It makes that comparison now, and a run of this one mutant
+  with the test as it is
+  ([run 47264505790](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47264505790),
+  commit `7484acc2a199`, the compiler of the table) has it killed, by that
+  test alone, without a wrong result in the sense of this page: 42,813 of
+  57,500 calls. No run of the table compiles the third form, the
   chain of comparisons that every other compiler gets: it has no mutant
   here, and what tests it is `library.sign_of_result` on the Windows legs
   of the CI.
@@ -757,9 +764,11 @@ is regenerated.
   and statistics that are filed under another tier or not at all each fail
   them.
 - **What survives the assertions and the quick tier** is twelve mutants.
-  Four are of the sign-returning functions and are no gap of the tests
-  (the remark about them above): three of a form that the compiler of this
-  run does not compile, and one that removes a precaution. The other eight
+  Four are of the sign-returning functions (the remark about them above):
+  three of a form that the compiler of this run does not compile, which
+  are no gap of the tests, and one that was a gap, the attribute that
+  keeps the four functions out of a caller, which the test of the
+  link-time-optimized caller kills since it was extended. The other eight
   are the seven that are left of the twenty that the table of pull request
   #92 had, and one of the first filter of `insphere` on pairs. Two are
   stopped by a `static_assert` and by no test behind it: two constants of
