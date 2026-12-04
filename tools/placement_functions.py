@@ -63,10 +63,12 @@ multiple of 32 then moves a function by another amount, and the table
 shows where its entry lies; with a function in the object that is aligned
 to more than that, the same holds for it and for what stands behind it).
 Two paddings can therefore give the same program (with clang on arm64,
-`--only 'mul_out_of_line<5, 10>'`, a function that is aligned to 512 bytes,
-has two placements in 1 KiB): the tool compares where every function of the
-library lies, measures a placement once, and says in the table which rows
-are the same program as an earlier one.
+`--from 'mul_out_of_line<5, 10>'`, a function that is aligned to 512 bytes:
+sixteen paddings 64 bytes apart are three placements): the tool compares
+where every function of the library lies, measures a placement once, and
+says in the table which rows are the same program as an earlier one. (With
+`--only` such paddings are refused: the code behind the function would not
+keep its address modulo PERIOD.)
 
 The numbers are the harness's, read as tools/placement_scan.py reads them:
 CPU cycles per call, median over the rounds (the fastest round in
