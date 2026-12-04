@@ -13,6 +13,10 @@ Other ways to choose what is compared:
     --impl-a NAME --impl-b NAME      two implementations (default: reference)
     --build-dir-a DIR --build-dir-b DIR   two existing build directories
     --binary-a PATH --binary-b PATH       two existing bench_predicates
+(two programs chosen this way should stand at paths of one length: the path is
+on the stack of the process and moves it; the tool says so under its verdict
+when the lengths differ. The arguments are on the stack too: implementations
+whose names differ in length get no note, and what that does was not timed)
 and what is measured:
     --latency                        each call waits for the result of the one
                                      before (default: throughput)
@@ -276,6 +280,8 @@ def main():
     how = " in latency mode (each call waits for the result of the one before)" if mode == "latency" else ""
     print(f"Metric: {metric_label} per call{how}; {options.rounds} interleaved rounds of fresh "
           f"processes, {int(100 * CONFIDENCE)}% bootstrap interval of the median ratio  ")
+    if options.use != "sum":
+        print(f"Timed loop: `--use {options.use}` (what the loop does with a result)  ")
     load = "" if load_before is None else f", load average {load_before:.1f} to {load_after:.1f}"
     print(f"Machine: {context_a['cpu']} ({context_a['hardware_model']}), {context_a['os']}{load}")
     print()
@@ -319,13 +325,24 @@ def main():
     print(f"Verdict: **{overall}**")
     if metric != "cycles":
         print("\nThis comparison used wall-clock time. It is not evidence for or against a change.")
+    # The path a program is started under stands on its stack, so its length
+    # decides where every frame of the process lies in a 64-byte line and in
+    # a page (docs/benchmarking.md, "Comparing two revisions").
+    path_lengths = [len(binary_a), len(binary_b)]
+    if path_lengths[0] != path_lengths[1]:
+        print(f"\nNote: A and B were started under paths of different lengths ({path_lengths[0]} and "
+              f"{path_lengths[1]} characters). The path of a program stands on its stack, so the "
+              "stacks of the two sides lie differently, and that alone has moved rows of the slow "
+              "stages by about 1% between two programs with the same code (docs/benchmarking.md, "
+              "\"Comparing two revisions\"). Before a difference of that size is quoted, put the two "
+              "programs at paths of one length and compare again.")
 
     if options.json:
         with open(options.json, "w") as file:
             json.dump({"a": {"label": label_a, "implementation": options.impl_a, "context": context_a},
                        "b": {"label": label_b, "implementation": options.impl_b, "context": context_b},
-                       "rounds": options.rounds, "metric": metric,
-                       "mode": mode,
+                       "rounds": options.rounds, "metric": metric, "use": options.use,
+                       "mode": mode, "program_path_lengths": path_lengths,
                        "verdict": overall, "rows": rows,
                        "rule": {"faster_ratio": FASTER_RATIO, "faster_upper": FASTER_UPPER,
                                 "regression_upper": REGRESSION_UPPER, "confidence": CONFIDENCE},

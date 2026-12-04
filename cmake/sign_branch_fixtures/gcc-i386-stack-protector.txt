@@ -1,0 +1,316 @@
+# GCC 15.2, 32-bit x86 with SSE2, -O3 (the leg 'linux gcc i386 sse2' of the
+# CI, run 47190305996): shewchuk_insphere_sign() with the first filter of
+# insphere inlined into it (objdump -d). As on x86-64, the check of the stack
+# protector's guard stands between the conversion and the return:
+# `sub %gs:0x14,%edx`, then `jne` to the call of __stack_chk_fail.
+
+00000000000ac550 <shewchuk_insphere_sign>:
+   ac550:	55                   	push   %ebp
+   ac551:	e8 fc ff ff ff       	call   ac552 <shewchuk_insphere_sign+0x2>
+   ac556:	81 c5 02 00 00 00    	add    $0x2,%ebp
+   ac55c:	57                   	push   %edi
+   ac55d:	56                   	push   %esi
+   ac55e:	53                   	push   %ebx
+   ac55f:	81 ec ec 00 00 00    	sub    $0xec,%esp
+   ac565:	8b 94 24 04 01 00 00 	mov    0x104(%esp),%edx
+   ac56c:	8b 8c 24 08 01 00 00 	mov    0x108(%esp),%ecx
+   ac573:	8b 9c 24 00 01 00 00 	mov    0x100(%esp),%ebx
+   ac57a:	8b b4 24 0c 01 00 00 	mov    0x10c(%esp),%esi
+   ac581:	f3 0f 6f 12          	movdqu (%edx),%xmm2
+   ac585:	f3 0f 6f 09          	movdqu (%ecx),%xmm1
+   ac589:	89 94 24 c8 00 00 00 	mov    %edx,0xc8(%esp)
+   ac590:	f3 0f 6f 1b          	movdqu (%ebx),%xmm3
+   ac594:	f3 0f 6f 06          	movdqu (%esi),%xmm0
+   ac598:	89 8c 24 cc 00 00 00 	mov    %ecx,0xcc(%esp)
+   ac59f:	65 8b 3d 14 00 00 00 	mov    %gs:0x14,%edi
+   ac5a6:	89 bc 24 dc 00 00 00 	mov    %edi,0xdc(%esp)
+   ac5ad:	8b bc 24 10 01 00 00 	mov    0x110(%esp),%edi
+   ac5b4:	f3 0f 6f 27          	movdqu (%edi),%xmm4
+   ac5b8:	66 0f 5c dc          	subpd  %xmm4,%xmm3
+   ac5bc:	66 0f 5c d4          	subpd  %xmm4,%xmm2
+   ac5c0:	66 0f 5c c4          	subpd  %xmm4,%xmm0
+   ac5c4:	66 0f 5c cc          	subpd  %xmm4,%xmm1
+   ac5c8:	66 0f 28 eb          	movapd %xmm3,%xmm5
+   ac5cc:	66 0f 28 fb          	movapd %xmm3,%xmm7
+   ac5d0:	66 0f 28 f2          	movapd %xmm2,%xmm6
+   ac5d4:	66 0f 15 ea          	unpckhpd %xmm2,%xmm5
+   ac5d8:	66 0f 14 fa          	unpcklpd %xmm2,%xmm7
+   ac5dc:	66 0f 15 d1          	unpckhpd %xmm1,%xmm2
+   ac5e0:	0f 29 6c 24 40       	movaps %xmm5,0x40(%esp)
+   ac5e5:	66 0f 28 e8          	movapd %xmm0,%xmm5
+   ac5e9:	66 0f 28 e1          	movapd %xmm1,%xmm4
+   ac5ed:	66 0f 14 f1          	unpcklpd %xmm1,%xmm6
+   ac5f1:	66 0f 14 eb          	unpcklpd %xmm3,%xmm5
+   ac5f5:	0f 29 54 24 60       	movaps %xmm2,0x60(%esp)
+   ac5fa:	66 0f 14 e0          	unpcklpd %xmm0,%xmm4
+   ac5fe:	66 0f 15 c8          	unpckhpd %xmm0,%xmm1
+   ac602:	66 0f 28 d5          	movapd %xmm5,%xmm2
+   ac606:	f2 0f 10 6f 10       	movsd  0x10(%edi),%xmm5
+   ac60b:	66 0f 15 c3          	unpckhpd %xmm3,%xmm0
+   ac60f:	f2 0f 10 5b 10       	movsd  0x10(%ebx),%xmm3
+   ac614:	66 0f 16 5a 10       	movhpd 0x10(%edx),%xmm3
+   ac619:	0f 29 74 24 50       	movaps %xmm6,0x50(%esp)
+   ac61e:	ba ff ff ff 7f       	mov    $0x7fffffff,%edx
+   ac623:	66 0f 14 ed          	unpcklpd %xmm5,%xmm5
+   ac627:	0f 29 bc 24 90 00 00 	movaps %xmm7,0x90(%esp)
+   ac62e:	00 
+   ac62f:	66 0f 5c dd          	subpd  %xmm5,%xmm3
+   ac633:	66 0f 28 f3          	movapd %xmm3,%xmm6
+   ac637:	f2 0f 10 59 10       	movsd  0x10(%ecx),%xmm3
+   ac63c:	66 0f 16 5e 10       	movhpd 0x10(%esi),%xmm3
+   ac641:	66 0f 5c dd          	subpd  %xmm5,%xmm3
+   ac645:	66 0f 28 ee          	movapd %xmm6,%xmm5
+   ac649:	66 0f 28 7c 24 60    	movapd 0x60(%esp),%xmm7
+   ac64f:	0f 29 1c 24          	movaps %xmm3,(%esp)
+   ac653:	66 0f c6 eb 01       	shufpd $0x1,%xmm3,%xmm5
+   ac658:	66 0f c6 de 01       	shufpd $0x1,%xmm6,%xmm3
+   ac65d:	66 0f 59 fc          	mulpd  %xmm4,%xmm7
+   ac661:	0f 29 5c 24 10       	movaps %xmm3,0x10(%esp)
+   ac666:	66 0f 28 5c 24 50    	movapd 0x50(%esp),%xmm3
+   ac66c:	0f 29 6c 24 20       	movaps %xmm5,0x20(%esp)
+   ac671:	66 0f 28 6c 24 40    	movapd 0x40(%esp),%xmm5
+   ac677:	66 0f 59 d9          	mulpd  %xmm1,%xmm3
+   ac67b:	66 0f 59 ea          	mulpd  %xmm2,%xmm5
+   ac67f:	0f 29 bc 24 80 00 00 	movaps %xmm7,0x80(%esp)
+   ac686:	00 
+   ac687:	66 0f 59 d2          	mulpd  %xmm2,%xmm2
+   ac68b:	0f 29 5c 24 70       	movaps %xmm3,0x70(%esp)
+   ac690:	66 0f 5c df          	subpd  %xmm7,%xmm3
+   ac694:	66 0f 28 bc 24 90 00 	movapd 0x90(%esp),%xmm7
+   ac69b:	00 00 
+   ac69d:	0f 29 ac 24 90 00 00 	movaps %xmm5,0x90(%esp)
+   ac6a4:	00 
+   ac6a5:	0f 29 5c 24 30       	movaps %xmm3,0x30(%esp)
+   ac6aa:	66 0f 28 df          	movapd %xmm7,%xmm3
+   ac6ae:	66 0f 59 d8          	mulpd  %xmm0,%xmm3
+   ac6b2:	66 0f 59 c0          	mulpd  %xmm0,%xmm0
+   ac6b6:	66 0f 5c eb          	subpd  %xmm3,%xmm5
+   ac6ba:	0f 29 9c 24 a0 00 00 	movaps %xmm3,0xa0(%esp)
+   ac6c1:	00 
+   ac6c2:	66 0f 58 c2          	addpd  %xmm2,%xmm0
+   ac6c6:	66 0f 28 dd          	movapd %xmm5,%xmm3
+   ac6ca:	66 0f 28 e9          	movapd %xmm1,%xmm5
+   ac6ce:	66 0f 28 4c 24 10    	movapd 0x10(%esp),%xmm1
+   ac6d4:	66 0f 59 ef          	mulpd  %xmm7,%xmm5
+   ac6d8:	66 0f 28 d1          	movapd %xmm1,%xmm2
+   ac6dc:	66 0f 59 d1          	mulpd  %xmm1,%xmm2
+   ac6e0:	66 0f 28 4c 24 20    	movapd 0x20(%esp),%xmm1
+   ac6e6:	66 0f 28 fd          	movapd %xmm5,%xmm7
+   ac6ea:	66 0f 28 6c 24 40    	movapd 0x40(%esp),%xmm5
+   ac6f0:	0f 29 bc 24 b0 00 00 	movaps %xmm7,0xb0(%esp)
+   ac6f7:	00 
+   ac6f8:	66 0f 58 c2          	addpd  %xmm2,%xmm0
+   ac6fc:	66 0f 59 ec          	mulpd  %xmm4,%xmm5
+   ac700:	66 0f 28 54 24 50    	movapd 0x50(%esp),%xmm2
+   ac706:	66 0f 28 e7          	movapd %xmm7,%xmm4
+   ac70a:	66 0f 59 d2          	mulpd  %xmm2,%xmm2
+   ac70e:	66 0f 28 f8          	movapd %xmm0,%xmm7
+   ac712:	66 0f 28 44 24 60    	movapd 0x60(%esp),%xmm0
+   ac718:	0f 29 7c 24 40       	movaps %xmm7,0x40(%esp)
+   ac71d:	66 0f 59 c0          	mulpd  %xmm0,%xmm0
+   ac721:	66 0f 5c e5          	subpd  %xmm5,%xmm4
+   ac725:	66 0f 58 c2          	addpd  %xmm2,%xmm0
+   ac729:	66 0f 28 d1          	movapd %xmm1,%xmm2
+   ac72d:	66 0f 59 d1          	mulpd  %xmm1,%xmm2
+   ac731:	66 0f 58 c2          	addpd  %xmm2,%xmm0
+   ac735:	66 0f 28 d1          	movapd %xmm1,%xmm2
+   ac739:	66 0f 28 cb          	movapd %xmm3,%xmm1
+   ac73d:	66 0f c6 4c 24 30 01 	shufpd $0x1,0x30(%esp),%xmm1
+   ac744:	66 0f 59 d4          	mulpd  %xmm4,%xmm2
+   ac748:	66 0f 59 64 24 10    	mulpd  0x10(%esp),%xmm4
+   ac74e:	0f 29 44 24 50       	movaps %xmm0,0x50(%esp)
+   ac753:	66 0f 28 44 24 30    	movapd 0x30(%esp),%xmm0
+   ac759:	66 0f 59 c6          	mulpd  %xmm6,%xmm0
+   ac75d:	66 0f 5c c2          	subpd  %xmm2,%xmm0
+   ac761:	66 0f 28 d1          	movapd %xmm1,%xmm2
+   ac765:	66 0f 28 0c 24       	movapd (%esp),%xmm1
+   ac76a:	66 0f 59 d1          	mulpd  %xmm1,%xmm2
+   ac76e:	66 0f 58 c2          	addpd  %xmm2,%xmm0
+   ac772:	66 0f 28 d1          	movapd %xmm1,%xmm2
+   ac776:	66 0f 59 d3          	mulpd  %xmm3,%xmm2
+   ac77a:	66 0f 59 c7          	mulpd  %xmm7,%xmm0
+   ac77e:	66 0f 28 bc 24 80 00 	movapd 0x80(%esp),%xmm7
+   ac785:	00 00 
+   ac787:	66 0f 58 e2          	addpd  %xmm2,%xmm4
+   ac78b:	66 0f 28 54 24 30    	movapd 0x30(%esp),%xmm2
+   ac791:	66 0f c6 d3 01       	shufpd $0x1,%xmm3,%xmm2
+   ac796:	66 0f 59 d6          	mulpd  %xmm6,%xmm2
+   ac79a:	66 0f 58 e2          	addpd  %xmm2,%xmm4
+   ac79e:	66 0f 59 64 24 50    	mulpd  0x50(%esp),%xmm4
+   ac7a4:	66 0f 28 d0          	movapd %xmm0,%xmm2
+   ac7a8:	66 0f 15 c0          	unpckhpd %xmm0,%xmm0
+   ac7ac:	66 0f 28 dc          	movapd %xmm4,%xmm3
+   ac7b0:	f2 0f 5c e0          	subsd  %xmm0,%xmm4
+   ac7b4:	66 0f 15 db          	unpckhpd %xmm3,%xmm3
+   ac7b8:	f2 0f 5c d3          	subsd  %xmm3,%xmm2
+   ac7bc:	66 0f 28 9d 00 00 00 	movapd 0x0(%ebp),%xmm3
+   ac7c3:	00 
+   ac7c4:	66 0f 54 fb          	andpd  %xmm3,%xmm7
+   ac7c8:	66 0f 54 eb          	andpd  %xmm3,%xmm5
+   ac7cc:	66 0f 54 f3          	andpd  %xmm3,%xmm6
+   ac7d0:	f2 0f 58 d4          	addsd  %xmm4,%xmm2
+   ac7d4:	66 0f 28 64 24 70    	movapd 0x70(%esp),%xmm4
+   ac7da:	66 0f 54 e3          	andpd  %xmm3,%xmm4
+   ac7de:	f2 0f 11 54 24 30    	movsd  %xmm2,0x30(%esp)
+   ac7e4:	66 0f 28 d4          	movapd %xmm4,%xmm2
+   ac7e8:	66 0f 28 a4 24 90 00 	movapd 0x90(%esp),%xmm4
+   ac7ef:	00 00 
+   ac7f1:	66 0f 58 d7          	addpd  %xmm7,%xmm2
+   ac7f5:	66 0f 28 bc 24 a0 00 	movapd 0xa0(%esp),%xmm7
+   ac7fc:	00 00 
+   ac7fe:	66 0f 28 44 24 20    	movapd 0x20(%esp),%xmm0
+   ac804:	66 0f 54 e3          	andpd  %xmm3,%xmm4
+   ac808:	66 0f 54 fb          	andpd  %xmm3,%xmm7
+   ac80c:	66 0f 54 c3          	andpd  %xmm3,%xmm0
+   ac810:	66 0f 58 e7          	addpd  %xmm7,%xmm4
+   ac814:	66 0f 28 bc 24 b0 00 	movapd 0xb0(%esp),%xmm7
+   ac81b:	00 00 
+   ac81d:	66 0f 54 fb          	andpd  %xmm3,%xmm7
+   ac821:	66 0f 28 cf          	movapd %xmm7,%xmm1
+   ac825:	66 0f 28 fa          	movapd %xmm2,%xmm7
+   ac829:	66 0f 58 cd          	addpd  %xmm5,%xmm1
+   ac82d:	66 0f 59 fe          	mulpd  %xmm6,%xmm7
+   ac831:	66 0f 28 e9          	movapd %xmm1,%xmm5
+   ac835:	66 0f 28 0c 24       	movapd (%esp),%xmm1
+   ac83a:	66 0f 59 c5          	mulpd  %xmm5,%xmm0
+   ac83e:	66 0f 54 cb          	andpd  %xmm3,%xmm1
+   ac842:	66 0f 58 c7          	addpd  %xmm7,%xmm0
+   ac846:	66 0f 28 fc          	movapd %xmm4,%xmm7
+   ac84a:	66 0f c6 fa 01       	shufpd $0x1,%xmm2,%xmm7
+   ac84f:	66 0f 59 f9          	mulpd  %xmm1,%xmm7
+   ac853:	66 0f c6 d4 01       	shufpd $0x1,%xmm4,%xmm2
+   ac858:	66 0f 59 cc          	mulpd  %xmm4,%xmm1
+   ac85c:	66 0f 59 d6          	mulpd  %xmm6,%xmm2
+   ac860:	f2 0f 10 74 24 30    	movsd  0x30(%esp),%xmm6
+   ac866:	66 0f d6 34 24       	movq   %xmm6,(%esp)
+   ac86b:	23 54 24 04          	and    0x4(%esp),%edx
+   ac86f:	66 0f 58 c7          	addpd  %xmm7,%xmm0
+   ac873:	66 0f 59 44 24 40    	mulpd  0x40(%esp),%xmm0
+   ac879:	66 0f 28 f8          	movapd %xmm0,%xmm7
+   ac87d:	66 0f 28 44 24 10    	movapd 0x10(%esp),%xmm0
+   ac883:	66 0f 28 e7          	movapd %xmm7,%xmm4
+   ac887:	66 0f 54 c3          	andpd  %xmm3,%xmm0
+   ac88b:	66 0f 15 e4          	unpckhpd %xmm4,%xmm4
+   ac88f:	66 0f 59 c5          	mulpd  %xmm5,%xmm0
+   ac893:	66 0f 28 6c 24 50    	movapd 0x50(%esp),%xmm5
+   ac899:	66 0f 58 c8          	addpd  %xmm0,%xmm1
+   ac89d:	66 0f 28 c4          	movapd %xmm4,%xmm0
+   ac8a1:	66 0f 58 ca          	addpd  %xmm2,%xmm1
+   ac8a5:	66 0f 59 cd          	mulpd  %xmm5,%xmm1
+   ac8a9:	f2 0f 58 c1          	addsd  %xmm1,%xmm0
+   ac8ad:	66 0f 15 c9          	unpckhpd %xmm1,%xmm1
+   ac8b1:	f2 0f 58 c1          	addsd  %xmm1,%xmm0
+   ac8b5:	f2 0f 10 8d 00 00 00 	movsd  0x0(%ebp),%xmm1
+   ac8bc:	00 
+   ac8bd:	66 0f 7e f5          	movd   %xmm6,%ebp
+   ac8c1:	f2 0f 58 c7          	addsd  %xmm7,%xmm0
+   ac8c5:	f2 0f 59 c8          	mulsd  %xmm0,%xmm1
+   ac8c9:	f2 0f 11 0c 24       	movsd  %xmm1,(%esp)
+   ac8ce:	39 2c 24             	cmp    %ebp,(%esp)
+   ac8d1:	8b 6c 24 04          	mov    0x4(%esp),%ebp
+   ac8d5:	19 d5                	sbb    %edx,%ebp
+   ac8d7:	72 67                	jb     ac940 <shewchuk_insphere_sign+0x3f0>
+   ac8d9:	83 ec 08             	sub    $0x8,%esp
+   ac8dc:	89 d8                	mov    %ebx,%eax
+   ac8de:	57                   	push   %edi
+   ac8df:	56                   	push   %esi
+   ac8e0:	8b 8c 24 dc 00 00 00 	mov    0xdc(%esp),%ecx
+   ac8e7:	8b 94 24 d8 00 00 00 	mov    0xd8(%esp),%edx
+   ac8ee:	e8 ed c8 ff ff       	call   a91e0 <_ZN12_GLOBAL__N_1L21insphere_after_filterEPKdS1_S1_S1_S1_d>
+   ac8f3:	f2 0f 11 44 24 40    	movsd  %xmm0,0x40(%esp)
+   ac8f9:	83 c4 10             	add    $0x10,%esp
+   ac8fc:	f2 0f 10 74 24 30    	movsd  0x30(%esp),%xmm6
+   ac902:	66 0f ef c0          	pxor   %xmm0,%xmm0
+   ac906:	31 c0                	xor    %eax,%eax
+   ac908:	66 0f 2f f0          	comisd %xmm0,%xmm6
+   ac90c:	0f 8a 5e 01 00 00    	jp     aca70 <shewchuk_insphere_sign+0x520>
+   ac912:	0f 97 c0             	seta   %al
+   ac915:	83 d8 00             	sbb    $0x0,%eax
+   ac918:	8b 94 24 dc 00 00 00 	mov    0xdc(%esp),%edx
+   ac91f:	65 2b 15 14 00 00 00 	sub    %gs:0x14,%edx
+   ac926:	0f 85 4e 01 00 00    	jne    aca7a <shewchuk_insphere_sign+0x52a>
+   ac92c:	81 c4 ec 00 00 00    	add    $0xec,%esp
+   ac932:	5b                   	pop    %ebx
+   ac933:	5e                   	pop    %esi
+   ac934:	5f                   	pop    %edi
+   ac935:	5d                   	pop    %ebp
+   ac936:	c3                   	ret
+   ac937:	90                   	nop
+   ac938:	2e 8d b4 26 00 00 00 	lea    %cs:0x0(%esi,%eiz,1),%esi
+   ac93f:	00 
+   ac940:	81 fa ff ff ef 7f    	cmp    $0x7fefffff,%edx
+   ac946:	77 91                	ja     ac8d9 <shewchuk_insphere_sign+0x389>
+   ac948:	66 0f 28 7c 24 40    	movapd 0x40(%esp),%xmm7
+   ac94e:	66 0f 17 bc 24 d0 00 	movhpd %xmm7,0xd0(%esp)
+   ac955:	00 00 
+   ac957:	8b 84 24 d0 00 00 00 	mov    0xd0(%esp),%eax
+   ac95e:	8b ac 24 d4 00 00 00 	mov    0xd4(%esp),%ebp
+   ac965:	66 0f 13 ac 24 d0 00 	movlpd %xmm5,0xd0(%esp)
+   ac96c:	00 00 
+   ac96e:	8b 94 24 d4 00 00 00 	mov    0xd4(%esp),%edx
+   ac975:	8b 8c 24 d0 00 00 00 	mov    0xd0(%esp),%ecx
+   ac97c:	89 44 24 10          	mov    %eax,0x10(%esp)
+   ac980:	66 0f 17 ac 24 d0 00 	movhpd %xmm5,0xd0(%esp)
+   ac987:	00 00 
+   ac989:	89 54 24 20          	mov    %edx,0x20(%esp)
+   ac98d:	8b 94 24 d0 00 00 00 	mov    0xd0(%esp),%edx
+   ac994:	8b 84 24 d4 00 00 00 	mov    0xd4(%esp),%eax
+   ac99b:	66 0f 13 bc 24 d0 00 	movlpd %xmm7,0xd0(%esp)
+   ac9a2:	00 00 
+   ac9a4:	89 54 24 60          	mov    %edx,0x60(%esp)
+   ac9a8:	ba 00 00 c0 ea       	mov    $0xeac00000,%edx
+   ac9ad:	89 44 24 40          	mov    %eax,0x40(%esp)
+   ac9b1:	31 c0                	xor    %eax,%eax
+   ac9b3:	03 04 24             	add    (%esp),%eax
+   ac9b6:	13 54 24 04          	adc    0x4(%esp),%edx
+   ac9ba:	89 d0                	mov    %edx,%eax
+   ac9bc:	ba ab aa 00 00       	mov    $0xaaab,%edx
+   ac9c1:	c1 e8 14             	shr    $0x14,%eax
+   ac9c4:	f7 e2                	mul    %edx
+   ac9c6:	0f ac d0 11          	shrd   $0x11,%edx,%eax
+   ac9ca:	c1 e0 15             	shl    $0x15,%eax
+   ac9cd:	8d 90 00 00 e0 3f    	lea    0x3fe00000(%eax),%edx
+   ac9d3:	8b 44 24 10          	mov    0x10(%esp),%eax
+   ac9d7:	89 6c 24 10          	mov    %ebp,0x10(%esp)
+   ac9db:	89 54 24 50          	mov    %edx,0x50(%esp)
+   ac9df:	39 c8                	cmp    %ecx,%eax
+   ac9e1:	1b 6c 24 20          	sbb    0x20(%esp),%ebp
+   ac9e5:	0f 42 c1             	cmovb  %ecx,%eax
+   ac9e8:	89 c2                	mov    %eax,%edx
+   ac9ea:	8b 44 24 20          	mov    0x20(%esp),%eax
+   ac9ee:	0f 43 44 24 10       	cmovae 0x10(%esp),%eax
+   ac9f3:	8b 6c 24 60          	mov    0x60(%esp),%ebp
+   ac9f7:	89 c1                	mov    %eax,%ecx
+   ac9f9:	39 ea                	cmp    %ebp,%edx
+   ac9fb:	1b 4c 24 40          	sbb    0x40(%esp),%ecx
+   ac9ff:	0f 42 44 24 40       	cmovb  0x40(%esp),%eax
+   aca04:	0f 42 d5             	cmovb  %ebp,%edx
+   aca07:	3b 94 24 d0 00 00 00 	cmp    0xd0(%esp),%edx
+   aca0e:	89 c1                	mov    %eax,%ecx
+   aca10:	1b 8c 24 d4 00 00 00 	sbb    0xd4(%esp),%ecx
+   aca17:	0f 42 94 24 d0 00 00 	cmovb  0xd0(%esp),%edx
+   aca1e:	00 
+   aca1f:	0f 42 84 24 d4 00 00 	cmovb  0xd4(%esp),%eax
+   aca26:	00 
+   aca27:	83 fa 00             	cmp    $0x0,%edx
+   aca2a:	1b 44 24 50          	sbb    0x50(%esp),%eax
+   aca2e:	72 30                	jb     aca60 <shewchuk_insphere_sign+0x510>
+   aca30:	83 ec 08             	sub    $0x8,%esp
+   aca33:	89 d8                	mov    %ebx,%eax
+   aca35:	57                   	push   %edi
+   aca36:	56                   	push   %esi
+   aca37:	f2 0f 10 44 24 40    	movsd  0x40(%esp),%xmm0
+   aca3d:	8b 8c 24 dc 00 00 00 	mov    0xdc(%esp),%ecx
+   aca44:	8b 94 24 d8 00 00 00 	mov    0xd8(%esp),%edx
+   aca4b:	e8 d0 d4 ff ff       	call   a9f20 <_ZN12_GLOBAL__N_1L21insphere_guard_failedEPKdS1_S1_S1_S1_d>
+   aca50:	f2 0f 11 44 24 40    	movsd  %xmm0,0x40(%esp)
+   aca56:	83 c4 10             	add    $0x10,%esp
+   aca59:	e9 9e fe ff ff       	jmp    ac8fc <shewchuk_insphere_sign+0x3ac>
+   aca5e:	66 90                	xchg   %ax,%ax
+   aca60:	81 7c 24 04 ff ff 3f 	cmpl   $0x153fffff,0x4(%esp)
+   aca67:	15 
+   aca68:	0f 87 8e fe ff ff    	ja     ac8fc <shewchuk_insphere_sign+0x3ac>
+   aca6e:	eb c0                	jmp    aca30 <shewchuk_insphere_sign+0x4e0>
+   aca70:	b8 02 00 00 00       	mov    $0x2,%eax
+   aca75:	e9 9e fe ff ff       	jmp    ac918 <shewchuk_insphere_sign+0x3c8>
+   aca7a:	e8 fc ff ff ff       	call   aca7b <shewchuk_insphere_sign+0x52b>

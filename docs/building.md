@@ -551,11 +551,10 @@ compiler says so. Only the test suite, run on that build, would.
   [Options behind the project's own](#options-behind-the-projects-own). A
   caller compiled with `-ffast-math`
   and link-time optimization, with those flags on the link line too, is
-  supported, and tested for finite coordinates
-  ([exactness.md](exactness.md#callers-flags-and-link-time-optimization));
-  for coordinates that are not finite one such caller was measured to
-  lose `SHEWCHUK_SIGN_NOT_FINITE`
-  ([exactness.md](exactness.md#the-two-return-value-contracts));
+  supported and tested
+  ([exactness.md](exactness.md#callers-flags-and-link-time-optimization),
+  which also says what is not covered: with GCC, a function of the caller
+  that is marked `flatten`);
   back-end options are not tested. One was tried once, on macOS only:
   `-fp-contract=fast` to the LLVM back end through the system linker
   (`-Wl,-mllvm,-fp-contract=fast`, Apple clang 21 and LLVM clang 22, the
@@ -593,14 +592,14 @@ recorded for it.
 <!-- budgets-consumer:begin -->
 | configuration | code, bytes | stack below a call, bytes: `orient2d` | `orient3d` | `incircle` | `insphere` |
 |---|--:|--:|--:|--:|--:|
-| `clang-18/linux-arm64/baseline` | 166,756 | 3,584 | 8,032 | 26,112 | 233,584 |
-| `gcc-13/linux-arm64/baseline` | 189,324 | 3,648 | 8,048 | 26,064 | 213,984 |
-| `clang-21/linux-x86-32/baseline` | 438,289 | 4,596 | 8,980 | 26,592 | 235,348 |
-| `gcc-15/linux-x86-32/baseline` | 707,405 | 4,864 | 10,432 | 26,324 | 214,196 |
-| `clang-21/linux-x86-64/baseline` | 206,997 | 3,920 | 8,088 | 26,568 | 233,736 |
-| `gcc-15/linux-x86-64/baseline` | 318,273 | 4,256 | 8,808 | 26,344 | 214,040 |
-| `clang-21/linux-x86-64/avx2+fma` | 225,063 | 3,920 | 8,112 | 26,568 | 233,784 |
-| `gcc-15/linux-x86-64/avx2+fma` | 321,423 | 4,400 | 8,920 | 26,408 | 214,088 |
+| `clang-18/linux-arm64/baseline` | 166,668 | 3,584 | 8,032 | 26,112 | 233,584 |
+| `gcc-13/linux-arm64/baseline` | 189,968 | 3,648 | 8,048 | 26,064 | 213,968 |
+| `clang-21/linux-x86-32/baseline` | 438,257 | 4,596 | 8,980 | 26,592 | 235,348 |
+| `gcc-15/linux-x86-32/baseline` | 707,325 | 4,864 | 10,432 | 26,324 | 214,196 |
+| `clang-21/linux-x86-64/baseline` | 206,949 | 3,920 | 8,088 | 26,568 | 233,736 |
+| `gcc-15/linux-x86-64/baseline` | 318,193 | 4,256 | 8,808 | 26,344 | 214,040 |
+| `clang-21/linux-x86-64/avx2+fma` | 224,999 | 3,920 | 8,112 | 26,568 | 233,784 |
+| `gcc-15/linux-x86-64/avx2+fma` | 321,359 | 4,400 | 8,920 | 26,408 | 214,088 |
 | `apple-clang-21/darwin-arm64/baseline` | 151,840 | 3,520 | 7,664 | 26,336 | 233,328 |
 | `msvc-19.52/windows-x86-64/baseline` | 302,364 | 4,224 | 8,240 | 22,176 | 164,384 |
 | `msvc-19.52/windows-x86-64/avx2` | 308,934 | 4,192 | 8,272 | 22,224 | 164,384 |

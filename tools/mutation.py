@@ -104,7 +104,12 @@ BEGIN, END = "<!-- mutation-table:begin -->", "<!-- mutation-table:end -->"
 # the check of the filters if the test-only build returned a wrong sign
 # (WRONG_RESULT_MARKS). A record of version 2 lists such a test as failed
 # without a wrong result.
-HARNESS_VERSION = 3
+# 4: "wrong_results" also holds library.input_domain and
+# library.lto_fast_math_caller if the sign-returning form of a predicate
+# returned an int that is not the exact sign for finite coordinates
+# (WRONG_RESULT_MARKS). A record of version 3 lists such a test as failed
+# without a wrong result.
+HARNESS_VERSION = 4
 # Files that take no part in the build of the library and of the tests: a
 # change to them leaves the recorded results of the mutants valid. A test
 # that the harness runs may still read one of them (ci.all_legs reads the
@@ -143,9 +148,19 @@ WRONG_RESULT_MARKS = (
      (("tests/differential.cpp", "FAIL: %ld results disagree with the exact oracle"),)),
     (r"^WRONG in .*: the library returns",
      (("tests/test_input_domain.cpp", "WRONG in %s: the library returns"),)),
+    # The same test compares the int of the sign-returning form with the
+    # exact sign on every finite case it judges, and prints how often they
+    # differ (nothing if they never do).
+    (r"^[1-9]\d* results of the sign-returning form are not the exact sign",
+     (("tests/test_input_domain.cpp",
+       "%ld results of the sign-returning form are not the exact sign"),)),
     (r"^wrong sign: a=", (("tests/test_orient2d_first_test.cpp", "wrong sign: a="),)),
     (r"^\d+ cases, [1-9]\d* wrong signs",
      (("tests/test_lto_caller.cpp", "%ld cases, %ld wrong signs"),)),
+    # The same corpus through the sign-returning form of the same caller.
+    (r"^the sign-returning form: [1-9]\d* of \d+ ints are not the exact sign",
+     (("tests/test_lto_caller.cpp",
+       "the sign-returning form: %ld of %ld ints are not the exact sign"),)),
     # library.filter_soundness: besides the filters, the test compares the
     # sign that the test-only build returns with the sign of the exact
     # determinant, on the corpus, on the rescaled slice and on the

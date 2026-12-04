@@ -1,0 +1,87 @@
+# Apple clang 21, x86-64, -O3: sign-returning functions with the chain of
+# comparisons that sign_of_result() was (objdump -d): two conditional branches
+# on the sign (ja, ja) in each.
+
+00000000000047b0 <_shewchuk_orient2d_sign>:
+    47b0: 55                           	pushq	%rbp
+    47b1: 48 89 e5                     	movq	%rsp, %rbp
+    47b4: 66 0f 10 02                  	movupd	(%rdx), %xmm0
+    47b8: 66 0f 10 17                  	movupd	(%rdi), %xmm2
+    47bc: 66 0f 5c d0                  	subpd	%xmm0, %xmm2
+    47c0: 66 0f 10 1e                  	movupd	(%rsi), %xmm3
+    47c4: 66 0f 5c d8                  	subpd	%xmm0, %xmm3
+    47c8: 66 0f c6 db 01               	shufpd	$0x1, %xmm3, %xmm3      ## xmm3 = xmm3[1,0]
+    47cd: 66 0f 28 e2                  	movapd	%xmm2, %xmm4
+    47d1: 66 0f 59 e3                  	mulpd	%xmm3, %xmm4
+    47d5: 66 0f 28 cc                  	movapd	%xmm4, %xmm1
+    47d9: 66 0f 15 cc                  	unpckhpd	%xmm4, %xmm1            ## xmm1 = xmm1[1],xmm4[1]
+    47dd: 66 0f 28 c4                  	movapd	%xmm4, %xmm0
+    47e1: f2 0f 5c c1                  	subsd	%xmm1, %xmm0
+    47e5: 66 49 0f 7e c0               	movq	%xmm0, %r8
+    47ea: 66 0f 54 25 3e eb 02 00      	andpd	0x2eb3e(%rip), %xmm4    ## 0x33330 <__ZN8shewchuk6detail12_GLOBAL__N_113integer_stage15mul_out_of_lineILi10ELi15EEENS2_3IntIXplT_T0_EEERKNS4_IXT_EEERKNS4_IXT0_EEE+0x6a0>
+    47f2: 66 0f 70 cc ee               	pshufd	$0xee, %xmm4, %xmm1     ## xmm1 = xmm4[2,3,2,3]
+    47f7: f2 0f 58 cc                  	addsd	%xmm4, %xmm1
+    47fb: f2 0f 10 25 6d ec 02 00      	movsd	0x2ec6d(%rip), %xmm4    ## 0x33470 <__ZN8shewchuk6detail12_GLOBAL__N_113integer_stage15mul_out_of_lineILi10ELi15EEENS2_3IntIXplT_T0_EEERKNS4_IXT_EEERKNS4_IXT0_EEE+0x7e0>
+    4803: f2 0f 59 e1                  	mulsd	%xmm1, %xmm4
+    4807: 66 48 0f 7e e0               	movq	%xmm4, %rax
+    480c: 48 b9 00 00 00 00 00 00 90 e5	movabsq	$-0x1a70000000000000, %rcx ## imm = 0xE590000000000000
+    4816: 48 01 c1                     	addq	%rax, %rcx
+    4819: 49 b9 ff ff ff ff ff ff ff 7f	movabsq	$0x7fffffffffffffff, %r9 ## imm = 0x7FFFFFFFFFFFFFFF
+    4823: 4d 21 c1                     	andq	%r8, %r9
+    4826: 49 39 c1                     	cmpq	%rax, %r9
+    4829: 72 3b                        	jb	0x4866 <_shewchuk_orient2d_sign+0xb6>
+    482b: 49 89 c8                     	movq	%rcx, %r8
+    482e: 49 c1 e8 35                  	shrq	$0x35, %r8
+    4832: 41 81 f8 07 03 00 00         	cmpl	$0x307, %r8d            ## imm = 0x307
+    4839: 73 2b                        	jae	0x4866 <_shewchuk_orient2d_sign+0xb6>
+    483b: b8 01 00 00 00               	movl	$0x1, %eax
+    4840: 66 0f 57 c9                  	xorpd	%xmm1, %xmm1
+    4844: 66 0f 2e c1                  	ucomisd	%xmm1, %xmm0
+    4848: 77 1a                        	ja	0x4864 <_shewchuk_orient2d_sign+0xb4>
+    484a: b8 ff ff ff ff               	movl	$0xffffffff, %eax       ## imm = 0xFFFFFFFF
+    484f: 66 0f 2e c8                  	ucomisd	%xmm0, %xmm1
+    4853: 77 0f                        	ja	0x4864 <_shewchuk_orient2d_sign+0xb4>
+    4855: f2 0f c2 c1 04               	cmpneqsd	%xmm1, %xmm0
+    485a: 66 48 0f 7e c0               	movq	%xmm0, %rax
+    485f: 83 e0 01                     	andl	$0x1, %eax
+    4862: 01 c0                        	addl	%eax, %eax
+    4864: 5d                           	popq	%rbp
+    4865: c3                           	retq
+    4866: 48 c1 e9 35                  	shrq	$0x35, %rcx
+    486a: 81 f9 06 03 00 00            	cmpl	$0x306, %ecx            ## imm = 0x306
+    4870: 77 0b                        	ja	0x487d <_shewchuk_orient2d_sign+0xcd>
+    4872: 66 0f 28 c1                  	movapd	%xmm1, %xmm0
+    4876: e8 00 00 00 00               	callq	0x487b <_shewchuk_orient2d_sign+0xcb>
+    487b: eb be                        	jmp	0x483b <_shewchuk_orient2d_sign+0x8b>
+    487d: 66 0f 57 c9                  	xorpd	%xmm1, %xmm1
+    4881: 66 0f c2 d1 00               	cmpeqpd	%xmm1, %xmm2
+    4886: 66 0f c2 d9 00               	cmpeqpd	%xmm1, %xmm3
+    488b: 66 0f 56 da                  	orpd	%xmm2, %xmm3
+    488f: 66 0f 50 cb                  	movmskpd	%xmm3, %ecx
+    4893: f6 c1 02                     	testb	$0x2, %cl
+    4896: 74 0a                        	je	0x48a2 <_shewchuk_orient2d_sign+0xf2>
+    4898: f6 c1 01                     	testb	$0x1, %cl
+    489b: 74 05                        	je	0x48a2 <_shewchuk_orient2d_sign+0xf2>
+    489d: 48 85 c0                     	testq	%rax, %rax
+    48a0: 74 99                        	je	0x483b <_shewchuk_orient2d_sign+0x8b>
+    48a2: e8 00 00 00 00               	callq	0x48a7 <_shewchuk_orient2d_sign+0xf7>
+    48a7: eb 92                        	jmp	0x483b <_shewchuk_orient2d_sign+0x8b>
+
+00000000000048b0 <_shewchuk_orient3d_sign>:
+    48b0: 55                           	pushq	%rbp
+    48b1: 48 89 e5                     	movq	%rsp, %rbp
+    48b4: e8 00 00 00 00               	callq	0x48b9 <_shewchuk_orient3d_sign+0x9>
+    48b9: b8 01 00 00 00               	movl	$0x1, %eax
+    48be: 66 0f 57 c9                  	xorpd	%xmm1, %xmm1
+    48c2: 66 0f 2e c1                  	ucomisd	%xmm1, %xmm0
+    48c6: 77 1a                        	ja	0x48e2 <_shewchuk_orient3d_sign+0x32>
+    48c8: b8 ff ff ff ff               	movl	$0xffffffff, %eax       ## imm = 0xFFFFFFFF
+    48cd: 66 0f 2e c8                  	ucomisd	%xmm0, %xmm1
+    48d1: 77 0f                        	ja	0x48e2 <_shewchuk_orient3d_sign+0x32>
+    48d3: f2 0f c2 c1 04               	cmpneqsd	%xmm1, %xmm0
+    48d8: 66 48 0f 7e c0               	movq	%xmm0, %rax
+    48dd: 83 e0 01                     	andl	$0x1, %eax
+    48e0: 01 c0                        	addl	%eax, %eax
+    48e2: 5d                           	popq	%rbp
+    48e3: c3                           	retq
+
