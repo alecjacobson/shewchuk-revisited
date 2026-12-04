@@ -22,6 +22,13 @@ each file carries its own background. For every SVG under docs/img:
     for neighbours: by at least SEPARATION as a reader with deuteranopia,
     protanopia or tritanopia sees them, and by at least NORMAL_SEPARATION
     for normal vision (separation: 100 times the distance in OKLab);
+  - every series has a colour of its own. Two series in the very same
+    colour are one colour of marks, and the rule above has no pair to
+    compare; so a figure says which series it has. A figure with marks in
+    more than one colour has a legend, a <g> element with the id "legend",
+    and in it one key per series: a mark in the colour of the series. No two
+    keys have the same colour, and the marks outside the legend have the
+    colours of the keys, every one of them and no other;
   - nothing takes a colour from the page: no currentColor, no opacity below 1;
   - colours are written as #rrggbb, and the file has nothing this test cannot
     evaluate (a style sheet, in the file or named by a processing
@@ -57,8 +64,11 @@ NAME-narrow-dark.svg; then
     GitHub rewrites the media condition of a source for a reader who has
     chosen a theme instead of following the system (its themed-picture
     element): the first source of that theme is then shown at every width;
-  - the source of a file that is narrower than the <img> says it is has a
-    width of its own, or the page stretches the file to that of the <img>.
+  - no file is shown wider than it is. A source shows its file as wide as
+    its width says, and without one as wide as the <img> says: a figure for
+    narrow screens whose source has no width, or the width of the wide
+    figure, is stretched to that. And a viewer that ignores the sources
+    shows the file of the <img> as wide as the <img> says.
 
 Images at other addresses (http) are not checked, except that a NAME-light or
 NAME-dark file outside a <picture> fails wherever it is. The Markdown files
@@ -76,6 +86,12 @@ rendering shows it:
     border and rounded corners;
   - whether text keeps to the text inks: text in the colour of a series
     passes where it has 4.5:1;
+  - which series a mark belongs to. The legend says how many series there
+    are and in which colours; the name beside a key is not read, and
+    neither is the order of the bars of a group, which the figures keep to
+    the order of the legend. And a figure whose marks have one colour and
+    that has no legend passes: one series needs none, and two series in
+    one colour without a legend cannot be told from it;
   - whether a file is what its tool writes: the test of that tool does that
     (bench.readme_chart, bench.comparator_table), not this one;
   - a rendering. The boxes are computed: a font wider than those that were
@@ -113,6 +129,8 @@ EDGE = 8.0          # user units: how far inside the image every text ends
 # smallest text on the narrow one.
 NARROW_SCREEN, NARROW_COLUMN, WIDE_SCREEN = 360, 294, 1280
 MIN_TEXT = 8.0
+
+LEGEND = "legend"   # the id of the <g> element with the keys of the series
 
 NAMESPACE = "http://www.w3.org/2000/svg"
 SVG = "{" + NAMESPACE + "}"
@@ -204,6 +222,17 @@ def separation(first, second, deficiency=None):
                    for row in DEFICIENCIES[deficiency]]
         seen.append(oklab(rgb))
     return 100 * math.dist(*seen)
+
+
+def short_of(value, limit, digits=1):
+    """A value below its limit, written so that it reads as below it.
+
+    With `digits` decimals where they show the difference, else with as many
+    more as it takes: 7.97 where 8 is needed is "7.97", not "8.0".
+    """
+    while value < limit and digits < 9 and float(f"{value:.{digits}f}") >= limit:
+        digits += 1
+    return f"{value:.{digits}f}"
 
 
 def alike(first, second):
@@ -501,6 +530,9 @@ class Report:
         self.characters = 0         # how many characters of text were measured (no white space)
         self.shapes = 0             # how many shapes were looked at, the surface among them
         self.alike = set()          # the pairs of mark colours that some reader cannot tell apart
+        self.legends = 0            # how many elements have the id of the legend
+        self.keys = []              # the colours of each key of the legend: a tuple per key
+        self.outside = set()        # the colours of the marks outside the legend
         self.texts = []             # (box, text) of every <text>, in the widest font
         self.mark_boxes = []        # (box, what it is) of every mark, or of each piece of one
         self.marked = 0             # how many marks there are
@@ -655,7 +687,7 @@ def svg_report(text, name):
         report.texts.append(((left, y - above, left + wide, y + under), f'"{shown}"'))
         return None
 
-    def visit(element, inherited, surface, matrix, moved):
+    def visit(element, inherited, surface, matrix, moved, keyed):
         tag = local(element)
         if tag in NOT_DRAWN:
             return
@@ -664,6 +696,9 @@ def svg_report(text, name):
             return
         own = properties(element)
         declared(tag, own)
+        if own.get("id", "").strip() == LEGEND:
+            report.legends += 1
+            keyed = True        # the marks in it are the keys of the series
         state = {**inherited, **{key: own[key] for key in INHERITED if key in own}}
         if "transform" in own:
             step = transform_of(own["transform"])
@@ -736,8 +771,15 @@ def svg_report(text, name):
                 if below(colour, surface, MARK_RATIO):
                     report.faint_marks.add(colour)
                     problem(f"a mark (<{tag}>, {part} {colour}) has "
-                            f"{contrast(colour, surface):.2f}:1 against the surface {surface}: "
-                            f"marks need {MARK_RATIO:g}:1")
+                            f"{short_of(contrast(colour, surface), MARK_RATIO, 2)}:1 against the "
+                            f"surface {surface}: marks need {MARK_RATIO:g}:1")
+            # In the legend the mark is the key of a series; anywhere else it belongs to one.
+            colours = tuple(dict.fromkeys(colour for colour in (fill, stroke)
+                                          if colour is not None))
+            if keyed:
+                report.keys.append(colours)
+            else:
+                report.outside.update(colours)
             # A filled rectangle over the whole viewBox is what text and marks are seen
             # against, whatever the surface under it is. Only a <rect> as it is written is
             # followed: not a path, and not a shape that a transform moves.
@@ -751,7 +793,7 @@ def svg_report(text, name):
                             "the surface, and text and marks are measured against the surface")
             return
         for child in element:
-            visit(child, state, surface, matrix, moved)
+            visit(child, state, surface, matrix, moved, keyed)
 
     def examples(found):
         """The first three of a list of sentences, and how many more there are."""
@@ -851,12 +893,13 @@ def svg_report(text, name):
     # Everything else. A first <rect> was judged as the surface, whatever it is.
     for child in root:
         if child is not first:
-            visit(child, state, surface, IDENTITY, False)
+            visit(child, state, surface, IDENTITY, False, False)
     for colour, texts in faint.items():
         report.faint_text.add(colour)
         others = f" and {len(texts) - 1} more" if len(texts) > 1 else ""
-        problem(f'text in {colour} ("{texts[0]}"{others}) has {contrast(colour, surface):.2f}:1 '
-                f"against the surface {surface}: text needs {TEXT_RATIO:g}:1")
+        problem(f'text in {colour} ("{texts[0]}"{others}) has '
+                f"{short_of(contrast(colour, surface), TEXT_RATIO, 2)}:1 against the surface "
+                f"{surface}: text needs {TEXT_RATIO:g}:1")
     for why, texts in untold.items():
         others = f" (and {len(texts) - 1} more)" if len(texts) > 1 else ""
         problem(f'the text "{texts[0]}"{others} {why}: this test cannot tell where the text is')
@@ -864,8 +907,38 @@ def svg_report(text, name):
     for one, other in itertools.combinations(sorted(report.marks), 2):
         for who, apart, needed in alike(one, other):
             report.alike.add((one, other))
-            problem(f"the marks in {one} and {other} are {apart:.1f} apart for {who} (100 times "
-                    f"the distance in OKLab): every two colours of marks need {needed:g}")
+            problem(f"the marks in {one} and {other} are {short_of(apart, needed)} apart for "
+                    f"{who} (100 times the distance in OKLab): every two colours of marks need "
+                    f"{needed:g}")
+    # The series. Two of them in the very same colour are one colour of marks, and the rule
+    # above has no pair to compare: the legend says which series there are.
+    keys = [colours[0] for colours in report.keys if len(colours) == 1]
+    for colours in report.keys:
+        if len(colours) > 1:
+            problem(f"a key of the legend has the colours {' and '.join(colours)}: this test "
+                    "evaluates a key in the one colour of its series")
+    if report.legends > 1:
+        problem(f'{report.legends} elements have the id "{LEGEND}": this test evaluates one '
+                "legend")
+    elif not report.legends:
+        if len(report.marks) > 1:
+            problem(f"the marks have {len(report.marks)} colours ({', '.join(sorted(report.marks))}"
+                    f') and the figure has no legend: a <g id="{LEGEND}"> with one key per '
+                    "series, a mark in the colour of the series. Without it this test cannot "
+                    "tell two series in one colour from one series")
+    else:
+        for colour in sorted(set(keys)):
+            if keys.count(colour) > 1:
+                problem(f"{keys.count(colour)} keys of the legend are in {colour}: series in "
+                        "one colour cannot be told apart by any reader. Every series needs a "
+                        "colour of its own")
+        for colour in sorted(report.outside - set(keys)):
+            problem(f"the marks in {colour} have no key in the legend, whose keys are in "
+                    f"{', '.join(keys) or 'no colour'}: a reader cannot tell which series they "
+                    "belong to")
+        for colour in sorted(set(keys) - report.outside):
+            problem(f"the key in {colour} of the legend has no mark outside the legend: the "
+                    "marks of its series are drawn in another colour, or not at all")
     # Where the texts are, in the widest font the figure may be drawn with.
     wide_font = "in a font as wide as Verdana"
     inside = (left + EDGE, top + EDGE, left + width - EDGE, top + height - EDGE)
@@ -873,7 +946,7 @@ def svg_report(text, name):
         beyond = max(inside[0] - box[0], inside[1] - box[1], box[2] - inside[2],
                      box[3] - inside[3])
         if beyond > 1e-6:
-            where = (f"{EDGE - beyond:.1f} units inside" if beyond < EDGE
+            where = (f"{short_of(EDGE - beyond, EDGE)} units inside" if beyond < EDGE
                      else f"{beyond - EDGE:.1f} units outside")
             problem(f"the text {shown} ends {where} the edge of the image {wide_font}: text "
                     f"needs {EDGE:g} units to the edge")
@@ -1197,42 +1270,80 @@ def markdown_problems(root):
         addresses = {own.get("srcset", "").strip() for _, own in sources}
         if len(shown_at) == 4 and shown not in addresses:
             found.append(f": its <img> shows {shown!r}, which is not one of its sources")
+        reports = {}        # address: the report of the figure it names
+
+        def figure(address):
+            """The report of the figure file that an address names, or None if it names none."""
+            if address not in reports:
+                reports[address] = None
+                if not (ELSEWHERE.match(address) or not_a_figure(page, address)
+                        or not address_path(address).lower().endswith(".svg")):
+                    with open(figure_file(page, address), encoding="utf-8") as handle:
+                        reports[address] = svg_report(handle.read(), address)
+            return reports[address]
+
+        def pixels(said):
+            """A width attribute as a positive number of pixels, or None."""
+            match = None if said is None else re.fullmatch(rf"\s*({NUMBER})(?:px)?\s*", str(said))
+            return float(match.group(1)) if match and float(match.group(1)) > 0 else None
+
+        # No file is shown wider than it is. A source shows its file as wide as its width
+        # says and, without one, as wide as the <img> says: a figure for narrow screens would
+        # be stretched to the width of the wide one.
+        for own in judged:
+            address = own.get("srcset", "").strip()
+            report = figure(address)
+            said = own.get("width", images[0].get("width"))
+            if report is None or said is None:
+                continue
+            wide = pixels(said)
+            if wide is None:
+                found.append(f": the width {said!r} of {address!r}: this test evaluates a "
+                             "positive number of pixels")
+            elif report.width is not None and wide > report.width + 1e-9:
+                found.append(
+                    f": {address!r} is {report.width:g} px wide and its <source> "
+                    + (f"says {wide:g}: the page stretches it to that" if "width" in own else
+                       f"has no width: the page stretches it to the {wide:g} px of the <img>")
+                    + " where the column is wider than the figure. Give the <source> the width "
+                    "of its file")
+        # A viewer that ignores the sources shows the file of the <img>, as wide as it says.
+        said = images[0].get("width")
+        wide, report = pixels(said), figure(shown)
+        if said is not None and wide is None:
+            if all("width" in own for own in judged):   # else it is reported above
+                found.append(f": the width {said!r} of its <img>: this test evaluates a positive "
+                             "number of pixels")
+        elif (wide is not None and report is not None and report.width is not None
+              and wide > report.width + 1e-9):
+            found.append(
+                f": its <img> is {wide:g} px wide and shows {shown!r}, which is "
+                f"{report.width:g} px wide: a viewer that ignores the sources stretches the "
+                "figure to the width of the <img>. Let the <img> show a file that is as wide as "
+                "the <img> says")
         # The size of text on a narrow screen: the file shown there, as wide as its source,
         # the <img> or the file itself says, and no wider than the column.
         for scheme in ("dark", "light"):
             own = shown_at.get((scheme, NARROW_SCREEN))
             address = "" if own is None else own.get("srcset", "").strip()
-            if (own is None or ELSEWHERE.match(address) or not_a_figure(page, address)
-                    or not address_path(address).endswith(f"-{scheme}.svg")):
+            if own is None or not address_path(address).endswith(f"-{scheme}.svg"):
                 continue
-            with open(figure_file(page, address), encoding="utf-8") as handle:
-                report = svg_report(handle.read(), address)
+            report = figure(address)
+            if report is None or report.smallest is None:
+                continue
             said = next((value for value in (own.get("width"), images[0].get("width"))
                          if value is not None), report.width)
-            match = None if said is None else re.fullmatch(rf"\s*({NUMBER})(?:px)?\s*", str(said))
-            if said is not None and (match is None or not float(match.group(1)) > 0):
-                found.append(f": the width {said!r} of {address!r}: this test evaluates a "
-                             "positive number of pixels")
-            if match is None or not float(match.group(1)) > 0 or report.smallest is None:
+            if pixels(said) is None:
                 continue
-            # A source without a width of its own is shown as wide as the <img> says: a
-            # figure for narrow screens would be stretched to the width of the wide one.
-            if ("width" not in own and report.width is not None
-                    and float(match.group(1)) > report.width + 1e-9):
-                found.append(
-                    f": {address!r} is {report.width:g} px wide and its <source> has no width: "
-                    f"the page stretches it to the {float(match.group(1)):g} px of the <img> "
-                    "where the column is wider than the figure. Give the <source> the width of "
-                    "its file")
-            wide = min(float(match.group(1)), NARROW_COLUMN)
+            wide = min(pixels(said), NARROW_COLUMN)
             high = report.smallest * wide / report.view[2]
             if high < MIN_TEXT - 1e-9:
                 found.append(
                     f": on a screen {NARROW_SCREEN} px wide it shows {address!r} {wide:g} px "
-                    f"wide, and the smallest text of that file is {high:.1f} px high there: text "
-                    f"needs {MIN_TEXT:g} px. Give the figure a variant for narrow screens and "
-                    "the <picture> a <source> for it after the others, the others with "
-                    "(min-width: ...)")
+                    f"wide, and the smallest text of that file is {short_of(high, MIN_TEXT)} px "
+                    f"high there: text needs {MIN_TEXT:g} px. Give the figure a variant for "
+                    "narrow screens and the <picture> a <source> for it after the others, the "
+                    "others with (min-width: ...)")
         return found
 
     for page in markdown_files(root):
@@ -1417,8 +1528,44 @@ class Repository(unittest.TestCase):
                             f"{name}: a rule through {own.texts[0][1]} is not reported. "
                             f"Reported: {report.problems}")
 
-    def test_the_pages_without_their_figures_for_narrow_screens_fail(self):
-        """Refuse each page of this repository when it shows its wide figure at every width."""
+    def test_a_committed_figure_with_two_series_in_one_colour_fails(self):
+        """Refuse each committed figure when two of its series are in the very same colour.
+
+        For every two colours of its marks: the second repainted in the first,
+        its key in the legend and its marks. First: the legend has one key
+        for each colour of marks.
+        """
+        checked = 0
+        for name, text in self.committed().items():
+            own = svg_report(text, name)
+            marks = sorted(own.marks)
+            if len(marks) < 2:
+                continue
+            self.assertEqual(sorted(own.keys), [(colour,) for colour in marks], name)
+            for first, second in itertools.combinations(marks, 2):
+                root = ElementTree.fromstring(text)
+                for element in root.iter():
+                    for key, value in list(element.attrib.items()):
+                        if second in value.lower():
+                            element.set(key, value.lower().replace(second, first))
+                report = svg_report(ElementTree.tostring(root, encoding="unicode"), name)
+                self.assertEqual(sorted(report.marks), [mark for mark in marks if mark != second])
+                self.assertTrue(any(f"2 keys of the legend are in {first}" in problem
+                                    for problem in report.problems),
+                                f"{name}: with the series in {second} repainted in {first}, two "
+                                "series in one colour are not reported. Reported: "
+                                f"{report.problems}")
+                checked += 1
+        self.assertGreater(checked, 0, "no committed figure has two colours of marks: nothing "
+                                       "was checked")
+
+    def changed_pages(self, change):
+        """(problems, pages) of this repository with the <picture> elements of its pages changed.
+
+        change(the text of a <picture> element, the page) returns the element
+        as it is to be judged, and it has to change it. The pages are those
+        with a <picture>, in a copy of them and of the figures.
+        """
         directory = tempfile.mkdtemp(prefix="figures-test-")
         self.addCleanup(shutil.rmtree, directory, True)
         shutil.copytree(os.path.join(ROOT, *FIGURES.split("/")),
@@ -1429,18 +1576,55 @@ class Repository(unittest.TestCase):
                 text = file.read()
             if "<picture" not in rendered(text):
                 continue
-            # Without the conditions on the width the first source of each scheme is shown
-            # everywhere: the one for wide screens.
-            wide = re.sub(r"\s+and\s+\(min-width:[^)]*\)", "", text)
-            self.assertNotEqual(wide, text, f"{page}: no source with (min-width: ...)")
+
+            def changed(block):
+                new = change(block.group(0), page)
+                self.assertNotEqual(new, block.group(0), f"{page}: the <picture> is unchanged")
+                return new
+
+            text = re.sub(r"<picture\b[^>]*>.*?</picture\s*>", changed, text, flags=re.S | re.I)
             os.makedirs(os.path.dirname(os.path.join(directory, *page.split("/"))), exist_ok=True)
             with open(os.path.join(directory, *page.split("/")), "w", encoding="utf-8") as file:
-                file.write(wide)
+                file.write(text)
             checked += 1
         self.assertGreater(checked, 0, "no page with a <picture>: nothing was checked")
-        problems = markdown_problems(directory)[0]
+        return markdown_problems(directory)[0], checked
+
+    def test_the_pages_without_their_figures_for_narrow_screens_fail(self):
+        """Refuse each page of this repository when it shows its wide figure at every width."""
+        # Without the conditions on the width the first source of each scheme is shown
+        # everywhere: the one for wide screens.
+        problems, checked = self.changed_pages(
+            lambda picture, page: re.sub(r"\s+and\s+\(min-width:[^)]*\)", "", picture))
         small = [problem for problem in problems if f"text needs {MIN_TEXT:g} px" in problem]
         self.assertEqual(len(small), 2 * checked, problems)     # the dark and the light file
+
+    def test_the_pages_with_a_figure_shown_wider_than_it_is_fail(self):
+        """Refuse each page of this repository when it stretches its figure for narrow screens."""
+        def width_of_the_image(picture, page):
+            image = re.search(r'<img\b[^>]*?\swidth="([^"]*)"', picture, re.I)
+            self.assertIsNotNone(image, f"{page}: its <img> has no width")
+            return image.group(1)
+
+        # Every source as wide as the <img> says, which is the width of the wide figure: the
+        # dark and the light file for narrow screens are stretched.
+        problems, checked = self.changed_pages(lambda picture, page: re.sub(
+            r'(<source\b[^>]*?\swidth=")[^"]*"', rf'\g<1>{width_of_the_image(picture, page)}"',
+            picture, flags=re.I))
+        stretched = [problem for problem in problems
+                     if "its <source> says" in problem and "the page stretches it" in problem]
+        self.assertEqual(len(stretched), 2 * checked, problems)
+        self.assertEqual(len(problems), len(stretched), problems)
+        # The <img> shows the file of the last source, the one for narrow screens: a viewer
+        # that ignores the sources stretches it to the width of the <img>.
+        problems, checked = self.changed_pages(lambda picture, page: re.sub(
+            r'(<img\b[^>]*?\ssrc=")[^"]*"',
+            lambda image: image.group(1) + re.findall(r'<source\b[^>]*?\ssrcset="([^"]*)"',
+                                                      picture, re.I)[-1] + '"',
+            picture, flags=re.I))
+        self.assertEqual(len(problems), checked, problems)
+        for problem in problems:
+            self.assertIn("a viewer that ignores the sources stretches the figure", problem)
 
 
 def repainted(text, colour):
@@ -1461,10 +1645,12 @@ GOOD = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 232 132" widt
 <title>A made-up figure</title>
 <rect x="-15.5" y="-15.5" width="231" height="131" rx="6" fill="#ffffff" stroke="#d1d9e0"/>
 <text x="0" y="14" font-weight="600" fill="#191919">Title</text>
+<g id="legend">
 <rect x="100" y="4" width="11" height="11" rx="2" fill="#1873d6"/>
 <text x="117" y="14" fill="#666666">one</text>
 <rect x="150" y="4" width="11" height="11" rx="2" fill="#d62a00"/>
 <text x="167" y="14" fill="#666666">two</text>
+</g>
 <path d="M180 30V62" stroke="#e7e7e7"/>
 <path d="M20 34h56a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-56z" fill="#1873d6"/>
 <text x="85" y="43" font-size="10"><tspan font-weight="600" fill="#191919">3.0x</tspan><tspan dx="4" fill="#666666">12 to 4</tspan></text>
@@ -1477,6 +1663,12 @@ GOOD = """<svg xmlns="http://www.w3.org/2000/svg" viewBox="-16 -16 232 132" widt
 """
 SURFACE = '<rect x="-15.5" y="-15.5" width="231" height="131" rx="6" fill="#ffffff" stroke="#d1d9e0"/>'
 GRID = '<path d="M180 30V62" stroke="#e7e7e7"/>'
+# The same figure with a third series: its key at the front of the legend, its bar above the
+# others.
+THREE = GOOD.replace('<g id="legend">\n', '<g id="legend">\n'
+                     '<rect x="50" y="4" width="11" height="11" rx="2" fill="#00a888"/>\n'
+                     '<text x="67" y="14" fill="#666666">nil</text>\n').replace(
+    '<path d="M20 34h56', '<path d="M20 20h30v6h-30z" fill="#00a888"/>\n<path d="M20 34h56')
 # The same figure with text half as large: too small for a narrow screen, whatever it is called.
 SMALL = GOOD.replace('font-size="10"', 'font-size="5"')
 PICTURE = """<picture>
@@ -1514,6 +1706,20 @@ class Contrast(unittest.TestCase):
         self.assertAlmostEqual(contrast("#767676", "#ffffff"), 4.54, places=2)
         self.assertAlmostEqual(contrast("#777777", "#ffffff"), 4.48, places=2)
         self.assertAlmostEqual(luminance("#ff0000"), 0.2126, places=9)
+
+    def test_a_value_below_its_limit_is_written_below_it(self):
+        """Write a value that is short of its limit with the decimals that show it."""
+        self.assertEqual(short_of(5.0, 8), "5.0")
+        self.assertEqual(short_of(3.168, 8), "3.2")
+        self.assertEqual(short_of(7.94, 8), "7.9")
+        # Rounded to one decimal these are the limit itself.
+        self.assertEqual(short_of(7.97, 8), "7.97")
+        self.assertEqual(short_of(7.996, 8), "7.996")
+        self.assertEqual(short_of(14.955, 15), "14.96")
+        self.assertEqual(short_of(4.48, 4.5, 2), "4.48")
+        self.assertEqual(short_of(4.4956, 4.5, 2), "4.496")
+        # A value that is not below the limit keeps its decimals.
+        self.assertEqual(short_of(8.0, 8), "8.0")
 
 
 class Separation(unittest.TestCase):
@@ -1713,18 +1919,18 @@ class BrokenFigures(unittest.TestCase):
 
     def test_a_second_rectangle_over_the_surface(self):
         """Refuse a filled rectangle that covers the whole viewBox on top of the surface."""
-        cover = '<rect x="-16" y="-16" width="232" height="132" fill="#000000"/>'
-        # Black has 21:1 against the white surface: as a mark it passes, and the dark text
-        # that is then on black is measured against white. It is also a mark that every text
-        # lies on.
+        cover = '<rect x="-16" y="-16" width="232" height="132" fill="#1873d6"/>'
+        # The blue of the first series has 3:1 against the white surface: as a mark it
+        # passes, and the text that is then on blue is measured against white. It is also a
+        # mark that every text lies on.
         for second in (cover, "<g>" + cover + "</g>"):
             problems = self.problems(SURFACE + "\n", SURFACE + "\n" + second + "\n")
             self.assertEqual(len(problems), 2, problems)
-            self.assertIn("a second <rect> (fill #000000) covers the whole viewBox", problems[0])
+            self.assertIn("a second <rect> (fill #1873d6) covers the whole viewBox", problems[0])
             self.assertIn("6 times a text lies on a mark", problems[1])
         # A frame and a rectangle over a part of the figure hide nothing.
         self.assertEqual(self.problems(SURFACE + "\n", SURFACE + "\n" + cover.replace(
-            'fill="#000000"', 'fill="none" stroke="#1873d6"') + "\n"), [])
+            'fill="#1873d6"', 'fill="none" stroke="#1873d6"') + "\n"), [])
         self.assertEqual(self.problems(SURFACE + "\n", SURFACE + "\n" + cover.replace(
             'x="-16" y="-16" width="232" height="132"', 'x="100" y="80" width="116" height="36"')
             + "\n"), [])
@@ -1761,6 +1967,9 @@ class BrokenFigures(unittest.TestCase):
                      '"12 to 4"', "2.85:1")
         # The ink of the dark variant on the surface of the light one.
         self.refused('fill="#191919">Title', 'fill="#efefef">Title', '"Title"', "1.15:1")
+        # A ratio that rounds to the one needed is written out: 4.4956.
+        self.refused('fill="#666666">one', 'fill="#757779">one', "has 4.496:1 against",
+                     "text needs 4.5:1")
 
     def test_text_without_a_fill_is_black(self):
         """Text with no fill anywhere is drawn black: legible on white, not on a dark surface."""
@@ -1778,12 +1987,17 @@ class BrokenFigures(unittest.TestCase):
         self.refused('fill="#666666">one', 'fill="rgba(0,0,0,0.6)">one', "#rrggbb")
 
     def test_a_mark_with_too_little_contrast(self):
-        # A legend swatch and a bar in a yellow that has 2.05:1 against white. The swatch and
-        # the bar of the other series are far from it for every reader.
-        self.refused('rx="2" fill="#d62a00"', 'rx="2" fill="#f2a600"', "<rect>", "2.05:1",
-                     "marks need 3:1")
-        self.refused('v2a4 4 0 0 1 -4 4h-26z" fill="#d62a00"',
-                     'v2a4 4 0 0 1 -4 4h-26z" fill="#f2a600"', "<path>", "2.05:1")
+        # A series, its key in the legend and its bar, in a yellow that has 2.05:1 against
+        # white. The key and the bar of the other series are far from it for every reader.
+        problems = self.problems("#d62a00", "#f2a600")
+        self.assertEqual(len(problems), 2, problems)
+        self.assertIn("a mark (<rect>, fill #f2a600) has 2.05:1 against the surface #ffffff: "
+                      "marks need 3:1", problems[0])
+        self.assertIn("a mark (<path>, fill #f2a600) has 2.05:1", problems[1])
+        # A ratio that rounds to the one needed is written out: 2.9955.
+        problems = self.problems("#d62a00", "#ed7206")
+        self.assertEqual(len(problems), 2, problems)
+        self.assertIn("a mark (<rect>, fill #ed7206) has 2.996:1 against", problems[0])
         # A mark is held to 3:1, not to the 4.5:1 of text: 3.02:1 passes.
         self.assertLess(contrast("#00a888", "#ffffff"), TEXT_RATIO)
         self.assertEqual(self.problems("#d62a00", "#c48601"), [])
@@ -1810,19 +2024,68 @@ class BrokenFigures(unittest.TestCase):
         self.assertIn("every two colours of marks need 8", problems[1])
         self.assertIn("9.5 apart for a reader with normal colour vision", problems[2])
         self.assertIn("every two colours of marks need 15", problems[2])
-        # Every pair counts, not only neighbours: a third series between two that are alike.
-        # The aqua is far from both; the magenta and it were alike in the charts.
-        third = ('<path d="M20 20h30v6h-30z" fill="#00a888"/>\n'
-                 '<path d="M20 34h56')
-        self.assertEqual(self.problems('<path d="M20 34h56', third), [])
-        problems = svg_problems(GOOD.replace('<path d="M20 34h56', third)
-                                .replace("#d62a00", "#e24d8b"), "made-up.svg")
+        # Every pair counts, not only neighbours: a third series, its key and its bar, between
+        # two that are alike. The aqua is far from both; the magenta and it were alike in the
+        # charts.
+        self.assertEqual(svg_problems(THREE, "made-up.svg"), [])
+        problems = svg_problems(THREE.replace("#d62a00", "#e24d8b"), "made-up.svg")
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("the marks in #00a888 and #e24d8b are 0.4 apart for a reader with "
                       "deuteranopia", problems[0])
         # The colour of a rule and the inks of text are not colours of marks.
         self.assertLess(separation("#c2c2c2", "#e7e7e7"), NORMAL_SEPARATION)
         self.assertLess(separation("#191919", "#666666", "tritanopia"), 30)
+        # A separation that rounds to the one needed is written out: 7.955 and 14.955.
+        for second, who, apart, needed in (
+                ("#06a56f", "a reader with tritanopia", "7.96", "8"),
+                ("#2d39b1", "a reader with normal colour vision", "14.96", "15")):
+            problems = series("#1873d6", second)
+            self.assertEqual(len(problems), 1, problems)
+            self.assertIn(f"are {apart} apart for {who} (100 times the distance in OKLab): "
+                          f"every two colours of marks need {needed}", problems[0])
+
+    def test_two_series_in_one_colour(self):
+        """Refuse two series in the very same colour: one colour of marks, and no pair of them."""
+        # Both series in the blue of the first: the two keys of the legend and the two bars.
+        self.assertEqual(separation("#1873d6", "#1873d6"), 0.0)
+        self.refused("#d62a00", "#1873d6", "2 keys of the legend are in #1873d6: series in one "
+                     "colour cannot be told apart by any reader")
+        self.assertEqual(svg_report(GOOD.replace("#d62a00", "#1873d6"), "made-up.svg").marks,
+                         {"#1873d6"})
+        # Two of three series in one colour, and not two that stand next to each other: the
+        # first and the last key of the legend.
+        self.assertEqual(svg_problems(THREE, "made-up.svg"), [])
+        self.assertEqual(svg_report(THREE, "made-up.svg").keys,
+                         [("#00a888",), ("#1873d6",), ("#d62a00",)])
+        problems = svg_problems(THREE.replace("#00a888", "#d62a00"), "made-up.svg")
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("2 keys of the legend are in #d62a00", problems[0])
+        # The legend as it should be, and the bars of both series in the colour of the first;
+        # the bar of the second in a colour that no key has.
+        bar = 'v2a4 4 0 0 1 -4 4h-26z" fill="#d62a00"'
+        self.refused(bar, bar.replace("#d62a00", "#1873d6"),
+                     "the key in #d62a00 of the legend has no mark outside the legend")
+        problems = self.problems(bar, bar.replace("#d62a00", "#00a888"))
+        self.assertEqual(len(problems), 2, problems)
+        self.assertIn("the marks in #00a888 have no key in the legend, whose keys are in "
+                      "#1873d6, #d62a00", problems[0])
+        self.assertIn("the key in #d62a00 of the legend has no mark outside", problems[1])
+        # Without a legend the series are not known: marks in two colours need one.
+        without = GOOD.replace('<g id="legend">\n', "").replace("</g>\n", "")
+        self.assertNotIn("<g", without)
+        problems = svg_problems(without, "made-up.svg")
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("the marks have 2 colours (#1873d6, #d62a00) and the figure has no "
+                      'legend: a <g id="legend"> with one key per series', problems[0])
+        # One series needs none. (Two series in one colour without a legend pass as one.)
+        self.assertEqual(svg_problems(without.replace("#d62a00", "#1873d6"), "made-up.svg"), [])
+        # What is not followed: a second legend, and a key in two colours.
+        self.refused("<text x=\"0\" y=\"14\"", '<g id="legend"></g><text x="0" y="14"',
+                     '2 elements have the id "legend"')
+        problems = self.problems('rx="2" fill="#d62a00"',
+                                 'rx="2" fill="#d62a00" stroke="#00a888" stroke-width="2"')
+        self.assertTrue(any("a key of the legend has the colours #d62a00 and #00a888" in problem
+                            for problem in problems), problems)
 
     def test_grid_and_axis_lines_are_exempt_and_nothing_else_is(self):
         """A thin straight line is a rule; a thick, slanted or bent line is a mark."""
@@ -1840,8 +2103,15 @@ class BrokenFigures(unittest.TestCase):
             problems = self.problems(GRID, mark)
             self.assertTrue(any("a mark" in problem and "1.24:1" in problem
                                 for problem in problems), (mark, problems))
-        # A rule still may not take its colour from the page.
-        self.refused(GRID, '<path d="M180 30V62" stroke="currentColor"/>', "currentColor")
+        # A rule still may not take its colour from the page. (A line without a colour of its
+        # own is no rule: it is then judged as a mark, in the black of a fill that is not
+        # set, and no key of the legend is black.)
+        problems = self.problems(GRID, '<path d="M180 30V62" stroke="currentColor"/>')
+        self.assertEqual(len(problems), 2, problems)
+        self.assertIn("the stroke of a <path> is currentColor", problems[0])
+        self.assertIn("the marks in #000000 have no key in the legend", problems[1])
+        self.refused(GRID, '<path d="M180 30V62" fill="none" stroke="currentColor"/>',
+                     "currentColor")
         self.refused(GRID, '<path d="M180 30V62" stroke="#e7e7e7" stroke-opacity="0.5"/>',
                      "shows through")
 
@@ -1849,7 +2119,12 @@ class BrokenFigures(unittest.TestCase):
         self.refused('<text x="0"', '<style>text { fill: #ffffff }</style><text x="0"', "<style>",
                      "not evaluated")
         self.refused('<rect x="150"', '<rect filter="url(#blur)" x="150"', "filter")
-        self.refused('rx="2" fill="#d62a00"', 'rx="2" fill="url(#gradient)"', "#rrggbb")
+        # A series in a gradient: its key and its bar.
+        problems = self.problems("#d62a00", "url(#gradient)")
+        self.assertEqual(len(problems), 2, problems)
+        self.assertIn("the fill of a <rect> is 'url(#gradient)': this test evaluates colours "
+                      "written as #rrggbb", problems[0])
+        self.assertIn("the fill of a <path> is 'url(#gradient)'", problems[1])
         # A style sheet outside the file, named by a processing instruction, which the
         # parser drops. The XML declaration is none.
         declaration = '<?xml version="1.0"?>\n'
@@ -1913,6 +2188,9 @@ class BrokenFigures(unittest.TestCase):
                      'the text "Title" ends 4.0 units inside the edge of the image')
         self.refused(title, title.replace('x="0"', 'x="-20"'),
                      'the text "Title" ends 4.0 units outside the edge of the image')
+        # A distance that rounds to the one needed is written out.
+        self.refused(title, title.replace('x="0"', 'x="-8.03"'),
+                     'the text "Title" ends 7.97 units inside the edge of the image')
         self.refused('y="78" font-size="10" text-anchor="middle"',
                      'y="107" font-size="10" text-anchor="middle"', '"1x" ends 6.1 units inside')
 
@@ -2106,6 +2384,13 @@ class BrokenPages(unittest.TestCase):
         self.assertEqual(len(problems), 2, problems)
         self.assertIn("116 px wide, and the smallest text of that file is 5.0 px high",
                       problems[0])
+        # A height that rounds to the one needed is written out.
+        close = GOOD.replace('font-size="10"', 'font-size="7.97"')
+        problems = self.pages(PICTURE, figures={"made-up-light.svg": close,
+                                                "made-up-dark.svg": dark(close)})
+        self.assertEqual(len(problems), 2, problems)
+        self.assertIn("the smallest text of that file is 7.97 px high there: text needs 8 px",
+                      problems[0])
         # A figure that is wider than the column of a narrow screen is shown as wide as the
         # column: 294 px, where the smallest text of a figure 872 wide needs 24 units.
         wide = GOOD.replace('viewBox="-16 -16 232 132" width="232" height="132"',
@@ -2159,23 +2444,60 @@ class BrokenPages(unittest.TestCase):
                                       '<source media="(prefers-color-scheme: dark) and '
                                       '(max-width: 300px)" '), figures=self.BOTH, *(
             "no <source> for (prefers-color-scheme: dark) on a screen 360 px wide",))
-        # Without a width of its own a source is as wide as the <img> says: the figure for
-        # narrow screens, 232 wide, stretched to the 464 of an <img> for a wider one.
-        stretched = VARIANTS.replace('wide-dark.svg" width="232"', 'wide-dark.svg" width="464"')
-        stretched = stretched.replace('wide-light.svg" width="232"', 'wide-light.svg" width="464"')
-        stretched = stretched.replace('<img src="docs/img/wide-light.svg" width="232"',
-                                      '<img src="docs/img/wide-light.svg" width="464"')
-        self.assertEqual(self.pages(stretched, figures=self.BOTH), [])
-        problems = self.pages(stretched.replace('made-up-dark.svg" width="232"',
-                                                'made-up-dark.svg"'), figures=self.BOTH)
-        self.assertEqual(len(problems), 1, problems)
-        self.assertIn("'docs/img/made-up-dark.svg' is 232 px wide and its <source> has no width: "
-                      "the page stretches it to the 464 px of the <img>", problems[0])
         # A width of its own for the source of narrow screens: half of the figure's.
         problems = self.pages(VARIANTS.replace('made-up-dark.svg" width="232"',
                                                'made-up-dark.svg" width="116"'), figures=self.BOTH)
         self.assertEqual(len(problems), 1, problems)
         self.assertIn("'docs/img/made-up-dark.svg' 116 px wide", problems[0])
+
+    def test_a_figure_shown_wider_than_it_is(self):
+        """Refuse a page that stretches a figure: by a source, by the <img>, for any viewer."""
+        # A figure for wide screens that is 464 px wide, and the one for narrow screens, 232.
+        wider = SMALL.replace('width="232" height="132"', 'width="464" height="264"')
+        figures = {**self.FIGURES, "wide-light.svg": wider, "wide-dark.svg": dark(wider)}
+        page = VARIANTS.replace('wide-dark.svg" width="232"', 'wide-dark.svg" width="464"')
+        page = page.replace('wide-light.svg" width="232"', 'wide-light.svg" width="464"')
+        page = page.replace('<img src="docs/img/wide-light.svg" width="232"',
+                            '<img src="docs/img/wide-light.svg" width="464"')
+        self.assertEqual(self.pages(page, figures=figures), [])
+        # Without a width of its own a source is as wide as the <img> says: the figure for
+        # narrow screens stretched to the 464 of the <img>.
+        narrow = 'made-up-dark.svg" width="232"'
+        problems = self.pages(page.replace(narrow, 'made-up-dark.svg"'), figures=figures)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("'docs/img/made-up-dark.svg' is 232 px wide and its <source> has no width: "
+                      "the page stretches it to the 464 px of the <img>", problems[0])
+        # With the width of the wide figure it is stretched as far, and a source for wide
+        # screens that says more than its file has is stretched too.
+        problems = self.pages(page.replace(narrow, 'made-up-dark.svg" width="464"'),
+                              figures=figures)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("'docs/img/made-up-dark.svg' is 232 px wide and its <source> says 464: the "
+                      "page stretches it to that", problems[0])
+        self.refused(page.replace('srcset="docs/img/wide-light.svg" width="464"',
+                                  'srcset="docs/img/wide-light.svg" width="928"'),
+                     "'docs/img/wide-light.svg' is 464 px wide and its <source> says 928",
+                     figures=figures)
+        # A viewer that ignores the sources shows the <img>: the figure for narrow screens
+        # there, as wide as the one for wide screens, is stretched. At its own width it is not.
+        fallback = page.replace('<img src="docs/img/wide-light.svg" width="464"',
+                                '<img src="docs/img/made-up-light.svg" width="464"')
+        self.assertNotEqual(fallback, page)
+        self.refused(fallback, "its <img> is 464 px wide and shows 'docs/img/made-up-light.svg', "
+                     "which is 232 px wide: a viewer that ignores the sources stretches the "
+                     "figure", figures=figures)
+        self.assertEqual(self.pages(fallback.replace('made-up-light.svg" width="464" alt',
+                                                     'made-up-light.svg" width="232" alt'),
+                                    figures=figures), [])
+        # A width that is no number of pixels: of the <img> where every source has its own,
+        # and of a source for wide screens.
+        self.refused(page.replace('<img src="docs/img/wide-light.svg" width="464"',
+                                  '<img src="docs/img/wide-light.svg" width="50%"'),
+                     "the width '50%' of its <img>: this test evaluates a positive number of "
+                     "pixels", figures=figures)
+        self.refused(page.replace('wide-dark.svg" width="464"', 'wide-dark.svg" width="auto"'),
+                     "the width 'auto' of 'docs/img/wide-dark.svg': this test evaluates a "
+                     "positive number of pixels", figures=figures)
 
     def test_a_media_condition_that_is_not_followed(self):
         for condition in ("(prefers-color-scheme: dark) and (orientation: portrait)",

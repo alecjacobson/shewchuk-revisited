@@ -3,12 +3,14 @@
 <desc>Bars: how many times fewer CPU cycles per call than the 1996 code, logarithmic axis, for four predicates, four workloads and two compilers. The numbers are tabulated in docs/benchmarking.md.</desc>
 <rect x="-15.5" y="-15.5" width="331" height="1233" rx="6" fill="#ffffff" stroke="#d1d9e0"/>
 <text x="0" y="14" font-size="13" font-weight="600" fill="#191919">Times faster than the 1996 code</text>
-<text x="0" y="32" font-size="11" fill="#666666">Labels: speedup, then CPU cycles per call, 1996</text>
-<text x="0" y="48" font-size="11" fill="#666666">code → this library. Apple M4; logarithmic axis.</text>
+<text x="0" y="32" font-size="11" fill="#666666">Labels: speedup, then CPU cycles per call,</text>
+<text x="0" y="48" font-size="11" fill="#666666">1996 code → this library. Apple M4; logarithmic axis.</text>
+<g id="legend">
 <rect x="0" y="60" width="11" height="11" rx="2" fill="#1873d6"/>
 <text x="17" y="70" fill="#666666">Apple clang 21</text>
 <rect x="129.4" y="60" width="11" height="11" rx="2" fill="#d62a00"/>
 <text x="146.4" y="70" fill="#666666">GCC 16</text>
+</g>
 <text x="0" y="98" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13" font-weight="600" fill="#191919">orient2d</text>
 <path d="M9 334v4" stroke="#c2c2c2"/>
 <text x="9" y="351" font-size="11" text-anchor="middle" fill="#666666">1×</text>

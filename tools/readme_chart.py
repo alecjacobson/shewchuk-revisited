@@ -169,7 +169,10 @@ def heading(ink, width, title, note, legend):
     title and note are lists of parts (sentences, clauses) that figure_text
     puts on lines that fit, a part whole where it can. The legend stands
     right of the title where there is room for it on that line, else in rows
-    under the note. The height is where the first panel starts.
+    under the note. It is a group with the id "legend" and has one key per
+    series, a swatch in the colour of the series, each followed by its name:
+    tools/test_figures.py reads the series of a figure there. The height is
+    where the first panel starts.
     """
     out = []
     y = 14
@@ -186,6 +189,7 @@ def heading(ink, width, title, note, legend):
         out.append(f'<text x="0" y="{y}" font-size="11" fill="{ink["muted"]}">{line}</text>')
         y += NOTE_LINE
     x, top = (width - row, 4) if beside else (0, y - 4)
+    out.append('<g id="legend">')
     for index, (label, wide) in enumerate(entries):
         if not beside and x > 0 and x + wide > width:
             x, top = 0, top + 18
@@ -194,6 +198,7 @@ def heading(ink, width, title, note, legend):
         out.append(f'<text x="{coordinate(x + 17)}" y="{top + 10}" fill="{ink["muted"]}">'
                    f"{label}</text>")
         x += wide + LEGEND_GAP
+    out.append("</g>")
     return out, (y - 1 if beside else top + 24)
 
 
@@ -244,7 +249,7 @@ def chart(data, theme, variant="wide"):
         sys.exit(f"the {variant} chart has no room for its labels: {room:g} units behind the axis")
     head, top_of_panels = heading(
         ink, width, ["Times faster than the 1996 code"],
-        ["Labels: speedup, then CPU cycles per call, 1996 code → this library.",
+        [["Labels: speedup, then CPU cycles per call,", "1996 code → this library."],
          "Apple M4; logarithmic axis."], [label for _, label in COMPILERS])
     rows = math.ceil(len(PREDICATES) / layout["columns"])
     height = top_of_panels + rows * panel_height - (PANEL_FOOT - 22)
