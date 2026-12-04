@@ -179,12 +179,21 @@ if(takes)
 endif()
 # The same request as a pragma, in a file that the command line includes in
 # front of the source: no option of the project takes that back. clang's
-# pragmas, so only where the pragma of the guard is how reassociation shows.
+# pragmas, so only where the pragma of the guard is how reassociation shows,
+# and each only where the compiler takes it by itself with these flags
+# (under strict exception semantics among the build's flags it refuses
+# "float_control(precise, off)" wherever it stands).
 if(has_pragma_error AND NOT has_macro)
   foreach(pragma IN ITEMS "clang fp reassociate(on)" "float_control(precise, off)")
     string(MAKE_C_IDENTIFIER "${pragma}" pragma_file)
     file(WRITE "${WORK_DIR}/${pragma_file}.h" "#pragma ${pragma}\n")
-    list(APPEND refused "{strict} -include \"${WORK_DIR}/${pragma_file}.h\"=>${either}")
+    shewchuk_refusal_takes(takes ${refusal_strict} -include "${WORK_DIR}/${pragma_file}.h")
+    if(takes)
+      list(APPEND refused "{strict} -include \"${WORK_DIR}/${pragma_file}.h\"=>${either}")
+    else()
+      message(STATUS "with these flags this compiler does not take #pragma ${pragma} in a file "
+        "in front of the source")
+    endif()
   endforeach()
 endif()
 
@@ -244,6 +253,13 @@ if(has_pragma_error AND NOT has_macro)
       "'#pragma float_control(precise, off)' behind '#pragma float_control(except, on)' is not "
       "refused with \"${except_error}\": the probe for what the guard leaves on sees nothing:\n"
       "${state_left_on_output}")
+    math(EXPR REFUSAL_FAILURES "${REFUSAL_FAILURES} + 1")
+  elseif(NOT state_behind_the_guard_result EQUAL 0 AND state_behind_the_guard_at_except EQUAL -1)
+    message(STATUS "DOES NOT COMPILE:                the lines of the guard, in a file of their own")
+    message(SEND_ERROR
+      "the lines of ${SOURCE} in front of its first #include do not compile in a file of their "
+      "own with the project's options, and not because of what its pragma leaves on:\n"
+      "${state_behind_the_guard_output}")
     math(EXPR REFUSAL_FAILURES "${REFUSAL_FAILURES} + 1")
   elseif(NOT state_behind_the_guard_result EQUAL 0)
     message(STATUS "LEFT ON:                         strict exception semantics, behind the guard")
