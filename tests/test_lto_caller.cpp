@@ -34,8 +34,9 @@
 //     which it inlines the sign-returning function and compiles the copy
 //     with the caller's flags (lto_caller.cpp). Only the third check sees
 //     that;
-//   - LLVM 22 answers every question right: with that compiler this test
-//     passes with and without the attribute.
+//   - LLVM 22 (arm64 macOS) and GCC 15.2 on x86-64 Linux answer every
+//     question of this test right: with those compilers it passes with and
+//     without the attribute.
 //
 //   test_lto_caller exact       The library as the project builds it (strict
 //                               flags last), with the caller's flags in front

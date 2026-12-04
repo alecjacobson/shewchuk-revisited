@@ -598,8 +598,13 @@ is regenerated.
   only handed the int on then, and no test asked what a caller asks. Its
   note in `tools/mutants.json`, which this page prints only for a mutant
   that survives, says which compilers do this, and that a run with one
-  that does not (LLVM 22, GCC 16) has the mutant survive without that
-  being a reason to drop the attribute. No run of the table compiles the
+  that does not (LLVM 22) has the mutant survive without that
+  being a reason to drop the attribute. (GCC 16 was named there as
+  another such compiler, and it is not: without the attribute it answers
+  wrong through a caller of another shape, which the test did not have
+  when this table was made. The test has it since; the last remark of
+  this section says what that means for the table.) No run of the table
+  compiles the
   third form, the
   chain of comparisons that every other compiler gets: it has no mutant
   here, and what tests it is `library.sign_of_result` on the Windows legs
@@ -956,6 +961,33 @@ is regenerated.
   other two (`guard.no-lift-test`, `guard.insphere.no-third`)
   `library.input_domain` fails besides, with a wrong result, in the family
   that came with issue #89.
+- **Since this run one test asks one question more, and the table was not
+  made again.** After the third review of pull request #114 the caller of
+  `library.lto_fast_math_caller` has four more functions, one per
+  predicate: each asks whether the int is `SHEWCHUK_SIGN_NOT_FINITE`,
+  counts its calls in a double and is marked `flatten`. That is the shape
+  of caller in which GCC 16 on arm64 macOS answers wrong when the
+  attribute of `sign.inlinable` is missing
+  ([exactness.md](exactness.md#callers-flags-and-link-time-optimization)).
+  With clang and `-flto=thin`, which is what the run of the table builds
+  that test with, such a function calls a sign-returning function that is
+  marked noinline (read in the object code of Apple clang 21 and LLVM 22,
+  not of the compiler of the table), and then says what the int says. So
+  for the 227 mutants that leave the attribute alone the test fails with
+  the new functions where it failed without them, and for `sign.inlinable`
+  it failed already. A run of the sixteen mutants of the sign-returning
+  functions on the tree with the new functions
+  ([run 47302065285](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47302065285),
+  commit `11ef700c1b69`, the compiler and the 107 tests of the table) gave
+  the sixteen records of the table, field for field; for `sign.inlinable`
+  the new functions answer wrong for the same 42,813 calls as the ones the
+  caller had. The other 212 mutants were not run again. With GCC that
+  mutant survives
+  ([run 47303544850](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47303544850),
+  GCC 15.2.0 on Linux x86-64, the same commit, 108 tests): the test
+  passes without the attribute there. The new functions hold the
+  attribute with GCC 16 on arm64 macOS, where they answer wrong for each
+  of the 57,500 calls, and not with the GCC of that run.
 
 ## Run it
 

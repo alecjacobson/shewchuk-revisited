@@ -420,7 +420,7 @@ told that the int is not `SHEWCHUK_SIGN_NOT_FINITE`**: again every call of
 the three functions that were inlined, and none of
 `shewchuk_orient2d_sign()`. Found in the review of pull request #114, which
 had called the attribute a precaution, and reproduced with a caller of a
-few lines. What it takes:
+few lines. What it takes with clang:
 
 - clang 21 and `-flto=thin`: Apple clang 21 on arm64 macOS, and clang
   21.1.8 on x86-64 Linux, where the same test counted the same 42,813 calls
@@ -448,11 +448,12 @@ one set of floating-point options. A copy of a library function that it
 inlines into a function of the caller is a part of that function, and which
 options the copy is compiled with depends on what else the function does.
 Found in a later review of the same pull request, whose documents had said
-that GCC keeps the comparison. Measured with GCC 16.2 on arm64 macOS and `-flto`,
-the four functions inlinable and the conversion as it is. (The library of
-`main`, whose conversion is the chain, was tried with `-O3 -ffast-math` and
-with `-O3`, and answered as the table says.) The caller's function asks
-whether the int is `SHEWCHUK_SIGN_NOT_FINITE`, or hands the int on:
+that GCC keeps the comparison. What it takes with GCC is the third row of
+this table, measured with GCC 16.2 on arm64 macOS and `-flto`, the four
+functions inlinable and the conversion as it is. (The library of `main`,
+whose conversion is the chain, was tried with `-O3 -ffast-math` and with
+`-O3`, and answered as the table says.) The caller's function asks whether
+the int is `SHEWCHUK_SIGN_NOT_FINITE`, or hands the int on:
 
 | the caller's function | the caller's flags | what GCC makes of the call | for a NaN or infinite coordinate |
 |---|---|---|---|
@@ -503,10 +504,14 @@ functions of the caller per predicate that compare the int with
 that does nothing else, and one that counts its calls in a double and is
 marked `flatten`. Without the attribute the first of the two fails with
 the two clang 21 above (the 42,813 calls), and with clang 21.1.8 on Linux
-no other test of the quick tier fails; the second fails with GCC 16 (the
-57,500 calls); with LLVM 22 the test passes without the attribute. So the
-test holds the attribute where a compiler of the CI is one of those, and
-nothing holds it elsewhere. What is not covered: options that change code
+no other test of the quick tier fails; the second fails with GCC 16 on
+arm64 macOS (the 57,500 calls). With LLVM 22, and with GCC 15.2 on x86-64
+Linux, which is the GCC of the CI's x86 legs, the test passes without the
+attribute (for GCC 15.2: a hosted run of the mutant `sign.inlinable`,
+[mutation.md](mutation.md); what that compiler makes of other shapes of
+caller was not tried). So the test holds the attribute on the legs of the
+CI whose compiler is a clang 21 and, with GCC, on the development machine
+only; nothing holds it elsewhere. What is not covered: options that change code
 generation for the whole link regardless of how each translation unit was
 compiled (for example passing `-fp-contract=fast` to the LLVM back end
 through the linker), and compiling `src/predicates.cpp` outside the project's
