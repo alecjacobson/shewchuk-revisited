@@ -78,7 +78,10 @@ from that for a change to such code is in [CONTRIBUTING.md](../CONTRIBUTING.md).
   byte the unmutated one: the mutant is in code that this compiler does not
   put into the library (the portable limb arithmetic, the scalar forms of
   `orient2d`'s stage B and of the first filter of `insphere`, derivations
-  evaluated at compile time). Only a
+  evaluated at compile time, the form of the sign-returning functions'
+  conversion that another compiler gets), or it is an attribute that only
+  a link-time optimizer reads, which the shipped library is built
+  without. Only a
   test-only build, or nothing, can tell such a mutant from the original.
 
 A mutant that does not apply exactly once, one that fails to compile for a
@@ -454,36 +457,55 @@ Each of these is killed by one test only, the one named.
 This section is about the run above and has to be read again when the table
 is regenerated.
 
-- **What this run is.** The list of the run before it
+- **What this run is.** The list and the tests of the run before it
+  ([run 47205788599](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47205788599),
+  228 mutants, 107 tests) with one test changed, after the second review of
+  pull request #114: the caller of `library.lto_fast_math_caller` now also
+  asks, in the file that is compiled with `-O3 -ffast-math`, whether the
+  int that a sign-returning function returned is
+  `SHEWCHUK_SIGN_NOT_FINITE`, and the test requires its answer. For 227 of
+  the 228 mutants the record is that of the run before: the compile-time
+  record, the verdict, the tests that fail, their order and their marks.
+  The one that changed is `sign.inlinable`, the attribute that keeps the
+  four sign-returning functions out of a caller. It survived, and is killed
+  now, by that test alone and without a wrong result in the sense of this
+  page (the remark about the sign-returning functions, below). So the
+  tests kill 217 mutants where they killed 216, 137 of them by a wrong
+  result as before, and eleven are not killed where twelve were. A run of
+  that one mutant, made when the test had been changed and before this run
+  ([run 47264505790](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47264505790)),
+  had given the same record for it.
+- **The run before this one** was the list of the run before it
   ([run 47158939256](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47158939256),
   212 mutants, 104 tests) with the sixteen mutants of the sign-returning
   functions (issue #107) next to it: 228 mutants and 107 tests, the three
   new tests being the test of the conversion that those functions apply
   (`library.sign_of_result`), its negative control and the test of where
   clang puts the four functions (`library.sign_entry_alignment`). For each
-  of the 212 the compile-time record and the verdict are the same, and the
-  tests that failed then fail now, in the same order and with the same
-  marks, but for one thing: `library.lto_fast_math_caller`, which now also
-  asks the sign-returning functions about coordinates that are not finite,
-  fails for two more (`guard.orient2d.window-not-in-test`,
-  `route.not-finite`). Of the new tests, `library.sign_of_result` fails for
-  33 of the 212, on its comparison of the four functions with the
-  conversion of the value that their predicate returns (26 of them are
-  mutants of the limb arithmetic); the other two fail for none. The
-  harness reads two lines more as a wrong result than it did for that run,
-  the count of ints of the sign-returning form that are not the exact sign
-  in `library.input_domain` and in `library.lto_fast_math_caller`; for the
-  212 that adds no mark, because the same tests already said so of the
-  values. Of the sixteen, twelve are killed, eleven of them by a wrong
-  result, and four have the unmutated object code (the third remark); the
-  twelve mutants that no test kills are the eight of the run before and
-  those four. The two lists were run apart before they were joined: the
-  sixteen with the 196 of the list before both
+  of the 212 the compile-time record and the verdict were the same, and the
+  tests that had failed failed again, in the same order and with the same
+  marks, but for one thing: `library.lto_fast_math_caller`, which since
+  then also asks the sign-returning functions about coordinates that are
+  not finite, failed for two more (`guard.orient2d.window-not-in-test`,
+  `route.not-finite`). Of the tests that were new, `library.sign_of_result`
+  failed for 33 of the 212, on its comparison of the four functions with
+  the conversion of the value that their predicate returns (26 of them are
+  mutants of the limb arithmetic); the other two failed for none. The
+  harness read two lines more as a wrong result than it had for the run
+  before, the count of ints of the sign-returning form that are not the
+  exact sign in `library.input_domain` and in
+  `library.lto_fast_math_caller`; for the 212 that added no mark, because
+  the same tests already said so of the values. Of the sixteen, twelve
+  were killed, eleven of them by a wrong result, and four had the
+  unmutated object code; the twelve mutants that no test killed were the
+  eight of the run before it and those four. The two lists were run apart
+  before they were joined: the sixteen with the 196 of the list before
+  both
   ([run 47163918849](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47163918849),
-  on the branch of pull request #114, 105 tests) and the run before this
-  one. For each of the sixteen this run has the record of the first, and
-  for the 196 the record of the second.
-- **The run before this one** was the list of the run before it
+  on the branch of pull request #114, 105 tests) and the 212 in the run
+  of the next remark. For each of the sixteen that run had the record of
+  the first, and for the 196 the record of the second.
+- **The run before that one** was the list of the run before it
   ([run 47098745686](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47098745686),
   196 mutants, 102 tests) with the sixteen mutants of the first filter of
   `insphere` on pairs (issue #89) next to it: 212 mutants and 104 tests, the
@@ -541,10 +563,11 @@ is regenerated.
   error bound in place of the permanent or of the estimate) return wrong
   signs and fail 10 to 22 tests.
 - **The sign-returning functions: every mutant of the form that the run
-  compiles is killed, eleven of the twelve by a wrong result.** That is the
-  nine mutants of clang's form of `sign_of_result()` and the three of the
-  four functions (points exchanged, another predicate, a comparison in
-  place of the sign), each killed by 8 to 11 tests.
+  compiles is killed, eleven of the thirteen by a wrong result.** Twelve
+  are the nine mutants of clang's form of `sign_of_result()` and the three
+  of the four functions (points exchanged, another predicate, a comparison
+  in place of the sign), each killed by 8 to 11 tests; the thirteenth is
+  the attribute (below).
   `library.sign_of_result`, which hands the conversion every class of
   double and compares the four functions with it on fixed calls, fails for
   all twelve. Eleven return an int that is not the exact sign for finite
@@ -557,19 +580,27 @@ is regenerated.
   the sense of this page. The three mutants of GCC's form survive with the
   unmutated object code, because clang does not compile that form; a run
   of those three with GCC killed them (their notes). `sign.inlinable`
-  survives in this table with the unmutated object code as well, and that
-  was a gap of the tests of that run, not a harmless mutant: it removes
-  the attribute that keeps the four functions from being inlined into a
-  caller by a link-time optimizer, and the compiler of this table then
-  decides the caller's own comparison of the int with
-  `SHEWCHUK_SIGN_NOT_FINITE` at compile time (its note). The caller of
-  `library.lto_fast_math_caller` only handed the int on when the table
-  was made. It makes that comparison now, and a run of this one mutant
-  with the test as it is
-  ([run 47264505790](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47264505790),
-  commit `7484acc2a199`, the compiler of the table) has it killed, by that
-  test alone, without a wrong result in the sense of this page: 42,813 of
-  57,500 calls. No run of the table compiles the third form, the
+  has the unmutated object code as well, and one test kills it,
+  `library.lto_fast_math_caller`. It removes the attribute that keeps the
+  four functions from being inlined into a caller by a link-time
+  optimizer. The shipped library is not link-time optimized; the copy of
+  the library in that test is, and with the compiler of this table the
+  test's caller, which is compiled with `-O3 -ffast-math`, then says for
+  42,813 of the 57,500 calls with a NaN or infinite coordinate that the
+  int is not `SHEWCHUK_SIGN_NOT_FINITE`. Apple clang 21 gives the same
+  count, and there the object code was read: three of the four functions
+  are inlined into the caller, and the caller's comparison is decided at
+  compile time
+  ([exactness.md](exactness.md#callers-flags-and-link-time-optimization)).
+  Every int that the functions return is right, so the
+  harness marks no wrong result. In the table before this one the mutant
+  survived, and the page called the attribute a precaution: the caller
+  only handed the int on then, and no test asked what a caller asks. Its
+  note in `tools/mutants.json`, which this page prints only for a mutant
+  that survives, says which compilers do this, and that a run with one
+  that does not (LLVM 22, GCC 16) has the mutant survive without that
+  being a reason to drop the attribute. No run of the table compiles the
+  third form, the
   chain of comparisons that every other compiler gets: it has no mutant
   here, and what tests it is `library.sign_of_result` on the Windows legs
   of the CI.
@@ -763,12 +794,13 @@ is regenerated.
   code: a label of the wrong kind, a check that is left out or turned round,
   and statistics that are filed under another tier or not at all each fail
   them.
-- **What survives the assertions and the quick tier** is twelve mutants.
-  Four are of the sign-returning functions (the remark about them above):
-  three of a form that the compiler of this run does not compile, which
-  are no gap of the tests, and one that was a gap, the attribute that
-  keeps the four functions out of a caller, which the test of the
-  link-time-optimized caller kills since it was extended. The other eight
+- **What survives the assertions and the quick tier** is eleven mutants.
+  Three are of the sign-returning functions and are no gap of the tests
+  (the remark about them above): they are of a form that the compiler of
+  this run does not compile. (A twelfth survivor of the table before this
+  one was a gap: the attribute that keeps the four functions out of a
+  caller, which the test of the link-time-optimized caller kills since
+  its caller asks for `SHEWCHUK_SIGN_NOT_FINITE` itself.) The other eight
   are the seven that are left of the twenty that the table of pull request
   #92 had, and one of the first filter of `insphere` on pairs. Two are
   stopped by a `static_assert` and by no test behind it: two constants of
@@ -789,11 +821,13 @@ is regenerated.
   (above): the two limits that are one binade too high, the floor of
   `orient3d` raised by 100, and the division by three that errs to the
   strict side.
-- **Many kills hang on one test, and some on one input.** Seven tests are
-  the only ones to kill a mutant, ten mutants in all (the list under the
+- **Many kills hang on one test, and some on one input.** Eight tests are
+  the only ones to kill a mutant, eleven mutants in all (the list under the
   table). Four of them are killed by `library.filter_guard` alone;
   `cmp.orient2d.A.strict` on one input of one test; `bound.incircle.C.half`
-  by the comparison of values in one build. Four mutants of the guard are
+  by the comparison of values in one build; `sign.inlinable` by
+  `library.lto_fast_math_caller` alone, and only with a compiler that
+  folds the caller's comparison (above). Four mutants of the guard are
   killed by two tests, `library.filter_guard` and `fuzz.seed_corpus`, the
   second on one or two seeds or on a route without a seed. And
   `guard.no-lift-test`, which four tests kill, shows a wrong result on two
@@ -808,9 +842,10 @@ is regenerated.
   [run 47054741342](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47054741342),
   on commit `1d507b8`), and every one survived it: the deep tier has more
   inputs, not another kind of build, and none of its inputs realizes what
-  the two guard limits allow. Four of the twelve survivors of this table
-  are the mutants of the sign-returning functions that leave the object
-  code as it is, which no tier can tell from the original. Of the other
+  the two guard limits allow. Three of the eleven survivors of this table
+  are the mutants of GCC's form of the conversion, which leave the object
+  code of this run as it is and which no tier can tell from the original.
+  Of the other
   eight, seven are seven of those eleven; the eighth, the equivalent mutant
   of the first filters (issue #89), survived the deep tier of its own time
   ([run 47074385050](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47074385050),
@@ -855,8 +890,8 @@ is regenerated.
   was made on the branch of pull request #92, before the tests of pull
   requests #100 to #103 were on main. That run had 196 mutants, the twelve
   later error bounds being new, and 102 tests, and what follows is its
-  record, which the two runs since have again for each of the 196 (the
-  first two remarks above name the differences). For each of the 184, the
+  record, which the three runs since have again for each of the 196 (the
+  first three remarks above name the differences). For each of the 184, the
   tests
   of that time that fail are the same in the same order and with the same
   marks, with two exceptions. Three tests that pull request #100 extended
@@ -908,7 +943,7 @@ is regenerated.
   gave one record, and so did the same list with GCC 15.2 (156 mutants then;
   the one difference was that GCC's object code of `o2d.pair.tail-lanes` is
   not the unmutated one). No run with GCC has been made since, and none with
-  the present tier. The two runs since are two more: for the 196 each gave
+  the present tier. The three runs since are three more: for the 196 each gave
   the record of the run before it. And a complete run of the list as it was
   on the branch of issue #89 before the two lists were joined
   ([run 47136559239](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47136559239),
@@ -916,7 +951,7 @@ is regenerated.
   for a wrong result where it reads nine now) had, for each of its
   mutants, the failing tests of the run above among the tests it had. So
   had the run of the list with the sign-returning functions before the
-  two lists were joined (the first remark): for 210 of its 212 mutants the
+  two lists were joined (the second remark): for 210 of its 212 mutants the
   tests of that run that fail are the same in the same order, and for the
   other two (`guard.no-lift-test`, `guard.insphere.no-third`)
   `library.input_domain` fails besides, with a wrong result, in the family
@@ -988,7 +1023,7 @@ A mutant takes one to several minutes, so only a sample is run on the
 development machine. **The whole list runs on hosted runners**: the workflow
 `Mutation` (`.github/workflows/mutation.yml`, started by hand from the
 Actions page) cuts the list into eighteen parts, one job each of
-20 to 37 minutes with clang for the 228 mutants of the run above (sixteen
+18 to 38 minutes with clang for the 228 mutants of the run above (sixteen
 parts took 19 to 38 minutes when the list had 212), and its `table` job
 joins them
 (`tools/mutation.py merge`), writes this page (`tools/mutation.py report`)
@@ -1117,7 +1152,7 @@ mutants "tier D computes with D - 1 limbs" stand in for them.
   `delaunay.triangulators` (a triangulation that is not Delaunay); and
   `integer_stage.*`, which call the integer stage directly, not a
   predicate. In the kept output of this run that changes no
-  verdict. Of the 79 mutants recorded as killed without a wrong result, 33
+  verdict. Of the 80 mutants recorded as killed without a wrong result, 33
   fail a test of `integer_stage.*`. `route.not-finite` and
   `sign.nan-as-zero` fail `library.api` on its checks for a coordinate that
   is not finite and on no other, and `library.api_c` on one check, which
@@ -1128,7 +1163,11 @@ mutants "tier D computes with D - 1 limbs" stand in for them.
   is decided, outside the domain, by the integer stage and with the exact
   sign; counted apart in a copy of the test (Apple clang on arm64 macOS),
   another stage decides 27 to 2,140 of the 211,173 calls and no sign is
-  wrong. No other check named here fails for any of the 79.
+  wrong. `sign.inlinable` fails `library.lto_fast_math_caller` on what
+  the test's caller answers when it asks whether the int is
+  `SHEWCHUK_SIGN_NOT_FINITE`, which is none of these checks and no wrong
+  int: every int that the functions returned was right. No other check
+  named here fails for any of the 80.
   Two of the nine lines say less than a disagreement with the oracle does.
   A violated relation of a metamorphic test says that one of two results is
   wrong, not which; relations about another entry point (`interfaces`) and
