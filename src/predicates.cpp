@@ -3332,6 +3332,20 @@ inline int sign_of_result(double value) noexcept
 // that the property allows over both compilers. The library of main has
 // such placements too.
 //
+// With clang on arm64 that is no longer one link placement in 64. The two
+// products of the integer stage that start on a 512-byte boundary there
+// (integer_stage.h) make the text of this object aligned to 512 bytes, so a
+// link can put a 4 KiB boundary only a multiple of 512 bytes behind the
+// start of the object, and none of the four functions lies across such a
+// multiple: they start 80, 128, 192 and 240 bytes behind one with Apple
+// clang 21 and 48, 96, 160 and 208 with LLVM 22, the last of them 212 bytes
+// long. No link has a 4 KiB boundary inside one of the four, also not
+// inside the three of LLVM 22 that lie across two 64-byte lines. That is
+// again a property of today's code and no promise, and no test holds it: a
+// change in front of the four functions that moves one of them across a
+// multiple of 512 bytes gives it such a boundary in one link of eight
+// (docs/benchmarking.md, "The sign-returning functions").
+//
 // What was tried first and is not done: each of the four on a 64-byte
 // boundary. The code behind them moved by 52 bytes with Apple clang 21 and
 // by 84 with LLVM 22, and rows of the slow stages in the standard suite read

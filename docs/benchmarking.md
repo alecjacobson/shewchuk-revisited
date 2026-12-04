@@ -742,13 +742,19 @@ can then measure one placement against another build;
 A padding moves the code behind it only in steps of that code's alignment:
 the linker rounds the address up. The library is aligned to 64 bytes with
 GCC and to 512 with clang on arm64 ([below](#what-the-library-does)), so
-with clang on arm64 the 64 paddings of the first command are 9 placements
-(Apple clang 21 and LLVM 22): the eight places that a 4 KiB period has for
-such a library and, with the largest paddings, the first of them again,
-4 KiB further on. A padding of 64 bytes moves the library by 512 bytes or,
-where it fits into the gap in front of it, not at all (Apple clang 21,
-`--pads 0:1024:64`: the entry of `orient3d` at offset 3408 in its page for
-the paddings 0 to 384, at 3920 for 448 to 896, at 336 for 960). The tool
+with clang on arm64 the 64 paddings of the first command are 8 or 9
+placements: the eight places that a 4 KiB period has for such a library
+and, where the gap that the linker leaves in front of the library is
+smaller than 448 bytes, the first of them again, 4 KiB further on (8 with
+Apple clang 21, whose benchmark has a gap of 448 bytes there, and 9 with
+LLVM 22, whose gap is 64 bytes; the gap is what the harness in front
+leaves, and was another one, with 9 placements for both compilers, before
+the harness had the loops of
+[the sign-returning functions](#the-sign-returning-functions)). A padding of
+64 bytes moves the library by 512 bytes or, where it fits into the gap, not
+at all (Apple clang 21, `--pads 0:1024:64`: the entry of `orient3d` at
+offset 3408 in its page for the paddings 0 to 448 and at 3920 for 512 to
+960). The tool
 compares where every symbol of the code lies. A padding that gives the
 program of an earlier one is not measured again; its row reads
 `= padding N`, and a note above the table says how many placements the
@@ -1209,6 +1215,22 @@ placement, the range of their medians (load average 4 to 6):
 | the same in steps of one instruction, 0 to 60 bytes | 52.06 to 52.34 | 52.33 to 52.73 |
 | the code behind the product 0 to 960 bytes further on, 16 placements | 52.08 to 52.45 | 52.41 to 52.85 |
 | the library as a whole at the 8 places a linker can give it in 4 KiB | 52.19 to 52.42 | 52.31 to 52.57 |
+| the same 8 places, measured again with the sign-returning functions as they are now in the library (load average 5 to 7) | 51.97 to 52.05 | 52.18 to 52.25 |
+| the library of the last revision without the alignment, as a whole at 16 placements 64 bytes apart (load average 2 to 3) | 51.96 to 52.24 at 12, 56.53 to 56.54 at 4 | 52.21 to 52.27 at 12, 56.65 to 56.74 at 4 |
+
+The last two rows were measured later than the rest. Everything in this
+section and in [Two loads 256 bytes apart](#two-loads-256-bytes-apart)
+that is not said to be measured again was measured
+before the sign-returning functions were rewritten
+([The sign-returning functions](#the-sign-returning-functions)): with a
+library that differs from the present one in those four functions and in
+nothing else (every other function has the same instructions at the same
+offset), in a benchmark whose harness did not have their loops yet, so
+that the libraries were linked at other addresses than they are now. At
+the eight places of the last row but one, the other three rows with wide
+exponent ranges read 8.79 to 8.84 (`orient2d`), 144.2 to 144.4
+(`incircle`) and 121.4 to 122.4 (`insphere`) with Apple clang, and 8.77
+to 8.82, 143.9 to 144.1 and 121.8 to 122.6 with LLVM 22.
 
 The fastest process of each placement reads 52.00 to 52.26 and 52.27 to
 52.51 in the second row: 0.5%. On the workload of tier 5 alone (above; a
@@ -1222,7 +1244,22 @@ on for every 512 bytes of padding. As the benchmark of the revision before
 is linked, the product lies at a fast place with Apple clang and at a slow
 one with LLVM 22, where the row is 0.915 of what it was (57.16 to 52.27,
 95% interval 0.914 to 0.915, 12 rounds; 0.9145 to 0.9149 in four runs).
-GCC 16's benchmark program is the same file byte for byte.
+GCC 16's benchmark program is the same file byte for byte. That is how the
+benchmark was linked then. Where a link puts the product is the harness's
+doing as much as the library's: with the loops of the sign-returning
+functions in the harness, the benchmark of the last revision without the
+alignment has the product at a fast place with both compilers (the first
+of the two loads 24 bytes behind a multiple of 1024 with LLVM 22, 824 with
+Apple clang; the same in a build that records no revision), and against
+it as linked the row reads what it read: 52.27 and 52.23 with LLVM 22
+(0.9993, 95% interval 0.9986 to 0.9997), 51.97 and 51.97 with Apple clang
+(0.9998, 0.9989 to 1.0003), 12 rounds each. With the library without the
+alignment at one of the four placements of every sixteen that put the
+product at a slow place (its program linked again with padding in front of
+the library; the last row of the table), against the library now as
+linked, the row is 0.9220 with LLVM 22 (56.63 to 52.20; 0.9212 to 0.9224)
+and 0.9183 with Apple clang (56.59 to 51.97; 0.9179 to 0.9190), and the
+other three rows with wide exponent ranges do not differ.
 
 **The other 49 rows** against the revision before as it happened to be
 linked. No row is slower by the rule for a reason other than where the two
@@ -1330,6 +1367,55 @@ in the run of 12 rounds that reads `mix_grid` slower; with Apple clang 43,
 47 and 47 of the other 49 in three runs of 12 rounds, and each of the
 remaining ones in another of these runs or in more rounds.
 
+**Measured again, against another link.** All of that compares two links,
+and the harness in front of the library has changed since (above). The
+suite again, the last revision without the alignment against the library
+now, each as its benchmark is linked today (12 rounds per compiler, load
+average 4):
+
+- **`orient2d/mix_grid` is not slower any more**, with either compiler:
+  8.56 and 8.47 cycles with LLVM 22 (0.9933, 95% interval 0.9819 to
+  1.0015) and 8.55 and 8.42 with Apple clang (0.9950, 0.9815 to 0.9992);
+  `mix_surface` 0.9952 (0.9842 to 1.0012) and 0.9947 (0.9873 to 0.9998).
+  The library without the alignment now has the entry of `orient2d` 384
+  bytes into its page with LLVM 22 and 2048 with Apple clang, none of the
+  three places, and the library with it 512 and 2560. The rounds still
+  show the two values of the row (ratios near 0.98 and near 1.00), and
+  this time it was the library with the alignment whose processes had the
+  low one more often. What decides is as unknown as it was.
+- **The `incircle` rows of the integer stage with LLVM 22** read as they
+  did, with other rows in front: `degenerate_lattice` 1.0079 (1.0047 to
+  1.0107), slower by the rule, `stage_Bx` 1.0082 (1.0038 to 1.0090),
+  `stage_C` 1.0047, `stage_B` 1.0029, `near_degenerate` 1.0020, and
+  `degenerate_53bit`, the highest of the earlier runs, 0.9900 (0.9893 to
+  0.9932). In 36 rounds of the twelve `incircle` rows right after, every
+  row is no difference: `degenerate_lattice` 1.0077 (1.0061 to 1.0088),
+  `stage_Bx` 1.0049 (1.0036 to 1.0061), `near_degenerate` 1.0043, `stage_C`
+  1.0041, `stage_B` 1.0036, `degenerate_53bit` 0.9945 (0.9924 to 0.9987).
+  `orient3dadapt()` starts 20 bytes behind a 64-byte line without the
+  alignment and 52 with it, as before, so the scans above apply to these
+  two libraries (they were not made again). Both libraries as a whole at
+  the placements a link can give them (16 of the 64 for the one, the eight
+  of the other; three processes each, load average 2), the range of the
+  medians: `near_degenerate` 71.72 to 72.17 without the alignment and
+  72.12 to 72.47 with it, `degenerate_lattice` 72.58 to 73.31 and 73.12 to
+  73.37, `degenerate_53bit` 73.02 to 73.28 and 73.43 to 74.08, `stage_B`
+  72.74 to 73.87 and 73.10 to 73.42, `stage_Bx` 72.85 to 73.53 and 73.11
+  to 73.97, `stage_C` 72.77 to 73.41 and 72.88 to 73.49. So with LLVM 22
+  these rows cost 0.3% to 0.8% more with the alignment at most places a
+  link can give either library: that fits what the 32 bytes within the
+  line do to them (the scans above), and it is not what a link draws. (Why
+  `degenerate_53bit` reads lower with the alignment in the two comparisons
+  and higher in the scan was not examined. The programs of a scan stand at
+  other paths and get other arguments than those of a comparison, and
+  [the stack moves with both](#comparing-two-revisions).) With Apple
+  clang, whose padding in front of the first product is a multiple of 64
+  bytes, `orient3dadapt()` starts 52 bytes behind a line in both
+  libraries, and the six rows read 0.9984 to 1.0043 (no difference).
+- **Every other row** is no difference by the rule: all 50 with Apple
+  clang (0.9930 to 1.0043, the largest upper end 1.0070), the other 49
+  with LLVM 22 (0.9900 to 1.0082, the largest upper end 1.0090).
+
 It costs padding: 420 bytes of the library's code with Apple clang 21 and
 680 with LLVM 22 (151,764 to 152,184 and 151,336 to 152,016 bytes), at most
 1,016. And one function aligned to 512 bytes makes the text of the whole
@@ -1400,7 +1486,11 @@ such pairs in four products, which is why the test is skipped there).
   on a 4-byte boundary with the two clangs and now starts 56 bytes later.
   The two products that are aligned to 512 bytes moved it once more: with
   the two clangs the text of a program that contains the library now starts
-  on a 512-byte boundary, in the benchmark 64 bytes later than before.)
+  on a 512-byte boundary, in the benchmark 64 bytes later than before. The
+  first-test rows of `orient2d` read 4.11 before and after with both
+  compilers; one loop of the sign-returning functions, which a 4 KiB
+  boundary had cut, gained a cycle with Apple clang:
+  [The sign-returning functions](#the-sign-returning-functions).)
   It does move everything behind the place where the library's code grew or
   shrank, up to the next function that is aligned: see the last points.
 - **With the two clangs the attribute also fixes where the library starts
@@ -2761,6 +2851,61 @@ lower than in the first versions of this table:
   #89. The loops have not changed since, and in the builds of the table
   above the closing branch of that loop is again the last instruction in
   front of a 4 KiB boundary, read in the program.)
+  The alignment of the two products of the integer stage to 512 bytes
+  ([What the library does](#what-the-library-does)) moved these loops once
+  more: with the two clangs the text of the benchmark starts 64 bytes later
+  than it did, and with clang on arm64 `--where all --pads 0:64:4` now
+  moves the loops alone, with the library where it is. In the Apple clang
+  program that `tools/compare_revs.py` builds of the last revision before
+  that alignment, the closing branch of the same loop is the first
+  instruction of a page; with the alignment the loop stands 32 bytes behind
+  that boundary. The two `orient3d` rows of the summing loop read 12.03 and
+  21.85 before and 11.13 and 21.56 after (0.9246 [0.9244, 0.9248] and
+  0.9865 [0.9845, 0.9886], 12 rounds), "faster" by the rule on `uniform`
+  and nothing of the library's: with 64 bytes of padding in front of
+  everything in the earlier program, so that its loops lie where the later
+  one has them, the same two rows read 11.12 and 21.51 against 11.12 and
+  21.54, and none of the sixteen rows of the two loops differs (0.9986 to
+  1.0014, the largest upper end 1.0021). With LLVM 22 no boundary cuts a
+  loop in either program, and the sixteen rows read 0.9967 to 1.0027 as
+  linked (the largest upper end 1.0038; `shewchuk_orient3d_sign()` 11.12
+  and 11.12).
+- **A caller that branches on the sign of `insphere` reads a cycle less at
+  one placement of the library**, found when the comparison above called
+  two rows slower. With Apple clang, as the benchmark of the last revision
+  before the alignment of the two products happens to be linked,
+  `shewchuk_insphere()` starts 8 bytes in front of a 4 KiB boundary, and
+  the branching loop of `insphere` reads 48.47 cycles on `uniform` where
+  the library with the alignment, as linked, reads 49.56 (1.0228 [1.0222,
+  1.0233]; `mix_grid` 64.77 and 65.61, 1.0129 [1.0123, 1.0140]: slower by
+  the rule, both). It is that one placement, with either library
+  (`uniform`, three processes per placement, load average 3 to 6):
+
+  | library | placements | `insphere`, branching loop |
+  |---|---|--:|
+  | before the alignment | as linked, `shewchuk_insphere()` 8 bytes in front of a 4 KiB boundary | 48.45 |
+  | before the alignment | the next fifteen, 64 bytes apart | 49.50 to 49.63 |
+  | with the alignment | the one of its eight places that has `shewchuk_insphere()` 8 bytes in front of a 4 KiB boundary | 48.47 |
+  | with the alignment | its other seven places, the one as linked among them | 49.54 to 49.60 |
+  | with the alignment | as linked, the loop moved in steps of one instruction, sixteen places | 49.46 to 49.86 |
+
+  With the earlier library 64 bytes further on than it is linked (the
+  program with the padding in front of everything, above) the two rows
+  read 49.56 and 65.50 against 49.56 and 65.59. So the row has two values,
+  a link draws one, and the library with the alignment draws the lower one
+  in one link of eight where the other had it at one of the sixteen
+  placements that were measured (its other 48 were not). What makes that
+  placement faster was not examined; in the summing loop the same
+  placement reads what the others read (24.59 against 24.55 to 24.59).
+  LLVM 22's library with the alignment has the same place: 48.50 at the
+  one of its eight with `shewchuk_insphere()` 8 bytes in front of a 4 KiB
+  boundary, 49.44 to 49.58 at the other seven. The other three functions
+  read the same at all eight places in this loop: 23.39 to 23.43, 32.26
+  to 32.29 and 32.95 to 33.00 cycles with LLVM 22, 23.54 to 23.57, 32.24
+  to 32.29 and 32.92 to 32.97 with Apple clang. (In these scans every
+  program has 4 KiB more padding than its placement asks for, so that all
+  of them stand at paths of one length; a place is the offset in the 4 KiB
+  page.)
 - **A caller that branches paid for one misprediction, not for two.** In
   the branching loop `shewchuk_orient2d_sign()` took 23.54 cycles with the
   branch inside (`uniform`, Apple clang) and takes 23.39 without it, where
@@ -2918,6 +3063,36 @@ lower than in the first versions of this table:
   cycle slower (the three rows "as it is now"). What a 4 KiB boundary does
   inside GCC's four functions, which contain the first filters, was not
   measured.
+
+  **With clang on arm64 no link has that boundary inside one of the four
+  any more**, since the two products of the integer stage start on a
+  512-byte boundary there ([What the library does](#what-the-library-does)).
+  The text of the library's object is then aligned to 512 bytes, a link
+  moves it in steps of 512 bytes, and a 4 KiB boundary can stand only a
+  multiple of 512 bytes behind its start. None of the four functions lies
+  across such a multiple (`nm` on the object and on the linked benchmark):
+  they start 80, 128, 192 and 240 bytes behind one with Apple clang 21 and
+  48, 96, 160 and 208 with LLVM 22; the three that call their predicate
+  are 40 bytes long and `shewchuk_orient2d_sign()` 212. The three of LLVM
+  22 still lie across two 64-byte lines, 64, 128 and 192 bytes behind a
+  multiple of 512, where no 4 KiB boundary comes. At the eight places a
+  linker can give the library in 4 KiB (the summing loop on `uniform`,
+  three processes each, the median chunk; load average 5 to 7) the four
+  functions take 5.01, 11.12, 12.06 to 12.07 and 24.55 to 24.60 cycles
+  with LLVM 22, and 5.01, 11.12, 12.06 to 12.07 and 24.55 to 24.59 with
+  Apple clang, whose placement with `incircle_sign` at 12.42 (above) is not
+  among the eight either. The library of the revision before that
+  alignment, whose text is aligned to 64 bytes, measured the same way at
+  the three of its 64 placements that put a 4 KiB boundary inside one of
+  the three functions and at the placement next to them (LLVM 22, load
+  average 3): `orient3d_sign` 12.03 with the boundary inside it and 11.12
+  at the other three, `incircle_sign` 13.03 and 12.06, `insphere_sign`
+  24.60 and 24.55 to 24.56. That
+  is one more property of the code as it is, and no test holds it: a
+  change in front of the four functions that moves one of them across a
+  multiple of 512 bytes gives that function the boundary in one link of
+  eight, where the library that was aligned to 64 bytes had it in one of
+  64.
 - **`shewchuk_orient2d_sign()` and a 4 KiB boundary.** The function has the
   first test of `orient2d` in it: 36 instructions up to the return, three
   runs. With clang it starts on a multiple of 16 bytes, so a 4 KiB boundary
@@ -3033,7 +3208,14 @@ lower than in the first versions of this table:
     exactly the bytes they take up on `main`, 384 with Apple clang 21 and
     372 with LLVM 22: the text of the library's object has the length it
     has on `main` (151,764 and 151,336 bytes), and each of the other 58
-    functions has its instructions at its address. The numbers were found
+    functions has its instructions at its address. (Those are the lengths
+    as they were when this was measured. The two products of the integer
+    stage that have been aligned to 512 bytes since
+    ([What the library does](#what-the-library-does)) lie behind the four
+    functions, and the padding in front of them makes the text 152,184 and
+    152,016 bytes long; the 38 functions in front of the first of the two
+    products, the four among them, are at the offsets they had.) The numbers
+    were found
     by arithmetic, not by trying: the four functions are 40, 40, 40 and 212
     bytes, the block starts and has to end where `main`'s does, and of the
     15,000 orders and alignments of 4 to 64 bytes per function 102 do that

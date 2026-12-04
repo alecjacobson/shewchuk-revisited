@@ -34,9 +34,11 @@ in steps of its alignment; the table shows the addresses that resulted. Two
 paddings can therefore give the same program: with clang on arm64 the
 library is aligned to 512 bytes (two of its functions are), a padding of 64
 bytes moves it by 512 or, where it fits into the gap in front of it, not at
-all, and the 64 default paddings give 9 placements (Apple clang 21 and
-LLVM 22): the eight places that a 4 KiB period has for such a library, and
-the first of them again, 4 KiB further on. The tool compares where every
+all, and the 64 default paddings give 8 or 9 placements: the eight places
+that a 4 KiB period has for such a library, and the first of them again,
+4 KiB further on, if the gap is smaller than 448 bytes (8 with Apple
+clang 21, 9 with LLVM 22, as the benchmark was linked when this was
+written). The tool compares where every
 symbol of the code lies; a placement that an earlier padding gave already
 is not measured again, its row says which one it is, and a note above the
 table says how many placements the scan has. (To move the code in smaller
