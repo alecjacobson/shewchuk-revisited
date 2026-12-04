@@ -104,16 +104,16 @@
 //     _M_FP_FAST,              MSVC's /fp:fast and /fp:contract. Clang has
 //     _M_FP_CONTRACT           the two macros as well, for a Windows target
 //                              with the MSVC environment (clang-cl, and
-//                              clang++ there): _M_FP_FAST under every
-//                              option that -ffast-math is made of, given
-//                              alone, and _M_FP_CONTRACT under every
-//                              contraction mode but off. For that target
-//                              the options of the two kinds of refusal
-//                              below are stopped by _M_FP_FAST, in front of
-//                              the lines that are there for them, and
-//                              nothing silences that. __FINITE_MATH_ONLY__
-//                              is tested first, so that -ffinite-math-only
-//                              is refused under its own name there too.
+//                              clang++ there): _M_FP_FAST under each
+//                              option of the two kinds of refusal below,
+//                              given alone, and _M_FP_CONTRACT under every
+//                              contraction mode but off. So for that target
+//                              those options are stopped by _M_FP_FAST, in
+//                              front of the lines that are there for them,
+//                              and nothing silences that.
+//                              __FINITE_MATH_ONLY__ is tested first, so
+//                              that -ffinite-math-only is refused under its
+//                              own name there too.
 //   Seen, by an error of clang's and not by a macro:
 //     reassociation with clang, in every spelling that was tried and that
 //     is not __FAST_MATH__: -fassociative-math -fno-signed-zeros

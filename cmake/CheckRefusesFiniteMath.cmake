@@ -40,8 +40,8 @@
 # such a compiler says that one option alone is refused.
 #
 # For a Windows target with the MSVC environment clang has one thing more:
-# it defines _M_FP_FAST under each of its two options (and under every other
-# option that -ffast-math is made of), and the guard has an #error for that
+# it defines _M_FP_FAST under each of its two options (and under the options
+# of reassociation and their relatives), and the guard has an #error for that
 # macro in front of the two lines of the diagnostic. So there one option
 # alone stops at that #error, also with -w and as a system header, and the
 # rows for one option alone take either message. -ffinite-math-only must
