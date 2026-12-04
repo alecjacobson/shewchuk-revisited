@@ -62,6 +62,11 @@ bytes where that costs at most 15 bytes of padding; a padding that is no
 multiple of 32 then moves a function by another amount, and the table
 shows where its entry lies; with a function in the object that is aligned
 to more than that, the same holds for it and for what stands behind it).
+Two paddings can therefore give the same program (with clang on arm64,
+`--only 'mul_out_of_line<5, 10>'`, a function that is aligned to 512 bytes,
+has two placements in 1 KiB): the tool compares where every function of the
+library lies, measures a placement once, and says in the table which rows
+are the same program as an earlier one.
 
 The numbers are the harness's, read as tools/placement_scan.py reads them:
 CPU cycles per call, median over the rounds (the fastest round in
@@ -680,7 +685,15 @@ def main(argv=None):
                     "of the library lies at another address")
             check_placement(reference, addresses, functions, first, until, options.period, pad,
                             growth, max(ALIGNMENT_SLACK, largest_alignment(library.lines)))
-            placements.append({"pad": pad, "binary": binary, "addresses": addresses})
+            placements.append({"pad": pad, "binary": binary, "addresses": addresses,
+                               "layout": tuple(sorted(addresses.items()))})
+        # Paddings that gave the same program (an aligned function takes a
+        # padding up, or rounds it up) are one placement, measured once.
+        repeated = placement_scan.repeated_placements(placements)
+        for placement in placements:
+            if placement["pad"] in repeated:
+                placement["same_program_as"] = repeated[placement["pad"]]
+        measured = [placement for placement in placements if placement["pad"] not in repeated]
 
         # --- Measure
         arguments = ["--impl", options.impl, "--scale", repr(options.scale),
@@ -693,7 +706,7 @@ def main(argv=None):
             for index in range(options.rounds):
                 # There and back again, so that a drift of the machine does
                 # not look like a pattern over the placements.
-                order = placements if index % 2 == 0 else placements[::-1]
+                order = measured if index % 2 == 0 else measured[::-1]
                 print(f"round {index + 1}/{options.rounds}", file=sys.stderr, flush=True)
                 for placement in order:
                     result = benchlib.run_bench(placement["binary"], arguments)
@@ -730,6 +743,7 @@ def main(argv=None):
                                                    for index in shown},
                                        "until_address": None if until is None else
                                        placement["addresses"][functions[until][1]],
+                                       "same_program_as": placement.get("same_program_as"),
                                        "samples": placement.get("samples", {})}
                                       for placement in placements]}, file, indent=1)
             file.write("\n")
@@ -750,6 +764,10 @@ def main(argv=None):
               f"placement (the fastest in parentheses){of_a_process}  ")
         load = "" if load_before is None else f", load average {load_before:.1f} to {load_after:.1f}"
         print(f"Machine: {context['cpu']} ({context['hardware_model']}), {context['os']}{load}")
+    note = placement_scan.repeated_note(
+        placements, repeated, lambda placement: placement["addresses"][functions[first][1]])
+    if note:
+        print(note)
     print()
     print("Entries: offset in 4 KiB (in 1 KiB, in the 64-byte line)."
           + "".join(f" Entry {number}: `{names[functions[index][1]]}`."
@@ -765,6 +783,9 @@ def main(argv=None):
         row = [str(placement["pad"])] + [describe(placement["addresses"][functions[index][1]])
                                          for index in shown]
         for name in columns:
+            if "same_program_as" in placement:
+                row.append(f"= padding {placement['same_program_as']}")
+                continue
             median, fastest, mark = placement_scan.summarize(placement["samples"][name], cell_key)
             if median is None:
                 row.append("invalid")
@@ -773,6 +794,12 @@ def main(argv=None):
                            f"({benchlib.format_number(fastest)})")
                 cells[name].append((placement["pad"], median, fastest))
         print("| " + " | ".join(row) + " |")
+    if repeated and not columns:
+        # Nothing was measured (--no-run): the rows have no cell to say it in.
+        print()
+        print("The same program: " + "; ".join(
+            f"padding {pad} = padding {earlier}" for pad, earlier in sorted(repeated.items()))
+            + "  ")
     print()
     for name in columns:
         if not cells[name]:

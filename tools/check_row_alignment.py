@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
 """The products by a factor of ten limbs start on a 512-byte boundary, and no link can give
-the two loads of their loop addresses that share a record of the processor.
+the two loads of their loop addresses that differ in bit 8 and bit 9 and in no other bit.
 
     tools/check_row_alignment.py --nm NM --objdump OBJDUMP [--run] [--every-product]
-        [--copies N] [--must-fail] PROGRAM
+        [--known-pair PRODUCT]... [--copies N] [--must-fail] PROGRAM
 
 src/integer_stage.h promises the first (mul_out_of_line<5, 10> and <10, 10>,
-clang on arm64) and says why: on the Apple M4 two loads share what the
-processor has learnt about waiting for earlier stores if their addresses
-differ in bit 8 and in bit 9 and in no other bit, and a loop that has such a
-pair runs its iterations one after the other where it could overlap them
-(docs/benchmarking.md, "Link placement"). This script reads a linked
-program that contains the library and checks, for every copy of the
-library's source in it:
+clang on arm64) and says why. On the Apple M4 the loop of such a product ran
+its iterations one after the other, where it could overlap them, at some
+placements of the function, and every such placement was one at which two
+loads of the loop had addresses that differ in bit 8 and in bit 9 and in no
+other bit (docs/benchmarking.md, "Two loads 256 bytes apart"). That relation
+of two addresses was necessary in every program that was measured. It is
+not sufficient: with it, a row of ten limbs took from nothing to 11 cycles
+longer, depending on which store the second load reads and on what stands
+in front of the first load, and what the processor does there is not known.
+So what this script finds is a place to measure, never a measurement. It
+reads a linked program that contains the library and checks, for every copy
+of the library's source in it:
 
   1. the two products start on a multiple of 512 bytes;
   2. no loop of the two products has two loads that some link of the
@@ -31,20 +36,29 @@ It lists such pairs in every other multi-limb product as well
 fails the check only with --every-product, which the test gives on macOS:
 that is where the processor in question is, and where a function that has
 such a pair can be measured (tools/placement_functions.py --only). The
-script cannot know whether a pair costs anything: it does only if the
-second load waits for a store that comes late, which the instructions do
-not say. So a pair in a product that the source does not align means
-"measure that function", not "that function is slow".
+script cannot know whether a pair costs anything (see above), so a pair in
+a product that the source does not align means "measure that function", not
+"that function is slow". Until it is measured, and afterwards if it costs
+nothing, the product is named with --known-pair: its pairs are then listed
+and do not fail the check. A product that is named and has no such pair
+fails it, so that the name goes when the pair is gone.
 
 A "loop" is what lies between a branch and its target when the target is
 at a lower address in the same function and nothing in between ends the
 straight line (a return, an unconditional branch): a compiler also branches
-back to a block that several paths share, which is no loop.
+back to a block that several paths share, which is no loop. A loop with an
+unconditional branch inside is therefore not read as one (none of the
+products has one with the compilers of the test legs).
 
 --run            run the program first; it must exit with status 0 (a program
                  that does not run is not read as one that does)
---every-product  a pair that a link can make share a record fails the check
-                 in every multi-limb product, not only in the two
+--every-product  a pair whose addresses a link can make differ in bit 8 and
+                 bit 9 only fails the check in every multi-limb product, not
+                 only in the two
+--known-pair P   with --every-product: such a pair in the product P (as the
+                 script prints it, e.g. 'mul_out_of_line<6, 9>') is listed
+                 and does not fail the check; P must have one, and must not
+                 be one of the two products the source aligns (repeatable)
 --copies N       the program must contain N copies of each of the two
                  products (default 1: one build of the library)
 --must-fail      for a negative control, a build without the alignment:
@@ -71,7 +85,8 @@ LOAD = re.compile(r"ld(r|p|ur|rs?[bhw]|urs?[bhw]|psw|np|xr|ar|axr|xp|axp)$")
 BRANCH = re.compile(r"(b|b\.\w+|cbz|cbnz|tbz|tbnz)$")
 # ... and those behind which the next instruction is not executed next.
 END_OF_LINE = re.compile(r"(b|br|ret|braa|brab|braaz|brabz|retaa|retab|udf|brk)$")
-# Two loads can share a record only at these distances (see above).
+# Two addresses can differ in exactly the bits 8 and 9 only at these distances
+# (see above).
 COLLIDING_DISTANCES = (256, 768)
 
 
@@ -166,8 +181,8 @@ def colliding_pairs(instructions, entry, end):
 
 
 def pair_is_safe(entry, first, second):
-    """Whether no link can make the loads at `first` and `second` share a record, given that
-    the function starts at `entry` in this one."""
+    """Whether no link can give the loads at `first` and `second` addresses that differ in bit
+    8 and bit 9 and in no other bit, given that the function starts at `entry` in this one."""
     if entry % ALIGNMENT:
         return False
     behind_boundary = (first - entry) % ALIGNMENT
@@ -176,18 +191,22 @@ def pair_is_safe(entry, first, second):
     return behind_boundary >= 256
 
 
-def check(functions, disassemble, copies=1, out=print, every_product=False):
+def check(functions, disassemble, copies=1, out=print, every_product=False, known_pairs=()):
     """The verdict on the products among `functions`: {address: [reasons it is refused]} for
     the copies of the two products the source aligns, whether the whole check passed, and
     {address: whether that copy has a pair of loads 256 or 768 bytes apart in a loop}.
 
     `disassemble(start, end)` returns the disassembly of that range (`end`
     is None for the last function of the program: up to the end of the code).
-    With `every_product`, a pair that a link can make share a record fails
-    the check in the other multi-limb products too; without it, it is listed.
+    With `every_product`, a pair whose addresses a link can make differ in
+    bit 8 and bit 9 only fails the check in the other multi-limb products
+    too, unless the product is one of `known_pairs` (names as this function
+    prints them); without it, it is listed. A name of `known_pairs` whose
+    product has no such pair fails the check.
     """
     found = products(functions)
     refused, passed, with_pairs = {}, True, {}
+    unsafe_in = set()  # the products, by name, that have a pair which a link decides
     for limbs in ALIGNED_PRODUCTS:
         name = f"mul_out_of_line<{limbs[0]}, {limbs[1]}>"
         count = sum(1 for _, _, _, product in found if product == name)
@@ -214,9 +233,15 @@ def check(functions, disassemble, copies=1, out=print, every_product=False):
                     f"closes are {second - first} bytes apart, and {where}")
             if pair_is_safe(entry, first, second):
                 notes.append(text + ": in no link do they differ in bit 8 and bit 9 only")
-            elif promised or every_product:
+                continue
+            unsafe_in.add(name)
+            if promised or (every_product and name not in known_pairs):
                 reasons.append(text + ": a link can put them where they differ in bit 8 and "
                                "bit 9 only")
+            elif every_product:
+                notes.append(text + ": a link can put them where they differ in bit 8 and bit 9 "
+                             "only. A KNOWN PAIR (--known-pair): whoever named the product says "
+                             "what was measured, or where the measurement is tracked")
             else:
                 notes.append(text + ": a link can put them where they differ in bit 8 and bit 9 "
                              "only. NOT CHECKED in this product (--every-product): to be measured "
@@ -232,6 +257,12 @@ def check(functions, disassemble, copies=1, out=print, every_product=False):
             refused[entry] = reasons
             with_pairs[entry] = bool(pairs)
         if reasons:
+            passed = False
+    if every_product:
+        for name in sorted(set(known_pairs) - unsafe_in):
+            out(f"FAILED: --known-pair names {name}, and no loop of that product has two loads "
+                "whose addresses a link can make differ in bit 8 and bit 9 only (or the program "
+                "has no such product): the name is to be removed where the check is called")
             passed = False
     return refused, passed, with_pairs
 
@@ -257,9 +288,17 @@ def main(argv=None):
     parser.add_argument("--objdump", required=True)
     parser.add_argument("--run", action="store_true")
     parser.add_argument("--every-product", action="store_true")
+    parser.add_argument("--known-pair", action="append", default=[], metavar="PRODUCT")
     parser.add_argument("--copies", type=int, default=1)
     parser.add_argument("--must-fail", action="store_true")
     options = parser.parse_args(argv)
+    aligned = [f"mul_out_of_line<{n}, {m}>" for n, m in ALIGNED_PRODUCTS]
+    if options.known_pair and (not options.every_product or options.must_fail):
+        parser.error("--known-pair goes with --every-product, and not with --must-fail")
+    for name in options.known_pair:
+        if name in aligned:
+            parser.error(f"--known-pair: {name} is one of the two products the source aligns; "
+                         "a pair there that a link decides is what the check is for")
 
     def disassemble(start, end):
         stop = [] if end is None else [f"--stop-address={end:#x}"]
@@ -272,7 +311,8 @@ def main(argv=None):
         functions = parse_functions(run([options.nm, "-n", options.program]))
         print(f"the multi-limb products of {options.program}:")
         refused, passed, with_pairs = check(functions, disassemble, options.copies,
-                                            every_product=options.every_product)
+                                            every_product=options.every_product,
+                                            known_pairs=options.known_pair)
     except CheckError as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 2
@@ -291,9 +331,11 @@ def main(argv=None):
         return 1
     scope = ("no loop of a multi-limb product" if options.every_product
              else "no loop of the two")
+    known = ("" if not options.known_pair else
+             " (but for the known pairs of " + ", ".join(options.known_pair) + ")")
     print(f"OK: the {len(refused)} functions that are one of the two products start on a "
-          f"{ALIGNMENT}-byte boundary, and {scope} has two loads that a link can make share a "
-          "record")
+          f"{ALIGNMENT}-byte boundary, and {scope} has two loads whose addresses a link can make "
+          f"differ in bit 8 and bit 9 only{known}")
     return 0
 
 

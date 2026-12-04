@@ -546,11 +546,11 @@ endif()
 # --- The two products by a factor of ten limbs start on a 512-byte boundary
 # (src/integer_stage.h, mul_out_of_line<5, 10> and <10, 10>; clang on arm64),
 # and no link can give the two loads of their loop addresses that differ in
-# bit 8 and bit 9 and in no other bit: on the Apple M4 the first then waits
-# for the store the second waits for (docs/benchmarking.md, "Link
-# placement"). tools/check_row_alignment.py reads the symbols and the
-# disassembly of a program that contains one build of the library and nothing
-# else of the project.
+# bit 8 and bit 9 and in no other bit: on the Apple M4 the row was slow at
+# such addresses and at no others (docs/benchmarking.md, "Link placement").
+# tools/check_row_alignment.py reads the symbols and the disassembly of a
+# program that contains one build of the library and nothing else of the
+# project.
 #   library.row_alignment           the shipped library. On macOS, where that
 #                                   processor is and such a function can be
 #                                   measured, a pair of that kind fails the
@@ -563,29 +563,92 @@ endif()
 #                                   products;
 #   library.row_alignment_tool      the script on made-up symbol tables and
 #                                   disassemblies, every leg, no compiler.
-# The first two exist where the source aligns, clang on arm64, without a
-# sanitizer (which may put data of its own in front of a function), and they
-# need Python, nm and an objdump.
+# The first two are registered in every build and report themselves as
+# skipped, with the reason, where they cannot run: where the source does not
+# align (another compiler than clang, another target than arm64), in a
+# sanitizer build (other code, and a sanitizer may put data of its own in
+# front of a function), and where Python, nm or an objdump is missing. In a
+# coverage tree (SHEWCHUK_COVERAGE, coverage/CMakeLists.txt) the counters
+# change the code of the shipped library's products (other loads, at other
+# distances: LLVM 22 for arm64 macOS then has such pairs in four products),
+# so the check of the shipped library is skipped there too; the control is
+# not instrumented and runs. (The option is declared in a file that is read
+# after this one; given on the command line it is in the cache by now.)
 find_package(Python3 COMPONENTS Interpreter)
 if(Python3_FOUND)
   add_test(NAME library.row_alignment_tool COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/test_check_row_alignment.py")
   set_tests_properties(library.row_alignment_tool PROPERTIES TIMEOUT 120)
 endif()
-if(Python3_FOUND AND CMAKE_NM AND CMAKE_OBJDUMP AND NOT MSVC AND NOT SHEWCHUK_SANITIZE
-    AND CMAKE_CXX_COMPILER_ID MATCHES "Clang"
-    AND target_arch MATCHES "^(aarch64|arm64|ARM64)$")
+
+# Why neither test can run in this build, and why the first cannot: empty
+# where they can. (No semicolon in a reason: it is one argument of a command.)
+set(row_alignment_skipped "")
+set(row_alignment_shipped_skipped "")
+if(NOT CMAKE_CXX_COMPILER_ID MATCHES "Clang"
+    OR NOT target_arch MATCHES "^(aarch64|arm64|ARM64)$")
+  set(row_alignment_skipped "the source aligns the two products with clang on arm64 only, \
+and this build is ${CMAKE_CXX_COMPILER_ID} for ${target_arch}")
+elseif(MSVC)
+  set(row_alignment_skipped "clang-cl: the source aligns the two products, and the check has \
+never read this toolchain's symbol tables and disassembly")
+elseif(SHEWCHUK_SANITIZE)
+  set(row_alignment_skipped "a sanitizer build (${SHEWCHUK_SANITIZE}): its code is not the \
+library's, and a sanitizer may put data of its own in front of a function")
+elseif(NOT Python3_FOUND)
+  set(row_alignment_skipped "the source aligns the two products in this build, and no Python 3 \
+was found to run tools/check_row_alignment.py")
+elseif(NOT CMAKE_NM)
+  set(row_alignment_skipped "the source aligns the two products in this build, and no nm was \
+found to read their addresses")
+elseif(NOT CMAKE_OBJDUMP)
+  set(row_alignment_skipped "the source aligns the two products in this build, and no objdump \
+was found to read their loads")
+elseif(SHEWCHUK_COVERAGE)
+  set(row_alignment_shipped_skipped "a coverage tree: the counters change the code of the \
+shipped library's products, so their loads are not those of the library that ships")
+endif()
+if(NOT row_alignment_shipped_skipped)
+  set(row_alignment_shipped_skipped "${row_alignment_skipped}")
+endif()
+
+# Products of the shipped library, other than the two, in which this build's
+# compiler is known to put two loads of a loop 256 or 768 bytes apart where a
+# link can make their addresses differ in bit 8 and bit 9 only: such a pair
+# fails library.row_alignment on macOS until its product is named here (the
+# script's name for it, e.g. "mul_out_of_line<6, 9>"), each with the issue
+# that tracks its measurement or with the measurement that showed what the
+# pair costs (docs/benchmarking.md, "When library.row_alignment fails"). A
+# name whose product has no such pair fails the test as well: the entry goes.
+# None is known.
+set(row_alignment_known_pairs "")
+
+if(row_alignment_shipped_skipped)
+  message(STATUS "library.row_alignment will be skipped: ${row_alignment_shipped_skipped}")
+  add_test(NAME library.row_alignment
+    COMMAND "${CMAKE_COMMAND}" -E echo "SKIPPED: ${row_alignment_shipped_skipped}")
+  set_tests_properties(library.row_alignment PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
+else()
   add_executable(row_alignment_program row_alignment_program.c)
   target_link_libraries(row_alignment_program PRIVATE shewchuk_predicates)
   set(row_alignment_scope "")
   if(APPLE)
     set(row_alignment_scope --every-product)
+    foreach(row_alignment_known_pair IN LISTS row_alignment_known_pairs)
+      list(APPEND row_alignment_scope "--known-pair=${row_alignment_known_pair}")
+    endforeach()
   endif()
   shewchuk_add_test(library.row_alignment "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/check_row_alignment.py" "--nm=${CMAKE_NM}"
     "--objdump=${CMAKE_OBJDUMP}" --run ${row_alignment_scope}
     "$<TARGET_FILE:row_alignment_program>")
-
+endif()
+if(row_alignment_skipped)
+  add_test(NAME negative_control.row_alignment
+    COMMAND "${CMAKE_COMMAND}" -E echo "SKIPPED: ${row_alignment_skipped}")
+  set_tests_properties(negative_control.row_alignment PROPERTIES
+    SKIP_REGULAR_EXPRESSION "SKIPPED:")
+else()
   shewchuk_add_library_variant(shewchuk_predicates_unaligned_products shewchuk_unaligned_
     SHEWCHUK_INTEGER_STAGE_UNALIGNED_PRODUCTS)
   add_executable(row_alignment_control row_alignment_program.c)

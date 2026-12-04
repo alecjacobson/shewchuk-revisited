@@ -9,6 +9,8 @@ as on macOS, and GNU's), and their verdicts are known by construction. This
 is the negative control of the script that needs no compiler; the one that
 has a compiler is negative_control.row_alignment.
 """
+import contextlib
+import io
 import unittest
 
 import check_row_alignment as check
@@ -127,7 +129,7 @@ class Pairs(unittest.TestCase):
 
 
 class Verdicts(unittest.TestCase):
-    def verdict(self, layout, copies=1, every_product=False):
+    def verdict(self, layout, copies=1, every_product=False, known_pairs=()):
         """`layout` = {entry: (symbol, loads, branch)}; returns (refused, passed, text)."""
         functions = check.parse_functions(symbols({entry: symbol
                                                    for entry, (symbol, _, _) in layout.items()}))
@@ -138,7 +140,7 @@ class Verdicts(unittest.TestCase):
             return row(start, set(loads), branch, 0x38)
 
         refused, passed, self.with_pairs = check.check(functions, disassemble, copies,
-                                                       printed.append, every_product)
+                                                       printed.append, every_product, known_pairs)
         return refused, passed, "\n".join(printed)
 
     def aligned(self, first=0x100056400, second=0x10005de00):
@@ -197,6 +199,63 @@ class Verdicts(unittest.TestCase):
         self.assertIn("mul_out_of_line<8, 8>        ...004    4 bytes behind", text)
         self.assertIn("the function is not on a 512-byte boundary: a link can put them", text)
         self.assertNotIn("NOT CHECKED", text)
+
+    def test_a_known_pair_is_listed_and_does_not_fail(self):
+        # The product was named where the check is called: measured, or
+        # waiting to be. Its pair is shown, and the check passes.
+        layout = self.aligned()
+        layout[0x100060004] = (product(8, 8), [0x40, 0x140], 0x170)
+        refused, passed, text = self.verdict(layout, every_product=True,
+                                             known_pairs=["mul_out_of_line<8, 8>"])
+        self.assertTrue(passed, text)
+        self.assertIn("A KNOWN PAIR (--known-pair)", text)
+        self.assertIn("+0x40 (`ldr x6, [x1, x10, lsl #3]`) and +0x140", text)
+        self.assertNotIn("REFUSED", text)
+        # Another product's pair still fails.
+        layout[0x100070008] = (product(6, 9), [0x40, 0x140], 0x170)
+        refused, passed, text = self.verdict(layout, every_product=True,
+                                             known_pairs=["mul_out_of_line<8, 8>"])
+        self.assertFalse(passed)
+        self.assertIn("mul_out_of_line<6, 9>        ...008    8 bytes behind", text)
+
+    def test_a_known_pair_that_is_gone_fails(self):
+        # The name outlived the pair (another compiler, or the product was
+        # aligned): it has to go, or it would excuse the next pair unseen.
+        refused, passed, text = self.verdict(self.aligned(), every_product=True,
+                                             known_pairs=["mul_out_of_line<8, 8>"])
+        self.assertFalse(passed)
+        self.assertIn("FAILED: --known-pair names mul_out_of_line<8, 8>", text)
+        # ... also when the program has no such product at all.
+        refused, passed, text = self.verdict(self.aligned(), every_product=True,
+                                             known_pairs=["mul_out_of_line<7, 7>"])
+        self.assertFalse(passed)
+        self.assertIn("FAILED: --known-pair names mul_out_of_line<7, 7>", text)
+        # A pair that no link can make differ in bit 8 and bit 9 only is not
+        # one to name either: the 512-byte block of an aligned function.
+        layout = self.aligned()
+        layout[0x100060000] = (product(6, 9), [0x38, 0x138], 0x160)
+        refused, passed, text = self.verdict(layout, every_product=True,
+                                             known_pairs=["mul_out_of_line<6, 9>"])
+        self.assertFalse(passed)
+        self.assertIn("FAILED: --known-pair names mul_out_of_line<6, 9>", text)
+
+    def test_a_known_pair_does_not_excuse_the_two_products(self):
+        # Named or not, a product the source aligns is refused for its pair.
+        refused, passed, text = self.verdict(self.aligned(first=0x100056120), every_product=True,
+                                             known_pairs=["mul_out_of_line<5, 10>"])
+        self.assertFalse(passed)
+        self.assertEqual(len(refused[0x100056120]), 2, text)
+        # ... and the command line does not take the name, nor a known pair
+        # without --every-product or for a negative control.
+        base = ["--nm", "nm", "--objdump", "objdump", "a.out"]
+        other = ["--known-pair", "mul_out_of_line<8, 8>"]
+        for options in (["--every-product", "--known-pair", "mul_out_of_line<5, 10>"],
+                        ["--every-product", "--known-pair", "mul_out_of_line<10, 10>"],
+                        other, ["--every-product", "--must-fail"] + other):
+            with self.assertRaises(SystemExit) as refusal:
+                with contextlib.redirect_stderr(io.StringIO()):
+                    check.main(options + base)
+            self.assertEqual(refusal.exception.code, 2, options)
 
     def test_a_program_without_the_products_checks_nothing_and_fails(self):
         layout = {0x100060004: (product(8, 8), [0x30, 0xe4], 0x124)}

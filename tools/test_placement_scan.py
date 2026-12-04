@@ -158,6 +158,75 @@ class Moved(unittest.TestCase):
             self.check(placement(0, 1000, 9000), placement(8192, 1000, 9200))
 
 
+NM = """\
+0000000100003f00 T _main
+0000000100004000 T _shewchuk_placement_padding
+{end:016x} T _shewchuk_placement_padding_end
+{entry:016x} T _shewchuk_orient2d
+{inner:016x} t __ZN12_GLOBAL__N_113orient2dadaptEPKdS1_S1_d
+{behind:016x} T _shewchuk_ref_orient2d
+0000000100200000 D _some_data
+                 U _memset
+"""
+
+
+def listing(pad, entry, loop=0x100003f40, behind=None):
+    """What `nm` prints for a placement: the padding of `pad` bytes at 0x100004000, the
+    library's entry at `entry`, the timed loop at `loop`, the code behind the library."""
+    text = NM.format(end=0x100004000 + pad, entry=entry, inner=entry + 0xac,
+                     behind=entry + 0x30000 if behind is None else behind)
+    return text + f"{loop:016x} t __ZL10timed_loopv\n"
+
+
+class SamePrograms(unittest.TestCase):
+    """Two paddings that give the same program are one placement."""
+
+    def placements(self, *listings):
+        return [{"pad": pad, "layout": placement_scan.code_layout(text),
+                 "addresses": placement_scan.symbol_addresses(text, "a.out", ["shewchuk_orient2d"])}
+                for pad, text in listings]
+
+    def test_the_layout_is_every_symbol_of_the_code_but_the_end_of_the_padding(self):
+        layout = placement_scan.code_layout(listing(64, 0x100004200))
+        self.assertEqual([symbol for _, symbol in layout], [
+            "_main", "__ZL10timed_loopv", "_shewchuk_placement_padding", "_shewchuk_orient2d",
+            "__ZN12_GLOBAL__N_113orient2dadaptEPKdS1_S1_d", "_shewchuk_ref_orient2d"])
+        self.assertEqual(layout[3], (0x100004200, "_shewchuk_orient2d"))
+
+    def test_paddings_that_fit_into_the_gap_give_the_same_program(self):
+        # A library that is aligned to 512 bytes, with 448 bytes between the
+        # padding and the library: paddings of 0 to 448 bytes move nothing,
+        # 512 to 960 move it by 512.
+        scan = self.placements(
+            *[(pad, listing(pad, 0x100004200 if pad <= 448 else 0x100004400))
+              for pad in range(0, 1024, 64)])
+        repeated = placement_scan.repeated_placements(scan)
+        self.assertEqual(repeated, {**{pad: 0 for pad in range(64, 512, 64)},
+                                    **{pad: 512 for pad in range(576, 1024, 64)}})
+        note = placement_scan.repeated_note(
+            scan, repeated, lambda placement: placement["addresses"]["shewchuk_orient2d"])
+        self.assertIn("NOTE: 2 placements, not 16: 14 of the 16 paddings give a program that "
+                      "an earlier padding", note)
+        self.assertIn("The code moved in steps of 512 bytes.", note)
+
+    def test_placements_that_differ_are_not_the_same_program(self):
+        scan = self.placements(*[(pad, listing(pad, 0x100004200 + pad)) for pad in (0, 64, 128)])
+        repeated = placement_scan.repeated_placements(scan)
+        self.assertEqual(repeated, {})
+        self.assertEqual(placement_scan.repeated_note(scan, repeated, lambda placement: 0), "")
+
+    def test_a_library_at_the_same_address_is_not_enough(self):
+        # --where all: the harness moves with every padding, the aligned
+        # library only in steps of its alignment. Another program.
+        scan = self.placements((0, listing(0, 0x100004200)),
+                               (64, listing(64, 0x100004200, loop=0x100003f80)))
+        self.assertEqual(placement_scan.repeated_placements(scan), {})
+        # ... and so is code behind the library that lies somewhere else.
+        scan = self.placements((0, listing(0, 0x100004200)),
+                               (64, listing(64, 0x100004200, behind=0x100034240)))
+        self.assertEqual(placement_scan.repeated_placements(scan), {})
+
+
 class Cells(unittest.TestCase):
     """What the table makes of the rounds of one placement and workload."""
 
@@ -331,11 +400,35 @@ class Smoke(unittest.TestCase):
         self.assertFalse(os.path.exists(placements_dir),
                          "--discard-binaries left files in the work directory")
 
+    def test_a_padding_that_moves_nothing_is_not_a_second_placement(self):
+        """Four bytes of padding either move the library or fit into the gap in front of it
+        (an aligned library: 64 bytes with GCC, 512 with clang on arm64). The tool must say
+        which: a placement that is the program of padding 0 is named as that and not run."""
+        os.makedirs(self.work_dir, exist_ok=True)
+        self.PADS = [0, 4]
+        status, output, result = self.scan("--discard-binaries")
+        self.assertEqual(status, 0, "the scan failed")
+        first, second = result["placements"]
+        moved = (second["addresses"]["shewchuk_orient2d"]
+                 != first["addresses"]["shewchuk_orient2d"])
+        print("4 bytes of padding", "moved the library" if moved else "moved nothing")
+        if moved:
+            self.assertNotIn("same_program_as", second)
+            self.assertTrue(second["samples"], "the second placement was not run")
+            self.assertNotIn("NOTE:", output)
+        else:
+            self.assertEqual(second.get("same_program_as"), 0,
+                             "two paddings gave the library the same address, and the tool "
+                             "did not say that they are one placement")
+            self.assertNotIn("samples", second, "the same program was run as a second placement")
+            self.assertIn("NOTE: 1 placement, not 2: 1 of the 2 paddings", output)
+            self.assertRegex(output, r"(?m)^\| 4 \| .*= padding 0 \|$")
+
 
 def load_tests(loader, standard_tests, pattern):
     """Without --smoke: everything but the smoke test, which needs a build."""
     suite = unittest.TestSuite()
-    for case in (Pads, LinkCommand, Moved, Cells, Files):
+    for case in (Pads, LinkCommand, Moved, SamePrograms, Cells, Files):
         suite.addTests(loader.loadTestsFromTestCase(case))
     return suite
 

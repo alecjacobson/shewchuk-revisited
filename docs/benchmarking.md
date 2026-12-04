@@ -27,7 +27,7 @@ build/bench/bench_predicates --out result.json   # one pass, about 6 s, prints a
 build/bench/bench_predicates --list              # implementations, predicates, workloads
 tools/bench_suite.py --build-dir build --runs 10 # repeat in fresh processes, report the noise
 tools/compare_revs.py main my-branch --target 'orient2d/*'   # A/B two revisions
-tools/placement_scan.py --build-dir build --pred all         # the same code at 64 link addresses
+tools/placement_scan.py --build-dir build --pred all         # the same code at other link addresses
 tools/placement_functions.py --build-dir build --only 'mul_out_of_line<5, 10>'   # one function moved
 ```
 
@@ -671,7 +671,8 @@ front of the library's code (or in front of everything), and runs every
 placement in fresh processes. Nothing is compiled again.
 
 ```sh
-# 64 placements of the library, one 4 KiB period in steps of a 64-byte line
+# the library at every place a link can give it in one 4 KiB period: 64 with
+# GCC (steps of a 64-byte line), 8 with clang on arm64 (steps of 512 bytes)
 tools/placement_scan.py --build-dir build --pred all
 # the harness and the library together, in steps of one instruction
 tools/placement_scan.py --build-dir build --where all --pads 0:64:4
@@ -683,6 +684,22 @@ Every placement is one more copy of `bench_predicates`, about 1 MB, in
 above). The copies stay there, because `tools/compare_revs.py --binary-a`
 can then measure one placement against another build;
 `--discard-binaries` deletes them when the scan is done.
+
+A padding moves the code behind it only in steps of that code's alignment:
+the linker rounds the address up. The library is aligned to 64 bytes with
+GCC and to 512 with clang on arm64 ([below](#what-the-library-does)), so
+with clang on arm64 the 64 paddings of the first command are 8 placements:
+a padding of 64 bytes moves the library by 512 bytes or, where it fits into
+the gap in front of it, not at all (Apple clang 21, `--pads 0:1024:64`: the
+entry of `orient3d` at offset 3408 in its page for the paddings 0 to 384,
+at 3920 for 448 to 896, at 336 for 960). The tool compares where every
+symbol of the code lies. A padding that gives the program of an earlier one
+is not measured again; its row reads `= padding N`, and a note above the
+table says how many placements the scan has. `--pads 0:4096:512` asks for
+the eight directly. To move code in smaller steps than its alignment, move
+a part of it relative to the rest: `tools/placement_functions.py`
+([Two loads 256 bytes apart](#two-loads-256-bytes-apart)), which says the
+same when two of its paddings give one program.
 
 ### What was found
 
@@ -835,20 +852,12 @@ tools/placement_functions.py --build-dir build --only 'mul_out_of_line<5, 10>' \
 - **It takes both loads, 256 bytes apart.** With one `nop` between them (260
   bytes) the row takes 51.90 to 51.99 at all sixteen placements; with a
   branch to the next instruction in its place, 51.90 to 52.01.
-- **The model.** For a load, the processor keeps what it has learnt about
-  waiting for an earlier store under a hash of the load's address, and in
-  that hash bit 8 and bit 9 of the address count only together (their
-  exclusive or). Two loads whose addresses differ in bit 8 and in bit 9 and
-  in no other bit therefore share one record. The load of the top limb has
-  to wait for the last store of the row before it. Where the load of `a[i]`
-  shares its record, it waits for that store as well, and since every
-  multiplication of a row needs `a[i]`, the row starts only when the row
-  before it has finished: the rows, which otherwise overlap, run one after
-  the other. This is a model: it predicts every placement measured here, and
-  which part of the processor does it was not examined (no counter of the
-  processor was read).
-- **What the model predicts, and what was measured.** "First load" is the
-  load of `a[i]`; a placement is called slow if the row reads 56 or more.
+- **The rule of the two addresses.** The row is slow only where the
+  addresses of the two loads differ in bit 8 and in bit 9 and in no other
+  bit. 256 bytes further on, bits 8 and 9 both change and no higher bit
+  does if they were 01; 768 bytes further on, if they were 00; 512 or 1024
+  bytes further on bit 8 stays. "First load" is the load of `a[i]`; a
+  placement is called slow if the row reads 56 or more.
 
   | the two loads | the function alone, moved over | placements | slow | cycles per call |
   |---|---|--:|--:|---|
@@ -857,12 +866,71 @@ tools/placement_functions.py --build-dir build --only 'mul_out_of_line<5, 10>' \
   | 512 (a branch over 63 `nop`s between them) | 2 KiB in steps of 128 | 16 | 0 | 51.93 to 52.07 |
   | 768 (a branch over 127) | 1 KiB in steps of 64 | 16 | 4, all with the first load 0 to 255 bytes behind a multiple of 1024 | 51.92 to 52.15; 57.22 to 57.45 |
   | 1024 (a branch over 191) | 4 KiB in steps of 256 | 16 | 0 | 51.92 to 52.13 |
+  | 1280 (a branch over 255) | 2 KiB in steps of 128 | 16 | 0; at two of them the addresses differ in the bits 8, 9 and 10 and in no other | 51.94 to 52.06 |
+  | 2304 (a branch over 511) | 4 KiB in steps of 256 | 16 | 0; at two, in the bits 8, 9 and 11 and in no other | 51.92 to 52.18 |
+  | 4352 (a branch over 1023) | 4 KiB in steps of 256 | 16 | 0; at three, in the bits 8, 9 and 12 and in no other | 51.93 to 52.01 |
 
-  256 bytes further on, bits 8 and 9 both change and no higher bit does if
-  they were 01; 768 bytes further on, if they were 00; 512 or 1024 bytes
-  further on bit 8 stays. In the hash, then, bit 10 is not paired with bit
-  11 as bit 8 is with bit 9 (1024 bytes apart would be slow for a quarter of
-  the placements), and nothing is known about bits above 11.
+  So bit 10 is not paired with bit 11 as bit 8 is with bit 9 (1024 bytes
+  apart would be slow for a quarter of the placements), and one more bit
+  that differs, 10, 11 or 12, is enough for the row to be fast: each of
+  them counts by itself, which is why 256 and 768 bytes are the only two
+  distances to look for. (The last three rows were measured first by the
+  review of this section, at 10, 16 and 16 placements: 51.90 to 52.02.) In
+  every program measured for this section, by its review (133 programs,
+  the addresses of the loads read from the disassembly of each) and after
+  it (128, read the same way): the function as it is; with `nop`s and
+  branches in it; the two loads at these eight distances; each other load
+  of the row as the second one; the same pair made in another product; no
+  placement was slow at which no two loads of the loop had addresses that
+  differ in exactly the bits 8 and 9. The alignment relies on that and on
+  nothing else.
+- **The rule is necessary, not sufficient, and what the processor does is
+  not known.** The first version of this section explained the rule by a
+  model: the processor keeps what it has learnt about a load waiting for an
+  earlier store under a hash of the load's address, in which bit 8 and bit
+  9 count only together; two such loads share one record; so the load of
+  `a[i]` waits for the store that the load of the top limb has to wait
+  for, and a row starts only when the row before it has finished. That
+  describes the row as the compiler writes it. It is not what the
+  processor does: a review derived what the model says about rows that the
+  compiler does not write, and two of the predictions failed. Made again
+  for this page with `--insert` (Apple clang, the library of the revision
+  before the alignment, the function alone at 16 placements 64 bytes apart,
+  three processes per placement, load average 4 to 5; in every program the
+  addresses of the two loads were read from the disassembly, and at four of
+  the sixteen placements they differ in bits 8 and 9 only):
+
+  | the row | at those 4 placements | at the other 12 | lost per call |
+  |---|--:|--:|--:|
+  | as the compiler writes it | 56.41 to 56.52 | 51.95 to 52.00 | 4.5 |
+  | one taken branch, to the next instruction, as the first instruction of the loop, in front of the load of `a[i]` | 56.95 to 57.02 | 51.92 to 51.99 | 5.0 |
+  | two `nop`s in that place | 55.99 to 56.05 | 51.94 to 52.03 | 4.0 |
+  | two such branches in that place | 51.95 to 52.00 | 51.92 to 52.04 | 0.0 |
+  | the load of `a[i]` executed out of line, 256 bytes *behind* the load of the top limb (the row branches to it and back: the order of execution is what it was, and the two addresses are swapped) | 52.38 to 52.43 | 51.95 to 52.01 | 0.4 |
+
+  The model says "slow" for all five rows. The review, with programs of its
+  own, read 51.92 to 52.04 and 52.38 to 52.44 for the last two, and
+  measured two more that were not made again: one `nop` at the head of the
+  loop, 57.0 to 57.1 at the four placements, and the load of `a[i]` out of
+  line 256 bytes *in front of* the other load, with the same three taken
+  branches per row as the last row of the table, 55.30 to 55.35. With the
+  same relation of the two addresses, then, a call lost 5.0, 4.5, 4.0,
+  3.3, 0.4 or 0.0 cycles: what stands in front of the first load matters,
+  and so does which of the two loads has the lower address. A record that
+  two loads share because of their addresses alone explains neither. What
+  does was not found (whether the branches taken on the way to a load are
+  part of what the processor keeps for it would be the first thing to
+  try); no counter of the processor was read.
+- **The addresses of code, not of data.** The buffers and the stack are
+  where they were at every placement of the function. The review moved
+  them instead: with the stack 16, 64, 256, 512, 1024, 2048 and 4096 bytes
+  lower (a longer environment; a small program confirmed that the stack
+  moves by exactly that), a fast placement read 51.93 to 52.06 and a slow
+  one 56.44 to 56.55 at all eight. (The classic aliasing of a load with an
+  earlier store 4 KiB away compares the addresses of data.) In
+  [latency mode](#latency-mode) the difference stays: 76.2 and 76.3 at two
+  fast placements, 81.2 at two slow ones. Both are the review's
+  measurements and were not made again.
 - **The other load must be one that reads what the row before stored
   last.** A row stores its eleven limbs with six stores. In the same
   function, each of the other loads of the row put 256 bytes behind the
@@ -875,8 +943,9 @@ tools/placement_functions.py --build-dir build --only 'mul_out_of_line<5, 10>' \
   The first stores of a row have their data long before the next row asks
   for it; the last one gets its data at the end of the carry chain, late
   enough for a load to be caught reading too early. (Processors commonly
-  make such a record when that happens; that this one does was inferred
-  from these placements, not observed.)
+  keep a record of a load that was caught so. Whether this one does, and
+  what else besides the load's address the record goes by, these
+  placements do not say: see above.)
 - **The same in another loop.** The 8 x 8 product of `incircle` (tier 4,
   13% of the calls of `incircle/wide_exponents`, three per call) has a row
   of 62 instructions and no two loads 256 bytes apart: 144.1 to 144.8 at
@@ -913,14 +982,20 @@ tools/placement_functions.py --build-dir build --only 'mul_out_of_line<5, 10>' \
   52.41 to 52.57 at sixteen placements. The portable build of the integer
   stage (test only) has such a pair in the row of its 6 x 9 product, with a
   second load that reads two limbs from the middle of the row before, and
-  as the model has it nothing is to be seen: `insphere/wide_exponents`
+  as with such a load in the row of ten limbs nothing is to be seen:
+  `insphere/wide_exponents`
   with that build takes 207.4 to 209.8 cycles at sixteen placements of the
   whole program, without a block of four.
-- **What is not known.** Which part of the processor it is. What the hash
-  does with the bits above 11, and so whether two loads further apart than a
-  loop is long can share a record. Whether a load can also be made to wait
-  by a load that is not in the same loop: every pair here was. Other
-  processors: only the M4 was measured.
+- **What is not known.** What the processor does: which part of it this
+  is, and why two taken branches in front of the first load, or the two
+  loads in the other order, take the effect away. A pair of loads with
+  such addresses in other code may therefore cost anything between nothing
+  and what it costs here: it is a place to measure, and
+  `tools/check_row_alignment.py`, which finds such pairs, says no more than
+  that. What the bits above 12 do (10, 11 and 12 each count by
+  themselves). Whether a load can also be made to wait by a load that is
+  not in the same loop: every pair here was. Other processors: only the M4
+  was measured.
 
 ### What the library does
 
@@ -1035,16 +1110,72 @@ function of the object, everything behind `shewchuk_orient2d()` moves in
 steps of 64 bytes and the product stays on its boundary, 512 bytes further
 on for every 512 bytes of padding. As the benchmark of the revision before
 is linked, the product lies at a fast place with Apple clang and at a slow
-one with LLVM 22, where the row is 0.915 of what it was (57.15 to 52.28,
-95% interval 0.914 to 0.916, 12 rounds). The other 49 rows are no
-difference by the rule with both: with LLVM 22 in a run of 12 rounds (an
-earlier one, on a machine in other use, could not decide the rows of
-`orient2d`'s first test); with Apple clang 43 of them in a first run of
-12 rounds and 47 in a second, each of the others in the other run or in
-24 rounds (`orient2d/mix_grid` and `mix_surface`, which scatter from process
-to process and which neither run of 12 could decide: 0.997 and 1.001, 95%
-intervals 0.991 to 1.005 and 0.997 to 1.004). GCC 16's benchmark program
-is the same file byte for byte.
+one with LLVM 22, where the row is 0.915 of what it was (57.16 to 52.27,
+95% interval 0.914 to 0.915, 12 rounds; 0.9145 to 0.9149 in four runs).
+GCC 16's benchmark program is the same file byte for byte.
+
+**The other 49 rows** against the revision before as it happened to be
+linked. No row is slower by the rule for a reason other than where the two
+libraries lie, and two kinds of row move with that:
+
+- **`orient2d/mix_grid` with LLVM 22 is slower by the rule**: 1.0065 (95%
+  interval 1.0003 to 1.0163) in a run of 12 rounds and 1.0178 (1.0170 to
+  1.0186; 8.42 to 8.57 cycles) in 36; the review of the change read 1.0051
+  (0.9909 to 1.0157, undecided) and 1.0029 (1.0008 to 1.0107), and the
+  runs before it "no difference" (12 rounds, and 24: 1.0004, 0.9871 to
+  1.0084) and undecided (12 rounds). It is where the benchmark of the
+  revision before happened to be linked. With this compiler the row has
+  two values, about 8.41 and 8.56 cycles, and a process reads the one or
+  the other, with both libraries and at every placement (the scatter from
+  process to process that this row is known for; what decides for a
+  process was not found). A placement changes the share. With nine
+  processes at each (load average 4.5 to 5.6): 6 of 9 read the low value
+  at each of two neighbouring places of the library of the revision before
+  (`shewchuk_orient2d()` 704 and 768 bytes behind a multiple of 1024; the
+  first is that benchmark as linked), 11 of 126 at its other fourteen
+  places in 1 KiB, and 5 of 72 at the eight places a linker can give the
+  library now. The medians of five processes say the same: 8.42 and 8.43
+  at the two, 8.48 to 8.57 at the fourteen, 8.51 to 8.57 at the eight. The
+  rounds of the comparisons show the two values as well: 30 of 36 ratios
+  at 1.014 to 1.022 and 6 between 0.996 and 1.005; in the review's 36,
+  thirteen at 1.015 to 1.022, eighteen between 0.996 and 1.011, five at
+  0.982 to 0.990. The row runs `orient2d`'s first test and
+  `orient2dadapt()`, the first two functions of the object, which did not
+  change and did not move relative to each other; what changed for them
+  is where a link can put them, because the aligned library starts on a
+  multiple of 512 bytes and so at neither of the two places. The 1.8% is
+  the luck of one link in eight, which the alignment takes away, and not a
+  cost of the code: at the other fourteen places the library of the
+  revision before reads what the library reads now.
+  (`orient2d/mix_surface` in the same runs: 1.0072, 1.0056 to 1.0091, in
+  the 36 rounds, no difference by the rule; 39.08 to 39.61 at the sixteen
+  places and 38.95 to 39.50 at the eight.) With Apple clang the row
+  scatters in the same way and no placement stands out (8.55 to 8.63 for
+  the library of the revision before and 8.59 to 8.62 now, in the review's
+  scans): undecided in two runs of 12 rounds, slower in the review's run
+  of 12 (1.0127, 1.0010 to 1.0205), no difference in 24 rounds and in 36
+  (0.997, 0.991 to 1.005, and 0.9994, 0.9986 to 1.0025); `mix_surface`
+  undecided in the three runs of 12 and no difference in 24 and in 36.
+- **The `incircle` rows of the integer stage read 0.2% to 0.7% higher with
+  LLVM 22**, below what the rule calls slower and with every interval above
+  1.0 in four runs: in 36 rounds `degenerate_53bit` 1.0058 (1.0044 to
+  1.0085), `degenerate_lattice` 1.0039 (1.0027 to 1.0050), `stage_C` 1.0027
+  (1.0005 to 1.0043). The padding in front of the first aligned product
+  moves the code between the two products by 736 bytes, which is 32 bytes
+  within a 64-byte line (`orient3dadapt()` starts 20 bytes behind a line in
+  the revision before and 52 now), and these rows depend on that slot by
+  about 1.5% ([below](#when-a-beforeafter-measurement-needs-a-scan)). With
+  everything behind the first product moved over one line in steps of an
+  instruction (three processes per placement), the two libraries have the
+  same range: `degenerate_53bit` 73.43 to 74.65 before and 73.49 to 74.54
+  now (as linked 73.66 and 74.12), `degenerate_lattice` 72.82 to 73.86 and
+  73.15 to 74.19 (73.22 and 73.61), `stage_C` 73.23 to 74.35 and 73.18 to
+  74.14 (73.37 and 73.59).
+
+Every other row is no difference by the rule: with LLVM 22 the 48 others
+in the run of 12 rounds that reads `mix_grid` slower; with Apple clang 43,
+47 and 47 of the other 49 in three runs of 12 rounds, and each of the
+remaining ones in another of these runs or in more rounds.
 
 It costs padding: 420 bytes of the library's code with Apple clang 21 and
 680 with LLVM 22 (151,764 to 152,184 and 151,336 to 152,016 bytes), at most
@@ -1065,7 +1196,44 @@ not measured: no workload reaches that tier of `insphere`; clang 18 for
 arm64 Linux, a leg of the CI, has two in the same product, which
 `library.row_alignment` lists there and no machine of this project can
 time); the wide tier's `mul_limbs()`, whose loops are shorter than 256
-bytes; MSVC; other processors.
+bytes; clang-cl for arm64 Windows, which takes the attribute and which no
+leg builds; MSVC; other processors. The test-only builds of the same
+source (`src/test_hooks.h`; the portable integer stage) get the attribute
+as well, which is harmless and, for the portable build, whose products
+have other code, of no use.
+
+#### When `library.row_alignment` fails
+
+On macOS the test fails for a pair of loads 256 or 768 bytes apart in the
+loop of *any* multi-limb product, if a link can give the two addresses that
+differ in bit 8 and bit 9 only. For the two aligned products that is the
+promise, broken. For another product it is a tripwire: the relation of the
+addresses is necessary for the effect and not sufficient
+([above](#two-loads-256-bytes-apart)), so the pair may cost a tenth of the
+product's rows or nothing, and only a measurement says which. It can fail
+with no change of the project: a new compiler in the hosted macOS image
+writes other code (as the counters of a coverage tree do: LLVM 22 then has
+such pairs in four products, which is why the test is skipped there).
+
+- **Whoever sees it** (the author of the pull request whose change moved
+  the code; for a failure of `main` after an image update, whoever notices)
+  opens an issue with the test's output, which names the product, the two
+  loads and their offsets, and names the product in
+  `row_alignment_known_pairs` of `tests/CMakeLists.txt`, with the issue.
+  The test then lists the pair as known and passes. A name whose product
+  has no such pair fails it, so the entry cannot outlive the pair, and the
+  two aligned products cannot be named.
+- **The measurement** needs an Apple M-series machine (the development
+  machine, while holding the benchmark lock; no hosted runner has a cycle
+  counter): `tools/placement_functions.py --build-dir BUILD --only
+  'PRODUCT' --pads 0:1024:64` with a `--pred` and `--workload` that reach
+  the product. No workload of the standard suite reaches tier 5 of
+  `incircle` or of `insphere`; for those, one more workload in a copy of
+  the harness, as for the 10 x 10 product above.
+- **If the row has two values**, the product gets its alignment like the
+  two (an explicit specialization in `src/integer_stage.h`, the pair in
+  `ALIGNED_PRODUCTS` of the script) and leaves the list. **If it has one**,
+  the name stays, with the measurement in the comment next to it.
 
 ### When a before/after measurement needs a scan
 
@@ -1133,7 +1301,9 @@ bytes; MSVC; other processors.
   revision on the row does not depend on the link.
 - **With clang on arm64 a linker moves the library in steps of 512 bytes
   now**, and so does `tools/placement_scan.py --where library`: a padding
-  of 64 bytes moves the library by 512. What a change of the library's code
+  of 64 bytes moves the library by 512 bytes or not at all, and the tool
+  names the paddings that gave one program
+  ([above](#link-placement)). What a change of the library's code
   does is something else: it moves the code behind it by its own length, up
   to the next aligned product, whose padding takes the change up, and
   everything behind that product in steps of 512 bytes.
@@ -1158,12 +1328,15 @@ bytes; MSVC; other processors.
 
   That is what a before/after of an unrelated change can show on a row of
   the slow stages without any of it being the change's. Before such a
-  difference is believed, scan both builds over 1 KiB (`--pads 0:1024:64`
-  with the row's `--pred` and `--workload`; with clang on arm64, where the
-  library as a whole now moves in steps of 512 bytes,
-  `tools/placement_functions.py --from orient2dadapt` with the same
-  paddings): if the two builds have the same values and differ only in
-  which placements have which, the difference is the placement's.
+  difference is believed, scan both builds (`tools/placement_scan.py` with
+  the row's `--pred` and `--workload`: `--pads 0:1024:64` for GCC's library
+  and for a library of a revision before the two products were aligned;
+  with clang on arm64 now `--pads 0:4096:512`, the eight places a linker
+  can give the library, and `tools/placement_functions.py --from
+  orient2dadapt --pads 0:1024:64` for what a change of the code in front of
+  the integer stage does): if the two builds have the same values and
+  differ only in which placements have which, the difference is the
+  placement's.
 - A scan must hold the machine as a measurement does. The tool marks cells
   whose processes disagree by more than 3% and prints, per workload, the
   range of the medians and of the fastest process of each placement. On a
@@ -2387,12 +2560,17 @@ on it. `bench.placement_scan_unit` (`tools/test_placement_scan.py`) gives
 `tools/placement_scan.py` made-up link commands and addresses: the padding
 must stand in front of the library or of everything and nothing else may
 change, and a placement in which the padding moved, or the code did not
-follow it, must be refused. `bench.placement_scan_smoke` lets the tool link
+follow it, must be refused, and two paddings that give the same program
+must be told from two that do not (the same library address is not enough:
+the harness may have moved). `bench.placement_scan_smoke` lets the tool link
 three placements of the build it runs in (0, 512 and 4096 bytes of padding)
 and run each once, and then reads the addresses in the file the tool wrote:
 the entry of `orient2d` must lie somewhere else in each placement, 4096
 bytes further in the third, so that a tool whose rows are all the same
-placement fails whatever it says about itself (not on Windows; the smoke
+placement fails whatever it says about itself. It then scans 0 and 4 bytes
+of padding: if the file says that the library did not move, the tool must
+have named the second padding as the program of the first and must not
+have run it; if it moved, both must have run (not on Windows; the smoke
 test needs a Makefile or Ninja generator). `bench.placement_functions_unit`
 (`tools/test_placement_functions.py`) gives `tools/placement_functions.py`
 made-up assembly, symbol tables and commands: the padding must stand in
