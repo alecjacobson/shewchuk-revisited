@@ -443,6 +443,26 @@ few lines. What it takes with clang:
   `switch` over the four predicates the same compiler kept all four
   comparisons.
 
+**The first of the two losses was found a second time**, with other
+programs, by the work on the build options that the source refuses (issue
+#119), on the `main` of that day; both programs were run again on the
+library before issue #107 and on the library as it is. A caller of a few
+lines that calls `shewchuk_orient3d_sign()` with one NaN coordinate in each
+of the twelve positions (the NaN copied into the array as bytes) and
+`shewchuk_orient3d()` once with finite coordinates, compiled with `-O3` and
+`-fno-honor-nans`, `-ffinite-math-only` or `-ffast-math`, the library with
+the same flag in front of the project's options, all with `-flto=thin`:
+with Apple clang 21, 0 of the 12 calls returned `SHEWCHUK_SIGN_NOT_FINITE`
+before (the first returned 0), and 12 of 12 do now; so do 12 of 12 with
+full `-flto` and without link-time optimization, with LLVM 22 (`-flto=thin`
+and `-flto`) and with GCC 16 (`-flto`). A consumer project that takes the
+library with `add_subdirectory()`, has `-ffast-math` in `CMAKE_C_FLAGS` and
+`CMAKE_CXX_FLAGS` and `CMAKE_INTERPROCEDURAL_OPTIMIZATION` on, and calls
+both forms of the four predicates, 164 times with a NaN or an infinite
+coordinate: with Apple clang 21, 24 of the 164 calls of the sign-returning
+form returned `SHEWCHUK_SIGN_NOT_FINITE` before, and 164 of 164 do now,
+with Apple clang 21, LLVM 22 and GCC 16.
+
 **GCC goes wrong in another shape of caller.** GCC compiles a function with
 one set of floating-point options. A copy of a library function that it
 inlines into a function of the caller is a part of that function, and which
@@ -1006,32 +1026,10 @@ diagnostic of clang's (`library.refuses_finite_math`). That diagnostic is
 lost under `-w` and where the source is read as a system header.
 [building.md](building.md#options-behind-the-projects-own) has what the
 guards see, what they cannot see, and what was measured for every option of
-that family.
-
-**A caller that loses it.** The sign-returning function calls the
-value-returning one by its exported name, and that is a name which a
-caller's translation unit declares for itself. Measured with Apple clang 21
-and the library as the project builds it: a caller compiled with
-`-fno-honor-nans` (or `-ffinite-math-only`, or `-ffast-math`) and with thin
-link-time optimization (`-flto=thin`, which is what
-`CMAKE_INTERPROCEDURAL_OPTIMIZATION` gives with clang), whose file also
-calls `shewchuk_orient3d()` somewhere, with finite coordinates, gets **0**
-from `shewchuk_orient3d_sign()` for a NaN coordinate, on 12 of 12 calls
-(one coordinate of four points with small integer coordinates replaced by
-a NaN, each of the twelve in turn). Clang declares the value-returning
-function in such a file as never returning a NaN (`nofpclass(nan)` on the
-declaration), the sign-returning function is inlined into the caller, and
-its last comparison is then decided by that declaration and not by the
-options of the library. With the sign-returning form alone in the caller's
-file all 12 calls return `SHEWCHUK_SIGN_NOT_FINITE`; so do both programs
-with full link-time optimization (`-flto`), without link-time
-optimization, with LLVM clang 22 (thin) and with GCC 16. In a larger
-program of the same kind `shewchuk_incircle_sign()` and
-`shewchuk_insphere_sign()` lost it the same way (every one of the 140
-calls of the three returned 0), and `shewchuk_orient2d_sign()` kept it on
-its 24 calls. Nothing in the library or
-in its tests holds this today: `library.lto_fast_math_caller` calls the
-value-returning functions, with the finite coordinates of the corpus.
+that family. That precondition is about the options the library is
+compiled with. What the flags of a caller can do to the same comparison in
+a link-time-optimized program, and what keeps it from them, is in
+[Callers' flags and link-time optimization](#callers-flags-and-link-time-optimization).
 
 ## What is and is not established
 

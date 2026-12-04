@@ -10,15 +10,15 @@ says which builds are tested, which are refused, and which are neither.
 
 Build the library with the project's own CMake files (`add_subdirectory` or
 `FetchContent`, then link `shewchuk::predicates`). The flags are private to
-the library: code that calls it may be compiled with any flags. Two things
-were measured that this sentence does not cover, and both are open: a flag
-that reaches the compilation of the library itself although the project's
-options come last (`-Xclang <option>` or `-include <file>` among flags that
-apply to every target, such as `CMAKE_CXX_FLAGS`:
-[Options behind the project's own](#options-behind-the-projects-own)), and a
-caller compiled with `-ffast-math` under thin link-time optimization, which
-can lose `SHEWCHUK_SIGN_NOT_FINITE`
-([exactness.md](exactness.md#the-two-return-value-contracts)).
+the library: code that calls it may be compiled with any flags. One thing
+was measured that this sentence does not cover, and it is open (issue
+#125): a flag that reaches the compilation of the library itself although
+the project's options come last (`-Xclang <option>` or `-include <file>`
+among flags that apply to every target, such as `CMAKE_CXX_FLAGS`:
+[Options behind the project's own](#options-behind-the-projects-own)). What
+the flags of a caller can and cannot do to the library's code in a
+link-time-optimized program is in
+[exactness.md](exactness.md#callers-flags-and-link-time-optimization).
 
 ## Supported, refused and unsupported build configurations
 
@@ -447,7 +447,7 @@ option it leaves the project's object code as it is (Apple clang 21, arm64
 and x86-64-v3). The project does not give that option: it would change
 the command line of every clang build, which wants the same evidence for
 each clang of the CI and for clang-cl. Nothing was tried against a pragma
-in a forced include. Both are open.
+in a forced include. Both are open: issue #125.
 
 Seen and not refused: `-fno-signed-zeros` with GCC, which defines
 `__NO_SIGNED_ZEROS__` for it. A returned zero can have the other sign, and
