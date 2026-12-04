@@ -1337,3 +1337,32 @@ shewchuk_add_test(negative_control.filter_guard test_filter_guard --expect-viola
 # of the script (tests/coverage/CMakeLists.txt). A block of its own, in a file
 # of its own.
 add_subdirectory(coverage)
+
+# --- One more caller for library.lto_fast_math_caller: -O3 and the
+# compiler's own floating-point options (lto_caller_default_flags.cpp; issue
+# #126). A block of its own. It adds one object file to test_lto_caller,
+# linked with the link-time-optimized library of the "exact" test: four
+# functions that call the value-returning predicates and that the test
+# requires the library's values from. With GCC that is the caller into which
+# the first filters are copied, with fused multiply-adds, unless the
+# predicates are kept out of their callers (SHEWCHUK_KEPT_OUT_OF_CALLERS in
+# src/predicates.cpp): GCC's own option for contraction is "fast", and it is
+# the caller's options that a copy is compiled with. Not with MSVC, whose own
+# options do not contract and which has no `flatten` for a function.
+if(lto_supported AND NOT MSVC)
+  add_library(shewchuk_lto_caller_default_flags OBJECT lto_caller_default_flags.cpp)
+  target_compile_definitions(shewchuk_lto_caller_default_flags PRIVATE
+    SHEWCHUK_LTO_CALLER=shewchuk_lto_caller_default_flags)
+  target_compile_options(shewchuk_lto_caller_default_flags PRIVATE -O3 ${lto_target_flags})
+  foreach(predicate orient2d orient3d incircle insphere)
+    target_compile_definitions(shewchuk_lto_caller_default_flags PRIVATE
+      shewchuk_${predicate}=shewchuk_lto_exact_${predicate}
+      shewchuk_${predicate}_sign=shewchuk_lto_exact_${predicate}_sign)
+  endforeach()
+  target_include_directories(shewchuk_lto_caller_default_flags PRIVATE
+    "${PROJECT_SOURCE_DIR}/include")
+  set_target_properties(shewchuk_lto_caller_default_flags PROPERTIES
+    INTERPROCEDURAL_OPTIMIZATION ON)
+  target_sources(test_lto_caller PRIVATE $<TARGET_OBJECTS:shewchuk_lto_caller_default_flags>)
+  target_compile_definitions(test_lto_caller PRIVATE SHEWCHUK_HAVE_LTO_CALLER_DEFAULT_FLAGS=1)
+endif()

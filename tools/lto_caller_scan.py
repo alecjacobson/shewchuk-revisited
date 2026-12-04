@@ -141,7 +141,11 @@ class Kind:
             everywhere = ["-O3 -ffast-math -ffp-contract=fast", "-O3 -ffp-contract=fast", "-O3"]
             first = []
         elif self.name == "msvc":
-            everywhere = ["/O2 /fp:fast", "/O2 /fp:fast /arch:AVX2", "/O2 /fp:precise /arch:AVX2"]
+            # /fp:fast: another model than the library's. /fp:contract: the
+            # library's model, and contraction, which the library's has not.
+            # /arch:AVX2: so that there is a fused multiply-add.
+            everywhere = ["/O2 /fp:fast", "/O2 /fp:fast /arch:AVX2",
+                          "/O2 /fp:precise /fp:contract /arch:AVX2", "/O2 /fp:precise /arch:AVX2"]
             first = []
         else:
             everywhere = ["/O2 /fp:fast /arch:AVX2", "/O2 /clang:-ffast-math /arch:AVX2"]
@@ -223,6 +227,10 @@ class Scan:
         return GNU_STRICT
 
     def release(self):
+        if self.kind.name == "clang-cl":
+            # The standard library of a Visual Studio newer than the clang at
+            # hand refuses to be compiled by it unless told this.
+            return MSVC_RELEASE + ["/D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"]
         return MSVC_RELEASE if self.kind.msvc_style else GNU_RELEASE
 
     def library_options(self, in_front):
@@ -262,7 +270,8 @@ class Scan:
         if done.returncode != 0:
             raise RuntimeError("the reference does not compile:\n" + done.stdout + done.stderr)
         self.judge = os.path.join(self.work, "judge" + self.object_suffix)
-        options = (["/O2", "/std:c++20", "/EHsc", "/nologo"] if self.kind.msvc_style
+        options = (["/O2", "/std:c++20", "/EHsc", "/nologo",
+                    "/D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"] if self.kind.msvc_style
                    else ["-O2", "-std=c++20"])
         done = self.compile(os.path.join(self.callers, "judge.cpp"), self.judge, options)
         if done.returncode != 0:
@@ -304,7 +313,8 @@ class Scan:
             return result
         caller = os.path.join(directory, "caller" + self.object_suffix)
         defines = [self.define(name) for name in SHAPE_DEFINES[shape]]
-        standard = ["/std:c++20", "/EHsc", "/nologo"] if self.kind.msvc_style else ["-std=c++20"]
+        standard = (["/std:c++20", "/EHsc", "/nologo", "/D_ALLOW_COMPILER_AND_STL_VERSION_MISMATCH"]
+                    if self.kind.msvc_style else ["-std=c++20"])
         done = self.compile(os.path.join(self.callers, "caller.cpp"), caller,
                             caller_flags + standard + self.target + defines + compile_lto +
                             [self.include(os.path.join(self.source_root, "include"))])

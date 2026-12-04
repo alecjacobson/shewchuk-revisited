@@ -18,25 +18,37 @@
 // And through four more functions of that second shape it calls the
 // value-returning form: each must return the recorded value for every case of
 // the corpus, bit for bit, and a NaN for every call with a coordinate that is
-// not finite.
+// not finite. So must four functions of a second caller
+// (lto_caller_default_flags.cpp), which is compiled with -O3 and nothing
+// else: the compiler's own floating-point options.
 //
 // What the fourth check is for (issue #126). GCC compiles a copy of a
-// predicate that it inlines into a function of the caller with the caller's
-// floating-point options, and contraction is one of them. With the
-// predicates inlinable, as they were until that issue, GCC 16 (arm64 macOS)
-// put the first filters of orient3d, incircle and insphere into those four
-// functions with 4, 7 and 13 fused multiply-adds, and they returned another
-// double than the library for 96,528 of the 920,000 cases of the corpus. No
-// sign was another; nothing proves that none can be, because the error
-// bounds of the first filters are derived for operations that are each
-// rounded once. With the predicates kept out of their callers
-// (SHEWCHUK_KEPT_OUT_OF_CALLERS in src/predicates.cpp) the four functions
-// call them. The function of the first shape, which the first check uses,
-// does not see it: with these flags GCC calls the predicates from it either
-// way.
+// predicate that it inlines into a function of a caller with the caller's
+// floating-point options, and contraction, which GCC has on by default, is
+// one of them. With the predicates inlinable, as they were until that
+// issue, the first filters of orient3d, incircle and insphere were a part
+// of the caller's functions, with 4, 7 and 12 or 13 fused multiply-adds, and
+// the doubles those functions returned were not the library's:
+//   - from the caller with the compiler's own options, with every GCC that
+//     was tried: 13.3, 14.2 and 15.2 on x86-64 Linux, 13.3 on arm64 Linux,
+//     16.2 on arm64 macOS (85,481 of the 920,000 cases of the corpus with
+//     that last one);
+//   - from the fast-math caller, with GCC for arm64 only (96,528 of the
+//     920,000 with GCC 16.2 on macOS): on x86-64 the two sides then differ
+//     in an option of the target that GCC does compare, and it calls.
+// No sign was another, and a search at the bounds of such filters found no
+// input with a wrong sign (docs/exactness.md); nothing proves that there is
+// none, because the error bounds of the first filters are derived for
+// operations that are each rounded once. With the predicates kept out of
+// their callers (SHEWCHUK_KEPT_OUT_OF_CALLERS in src/predicates.cpp) all
+// eight functions call them. The function of the first shape, which the
+// first check uses, does not see any of this: with fast-math flags GCC calls
+// the predicates from it either way. clang and MSVC pass this check with and
+// without the attribute, which they do not have: a copy that they inline
+// keeps the library's arithmetic (tools/lto_caller_scan.py measures that).
 //
-// What the first three checks are for. The four sign-returning functions are kept
-// out of their callers (SHEWCHUK_NOINLINE in src/predicates.cpp). Without
+// What the first three checks are for. The four sign-returning functions are
+// kept out of their callers (SHEWCHUK_NOINLINE in src/predicates.cpp). Without
 // the attribute:
 //   - Apple clang 21 with -flto=thin inlines three of them into the caller,
 //     and the copy is compiled under the caller's declaration of the
@@ -114,6 +126,13 @@ double shewchuk_lto_caller_contracted_orient2d_flat(const double* c, double* cal
 double shewchuk_lto_caller_contracted_orient3d_flat(const double* c, double* calls);
 double shewchuk_lto_caller_contracted_incircle_flat(const double* c, double* calls);
 double shewchuk_lto_caller_contracted_insphere_flat(const double* c, double* calls);
+// The same from a caller compiled with -O3 and the compiler's own
+// floating-point options (lto_caller_default_flags.cpp), linked with the
+// library of the "exact" test.
+double shewchuk_lto_caller_default_flags_orient2d_flat(const double* c, double* calls);
+double shewchuk_lto_caller_default_flags_orient3d_flat(const double* c, double* calls);
+double shewchuk_lto_caller_default_flags_incircle_flat(const double* c, double* calls);
+double shewchuk_lto_caller_default_flags_insphere_flat(const double* c, double* calls);
 }
 
 namespace {
@@ -156,9 +175,24 @@ double through_memory(double value) {
   return object;
 }
 
+// The value-returning form through the four functions of one caller that
+// inline whatever they call and count their calls: values that are not the
+// ones the first function of the fast-math caller returned (per predicate),
+// values with a wrong sign, the hash of the values, calls with a coordinate
+// that is not finite that did not return a NaN, and the count of the calls.
+struct FlatValues {
+  const char* flags;           // the flags the caller is compiled with
+  const ValueFlat* functions;  // one per predicate, or null: not built
+  Hash64 hash;
+  long other_values[NUM_PREDS] = {};
+  long other_values_total = 0, wrong_signs = 0, not_nan = 0;
+  double calls = 0.0;
+};
+
 int run(double (*call)(int, const double*), int (*sign_call)(int, const double*),
         const IsNotFinite* is_not_finite, const IsNotFiniteFlat* is_not_finite_flat,
-        const ValueFlat* value_flat, bool expect_exact) {
+        const ValueFlat* value_flat, const ValueFlat* value_flat_default_flags,
+        bool expect_exact) {
   const Tier& tier = *find_tier("quick");
   Hash64 corpus_hash, value_hash;
   long cases = 0, wrong = 0;
@@ -173,14 +207,12 @@ int run(double (*call)(int, const double*), int (*sign_call)(int, const double*)
   // and count their calls, and that count.
   long flat_missed = 0, flat_false_alarms = 0;
   double flat_calls = 0.0;
-  // The value-returning form through functions of the caller of that second
-  // shape: values that are not the ones the first function of the caller
-  // returned (per predicate), their hash, calls with a coordinate that is
-  // not finite that did not return a NaN, and the count of the calls.
-  Hash64 flat_value_hash;
-  long flat_other_values[NUM_PREDS] = {}, flat_other_values_total = 0, flat_not_nan = 0;
-  long flat_wrong_signs = 0;
-  double flat_value_calls = 0.0;
+  // The value-returning form through functions of that second shape, of
+  // two callers: the one compiled with fast-math flags, and one compiled with
+  // -O3 and the compiler's own floating-point options.
+  FlatValues flat_values[2] = {{"-O3 -ffast-math", value_flat},
+                               {"-O3 and the compiler's own floating-point options",
+                                value_flat_default_flags}};
   const double not_finite[3] = {std::numeric_limits<double>::quiet_NaN(),
                                 std::numeric_limits<double>::infinity(),
                                 -std::numeric_limits<double>::infinity()};
@@ -196,15 +228,18 @@ int run(double (*call)(int, const double*), int (*sign_call)(int, const double*)
     if (sign_call(pred, c) != exact_sign) sign_form_wrong++;
     if (is_not_finite[pred](c) != 0) caller_false_alarms++;
     if (is_not_finite_flat[pred](c, &flat_calls) != 0) flat_false_alarms++;
-    const double flat_value = through_memory(value_flat[pred](c, &flat_value_calls));
-    flat_value_hash.add_double(flat_value);
-    if (is_nan_by_its_bits(flat_value) || std::isinf(flat_value) ||
-        sign_of(flat_value) != exact_sign) {
-      flat_wrong_signs++;
-    }
-    if (bits_of(flat_value) != bits_of(value)) {
-      flat_other_values[pred]++;
-      flat_other_values_total++;
+    for (FlatValues& flat : flat_values) {
+      if (flat.functions == nullptr) continue;
+      const double flat_value = through_memory(flat.functions[pred](c, &flat.calls));
+      flat.hash.add_double(flat_value);
+      if (is_nan_by_its_bits(flat_value) || std::isinf(flat_value) ||
+          sign_of(flat_value) != exact_sign) {
+        flat.wrong_signs++;
+      }
+      if (bits_of(flat_value) != bits_of(value)) {
+        flat.other_values[pred]++;
+        flat.other_values_total++;
+      }
     }
     // Every 16th case once more with one coordinate replaced: each
     // coordinate and each of the three values in turn.
@@ -217,8 +252,11 @@ int run(double (*call)(int, const double*), int (*sign_call)(int, const double*)
       if (sign_call(pred, replaced) != SHEWCHUK_SIGN_NOT_FINITE) not_flagged++;
       if (is_not_finite[pred](replaced) != 1) caller_missed++;
       if (is_not_finite_flat[pred](replaced, &flat_calls) != 1) flat_missed++;
-      if (!is_nan_by_its_bits(through_memory(value_flat[pred](replaced, &flat_value_calls)))) {
-        flat_not_nan++;
+      for (FlatValues& flat : flat_values) {
+        if (flat.functions == nullptr) continue;
+        if (!is_nan_by_its_bits(through_memory(flat.functions[pred](replaced, &flat.calls)))) {
+          flat.not_nan++;
+        }
       }
     }
   });
@@ -237,19 +275,26 @@ int run(double (*call)(int, const double*), int (*sign_call)(int, const double*)
               "coordinates it said that the int is that one; it counted %.0f of its %ld calls\n",
               flat_missed, not_finite_calls, flat_false_alarms, cases, flat_calls,
               cases + not_finite_calls);
-  std::printf("the value-returning form in a function of the caller that inlines whatever it "
-              "calls and counts its calls in a double: %ld of %ld values are not the ones the "
-              "caller's first function returned (orient2d %ld, orient3d %ld, incircle %ld, "
-              "insphere %ld), %ld have a wrong sign; %ld of %ld calls with a NaN or infinite "
-              "coordinate did not return a NaN; it counted %.0f of its %ld calls\n",
-              flat_other_values_total, cases, flat_other_values[ORIENT2D],
-              flat_other_values[ORIENT3D], flat_other_values[INCIRCLE],
-              flat_other_values[INSPHERE], flat_wrong_signs, flat_not_nan, not_finite_calls,
-              flat_value_calls, cases + not_finite_calls);
+  for (const FlatValues& flat : flat_values) {
+    if (flat.functions == nullptr) {
+      std::printf("the value-returning form in functions that inline whatever they call, of a "
+                  "caller compiled with %s: not built with this compiler\n", flat.flags);
+      continue;
+    }
+    std::printf("the value-returning form in functions that inline whatever they call and count "
+                "their calls in a double, of a caller compiled with %s: %ld of %ld values are "
+                "not the ones the fast-math caller's first function returned (orient2d %ld, "
+                "orient3d %ld, incircle %ld, insphere %ld), %ld have a wrong sign; %ld of %ld "
+                "calls with a NaN or infinite coordinate did not return a NaN; they counted "
+                "%.0f of their %ld calls; value hash %016" PRIx64 "\n",
+                flat.flags, flat.other_values_total, cases, flat.other_values[ORIENT2D],
+                flat.other_values[ORIENT3D], flat.other_values[INCIRCLE],
+                flat.other_values[INSPHERE], flat.wrong_signs, flat.not_nan, not_finite_calls,
+                flat.calls, cases + not_finite_calls, flat.hash.value());
+  }
   std::printf("corpus hash: %016" PRIx64 "\n", corpus_hash.value());
   std::printf("value hash:  %016" PRIx64 " (recorded library value hash: %016" PRIx64 ")\n",
               value_hash.value(), tier.library_value_hash);
-  std::printf("value hash of that function: %016" PRIx64 "\n", flat_value_hash.value());
 
   if (corpus_hash.value() != tier.corpus_hash) {
     std::printf("FAIL: corpus hash differs from the recorded %016" PRIx64 "\n", tier.corpus_hash);
@@ -276,23 +321,30 @@ int run(double (*call)(int, const double*), int (*sign_call)(int, const double*)
                   "caller, whose flags say that no value is a NaN\n");
       return 1;
     }
-    if (flat_calls != static_cast<double>(cases + not_finite_calls) ||
-        flat_value_calls != static_cast<double>(cases + not_finite_calls)) {
+    if (flat_calls != static_cast<double>(cases + not_finite_calls)) {
       std::printf("FAIL: the functions of the caller that count their calls did not count the "
                   "calls that were made\n");
       return 1;
     }
-    if (flat_value_hash.value() != tier.library_value_hash || flat_other_values_total != 0 ||
-        flat_wrong_signs != 0) {
-      std::printf("FAIL: a function of the caller that inlines whatever it calls does not get "
-                  "the library's values: a predicate was compiled as a part of the caller, with "
-                  "the caller's floating-point options\n");
-      return 1;
-    }
-    if (flat_not_nan != 0) {
-      std::printf("FAIL: a function of the caller that inlines whatever it calls did not get a "
-                  "NaN for a coordinate that is not finite\n");
-      return 1;
+    for (const FlatValues& flat : flat_values) {
+      if (flat.functions == nullptr) continue;
+      if (flat.calls != static_cast<double>(cases + not_finite_calls)) {
+        std::printf("FAIL: the functions of the caller compiled with %s that count their calls "
+                    "did not count the calls that were made\n", flat.flags);
+        return 1;
+      }
+      if (flat.hash.value() != tier.library_value_hash || flat.other_values_total != 0 ||
+          flat.wrong_signs != 0) {
+        std::printf("FAIL: a function that inlines whatever it calls, of a caller compiled with "
+                    "%s, does not get the library's values: a predicate was compiled as a part "
+                    "of the caller, with the caller's floating-point options\n", flat.flags);
+        return 1;
+      }
+      if (flat.not_nan != 0) {
+        std::printf("FAIL: a function that inlines whatever it calls, of a caller compiled with "
+                    "%s, did not get a NaN for a coordinate that is not finite\n", flat.flags);
+        return 1;
+      }
     }
     if (not_finite_calls < 1000) {
       std::printf("FAIL: only %ld calls with a coordinate that is not finite were made\n",
@@ -346,8 +398,18 @@ int main(int argc, char** argv) {
     const ValueFlat value_flat[4] = {
         shewchuk_lto_caller_exact_orient2d_flat, shewchuk_lto_caller_exact_orient3d_flat,
         shewchuk_lto_caller_exact_incircle_flat, shewchuk_lto_caller_exact_insphere_flat};
+#if SHEWCHUK_HAVE_LTO_CALLER_DEFAULT_FLAGS
+    const ValueFlat value_flat_default_flags_table[4] = {
+        shewchuk_lto_caller_default_flags_orient2d_flat,
+        shewchuk_lto_caller_default_flags_orient3d_flat,
+        shewchuk_lto_caller_default_flags_incircle_flat,
+        shewchuk_lto_caller_default_flags_insphere_flat};
+    const ValueFlat* value_flat_default_flags = value_flat_default_flags_table;
+#else
+    const ValueFlat* value_flat_default_flags = nullptr;
+#endif
     return run(shewchuk_lto_caller_exact, shewchuk_lto_caller_exact_sign, is_not_finite,
-               is_not_finite_flat, value_flat, true);
+               is_not_finite_flat, value_flat, value_flat_default_flags, true);
   }
 #if SHEWCHUK_HAVE_LTO_CALLER_CONTRACTED
   const IsNotFinite is_not_finite[4] = {shewchuk_lto_caller_contracted_orient2d_is_not_finite,
@@ -363,7 +425,7 @@ int main(int argc, char** argv) {
       shewchuk_lto_caller_contracted_orient2d_flat, shewchuk_lto_caller_contracted_orient3d_flat,
       shewchuk_lto_caller_contracted_incircle_flat, shewchuk_lto_caller_contracted_insphere_flat};
   return run(shewchuk_lto_caller_contracted, shewchuk_lto_caller_contracted_sign, is_not_finite,
-             is_not_finite_flat, value_flat, false);
+             is_not_finite_flat, value_flat, nullptr, false);
 #else
   std::printf("SKIPPED: not built: the contraction negative control is only defined for GCC and "
               "clang on x86-64 and arm64\n");
