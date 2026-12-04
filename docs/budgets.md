@@ -45,6 +45,16 @@ archive byte for byte. They are, with every compiler tried: the option
 changes nothing in the object. If the two ever differ, the test fails and
 says so instead of reporting frames of other code.
 
+**Where no frame is measured.** The call graph is read from assembly, and
+the tool reads the assembly of x86 and of arm64. For another architecture
+(the legs for 32-bit Arm and for s390x) the build makes no second
+compilation, no frame is measured, and the entry of the configuration has
+the sizes of the code and the symbols only: those are compared, and the
+table says "not measured" for the rest. The same holds for clang-cl, for
+which no way to read frames is implemented. Of a WebAssembly build the tool
+measures nothing (it reads ELF, Mach-O and COFF objects): the gate and its
+control are registered there and report themselves as skipped.
+
 **What a frame counts.** The number is the compiler's: everything the
 function subtracts from the stack pointer and pushes, saved registers
 included. On x86 a `call` pushes the return address into the callee's part
@@ -52,7 +62,8 @@ of the stack. GCC counts it and clang does not, so the tool adds it to
 clang's numbers (8 bytes on x86-64, 4 on 32-bit x86); on arm64 there is
 nothing to add. A function that touches no stack therefore reads 8 on
 x86-64, 4 on 32-bit x86 and 0 on arm64 with either compiler, which
-`negative_control.budgets` checks on every leg. GCC's plain `-fstack-usage`
+`negative_control.budgets` checks on every leg that measures frames. GCC's
+plain `-fstack-usage`
 names functions as they are declared, which does not tell two clones of one
 function apart; `-fcallgraph-info=su` (GCC 10) names them by their symbols
 and also lists the calls GCC knows of, which the tool requires to be among
@@ -271,8 +282,10 @@ through a pointer kept in a variable outside it, a call of a function that
 is defined nowhere, an address taken, a recursion. Each must be found, and
 the gate must fail against budgets that are too small, too large, for other
 symbols or for another header, and on a frame that grows where no chain
-passes. It runs on every leg, so what the tool reads of each compiler's
-output is checked against something known there. `budgets.tool` runs the
+passes. It runs on every leg that measures frames (not for 32-bit Arm,
+s390x and WebAssembly, and not with clang-cl), so what the tool reads of
+each compiler's output is checked against something known there.
+`budgets.tool` runs the
 readers and the rules on made-up input. `budgets.report` checks the
 generated parts of this page and of [building.md](building.md) against the
 files, and that every floor and budget of `tools/budgets.json` is what its

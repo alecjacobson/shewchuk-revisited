@@ -114,6 +114,7 @@ try_row(compiles "${strict}" "")
 try_row(compiles "/fp:fast;${strict}" "")
 try_row(compiles "/fp:precise;${strict}" "")
 try_row(compiles "/fp:strict;${strict}" "")
+try_row(compiles "/fp:except;${strict}" "")
 try_row(compiles "/clang:-ffast-math;${strict}" "")
 try_row(compiles "/clang:-ffp-contract=fast;${strict}" "")
 

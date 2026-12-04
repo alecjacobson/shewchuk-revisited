@@ -65,7 +65,7 @@ done
 
 all=$("$@" -dM -E -x c++ /dev/null)
 macros=$(echo "$all" |
-  grep -E '^#define (__(SSE2|AVX|AVX2|FMA)__|__ARM_FEATURE_FMA|__FP_FAST_FMA|__x86_64__|__i386__|__aarch64__|__arm__|__ARM_ARCH|__ARM_FP|__ARM_PCS_VFP|__thumb__|__s390x__|__VX__|__wasm32__|__EMSCRIPTEN__|__BYTE_ORDER__|__SIZEOF_POINTER__|__SIZEOF_INT128__|__FLT_EVAL_METHOD__) ' |
+  grep -E '^#define (__(SSE2|AVX|AVX2|FMA)__|__ARM_FEATURE_FMA|__FP_FAST_FMA|__x86_64__|__i386__|__aarch64__|__arm__|__ARM_ARCH|__ARM_FP|__ARM_PCS_VFP|__thumb__|__s390x__|__ARCH__|__VX__|__wasm32__|__EMSCRIPTEN__|__BYTE_ORDER__|__SIZEOF_POINTER__|__SIZEOF_INT128__|__FLT_EVAL_METHOD__) ' |
   sort)
 if [ -z "$macros" ]; then
   echo "the compiler defines none of the macros this check knows: $*"
