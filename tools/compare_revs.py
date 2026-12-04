@@ -13,10 +13,12 @@ Other ways to choose what is compared:
     --impl-a NAME --impl-b NAME      two implementations (default: reference)
     --build-dir-a DIR --build-dir-b DIR   two existing build directories
     --binary-a PATH --binary-b PATH       two existing bench_predicates
-(two programs chosen this way should stand at paths of one length: the path is
-on the stack of the process and moves it; the tool says so under its verdict
-when the lengths differ. The arguments are on the stack too: implementations
-whose names differ in length get no note, and what that does was not timed)
+(the two may stand at paths of different lengths, and the two implementations
+may have names of different lengths: the harness puts the stack of its timed
+calls at a fixed offset, whatever the path, the arguments and the environment
+of the process put on it. A program of a revision before the harness did that
+does not say in its results that it places its stack; for such a program at a
+path of another length the tool prints a note under its verdict)
 and what is measured:
     --latency                        each call waits for the result of the one
                                      before (default: throughput)
@@ -196,6 +198,62 @@ def bootstrap_interval(ratios, generator):
     return medians[int(tail * BOOTSTRAP_RESAMPLES)], medians[int((1.0 - tail) * BOOTSTRAP_RESAMPLES) - 1]
 
 
+def places_its_stack(context):
+    """Whether the harness of a result put the stack of its timed calls at a fixed offset.
+
+    A harness that does says so in the context of every result ("placement";
+    bench/placement.h). One of a revision before that says nothing, and one
+    whose loops found their stack elsewhere than at the offset says
+    "stack_placed": false.
+    """
+    placement = context.get("placement")
+    return bool(placement) and placement.get("stack_placed") is not False
+
+
+def placement_notes(context_a, context_b, path_lengths):
+    """What the tool says under its verdict about where the two sides had their stack and
+    their inputs: nothing if both placed them, and at the same offsets.
+
+    The path a program is started under stands on the stack of its process,
+    with its arguments and its environment, so their lengths decide where
+    every frame lies in a 64-byte line and in a page, and rows of the slow
+    stages follow by about 1% (docs/benchmarking.md, "The harness's own
+    placement"). A harness that places the stack of its timed calls does not
+    depend on that: for two such programs the paths may differ.
+    """
+    notes = []
+    unplaced = [side for side, context in (("A", context_a), ("B", context_b))
+                if not places_its_stack(context)]
+    if unplaced and path_lengths[0] != path_lengths[1]:
+        who = " and ".join(unplaced)
+        notes.append(
+            f"Note: A and B were started under paths of different lengths ({path_lengths[0]} and "
+            f"{path_lengths[1]} characters), and {who} "
+            f"{'does' if len(unplaced) == 1 else 'do'} not place the stack of the timed calls (a "
+            "harness of a revision before it did, or one whose compiler it could not allow for). "
+            "The path of a program stands on its stack, so the stacks of the two sides lie "
+            "differently, and that alone has moved rows of the slow stages by about 1% between "
+            "two programs with the same code (docs/benchmarking.md, \"The harness's own "
+            "placement\"). Before a difference of that size is quoted, put the two programs at "
+            "paths of one length and compare again.")
+    elif len(unplaced) == 1:
+        notes.append(
+            f"Note: {unplaced[0]} does not place the stack of the timed calls and the other side "
+            "does. Rows of the slow stages depend on where that stack lies by about 1%, and for "
+            f"{unplaced[0]} that is decided by the path, the arguments and the environment of "
+            "the process (docs/benchmarking.md, \"The harness's own placement\").")
+    placements = [context.get("placement") for context in (context_a, context_b)]
+    if all(placements):
+        for key, what in (("stack_offset", "the stack of their timed calls"),
+                          ("input_offset", "their inputs")):
+            if placements[0][key] != placements[1][key]:
+                notes.append(
+                    f"Note: A and B put {what} at different offsets ({placements[0][key]} and "
+                    f"{placements[1][key]} bytes from a multiple of {placements[0]['period']}): "
+                    "a difference between them may be the offset's.")
+    return notes
+
+
 def classify(ratio, low, high):
     if ratio <= FASTER_RATIO and high < FASTER_UPPER:
         return "faster"
@@ -325,17 +383,9 @@ def main():
     print(f"Verdict: **{overall}**")
     if metric != "cycles":
         print("\nThis comparison used wall-clock time. It is not evidence for or against a change.")
-    # The path a program is started under stands on its stack, so its length
-    # decides where every frame of the process lies in a 64-byte line and in
-    # a page (docs/benchmarking.md, "Comparing two revisions").
     path_lengths = [len(binary_a), len(binary_b)]
-    if path_lengths[0] != path_lengths[1]:
-        print(f"\nNote: A and B were started under paths of different lengths ({path_lengths[0]} and "
-              f"{path_lengths[1]} characters). The path of a program stands on its stack, so the "
-              "stacks of the two sides lie differently, and that alone has moved rows of the slow "
-              "stages by about 1% between two programs with the same code (docs/benchmarking.md, "
-              "\"Comparing two revisions\"). Before a difference of that size is quoted, put the two "
-              "programs at paths of one length and compare again.")
+    for note in placement_notes(context_a, context_b, path_lengths):
+        print("\n" + note)
 
     if options.json:
         with open(options.json, "w") as file:
@@ -343,6 +393,7 @@ def main():
                        "b": {"label": label_b, "implementation": options.impl_b, "context": context_b},
                        "rounds": options.rounds, "metric": metric, "use": options.use,
                        "mode": mode, "program_path_lengths": path_lengths,
+                       "placement": [context_a.get("placement"), context_b.get("placement")],
                        "verdict": overall, "rows": rows,
                        "rule": {"faster_ratio": FASTER_RATIO, "faster_upper": FASTER_UPPER,
                                 "regression_upper": REGRESSION_UPPER, "confidence": CONFIDENCE},
