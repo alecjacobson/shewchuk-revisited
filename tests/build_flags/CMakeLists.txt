@@ -11,6 +11,13 @@
 #                                 options in front of the project's
 #                                 (cmake/CheckRefusesFiniteMath.cmake). In
 #                                 every build.
+#   library.refuses_reassociation the source refuses every spelling of the
+#                                 permission to reassociate that is not
+#                                 -ffast-math itself, behind the project's
+#                                 options, and compiles with the same options
+#                                 in front of the project's
+#                                 (cmake/CheckRefusesReassociation.cmake). In
+#                                 every build.
 #   build.flag_scan               -DSHEWCHUK_FLAG_SCAN=ON only: for every
 #                                 option of the family, which predefined
 #                                 macros change and whether a guard stops the
@@ -35,10 +42,21 @@ string(REPLACE ";" " " strict_text "${strict_options}")
 shewchuk_add_test(library.refuses_finite_math
   "${CMAKE_COMMAND}" "-DCXX=${CMAKE_CXX_COMPILER}" "-DFLAGS=${CMAKE_CXX_FLAGS}"
   "-DSTRICT=${strict_text}" "-DKIND=${SHEWCHUK_FP_COMPILER_KIND}"
+  "-DCOMPILER_ID=${CMAKE_CXX_COMPILER_ID}" "-DCOMPILER_VERSION=${CMAKE_CXX_COMPILER_VERSION}"
   "-DROOT=${PROJECT_SOURCE_DIR}" "-DSYSROOT=${CMAKE_OSX_SYSROOT}"
   "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/refuses_finite_math"
   -P "${PROJECT_SOURCE_DIR}/cmake/CheckRefusesFiniteMath.cmake")
 set_tests_properties(library.refuses_finite_math PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
+
+shewchuk_add_test(library.refuses_reassociation
+  "${CMAKE_COMMAND}" "-DCXX=${CMAKE_CXX_COMPILER}" "-DFLAGS=${CMAKE_CXX_FLAGS}"
+  "-DSTRICT=${strict_text}" "-DKIND=${SHEWCHUK_FP_COMPILER_KIND}"
+  "-DCOMPILER_ID=${CMAKE_CXX_COMPILER_ID}" "-DCOMPILER_VERSION=${CMAKE_CXX_COMPILER_VERSION}"
+  "-DPROCESSOR=${CMAKE_SYSTEM_PROCESSOR}"
+  "-DROOT=${PROJECT_SOURCE_DIR}" "-DSYSROOT=${CMAKE_OSX_SYSROOT}"
+  "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/refuses_reassociation"
+  -P "${PROJECT_SOURCE_DIR}/cmake/CheckRefusesReassociation.cmake")
+set_tests_properties(library.refuses_reassociation PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
 
 # --- The scan ----------------------------------------------------------------
 option(SHEWCHUK_FLAG_SCAN
@@ -70,11 +88,14 @@ if(CMAKE_OSX_SYSROOT)
 endif()
 
 # The source without its guards, so that an option the guards refuse can be
-# built and measured too: every #error directive and the pragma that turns
-# clang's diagnostic into an error are replaced by nothing, line for line.
-# (The two lines behind that pragma stay: without it they are two names for
-# a type, and under clang's two options a warning.) Made again whenever the
-# source changes.
+# built and measured too. Three kinds of line are replaced by nothing, line
+# for line: every #error directive; the line that uses the macro
+# SHEWCHUK_REFUSES_UNSAFE_MATH_OPTIMIZATIONS, which is clang's float_control
+# pragma that is an error under reassociation; and the pragma that turns
+# clang's diagnostic for a NaN or an infinity into an error. (The two lines
+# behind that pragma stay: without it they are two names for a type, and
+# under clang's two options a warning.) Made again whenever the source
+# changes.
 set(scan_dir "${CMAKE_CURRENT_BINARY_DIR}/scan")
 file(MAKE_DIRECTORY "${scan_dir}/unguarded")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
@@ -83,14 +104,22 @@ file(READ "${PROJECT_SOURCE_DIR}/src/predicates.cpp" guarded_source)
 string(REGEX MATCHALL "(^|\n)#error[^\n]*" error_directives "${guarded_source}")
 list(LENGTH error_directives error_count)
 string(REGEX REPLACE "(^|\n)#error[^\n]*" "\\1" unguarded_source "${guarded_source}")
+string(REGEX MATCHALL "\nSHEWCHUK_REFUSES_UNSAFE_MATH_OPTIMIZATIONS[^\n]*" float_control_uses
+  "${unguarded_source}")
+list(LENGTH float_control_uses float_control_count)
+string(REGEX REPLACE "\nSHEWCHUK_REFUSES_UNSAFE_MATH_OPTIMIZATIONS[^\n]*" "\n" unguarded_source
+  "${unguarded_source}")
 string(REGEX MATCHALL "\n#pragma clang diagnostic error[^\n]*" error_pragmas "${unguarded_source}")
 list(LENGTH error_pragmas pragma_count)
 string(REGEX REPLACE "\n#pragma clang diagnostic error[^\n]*" "\n" unguarded_source
   "${unguarded_source}")
-if(error_count LESS 5 OR NOT pragma_count EQUAL 1 OR unguarded_source MATCHES "#error")
+if(error_count LESS 5 OR NOT float_control_count EQUAL 1 OR NOT pragma_count EQUAL 1
+    OR unguarded_source MATCHES "#error")
   message(FATAL_ERROR "SHEWCHUK_FLAG_SCAN: src/predicates.cpp has ${error_count} #error "
-    "directives at the start of a line and ${pragma_count} pragmas that make a diagnostic an "
-    "error; the scan expects at least 5 and exactly 1, each on one line, and takes them out")
+    "directives at the start of a line, ${float_control_count} lines that use "
+    "SHEWCHUK_REFUSES_UNSAFE_MATH_OPTIMIZATIONS and ${pragma_count} pragmas that make a "
+    "diagnostic an error; the scan expects at least 5, exactly 1 and exactly 1, each on one "
+    "line, and takes them out")
 endif()
 set(unguarded "${scan_dir}/unguarded/predicates.cpp")
 set(unguarded_before "")
@@ -124,7 +153,28 @@ set(scan_rows_text "")
 set(scan_indices "")
 set(scan_object_arguments "")
 set(scan_libraries "")
-function(shewchuk_add_scan_row index options_text)
+function(shewchuk_add_scan_row index entry)
+  # An entry "pragma:<text>" (cmake/FloatingPointOptionFacts.cmake): the line
+  # "#pragma <text>" in a file of this tree, and the option that includes
+  # that file in front of the source. The table shows the pragma and not
+  # the path of the file.
+  set(options_text "${entry}")
+  set(label "${entry}")
+  set(is_pragma OFF)
+  if(entry MATCHES "^pragma:(.*)$")
+    set(is_pragma ON)
+    set(pragma_text "${CMAKE_MATCH_1}")
+    set(forced "${scan_dir}/forced_include/row_${index}.h")
+    set(forced_before "")
+    if(EXISTS "${forced}")
+      file(READ "${forced}" forced_before)
+    endif()
+    if(NOT forced_before STREQUAL "#pragma ${pragma_text}\n")
+      file(WRITE "${forced}" "#pragma ${pragma_text}\n")
+    endif()
+    set(options_text "-include \"${forced}\"")
+    set(label "-include <a file with: #pragma ${pragma_text}>")
+  endif()
   separate_arguments(row_options NATIVE_COMMAND "${options_text}")
   shewchuk_fp_predefined_macros(row_macros "${CMAKE_CXX_COMPILER}" "${SHEWCHUK_FP_COMPILER_KIND}"
     "${scan_empty}" ${scan_front} ${strict_options} ${row_options})
@@ -144,16 +194,23 @@ function(shewchuk_add_scan_row index options_text)
     set(changes "")
   else()
     shewchuk_fp_macro_changes(changes "${scan_control_macros}" "${row_macros}")
+    if(is_pragma)
+      # The macros are listed by the preprocessor alone, which passes a
+      # pragma on and does not act on it. Where the compiler proper changes
+      # a macro for a pragma (GCC, for its optimize pragma), the column
+      # "the source as it is" shows it: the guard on that macro refuses.
+      set(changes "not listed (a pragma: the preprocessor alone does not act on it)")
+    endif()
     shewchuk_fp_guard_verdict(verdict "${CMAKE_CXX_COMPILER}" "${SHEWCHUK_FP_COMPILER_KIND}"
       "${PROJECT_SOURCE_DIR}" ${scan_front} ${strict_options} ${row_options})
   endif()
-  string(APPEND scan_rows_text "${index}\t${status}\t${options_text}\t${changes}\t${verdict}\n")
+  string(APPEND scan_rows_text "${index}\t${status}\t${label}\t${changes}\t${verdict}\n")
   set(scan_rows_text "${scan_rows_text}" PARENT_SCOPE)
   if(NOT status STREQUAL "built")
-    message(STATUS "flag scan, row ${index}: ${options_text}: not built (${status})")
+    message(STATUS "flag scan, row ${index}: ${label}: not built (${status})")
     return()
   endif()
-  message(STATUS "flag scan, row ${index}: ${options_text}: ${verdict}")
+  message(STATUS "flag scan, row ${index}: ${label}: ${verdict}")
 
   add_library(shewchuk_scan_${index} STATIC "${unguarded}")
   foreach(predicate orient2d orient3d incircle insphere)
@@ -188,11 +245,11 @@ endfunction()
 
 # Row 0 is the control: the project's options and nothing behind them.
 shewchuk_add_scan_row(0 "")
-shewchuk_fp_option_rows(scan_options "${SHEWCHUK_FP_COMPILER_KIND}")
+shewchuk_fp_option_rows(scan_options "${SHEWCHUK_FP_COMPILER_KIND}" "${CMAKE_CXX_COMPILER_ID}")
 set(scan_index 0)
-foreach(options_text IN LISTS scan_options)
+foreach(scan_entry IN LISTS scan_options)
   math(EXPR scan_index "${scan_index} + 1")
-  shewchuk_add_scan_row(${scan_index} "${options_text}")
+  shewchuk_add_scan_row(${scan_index} "${scan_entry}")
 endforeach()
 
 file(WRITE "${scan_dir}/rows.tsv" "${scan_rows_text}")

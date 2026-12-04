@@ -1,6 +1,7 @@
 # cmake -DCXX=<C++ compiler> -DFLAGS=<the build's C++ flags> -DSTRICT=<the project's options>
-#       -DKIND=<gnu|msvc|clang-cl> -DROOT=<project source dir> -DWORK_DIR=<scratch directory>
-#       [-DSYSROOT=<macOS SDK>] -P CheckRefusesFiniteMath.cmake
+#       -DKIND=<gnu|msvc|clang-cl> -DCOMPILER_ID=<CMake's id of the compiler>
+#       -DCOMPILER_VERSION=<its version> -DROOT=<project source dir>
+#       -DWORK_DIR=<scratch directory> [-DSYSROOT=<macOS SDK>] -P CheckRefusesFiniteMath.cmake
 #
 # The library must refuse to compile when the compiler has been told that no
 # value is a NaN or an infinity (-ffinite-math-only; clang's -fno-honor-nans
@@ -15,34 +16,44 @@
 # the project's options and then one more. -ffast-math in that place defines
 # __FAST_MATH__ and was always refused; -ffinite-math-only alone was not.
 #
-# Three lists of command lines; {strict} stands for the project's options, as
-# the configuration gave them to this script:
-#   refused    the compiler must stop at the library's guard. An entry is
-#              "<options>=><part of the expected message>";
-#   compiles   CONTROLS: the same translation unit must compile. With the
-#              project's options alone, and with the option IN FRONT of them,
-#              which is where a consumer's flags are in the project's build;
-#   probed     clang's two options given alone define no macro. The library
-#              refuses them through a diagnostic of clang's (the comment next
-#              to the guard in src/predicates.cpp). The script asks the
-#              compiler whether it has that diagnostic, the way the guard
-#              asks: if so these rows are required to be refused, and if not
-#              they are printed as "NOT refused" and do not fail the test.
+# Three lists of command lines (cmake/RefusalRows.cmake says how a row is
+# written and how it is run):
+#   refused    the compiler must stop at the library's guard. Also with the
+#              source read as a system header: an #error is not a warning,
+#              and is not lost there;
+#   controls   the same translation unit must compile. With the project's
+#              options alone, and with the option IN FRONT of them, which is
+#              where a consumer's flags are in the project's build;
+#   reported   printed, and never fails the test: what the library is known
+#              not to refuse (docs/building.md, "What the guards cannot see").
+# clang's two options given alone define no macro. The library refuses them
+# through a diagnostic of clang's (the comment next to the guard in
+# src/predicates.cpp), which exists from clang 18 on and which two things
+# switch off: -w on the command line, and the source read as a system header.
+# So the rows for one option alone are
+#   required   where the compiler has the diagnostic (asked the way the guard
+#              asks) and the build's flags have no -w;
+#   reported   otherwise, and always for the two ways of losing it.
+# A clang of a version that is known to have the diagnostic must have it:
+# the test fails if the probe does not find it there, so that "passed" on
+# such a compiler says that one option alone is refused.
+#
 # What the other options of the fast-math family do in that place is not this
-# test's: the scan of tests/build_flags measures it (docs/building.md).
+# test's: cmake/CheckRefusesReassociation.cmake has reassociation, and the
+# scan of tests/build_flags measures all of them (docs/building.md).
 #
 # Prints a line starting with "SKIPPED:" and exits successfully for a kind of
 # compiler that has no such option; the test that runs this script declares
 # that line as its skip marker.
 
-# A quoted argument of if() is a string and never the name of a variable
-# (the default of a script only from CMake 4 on).
-cmake_policy(SET CMP0054 NEW)
+include("${CMAKE_CURRENT_LIST_DIR}/RefusalRows.cmake")
 
 set(finite_error "the predicates lose their contract for a NaN or infinite coordinate")
 set(nan_error "use of NaN is undefined behavior due to the currently enabled floating-point options")
 set(infinity_error
   "use of infinity is undefined behavior due to the currently enabled floating-point options")
+set(REFUSAL_CONSEQUENCE
+  "in such a build the library does not keep its contract for coordinates that are not finite")
 
 if(NOT KIND STREQUAL "gnu")
   message(STATUS "SKIPPED: this test has no options for a compiler of kind '${KIND}'. MSVC has "
@@ -52,31 +63,10 @@ if(NOT KIND STREQUAL "gnu")
   return()
 endif()
 
-separate_arguments(flags NATIVE_COMMAND "${FLAGS}")
-separate_arguments(strict NATIVE_COMMAND "${STRICT}")
-if(SYSROOT)
-  list(APPEND flags -isysroot "${SYSROOT}")
-endif()
-if(NOT strict)
-  message(FATAL_ERROR "no options of the project were given (-DSTRICT=...): this test is about "
-    "options behind them")
-endif()
-file(MAKE_DIRECTORY "${WORK_DIR}")
-set(empty "${WORK_DIR}/empty.cpp")
-file(WRITE "${empty}" "")
-
-# -Wno-error, behind every other flag, for the reason given in
-# CheckRefusesFastMath.cmake: a warning that the build's flags turn into an
-# error must not stop the compiler somewhere else. (It does not undo the
-# error that the library's guard asks for with a pragma: the rows for one of
-# clang's two options alone would not be refused if it did.)
-set(syntax_only -std=c++20 -fsyntax-only -Wno-error)
-set(SOURCE "${ROOT}/src/predicates.cpp")
+shewchuk_refusal_setup()
 
 # What this compiler has. clang's two options: asked with an empty file.
-execute_process(COMMAND "${CXX}" ${flags} -fno-honor-nans -fno-honor-infinities ${syntax_only}
-    "${empty}"
-  OUTPUT_VARIABLE ignored ERROR_VARIABLE ignored RESULT_VARIABLE honor_result)
+shewchuk_refusal_takes(has_honor_options -fno-honor-nans -fno-honor-infinities)
 # The diagnostic the library's guard uses for them: asked the way the guard
 # asks.
 set(probe "${WORK_DIR}/has_warning.cpp")
@@ -86,124 +76,97 @@ file(WRITE "${probe}"
   "#error \"this compiler has -Wnan-infinity-disabled\"\n"
   "#endif\n"
   "#endif\n")
-execute_process(COMMAND "${CXX}" ${flags} ${syntax_only} "${probe}"
+execute_process(COMMAND "${CXX}" ${refusal_flags} ${refusal_syntax_only} "${probe}"
   OUTPUT_VARIABLE probe_output ERROR_VARIABLE probe_errors RESULT_VARIABLE probe_result)
 set(has_diagnostic OFF)
 if("${probe_output}${probe_errors}" MATCHES "this compiler has -Wnan-infinity-disabled")
   set(has_diagnostic ON)
 endif()
+# The versions that are known to have it: clang 18.1, 21.1 and 22.1 and Apple
+# clang 21 were measured; Apple clang 17 is the first that is built from a
+# clang of 18 or newer.
+set(must_have_diagnostic OFF)
+if((COMPILER_ID STREQUAL "Clang" AND NOT COMPILER_VERSION VERSION_LESS 18)
+    OR (COMPILER_ID STREQUAL "AppleClang" AND NOT COMPILER_VERSION VERSION_LESS 17))
+  set(must_have_diagnostic ON)
+endif()
+# -w switches every warning off, also one that a pragma has made an error.
+list(FIND refusal_flags "-w" position_of_w)
+set(silenced OFF)
+if(NOT position_of_w EQUAL -1)
+  set(silenced ON)
+endif()
 
 set(refused
   "{strict} -ffinite-math-only=>${finite_error}"
-  "-ffinite-math-only=>${finite_error}")
-set(compiles
+  "-ffinite-math-only=>${finite_error}"
+  "{system-header} {strict} -ffinite-math-only=>${finite_error}")
+set(controls
   "{strict}"
-  "-ffinite-math-only {strict}")
-set(probed "")
-if(honor_result EQUAL 0)
+  "-ffinite-math-only {strict}"
+  "{system-header} {strict}")
+set(reported "")
+set(single_required OFF)
+if(has_honor_options)
   message(STATUS "this compiler has -fno-honor-nans and -fno-honor-infinities")
   list(APPEND refused
     "{strict} -fno-honor-nans -fno-honor-infinities=>${finite_error}")
-  list(APPEND compiles
+  list(APPEND controls
     "-fno-honor-nans -fno-honor-infinities {strict}"
     "{strict} -fno-honor-nans -fhonor-nans -fno-honor-infinities -fhonor-infinities")
-  set(probed
+  set(single
     "{strict} -fno-honor-nans=>${nan_error}"
     "{strict} -fno-honor-infinities=>${infinity_error}"
     # __FINITE_MATH_ONLY__ is 0 again, and one of the two assumptions is left.
     "{strict} -ffinite-math-only -fhonor-nans=>${infinity_error}"
     "{strict} -ffinite-math-only -fhonor-infinities=>${nan_error}")
-  if(has_diagnostic)
+  if(has_diagnostic AND NOT silenced)
     message(STATUS "and the diagnostic -Wnan-infinity-disabled: each of the two is refused alone")
+    list(APPEND refused ${single})
+    set(single_required ON)
+  elseif(has_diagnostic)
+    message(STATUS "and the diagnostic -Wnan-infinity-disabled, which the -w in the build's "
+      "flags switches off: with these flags the library cannot see one of the two given alone")
+    list(APPEND reported ${single})
   else()
     message(STATUS "and no diagnostic -Wnan-infinity-disabled: the library cannot see one of "
       "the two given alone")
+    list(APPEND reported ${single})
+    if(must_have_diagnostic)
+      message(SEND_ERROR
+        "${COMPILER_ID} ${COMPILER_VERSION} is known to have the diagnostic "
+        "-Wnan-infinity-disabled, and the probe did not find it: without it this test requires "
+        "nothing for one of the two options given alone")
+      math(EXPR REFUSAL_FAILURES "${REFUSAL_FAILURES} + 1")
+    endif()
   endif()
+  # The two ways in which the diagnostic is lost where the compiler has it.
+  list(APPEND reported
+    "{strict} -fno-honor-nans -w=>${nan_error}"
+    "{strict} -fno-honor-infinities -w=>${infinity_error}"
+    "{system-header} {strict} -fno-honor-nans=>${nan_error}"
+    "{system-header} {strict} -fno-honor-infinities=>${infinity_error}")
 else()
   message(STATUS "this compiler has no -fno-honor-nans and -fno-honor-infinities")
 endif()
 
-# Compiles the source with one command line. Sets `outcome` to "refused"
-# (stopped at the expected message), "compiled" or "failed" (stopped
-# elsewhere).
-function(try_flags entry)
-  string(REGEX REPLACE "=>.*$" "" extra "${entry}")
-  string(REGEX REPLACE "^.*=>" "" expected "${entry}")
-  separate_arguments(extra_list NATIVE_COMMAND "${extra}")
-  set(command_line "")
-  foreach(argument IN LISTS extra_list)
-    if(argument STREQUAL "{strict}")
-      list(APPEND command_line ${strict})
-    else()
-      list(APPEND command_line "${argument}")
-    endif()
-  endforeach()
-  execute_process(
-    COMMAND "${CXX}" ${flags} ${command_line} ${syntax_only}
-      "-I${ROOT}/include" "-I${ROOT}/src" "${SOURCE}"
-    OUTPUT_VARIABLE output ERROR_VARIABLE errors RESULT_VARIABLE result)
-  string(FIND "${output}${errors}" "${expected}" position)
-  if(result EQUAL 0)
-    set(outcome compiled PARENT_SCOPE)
-  elseif(position EQUAL -1)
-    set(outcome failed PARENT_SCOPE)
-  else()
-    set(outcome refused PARENT_SCOPE)
-  endif()
-  string(REPLACE "{strict}" "${STRICT}" flags_text "${extra}")
-  set(flags_tried "${flags_text}" PARENT_SCOPE)
-  set(compiler_output "${output}${errors}" PARENT_SCOPE)
-endfunction()
+shewchuk_refusal_rows(controls refused reported)
 
-set(failures 0)
-foreach(entry IN LISTS compiles)
-  try_flags("${entry}=>")
-  if(outcome STREQUAL "compiled")
-    message(STATUS "compiles, as it must (control): ${flags_tried}")
+if(REFUSAL_FAILURES EQUAL 0)
+  if(NOT has_honor_options)
+    message(STATUS "the library refuses to compile under -ffinite-math-only, as it must, and "
+      "compiles where the project's options come last. This compiler has no option for one of "
+      "the two assumptions alone")
+  elseif(single_required)
+    message(STATUS "the library refuses to compile where the compiler may assume that no value "
+      "is a NaN or an infinity, as it must, also under one of clang's two options given alone, "
+      "and compiles where the project's options come last. NOT refused, in ${REFUSAL_UNDETECTED} "
+      "rows above: one of the two options alone with -w, or with the source read as a system "
+      "header (docs/building.md, \"What the guards cannot see\")")
   else()
-    message(STATUS "DOES NOT COMPILE (control):      ${flags_tried}")
-    message(SEND_ERROR
-      "${SOURCE} does not compile with '${flags_tried}', which it must: the guard refuses a "
-      "build that the project makes, or the compilation fails for another reason:\n"
-      "${compiler_output}")
-    math(EXPR failures "${failures} + 1")
+    message(STATUS "the library refuses to compile under -ffinite-math-only and under clang's "
+      "two options together, as it must, and compiles where the project's options come last. "
+      "NOT refused with this compiler and these flags, in ${REFUSAL_UNDETECTED} rows above: one "
+      "of clang's two options given alone (docs/building.md, \"What the guards cannot see\")")
   endif()
-endforeach()
-
-if(has_diagnostic)
-  list(APPEND refused ${probed})
-  set(probed "")
-endif()
-foreach(entry IN LISTS refused)
-  try_flags("${entry}")
-  if(outcome STREQUAL "refused")
-    message(STATUS "refused, as it must be:          ${flags_tried}")
-  elseif(outcome STREQUAL "compiled")
-    message(STATUS "NOT REFUSED:                     ${flags_tried}")
-    message(SEND_ERROR
-      "${SOURCE} compiled with '${flags_tried}': the guard did not stop the compiler, and in "
-      "such a build the library does not keep its contract for coordinates that are not finite")
-    math(EXPR failures "${failures} + 1")
-  else()
-    message(STATUS "FAILED ELSEWHERE:                ${flags_tried}")
-    message(SEND_ERROR
-      "the compilation with '${flags_tried}' failed, but not at the guard:\n${compiler_output}")
-    math(EXPR failures "${failures} + 1")
-  endif()
-endforeach()
-
-foreach(entry IN LISTS probed)
-  try_flags("${entry}")
-  if(outcome STREQUAL "refused")
-    message(STATUS "refused (reported only):         ${flags_tried}")
-  elseif(outcome STREQUAL "compiled")
-    message(STATUS "NOT refused, undetected:         ${flags_tried}")
-  else()
-    message(STATUS "fails elsewhere:                 ${flags_tried}")
-  endif()
-endforeach()
-
-if(failures EQUAL 0)
-  message(STATUS "the library refuses to compile where the compiler may assume that no value is "
-    "a NaN or an infinity, as it must, and compiles where the project's options come last")
 endif()

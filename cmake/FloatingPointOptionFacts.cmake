@@ -9,11 +9,19 @@
 # cmake/StrictFloatingPoint.cmake names them) and the options in front (the
 # build's flags followed by the project's options) as a list.
 
-# shewchuk_fp_option_rows(<out> <kind>): the options that are looked at, one
-# list entry per row. The fast-math family and its relatives: every option
-# that tells the compiler what it may assume about floating-point values or
-# about the environment, or that selects a floating-point model.
-function(shewchuk_fp_option_rows out kind)
+# shewchuk_fp_option_rows(<out> <kind> <compiler id>): the options that are
+# looked at, one list entry per row. The fast-math family and its relatives:
+# every option that tells the compiler what it may assume about
+# floating-point values or about the environment, or that selects a
+# floating-point model.
+#
+# An entry "pragma:<text>" is the same request in the other spelling a build
+# has for it: the line "#pragma <text>" in front of the source, in a file
+# that the command line includes before it (-include), as a forced include
+# or a file earlier in a unity build does. The pragmas are a compiler's own,
+# so the list of them depends on the compiler id (GNU, or one of the clangs);
+# the other compiler would ignore them with a warning.
+function(shewchuk_fp_option_rows out kind compiler_id)
   if(kind STREQUAL "gnu")
     set(rows
       "-ffinite-math-only"
@@ -46,7 +54,29 @@ function(shewchuk_fp_option_rows out kind)
       "-fdenormal-fp-math=preserve-sign"
       "-fdenormal-fp-math=positive-zero"
       "-Ofast"
-      "-ffast-math")
+      "-ffast-math"
+      # -ffast-math with a part of it taken back: no longer __FAST_MATH__, and
+      # reassociation is still on.
+      "-ffast-math -fno-finite-math-only"
+      # clang's own option for reassociation, which its driver's
+      # -fassociative-math passes on only together with two others.
+      "-Xclang -mreassociate")
+    if(compiler_id STREQUAL "GNU")
+      list(APPEND rows
+        "pragma:GCC optimize(\"fp-contract=fast\")"
+        "pragma:GCC optimize(\"no-signed-zeros\")"
+        "pragma:GCC optimize(\"finite-math-only\")"
+        "pragma:GCC optimize(\"associative-math\", \"no-signed-zeros\", \"no-trapping-math\")"
+        "pragma:GCC optimize(\"unsafe-math-optimizations\")"
+        "pragma:GCC optimize(\"fast-math\")"
+        "pragma:GCC optimize(\"Ofast\")")
+    else()
+      list(APPEND rows
+        "pragma:clang fp contract(fast)"
+        "pragma:STDC FP_CONTRACT ON"
+        "pragma:clang fp reassociate(on)"
+        "pragma:float_control(precise, off)")
+    endif()
   elseif(kind STREQUAL "msvc")
     set(rows
       "/fp:except"
@@ -187,8 +217,10 @@ endfunction()
 #   "compiles"
 #   "refused: <the messages of the guards that stopped it>"
 #   "fails elsewhere: <first line of the compiler's message>"
-# The guards say "the predicates ..." in an #error, and the two that clang's
-# options given alone need are the compiler's own diagnostic.
+# The guards say "the predicates ..." in an #error; the three that clang
+# shows by no macro are the compiler's own messages: an error of its
+# float_control pragma, and the diagnostic for a NaN or an infinity under
+# options that exclude them.
 function(shewchuk_fp_guard_verdict out cxx kind root)
   shewchuk_fp_compiler_modes(syntax_only print_macros include_flag "${kind}")
   execute_process(
@@ -207,6 +239,7 @@ function(shewchuk_fp_guard_verdict out cxx kind root)
       "the predicates are not exact when the compiler may contract"
       "the predicates are only validated for IEEE 754 binary64 doubles"
       "the predicates need double arithmetic without extended precision"
+      "'#pragma float_control(except, on)' is illegal when precise is disabled"
       "use of NaN is undefined behavior due to the currently enabled floating-point options"
       "use of infinity is undefined behavior due to the currently enabled floating-point options")
     string(FIND "${text}" "${known}" position)

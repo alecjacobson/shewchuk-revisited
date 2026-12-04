@@ -138,14 +138,27 @@
 #error "the predicates are not exact under fast-math style floating-point flags: /fp:fast (_M_FP_FAST is defined). Compile this file with /fp:precise or /fp:strict"
 #elif defined(__FINITE_MATH_ONLY__) && (__FINITE_MATH_ONLY__ + 0) != 0
 #error "the predicates lose their contract for a NaN or infinite coordinate under -ffinite-math-only (__FINITE_MATH_ONLY__ is not 0). Take the option away from this file, or put -fno-fast-math -ffp-contract=off behind it"
-#elif defined(__clang__) && defined(__has_warning)
-#if __has_warning("-Wnan-infinity-disabled")
+#elif defined(__clang__)
 #pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunknown-pragmas"
+#pragma clang diagnostic ignored "-Wignored-pragmas"
+#define SHEWCHUK_REFUSES_UNSAFE_MATH_OPTIMIZATIONS _Pragma("float_control(except, on)")
+#pragma float_control(push)
+SHEWCHUK_REFUSES_UNSAFE_MATH_OPTIMIZATIONS  // refused: reassociation or another of the unsafe math optimizations is on (-funsafe-math-optimizations, -ffp-model=fast, -fassociative-math with -fno-signed-zeros -fno-trapping-math, -fno-signed-zeros, -freciprocal-math, -fapprox-func, -ffast-math with a part of it taken back). Take the option away from this file, or put -fno-fast-math -ffp-contract=off behind it
+#pragma float_control(pop)
+#undef SHEWCHUK_REFUSES_UNSAFE_MATH_OPTIMIZATIONS
+#if defined(__has_warning)
+#if __has_warning("-Wnan-infinity-disabled")
 #pragma clang diagnostic error "-Wnan-infinity-disabled"
-using shewchuk_refuses_fno_honor_nans = char[__builtin_isnan(__builtin_nan("")) ? 1 : -1];  // -fno-honor-nans is refused: take the option away from this file, or put -fno-fast-math behind it
-using shewchuk_refuses_fno_honor_infinities = char[__builtin_isinf(__builtin_inf()) ? 1 : -1];  // -fno-honor-infinities is refused: take the option away from this file, or put -fno-fast-math behind it
-#pragma clang diagnostic pop
+#define SHEWCHUK_REFUSES_FNO_HONOR_NANS __builtin_isnan(__builtin_nan(""))
+#define SHEWCHUK_REFUSES_FNO_HONOR_INFINITIES __builtin_isinf(__builtin_inf())
+typedef char shewchuk_refuses_fno_honor_nans[SHEWCHUK_REFUSES_FNO_HONOR_NANS ? 1 : -1];  // refused: the compiler may assume that no value is a NaN (-fno-honor-nans, or -ffinite-math-only with -fhonor-infinities behind it). Take the option away from this file, or put -fno-fast-math behind it
+typedef char shewchuk_refuses_fno_honor_infinities[SHEWCHUK_REFUSES_FNO_HONOR_INFINITIES ? 1 : -1];  // refused: the compiler may assume that no value is an infinity (-fno-honor-infinities, or -ffinite-math-only with -fhonor-nans behind it). Take the option away from this file, or put -fno-fast-math behind it
+#undef SHEWCHUK_REFUSES_FNO_HONOR_NANS
+#undef SHEWCHUK_REFUSES_FNO_HONOR_INFINITIES
 #endif
+#endif
+#pragma clang diagnostic pop
 #endif
 #if defined(_M_FP_CONTRACT)
 #error "the predicates are not exact when the compiler may contract a*b+c: /fp:contract (_M_FP_CONTRACT is defined). Compile this file without it"
