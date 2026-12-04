@@ -510,9 +510,11 @@ Linux, which is the GCC of the CI's x86 legs, the test passes without the
 attribute (for GCC 15.2: a hosted run of the mutant `sign.inlinable`,
 [mutation.md](mutation.md); what that compiler makes of other shapes of
 caller was not tried). So the test holds the attribute on the legs of the
-CI whose compiler is a clang 21 and, with GCC, on the development machine
-only; nothing holds it elsewhere. What is not covered: options that change
-code generation for the whole link regardless of how each translation unit was
+CI whose compiler is a clang 21 and, with GCC, on the development machine.
+It does not hold it on the x86 legs of the CI that build with GCC; whether
+it does on the arm64 leg, whose GCC is 13, was not tried; and nothing holds
+it elsewhere. What is not covered: options that change code
+generation for the whole link regardless of how each translation unit was
 compiled (for example passing `-fp-contract=fast` to the LLVM back end
 through the linker), and compiling `src/predicates.cpp` outside the project's
 build system without the flags of `cmake/StrictFloatingPoint.cmake`. A
