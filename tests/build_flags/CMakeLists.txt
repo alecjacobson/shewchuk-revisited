@@ -113,13 +113,21 @@ string(REGEX MATCHALL "\n#pragma clang diagnostic error[^\n]*" error_pragmas "${
 list(LENGTH error_pragmas pragma_count)
 string(REGEX REPLACE "\n#pragma clang diagnostic error[^\n]*" "\n" unguarded_source
   "${unguarded_source}")
-if(error_count LESS 5 OR NOT float_control_count EQUAL 1 OR NOT pragma_count EQUAL 1
-    OR unguarded_source MATCHES "#error")
+if(error_count LESS 5 OR NOT float_control_count EQUAL 1 OR NOT pragma_count EQUAL 1)
   message(FATAL_ERROR "SHEWCHUK_FLAG_SCAN: src/predicates.cpp has ${error_count} #error "
     "directives at the start of a line, ${float_control_count} lines that use "
     "SHEWCHUK_REFUSES_UNSAFE_MATH_OPTIMIZATIONS and ${pragma_count} pragmas that make a "
     "diagnostic an error; the scan expects at least 5, exactly 1 and exactly 1, each on one "
     "line, and takes them out")
+endif()
+# No directive may be left in: one that is indented, or written as "# error".
+# The check is on the text, so it also stops at a comment that has the word
+# with its "#" inside a line; such a comment has to be worded otherwise.
+if(unguarded_source MATCHES "#[ \t]*error")
+  message(FATAL_ERROR "SHEWCHUK_FLAG_SCAN: with every #error directive at the start of a line "
+    "taken out, src/predicates.cpp still has the text \"#error\": a directive that is indented "
+    "or written with a space, which the scan would leave in, or a comment that names the "
+    "directive inside a line, which has to be worded otherwise")
 endif()
 set(unguarded "${scan_dir}/unguarded/predicates.cpp")
 set(unguarded_before "")
