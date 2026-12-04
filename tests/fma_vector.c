@@ -68,9 +68,9 @@ SHEWCHUK_TEST_FMA_TARGET __m256d shewchuk_test_vector_fma_6(__m256d a, __m256d b
 
 #else
 
-/* No vector fused multiply-add is known for this target: the check that
- * reads this object has no patterns for it either and reports itself as
- * skipped. */
+/* No vector fused multiply-add is written for this target: the check that
+ * reads this object has no patterns for it, or (32-bit Arm, s390x) is not
+ * asked to count vector forms, and reports itself as skipped. */
 typedef int shewchuk_test_vector_fma_unavailable;
 
 #endif

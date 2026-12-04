@@ -13,7 +13,14 @@
 // with SSE2 arithmetic, arm64) it does return 0 in a thread that has changed
 // nothing, and this test requires that: on a target of the library's
 // fallback code, which never returns 0, the subject "library" fails by
-// construction, as library.api and library.api_c do. WHAT is one of:
+// construction, as library.api and library.api_c do. Except on the targets
+// that the CI builds with the fallback (fp_environment_target.h lists them:
+// s390x, 32-bit Arm, WebAssembly): there the shipped library IS the code of
+// the subject "portable", and what is required of that subject is required
+// of it, in every environment this test can set: SHEWCHUK_FP_UNKNOWN, the
+// rounding bit where the C library reports another rounding mode, and never
+// 0. That the function then does not report a flush-to-zero or a trap is
+// what the test pins there, not a failure. WHAT is one of:
 //
 //   default              nothing is changed: 0, on every call; the C++ name
 //                        is the same function; and what the function makes
@@ -116,6 +123,7 @@
 #include "fp_environment_bits.h"
 
 #include "check.h"
+#include "fp_environment_target.h"
 
 using namespace shewchuk_test;
 
@@ -199,6 +207,11 @@ enum Flags { FLAGS_RAISED, FLAGS_CLEAR, NUM_FLAGS };
 const char* const FLAGS_NAME[NUM_FLAGS] = {"every exception flag raised",
                                            "no exception flag raised"};
 
+// The shipped library's function is the fallback code on this target
+// (fp_environment_target.h): what it must return is what the subject
+// "portable" must return.
+const bool LIBRARY_IS_FALLBACK = SHEWCHUK_TEST_FP_ENVIRONMENT_IS_FALLBACK != 0;
+
 struct Subject {
   const char* name;
   const char* description;
@@ -221,14 +234,14 @@ const Subject SUBJECTS[] = {
   ", in a program linked with those flags"
     {"library", "src/fp_environment.cpp and its caller" HOW_BUILT,
      shewchuk_test_fp_environment_caller, shewchuk_test_fp_environment_caller_register_change,
-     false, NUM_FLAGS},
+     LIBRARY_IS_FALLBACK, NUM_FLAGS},
     {"portable",
      "src/fp_environment.cpp with SHEWCHUK_FP_ENVIRONMENT_PORTABLE and its caller" HOW_BUILT,
      shewchuk_test_fp_environment_caller_portable,
      shewchuk_test_fp_environment_caller_portable_register_change, true, NUM_FLAGS},
 #else
     {"library", "the shipped library", shewchuk_test_fp_environment_caller,
-     shewchuk_test_fp_environment_caller_register_change, false, NUM_FLAGS},
+     shewchuk_test_fp_environment_caller_register_change, LIBRARY_IS_FALLBACK, NUM_FLAGS},
     {"portable", "src/fp_environment.cpp compiled with SHEWCHUK_FP_ENVIRONMENT_PORTABLE",
      shewchuk_test_fp_environment_caller_portable,
      shewchuk_test_fp_environment_caller_portable_register_change, true, NUM_FLAGS},
@@ -239,12 +252,14 @@ const Subject SUBJECTS[] = {
      "NEGATIVE CONTROL: the shipped library's function, followed by a store that clears the "
      "raised exception flags",
      shewchuk_test_fp_environment_caller_clears_flags,
-     shewchuk_test_fp_environment_caller_clears_flags_register_change, false, FLAGS_RAISED},
+     shewchuk_test_fp_environment_caller_clears_flags_register_change, LIBRARY_IS_FALLBACK,
+     FLAGS_RAISED},
     {"raises_flags",
      "NEGATIVE CONTROL: the shipped library's function, followed by a store that raises the "
      "exception flags",
      shewchuk_test_fp_environment_caller_raises_flags,
-     shewchuk_test_fp_environment_caller_raises_flags_register_change, false, FLAGS_CLEAR},
+     shewchuk_test_fp_environment_caller_raises_flags_register_change, LIBRARY_IS_FALLBACK,
+     FLAGS_CLEAR},
 #endif
 };
 
@@ -994,12 +1009,25 @@ int main(int argc, char** argv) {
 
   // --- start_up ----------------------------------------------------------------
   // Whatever the start-up code did, the function said what the processor did.
+  // (The function called here, before any subject, is that of the first
+  // subject: the shipped library, or its copy in the fast-math build. On a
+  // target of the fallback code it says what that code can say.)
+  const Subject& shipped = SUBJECTS[0];
   const bool default_at_start_up = shows(MODE_DEFAULT, start_up);
   if (std::strcmp(what, "start_up") == 0) {
-    CHECK(at_start_up == implied(start_up));
+    CHECK(at_start_up == expected(shipped, implied(start_up)));
     if (failure_count() == 0 && default_at_start_up) {
       std::printf("SKIPPED: this program started in the default environment: its start-up code "
                   "changes nothing that the function could report\n");
+      return EXIT_SKIPPED;
+    }
+    if (failure_count() == 0 && at_start_up != implied(start_up)) {
+      // The fallback code, in an environment that it cannot see: it said
+      // that it cannot tell, which is all it can say, and it did not report
+      // what the start-up code had done. Not a pass of this test.
+      std::printf("SKIPPED: on this target the function is the library's fallback code, which "
+                  "cannot see what the start-up code of this program did (%s): it returned %s, "
+                  "as it must, and not 0\n", describe(implied(start_up)), describe(at_start_up));
       return EXIT_SKIPPED;
     }
     return finish("shewchuk_fp_environment() reported the environment that the start-up code of "
@@ -1008,16 +1036,24 @@ int main(int argc, char** argv) {
 #if SHEWCHUK_FP_ENVIRONMENT_FAST_MATH_BUILD
   // A program linked with fast-math flags may start anywhere; what is
   // required is that the function agreed with the processor.
-  CHECK(at_start_up == implied(start_up));
+  CHECK(at_start_up == expected(shipped, implied(start_up)));
 #else
   // This program is linked without such flags and starts in the default
-  // environment, where the function returns 0 before anything else has run.
+  // environment, where the function returns 0 before anything else has run
+  // (the fallback code: SHEWCHUK_FP_UNKNOWN).
   CHECK(default_at_start_up);
-  CHECK(at_start_up == 0);
+  CHECK(at_start_up == expected(shipped, 0));
 #endif
   // From here on the thread is in the default environment between the checks.
+  if (!default_at_start_up && failure_count() == 0 && !shows(MODE_DEFAULT, classify(probe())) &&
+      mechanism(MODE_FLUSH_AND_DENORMALS_ARE_ZERO) == nullptr) {
+    // leave() could not undo what the start-up code had done.
+    std::printf("SKIPPED: this program did not start in the default environment, and this test "
+                "has no way to select it on this target\n");
+    return EXIT_SKIPPED;
+  }
   CHECK(shows(MODE_DEFAULT, classify(probe())));
-  CHECK(shewchuk_fp_environment() == 0);
+  CHECK(shewchuk_fp_environment() == expected(shipped, 0));
   if (failure_count() != 0) return finish("the default floating-point environment");
 
   // --- The environments ----------------------------------------------------------

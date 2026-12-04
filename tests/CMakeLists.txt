@@ -40,6 +40,22 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang" AND NOT MSVC)
     # way that changes thousands of returned values but not one sign on the
     # corpus: such a build would not be a negative control for the sign test.
     set(contracted_flags -O2 -ffp-contract=fast -mfma -mno-avx2)
+  elseif(target_arch MATCHES "^(arm|armv[0-9][a-z0-9]*|s390x)$")
+    # The targets of the cross legs of the CI: 32-bit Arm and s390x. As on
+    # arm64, if the build's flags give the compiler a fused multiply-add to
+    # contract to: s390x always has one, 32-bit Arm with VFPv4
+    # (-mfpu=neon-vfpv4). Without one this build would be the strict one,
+    # and no control.
+    include(CheckCSourceCompiles)
+    check_c_source_compiles("
+#if !defined(__FP_FAST_FMA) && !defined(__ARM_FEATURE_FMA)
+#error no fused multiply-add
+#endif
+int main(void) { return 0; }
+" SHEWCHUK_TARGET_HAS_FMA)
+    if(SHEWCHUK_TARGET_HAS_FMA)
+      set(contracted_flags -O2 -ffp-contract=fast)
+    endif()
   endif()
 endif()
 
@@ -117,6 +133,9 @@ if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
     # As above: baseline x86-64 has no fused multiply-add (-march=x86-64-v3
     # and -march=native usually do). Checked at run time.
     set(default_flags -O2 -mfma)
+  elseif(SHEWCHUK_TARGET_HAS_FMA)
+    # 32-bit Arm with VFPv4 and s390x, as for the contraction control above.
+    set(default_flags -O2)
   endif()
 endif()
 if(default_flags)

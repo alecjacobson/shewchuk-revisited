@@ -20,6 +20,17 @@
 #            fmad, fmsb, fnmad, fnmsb
 #   x86-64   FMA3 and FMA4, with VEX or EVEX encoding: vfmadd132sd,
 #            vfnmsub231pd, vfmaddsub213pd, vfmaddsd, ...
+#   32-bit Arm  VFPv4: vfma, vfms, vfnma, vfnms. (vmla, vmls, vnmla and
+#            vnmls are not fused: they round the product and then the sum,
+#            which is what the source says, and are counted as
+#            multiplications.)
+#   s390x    madbr, madb, msdbr, msdb (and the short forms maebr, ...); with
+#            the vector facility wfmadb, wfmsdb, vfmadb, vfmsdb and the
+#            negated wfnmadb, wfnmsdb, vfnmadb, vfnmsdb
+# The last two were added with the legs of the CI for those targets, read in
+# GNU objdump's syntax, and have one negative control there: the contracted
+# 1996 file (EXPECT_FMA). No object with their vector forms alone is written
+# (tests/fma_vector.c), so EXPECT_FMA_COUNT is skipped for them.
 # What is printed next to the counts is the list of the mnemonics that were
 # seen, so that a log shows which forms the disassembler's syntax has.
 #
@@ -123,8 +134,25 @@ elseif(ARCH MATCHES "^(x86_64|AMD64|amd64|x64)$")
   # FMA3 (vfmadd132sd, vfnmsub231pd, ...) and FMA4 (vfmaddsd, ...).
   set(fma_regex "[ \t]vfn?m(add|sub)(add|sub)?[0-9]*[sp][sd][ \t]")
   set(multiply_regex "[ \t]v?mul[sp]d[ \t]")
+elseif(ARCH MATCHES "^(arm|armv[0-9][a-z0-9]*)$")
+  # 32-bit Arm, VFP: "vmul.f64 d16, d17, d18", "vfma.f64 d0, d1, d2".
+  set(fma_regex "[ \t]vfn?m[as]\\.f(32|64)[ \t]")
+  set(multiply_regex "[ \t]vn?m(ul|la|ls)\\.f64[ \t]")
+  set(no_vector_control ON)
+elseif(ARCH STREQUAL "s390x")
+  # "mdbr %f0,%f2", "mdb %f0,0(%r1)", "wfmdb %v0,%v1,%v2"; fused:
+  # "madbr %f0,%f2,%f4", "wfmadb %v0,%v1,%v2,%v3".
+  set(fma_regex "[ \t](m[as][de]br?|[vw]fn?m[as][ds]b)[ \t]")
+  set(multiply_regex "[ \t](mdbr?|[vw]fmdb)[ \t]")
+  set(no_vector_control ON)
 else()
   message(STATUS "SKIPPED: no fused multiply-add patterns are defined for the architecture '${ARCH}'")
+  return()
+endif()
+
+if(DEFINED EXPECT_FMA_COUNT AND no_vector_control)
+  message(STATUS "SKIPPED: no object with nothing but vector fused multiply-adds is written "
+    "for the architecture '${ARCH}' (tests/fma_vector.c)")
   return()
 endif()
 

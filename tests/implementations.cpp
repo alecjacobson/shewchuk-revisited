@@ -94,7 +94,7 @@ const char* contracted_unavailable_reason() {
 #else
 const char* contracted_unavailable_reason() {
   return "not built: the contraction negative control is only defined for GCC and clang on "
-         "x86-64 and arm64";
+         "x86-64, arm64, s390x and 32-bit Arm with a fused multiply-add (VFPv4)";
 }
 #endif
 
@@ -111,7 +111,8 @@ const char* default_flags_unavailable_reason() {
 #else
 const char* default_flags_unavailable_reason() {
   return "not built: only GCC contracts across statements by default (GNU dialects imply "
-         "-ffp-contract=fast), and only x86-64 and arm64 are covered";
+         "-ffp-contract=fast), and only x86-64, arm64, s390x and 32-bit Arm with a fused "
+         "multiply-add (VFPv4) are covered";
 }
 #endif
 

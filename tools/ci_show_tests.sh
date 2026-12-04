@@ -1,0 +1,136 @@
+#!/bin/sh
+# ci_show_tests.sh <build directory> <extended regular expression>
+#
+# Prints what the tests whose names match the expression printed in the ctest
+# run that the CI leg has made already, each under its name and its verdict.
+# No test is run. A leg of .github/workflows/ci.yml runs every test once,
+#
+#   ctest --test-dir build ... -O <build directory>/ctest-console.log
+#
+# and the steps behind it show the tables, hashes and counts of some of the
+# tests with this script. (They used to run those tests a second time with
+# --verbose: in a Debug build that was more than half of the leg.)
+#
+# What is read:
+#   <build directory>/Testing/Temporary/LastTest.log
+#       ctest's own log of its last run: for every test, passed or not, a
+#       block with all it printed. The verdict of that block is not used: it
+#       says "Test Passed." for a test that reported itself as skipped by its
+#       exit status.
+#   <build directory>/ctest-console.log
+#       what ctest printed in that run (its option -O): one line per test
+#       with the verdict, "Passed", "***Skipped", "***Failed", ...
+#
+# Exit status: 0 if every matching test passed or was skipped; 1 if one of
+# them has another verdict, if no test matches, if a matching test has a
+# verdict and no block or a block and no verdict (the two files are not of
+# one run), or if a file is missing; 2 usage error. A step of a leg that
+# shows nothing is a failure, never a pass.
+set -u
+if [ $# -ne 2 ] || [ -z "$2" ]; then
+  echo "usage: ci_show_tests.sh <build directory> <extended regular expression>"
+  exit 2
+fi
+build=$1
+wanted=$2
+log=$build/Testing/Temporary/LastTest.log
+console=$build/ctest-console.log
+for file in "$log" "$console"; do
+  if [ ! -f "$file" ]; then
+    echo "ci_show_tests.sh: no file $file: ctest has not run in $build with -O $console,"
+    echo "or it was stopped before it finished (it writes LastTest.log when it ends)"
+    exit 1
+  fi
+done
+
+# One awk program over both files: the console output first (the verdicts),
+# then the log (the blocks). The expression goes in through the environment:
+# an assignment on awk's command line would process escapes in it.
+SHOWN_TESTS=$wanted awk '
+  BEGIN { wanted = ENVIRON["SHOWN_TESTS"]; state = "none" }
+  { sub(/\r$/, "") }
+
+  # --- the console output: " 12/163 Test  #14: name .....   Passed    1.23 sec"
+  FILENAME == ARGV[1] {
+    if ($0 !~ /^ *[0-9]+\/[0-9]+ Test +#[0-9]+: /) next
+    line = $0
+    sub(/^ *[0-9]+\/[0-9]+ Test +#[0-9]+: /, "", line)
+    name = line
+    sub(/ .*$/, "", name)
+    if (name !~ wanted) next
+    rest = substr(line, length(name) + 1)
+    sub(/^ *\.* */, "", rest)
+    seconds = "?"
+    if (match(rest, / +[0-9.]+ sec *$/)) {
+      seconds = substr(rest, RSTART)
+      gsub(/ |sec/, "", seconds)
+      rest = substr(rest, 1, RSTART - 1)
+    }
+    sub(/^\*\*\*/, "", rest)
+    if (!(name in verdict)) order[++tests] = name
+    verdict[name] = rest
+    time[name] = seconds
+    next
+  }
+
+  # --- the log: a block per test. Every block is followed to its end, also
+  # that of a test that is not shown: a line of its output that looks like
+  # the first line of a block must not be taken for one.
+  state == "none" && /^[0-9]+\/[0-9]+ Test: / {
+    current = $0
+    sub(/^[0-9]+\/[0-9]+ Test: /, "", current)
+    shown = (current ~ wanted)
+    state = "header"
+    next
+  }
+  state == "header" {
+    if ($0 == "Output:") state = "rule"
+    next
+  }
+  state == "rule" { state = "output"; next }       # the line of dashes
+  state == "output" {
+    if ($0 == "<end of output>") {
+      state = "none"
+      if (shown) block[current] = 1
+      next
+    }
+    if (shown) text[current] = text[current] $0 "\n"
+    next
+  }
+
+  END {
+    failed = 0; passed = 0; skipped = 0; other = 0
+    for (i = 1; i <= tests; i++) {
+      name = order[i]
+      printf "==== %s: %s (%s sec)\n", name, toupper(verdict[name]), time[name]
+      if (name in block) {
+        printf "%s", text[name]
+      } else {
+        print "ci_show_tests.sh: " name " has a verdict in the console output and no block in the log"
+        failed = 1
+      }
+      print ""
+      if (verdict[name] == "Passed") passed++
+      else if (verdict[name] == "Skipped") skipped++
+      else other++
+    }
+    for (name in block) {
+      if (!(name in verdict)) {
+        print "ci_show_tests.sh: " name " has a block in the log and no verdict in the console output"
+        failed = 1
+      }
+    }
+    if (state != "none") {
+      print "ci_show_tests.sh: the log ends inside the block of " current
+      failed = 1
+    }
+    printf "shown: %d tests matching %s: %d passed, %d skipped, %d with another verdict\n", \
+      tests, wanted, passed, skipped, other
+    if (tests == 0) {
+      print "ci_show_tests.sh: no test of the run matches: nothing was shown"
+      failed = 1
+    }
+    if (other > 0) failed = 1
+    exit failed
+  }
+' "$console" "$log"

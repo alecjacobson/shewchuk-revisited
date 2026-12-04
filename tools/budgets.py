@@ -112,12 +112,14 @@ class Problem(Exception):
 # Enough of ELF, Mach-O and COFF to list sections with their sizes and kinds,
 # symbols, and (COFF) relocations. An object is a dictionary:
 #   format   elf | macho | coff
-#   arch     x86-64 | x86-32 | arm64 | other-<number>
+#   arch     x86-64 | x86-32 | arm64 | arm32 | s390x | other-<number>. The
+#            frames are read for the first three only (the assembly readers
+#            below); of the others the tool has the sizes and the symbols.
 #   sections [{name, size, kind, ...}]  kind: code, read_only, unwind, data, zero, other
 #   symbols  [{name, defined, external, function, section, value}]; external:
 #            visible to whatever links the object, and to other linked images
 
-ELF_MACHINES = {62: "x86-64", 3: "x86-32", 183: "arm64"}
+ELF_MACHINES = {62: "x86-64", 3: "x86-32", 183: "arm64", 40: "arm32", 22: "s390x"}
 MACHO_CPUS = {0x0100000C: "arm64", 0x01000007: "x86-64", 7: "x86-32"}
 COFF_MACHINES = {0x8664: "x86-64", 0x14C: "x86-32", 0xAA64: "arm64"}
 BIGOBJ_CLASS = bytes.fromhex("c7a1bad1eebaa94baf20faf66aa4dcb8")
