@@ -356,7 +356,7 @@ Tested by `library.fp_environment_function.*`, with a negative control
 
 Assumption 2 is about the translation unit of the predicates,
 `src/predicates.cpp`, only. Code that calls
-the library may be compiled with any flags, including `-Ofast` /
+the library may be compiled with any flags of its own, including `-Ofast` /
 `-ffast-math`, and the whole program may be link-time optimized (`-flto`,
 `CMAKE_INTERPROCEDURAL_OPTIMIZATION`, MSVC `/GL`), with those flags on the
 link line. This rests on how the compilers record floating-point semantics,
@@ -371,6 +371,14 @@ not on anything the library does:
 - clang records the permission to contract or reassociate on each
   floating-point instruction, so library code that is inlined into a
   fast-math caller keeps its strict semantics.
+
+"Of its own": a flag that a consuming project also puts on the command
+line of `src/predicates.cpp`, in `CMAKE_CXX_FLAGS`, is a flag of the
+library's build. The project's options stand behind it and undo the
+fast-math family and contraction there, with two exceptions that are open
+(issue #125): an option given with `-Xclang`, and a pragma in a file
+included with `-include`
+([building.md](building.md#options-behind-the-projects-own)).
 
 Observed on arm64 with GCC 16, LLVM 22 and Apple clang (thin and full LTO),
 in the caller of the test named below: clang inlines `shewchuk_orient2d`
@@ -444,9 +452,9 @@ few lines. What it takes with clang:
   comparisons.
 
 **The first of the two losses was found a second time**, with other
-programs, by the work on the build options that the source refuses (issue
-#119), on the `main` of that day; both programs were run again on the
-library before issue #107 and on the library as it is. A caller of a few
+programs, by the work on the build options that the source refuses
+(issue #119), on the `main` of that day; both programs were run again on
+the library before issue #107 and on the library as it is. A caller of a few
 lines that calls `shewchuk_orient3d_sign()` with one NaN coordinate in each
 of the twelve positions (the NaN copied into the array as bytes) and
 `shewchuk_orient3d()` once with finite coordinates, compiled with `-O3` and
@@ -548,7 +556,8 @@ which [`shewchuk_fp_environment()`](#the-check-shewchuk_fp_environment)
 reports.
 
 **Not covered either, and not tested: a value-returning function that GCC
-inlines.** The predicates themselves are not marked noinline. With GCC and
+inlines (issue #126).** The predicates themselves are not marked noinline.
+With GCC and
 `-flto`, a function of the caller that is marked `flatten` and calls
 `shewchuk_orient3d()`, `shewchuk_incircle()` or `shewchuk_insphere()` gets
 the first filter of the predicate as a copy, contracted by the caller's
@@ -1009,8 +1018,9 @@ every non-finite call of the input-domain test, by `library.input_domain`.
 bit patterns and on the values the predicates return for more than ten
 million cases of the corpus generators.
 
-**The precondition on the build.** The last of those comparisons means
-something only to a compiler that has not been told that no value is a NaN.
+**The precondition on the build.** Every form of the conversion tells a NaN
+by comparisons that all fail for it, and that means something only to a
+compiler that has not been told that no value is a NaN.
 With `-ffinite-math-only`, or with clang's `-fno-honor-nans` alone, behind
 the project's options, where their `-fno-fast-math` does not undo it, a
 compiler may take it that one of the comparisons holds, and which one is

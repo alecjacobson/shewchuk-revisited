@@ -11,14 +11,16 @@ says which builds are tested, which are refused, and which are neither.
 Build the library with the project's own CMake files (`add_subdirectory` or
 `FetchContent`, then link `shewchuk::predicates`). The flags are private to
 the library: code that calls it may be compiled with any flags. One thing
-was measured that this sentence does not cover, and it is open (issue
-#125): a flag that reaches the compilation of the library itself although
-the project's options come last (`-Xclang <option>` or `-include <file>`
-among flags that apply to every target, such as `CMAKE_CXX_FLAGS`:
+was measured that this sentence does not cover, and it is open
+(issue #125): a flag that reaches the compilation of the library itself
+although the project's options come last (`-Xclang <option>` or
+`-include <file>` among flags that apply to every target, such as
+`CMAKE_CXX_FLAGS`:
 [Options behind the project's own](#options-behind-the-projects-own)). What
 the flags of a caller can and cannot do to the library's code in a
 link-time-optimized program is in
-[exactness.md](exactness.md#callers-flags-and-link-time-optimization).
+[exactness.md](exactness.md#callers-flags-and-link-time-optimization); one
+shape of caller is open there too (issue #126).
 
 ## Supported, refused and unsupported build configurations
 
@@ -42,7 +44,8 @@ line: an option that clang's driver hands on to the compiler proper as it
 is (`-Xclang <option>`), which the driver puts behind every option of its
 own; and a pragma in a file that the command line includes in front of
 the source (`-include <file>`)
-([Options behind the project's own](#options-behind-the-projects-own)).
+([Options behind the project's own](#options-behind-the-projects-own);
+issue #125).
 Checked: with
 `-ffast-math`, `-funsafe-math-optimizations`, `-fassociative-math
 -fno-signed-zeros -fno-trapping-math`, `-freciprocal-math`,
@@ -241,9 +244,10 @@ undo those flags. All but one given with clang's `-Xclang`: the guard then
 refuses the project's build too, where it sees the option, and it does not
 see `-Xclang -menable-no-nans` or `-Xclang -menable-no-infs` if `-w` is
 among the same flags, because `-w` switches clang's diagnostic off
-(`clang++ -w -Xclang -menable-no-nans -fno-fast-math -ffp-contract=off
--fsyntax-only src/predicates.cpp` compiles, with Apple clang 21 and LLVM
-clang 22). The other three stop the
+(at the root of the repository, `clang++ -std=c++20 -Iinclude -w -Xclang
+-menable-no-nans -fno-fast-math -ffp-contract=off -fsyntax-only
+src/predicates.cpp` compiles, with Apple clang 21 and LLVM clang 22;
+without the `-w` it is refused). The other three stop the
 project's build as well: MSVC's
 `/fp:contract` is a switch of its own, which the project's `/fp:precise`
 behind it does not take back.
@@ -284,7 +288,16 @@ options do not take back either, only the first helps, and the comments
 of clang's three lines say so.
 `-ffinite-math-only` with one half taken back (`-fhonor-nans` or
 `-fhonor-infinities` behind it) is reported under the name of the half that
-is left.
+is left. Two messages name an option that was not typed. Clang's
+`-fno-honor-nans` together with `-fno-honor-infinities` is refused under
+the name of `-ffinite-math-only`, which is what the two amount to
+(`__FINITE_MATH_ONLY__` is 1). And clang-cl with `/fp:fast`, without the
+project's options, stops at the message for `__FAST_MATH__`, which names
+`-ffast-math` and `-Ofast` and advises the GCC-style options: clang-cl
+defines that macro under `/fp:fast`, and the guard tests it first (clang-cl
+22.1, on the lines of the guard). So the message that names `/fp:fast` is
+reached by MSVC, and by clang where `_M_FP_FAST` is defined without
+`__FAST_MATH__`.
 
 The rest of the fast-math family is refused only where the compiler shows
 it. `library.refuses_fast_math` prints what happens for each of these flags
@@ -551,8 +564,8 @@ compiler says so. Only the test suite, run on that build, would.
   A compiler wrapper that appends flags; a file with a pragma in front of
   the source, or an option for clang's compiler proper (`-Xclang`), both
   of which can also come from a consumer's flags in front of the project's
-  options; or a back-end option on the link line of a link-time-optimized
-  program. Which appended flags
+  options (issue #125); or a back-end option on the link line of a
+  link-time-optimized program. Which appended flags
   and pragmas the source
   refuses, and what the others do to the results (wrong signs under
   contraction, and with GCC before 16 under its `optimize` pragma), is
@@ -563,7 +576,7 @@ compiler says so. Only the test suite, run on that build, would.
   supported and tested
   ([exactness.md](exactness.md#callers-flags-and-link-time-optimization),
   which also says what is not covered: with GCC, a function of the caller
-  that is marked `flatten`);
+  that is marked `flatten`, issue #126);
   back-end options are not tested. One was tried once, on macOS only:
   `-fp-contract=fast` to the LLVM back end through the system linker
   (`-Wl,-mllvm,-fp-contract=fast`, Apple clang 21 and LLVM clang 22, the
