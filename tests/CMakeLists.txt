@@ -644,6 +644,12 @@ shewchuk_add_test(library.refuses_unknown_compiler
   "-DGENERATOR=${CMAKE_GENERATOR}" "-DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
   -P "${PROJECT_SOURCE_DIR}/cmake/CheckRefusesUnknownCompiler.cmake")
 
+# Options behind the project's own: the library refuses the ones that tell
+# the compiler that no value is a NaN or an infinity, and, opt-in, a scan of
+# what the whole fast-math family does there (build_flags/CMakeLists.txt). A
+# block of its own, in a file of its own.
+add_subdirectory(build_flags)
+
 # Negative control: the pristine file with reassociation allowed and
 # contraction off (test_negative_control_fast_math.cpp). The flags are the
 # three that make up -fassociative-math, the member of the fast-math family
