@@ -52,6 +52,11 @@
       "id": "forms",
       "title": "The first filter of insphere on pairs",
       "text": "The two-lane form of the first filter of `insphere` in `src/predicates.cpp`, its scalar twin, the choice between the two, and the statement that orders the operations. (What the filter hands on to is under Routing.)"
+    },
+    {
+      "id": "sign",
+      "title": "The sign-returning functions",
+      "text": "What a `shewchuk_<name>_sign()` makes of the value its predicate returned (`sign_of_result()` in `src/predicates.cpp`), and which predicate each of the four calls with which points. The conversion is written in three ways, one for clang, one for GCC and the chain of comparisons for every other compiler; a run of this table compiles one of them, and a mutant of another has the object code of the original. The last mutant removes the attribute that keeps the four functions from being inlined into a caller by a link-time optimizer."
     }
   ],
   "mutants": [
@@ -2785,6 +2790,238 @@
           "replace": "return insphere_guard_failed(pa, pb, pc, pd, pe, errbound);"
         }
       ]
+    },
+    {
+      "id": "sign.nan-as-zero",
+      "group": "sign",
+      "description": "clang's form: the selection of `SHEWCHUK_SIGN_NOT_FINITE` dropped, a NaN gives 0",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return value <= 0.0 ? -(value < 0.0) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);",
+          "replace": "return value <= 0.0 ? -(value < 0.0) : (value > 0.0);"
+        }
+      ]
+    },
+    {
+      "id": "sign.not-finite-inverted",
+      "group": "sign",
+      "description": "clang's form: a positive value gives `SHEWCHUK_SIGN_NOT_FINITE` and a NaN gives +1",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return value <= 0.0 ? -(value < 0.0) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);",
+          "replace": "return value <= 0.0 ? -(value < 0.0) : 1 + (value > 0.0);"
+        }
+      ]
+    },
+    {
+      "id": "sign.arms-exchanged",
+      "group": "sign",
+      "description": "clang's form: the two arms of the selection exchanged",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return value <= 0.0 ? -(value < 0.0) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);",
+          "replace": "return value <= 0.0 ? SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0) : -(value < 0.0);"
+        }
+      ]
+    },
+    {
+      "id": "sign.split.strict",
+      "group": "sign",
+      "description": "clang's form: `value < 0.0` in place of `value <= 0.0` in the selection, a zero gives `SHEWCHUK_SIGN_NOT_FINITE`",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return value <= 0.0 ? -(value < 0.0) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);",
+          "replace": "return value < 0.0 ? -(value < 0.0) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);"
+        }
+      ]
+    },
+    {
+      "id": "sign.split.direction",
+      "group": "sign",
+      "description": "clang's form: `value >= 0.0` in place of `value <= 0.0` in the selection, a positive value gives 0 and a negative one `SHEWCHUK_SIGN_NOT_FINITE`",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return value <= 0.0 ? -(value < 0.0) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);",
+          "replace": "return value >= 0.0 ? -(value < 0.0) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);"
+        }
+      ]
+    },
+    {
+      "id": "sign.zero-is-negative",
+      "group": "sign",
+      "description": "clang's form: `value <= 0.0` in place of `value < 0.0`, a zero gives -1",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return value <= 0.0 ? -(value < 0.0) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);",
+          "replace": "return value <= 0.0 ? -(value <= 0.0) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);"
+        }
+      ]
+    },
+    {
+      "id": "sign.negative.sign-bit",
+      "group": "sign",
+      "description": "clang's form: the sign bit in place of `value < 0.0`, -0.0 gives -1",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return value <= 0.0 ? -(value < 0.0) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);",
+          "replace": "return value <= 0.0 ? -static_cast<int>(std::signbit(value)) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);"
+        }
+      ]
+    },
+    {
+      "id": "sign.negative.dropped",
+      "group": "sign",
+      "description": "clang's form: a negative value gives 0",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return value <= 0.0 ? -(value < 0.0) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);",
+          "replace": "return value <= 0.0 ? 0 : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);"
+        }
+      ]
+    },
+    {
+      "id": "sign.opposite",
+      "group": "sign",
+      "description": "clang's form: +1 for a negative value and -1 for a positive one",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return value <= 0.0 ? -(value < 0.0) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);",
+          "replace": "return value <= 0.0 ? (value < 0.0) : SHEWCHUK_SIGN_NOT_FINITE - 3 * (value > 0.0);"
+        }
+      ]
+    },
+    {
+      "id": "sign.gcc.nan-as-zero",
+      "group": "sign",
+      "description": "GCC's form: the selection of `SHEWCHUK_SIGN_NOT_FINITE` dropped, a NaN gives 0",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "int sign = value == 0.0 ? 0 : SHEWCHUK_SIGN_NOT_FINITE;",
+          "replace": "int sign = 0;"
+        }
+      ],
+      "note": "GCC's form of the conversion, which clang does not compile: in the run of this table the object code is the unmutated one and no test can tell the mutant from the original. A run with GCC (GCC 15.2 on Linux x86-64, the workflow's `compiler` input, [run 47064686578](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47064686578), commit `96a412b7014c`) killed it: `library.api`, `library.api_c`, `library.input_domain`, the four `library.metamorphic.*`, `library.sign_of_result` and `fuzz.seed_corpus` failed."
+    },
+    {
+      "id": "sign.gcc.zero-is-negative",
+      "group": "sign",
+      "description": "GCC's form: `value <= 0.0` in place of `value < 0.0`, a zero gives -1",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "sign = value < 0.0 ? -1 : sign;",
+          "replace": "sign = value <= 0.0 ? -1 : sign;"
+        }
+      ],
+      "note": "GCC's form of the conversion, which clang does not compile: in the run of this table the object code is the unmutated one and no test can tell the mutant from the original. A run with GCC (GCC 15.2 on Linux x86-64, the workflow's `compiler` input, [run 47064686578](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47064686578), commit `96a412b7014c`) killed it: `library.api`, `library.api_c`, `library.input_domain`, the four `library.metamorphic.*`, `library.sign_of_result` and `fuzz.seed_corpus` failed."
+    },
+    {
+      "id": "sign.gcc.opposite",
+      "group": "sign",
+      "description": "GCC's form: the two comparisons with zero exchanged, every nonzero value gets the opposite sign",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "sign = value < 0.0 ? -1 : sign;",
+          "replace": "sign = value > 0.0 ? -1 : sign;"
+        },
+        {
+          "file": "src/predicates.cpp",
+          "find": "sign = value > 0.0 ? 1 : sign;",
+          "replace": "sign = value < 0.0 ? 1 : sign;"
+        }
+      ],
+      "note": "GCC's form of the conversion, which clang does not compile: in the run of this table the object code is the unmutated one and no test can tell the mutant from the original. A run with GCC (GCC 15.2 on Linux x86-64, the workflow's `compiler` input, [run 47064686578](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47064686578), commit `96a412b7014c`) killed it: `library.api`, `library.api_c`, `library.input_domain`, the four `library.metamorphic.*`, `library.sign_of_result` and `fuzz.seed_corpus` failed."
+    },
+    {
+      "id": "sign.orient2d.swapped",
+      "group": "sign",
+      "description": "`shewchuk_orient2d_sign()` hands its predicate two points exchanged",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return sign_of_result(shewchuk_orient2d(pa, pb, pc));",
+          "replace": "return sign_of_result(shewchuk_orient2d(pb, pa, pc));"
+        }
+      ]
+    },
+    {
+      "id": "sign.orient3d.calls-incircle",
+      "group": "sign",
+      "description": "`shewchuk_orient3d_sign()` calls `incircle`, which takes the same arguments",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return sign_of_result(shewchuk_orient3d(pa, pb, pc, pd));",
+          "replace": "return sign_of_result(shewchuk_incircle(pa, pb, pc, pd));"
+        }
+      ]
+    },
+    {
+      "id": "sign.insphere.comparison",
+      "group": "sign",
+      "description": "`shewchuk_insphere_sign()` returns the comparison `value > 0` in place of the sign: 1 or 0",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return sign_of_result(shewchuk_insphere(pa, pb, pc, pd, pe));",
+          "replace": "return shewchuk_insphere(pa, pb, pc, pd, pe) > 0.0;"
+        }
+      ]
+    },
+    {
+      "id": "sign.inlinable",
+      "group": "sign",
+      "description": "the four sign-returning functions may be inlined into a caller (`SHEWCHUK_NOINLINE` dropped)",
+      "from": "issue #107",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_SIGN\nint shewchuk_orient3d_sign(",
+          "replace": "SHEWCHUK_ALIGNED_SIGN\nint shewchuk_orient3d_sign("
+        },
+        {
+          "file": "src/predicates.cpp",
+          "find": "SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_SIGN\nint shewchuk_incircle_sign(",
+          "replace": "SHEWCHUK_ALIGNED_SIGN\nint shewchuk_incircle_sign("
+        },
+        {
+          "file": "src/predicates.cpp",
+          "find": "SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_INSPHERE_SIGN\nint shewchuk_insphere_sign(",
+          "replace": "SHEWCHUK_ALIGNED_INSPHERE_SIGN\nint shewchuk_insphere_sign("
+        },
+        {
+          "file": "src/predicates.cpp",
+          "find": "  SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_SIGN ",
+          "replace": "  SHEWCHUK_ALIGNED_SIGN                   "
+        }
+      ],
+      "note": "Not an equivalent mutant: the attribute is needed, and what a run makes of this mutant depends on its compiler and on its tests. The attribute keeps a link-time optimizer from inlining the four functions into a caller, where their comparisons are compiled under the caller's flags. Apple clang 21 with `-flto=thin` (arm64 macOS) inlines three of them into a caller compiled with `-O3 -ffast-math`. With the conversion as it is, the inlined copy still returns the right int, and the caller's own comparison of that int with `SHEWCHUK_SIGN_NOT_FINITE` is decided at compile time: `library.lto_fast_math_caller`, since its caller makes that comparison, fails for 42,813 of its 57,500 calls with a NaN or infinite coordinate, and no other test fails. Clang 21.1.8 on x86-64 Linux gives the same count; its object code was not read. (With the conversion as the chain of comparisons that it was until issue #107, the copy itself returned 0 for those calls.) GCC 16 with `-flto` (arm64 macOS) inlines all four. Its copy is right in a function of the caller that computes with no double of its own. In a function that is marked `flatten` and has a floating-point expression of its own (a count of its calls in a double), in a caller compiled with `-ffast-math`, `-Ofast` or `-ffinite-math-only`, the copy is compiled with the caller's flags: there every call with a NaN or infinite coordinate is answered wrong, 57,500 of 57,500 in that test, since its caller has such functions. A copy can also have the first filter of its predicate in it (those of `orient3d` and `incircle` at `-O3`; in a function marked `flatten` that of `insphere` too), with fused multiply-adds; that takes no such flag (a caller at plain `-O3` has them) and goes away with `-ffp-contract=off` on the caller. The mutant survives a run made before the test asked these questions, and a run with a compiler that answers them right: LLVM 22 does (arm64 macOS), and so does GCC 15.2 on Linux x86-64 ([run 47303544850](https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47303544850), commit `11ef700c1b69`; what that compiler makes of other shapes of caller was not tried), and there the test passes without the attribute. Neither says that the attribute can go. The shipped library, which is not link-time optimized, has the unmutated object code."
     }
   ]
 }

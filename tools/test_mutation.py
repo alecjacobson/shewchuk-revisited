@@ -996,6 +996,48 @@ class Records(unittest.TestCase):
                       mutation.render(self.data, document))
 
 
+class SignFormMarks(unittest.TestCase):
+    """What the harness reads as a wrong result of the sign-returning form.
+
+    The lines are those of tests/test_input_domain.cpp and
+    tests/test_lto_caller.cpp, as those tests print them (`verify` requires
+    the texts to stand in the files)."""
+
+    def seen(self, output):
+        return bool(mutation.WRONG_RESULT.search(output))
+
+    def test_ints_that_are_not_the_exact_sign_are_a_wrong_result(self):
+        self.assertTrue(self.seen(
+            "sweep done\n116600 results of the sign-returning form are not the exact sign\n"
+            "FAIL: 1 checks failed\n"))
+        self.assertTrue(self.seen(
+            "920000 cases, 0 wrong signs\n"
+            "the sign-returning form: 3 of 920000 ints are not the exact sign; 0 of 57500 calls "
+            "with a NaN or infinite coordinate did not return SHEWCHUK_SIGN_NOT_FINITE\n"))
+
+    def test_a_coordinate_that_is_not_finite_is_not_one(self):
+        # The contract for a NaN or infinite coordinate is not a result for
+        # finite coordinates: a test that fails on it alone saw no wrong sign.
+        self.assertFalse(self.seen(
+            "996 calls with a non-finite coordinate: the sign-returning form did not return "
+            "SHEWCHUK_SIGN_NOT_FINITE\nFAIL: 1 checks failed\n"))
+        self.assertFalse(self.seen(
+            "920000 cases, 0 wrong signs\n"
+            "the sign-returning form: 0 of 920000 ints are not the exact sign; 57500 of 57500 "
+            "calls with a NaN or infinite coordinate did not return SHEWCHUK_SIGN_NOT_FINITE\n"))
+
+    def test_a_count_of_zero_is_not_one(self):
+        self.assertFalse(self.seen(
+            "920000 cases, 0 wrong signs\n"
+            "the sign-returning form: 0 of 920000 ints are not the exact sign; 0 of 57500 calls "
+            "with a NaN or infinite coordinate did not return SHEWCHUK_SIGN_NOT_FINITE\n"))
+        self.assertFalse(self.seen("0 results of the sign-returning form are not the exact sign\n"))
+
+    def test_the_line_must_start_a_line(self):
+        self.assertFalse(self.seen(
+            "note: 5 results of the sign-returning form are not the exact sign\n"))
+
+
 class CommandLine(unittest.TestCase):
     """The harness as a command, on the real list."""
 

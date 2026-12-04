@@ -10,7 +10,9 @@
  *     filter it evaluates;
  *   - has a switch that makes stages of orient2d pass a call on instead of
  *     deciding it, and exports stage D of orient2d on its own;
- *   - exports the internal expansion routines for component-level tests.
+ *   - exports the internal expansion routines for component-level tests,
+ *     and the conversion of a predicate's value to the int of the
+ *     sign-returning interface.
  * The shipped library contains none of this.
  *
  * Private header: not installed, not part of the public interface. */
@@ -149,6 +151,15 @@ double shewchuk_hooked_estimate(int elen, const double *e);
  * in front of it: the sole decider. Exact only for input inside the
  * floating-point domain; the library runs it nowhere else. */
 double shewchuk_hooked_orient2d_stage_d(const double *pa, const double *pb, const double *pc);
+
+/* What a sign-returning function makes of the value its predicate returned
+ * (sign_of_result() of predicates.cpp), for any double: +1, -1, 0, or
+ * SHEWCHUK_SIGN_NOT_FINITE for a NaN. The predicates return only some
+ * doubles (no infinity, no subnormal number, no signalling NaN), so a test
+ * of the conversion on every class of double needs this way in. The function
+ * is nothing but the conversion, so its object code shows how the compiler
+ * translated it. */
+int shewchuk_hooked_sign_of_result(double value);
 
 #ifdef __cplusplus
 }

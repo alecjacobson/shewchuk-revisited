@@ -234,7 +234,8 @@ int shewchuk_hooked_orient2d_pass_on = 0;
 // behind it relative to the code in front of it, which changes what the slow
 // stages cost by a percent or two in either direction (measured as well).
 // The attribute places this function and nothing else: not the copy of the
-// test in shewchuk_orient2d_sign(), and not a copy that a link-time
+// test in shewchuk_orient2d_sign() (which clang aligns for a reason of its
+// own, SHEWCHUK_ALIGNED_SIGN), and not a copy that a link-time
 // optimizer inlines into a caller. MSVC has no such attribute; there the
 // entry stays where it is put.
 #if defined(__GNUC__) || defined(__clang__)
@@ -3181,42 +3182,235 @@ double shewchuk_insphere(const double *pa, const double *pb, const double *pc,
 // everything, also with itself, and becomes SHEWCHUK_SIGN_NOT_FINITE here,
 // never 0. These comparisons are in this translation unit on purpose: a
 // caller compiled with -ffinite-math-only could not make them.
+//
+// A link-time optimizer can take them out of it again: it may inline a
+// sign-returning function into its caller, and then compiles the comparisons
+// as part of a function whose own flags say that no value is a NaN. Measured
+// with a caller compiled with -O3 -ffast-math and the four functions
+// inlinable (docs/exactness.md, "Callers' flags and link-time
+// optimization"):
+//   - Apple clang 21 (-flto=thin) inlined shewchuk_orient3d_sign(),
+//     shewchuk_incircle_sign() and shewchuk_insphere_sign(). With the
+//     conversion as a chain of comparisons, which is what it was until issue
+//     #107, the comparison with zero that tells a NaN was gone from the
+//     copy, and the three returned 0 for a NaN or infinite coordinate
+//     (42,813 of 57,500 such calls did not return
+//     SHEWCHUK_SIGN_NOT_FINITE). With the conversion as it is below, the
+//     copy returns the right int, and the caller's own comparison of that
+//     int with SHEWCHUK_SIGN_NOT_FINITE is decided at compile time: false,
+//     for the same 42,813 calls (clang 21.1.8 on Linux gives the same
+//     count);
+//   - GCC 16 inlined all four. In a function of the caller that computes
+//     with no double of its own the copy is right. In one that computes
+//     with a double of its own and is marked `flatten` the copy is compiled
+//     with the caller's flags: for every call with a NaN or infinite
+//     coordinate the int was not SHEWCHUK_SIGN_NOT_FINITE, with the
+//     conversion as it is and with the chain. Either copy can have the
+//     first filter of its predicate in it, and GCC then fuses the
+//     multiplications and additions of that filter unless the caller is
+//     compiled with -ffp-contract=off;
+//   - LLVM 22 inlined three, and every answer was right.
+// The four functions are therefore SHEWCHUK_NOINLINE: no compiler measured
+// inlines them by its own choice, and GCC not into a function marked
+// `flatten` either, so their code stays what this translation unit made of
+// it and a caller compares an int that a call returned. (clang with full
+// -flto does inline them into a caller's function marked `flatten`, in
+// spite of the attribute, and kept every comparison in the programs tried.)
+// The attribute is needed with the conversion as it is, as it was with the
+// chain: tests/test_lto_caller.cpp asks the four functions through such
+// callers and fails without it with clang 21 and with GCC 16.
 // ---------------------------------------------------------------------------
 #ifndef SHEWCHUK_PREDICATES_NO_INTEGER_STAGE
 namespace {
 
+// 1 if value > 0, -1 if value < 0, 0 if value == 0 (a zero of either sign),
+// and SHEWCHUK_SIGN_NOT_FINITE otherwise, that is, for a NaN.
+//
+// One function, written three ways. Which way a compiler gets is a matter of
+// the code it makes of it and of nothing else: each way returns the same int
+// for every double (tests/test_sign_of_result.cpp requires it for every class
+// of double, on every platform of the CI).
+//
+// The last way, a chain of `if`s, is what the function was for every
+// compiler. GCC and clang turn it into conditional branches on the sign of
+// the result: GCC in all four functions below, clang in
+// shewchuk_orient2d_sign(), into which it inlines the predicate, and on
+// x86-64 in all four. The sign of a determinant is what a branch predictor
+// cannot know, so on random input every second call paid for a misprediction
+// (docs/benchmarking.md, "The sign-returning functions").
+//
+// A form without a branch is not enough. A caller that branches on the sign
+// waits for the int, so every operation between the comparison and the int
+// delays that branch of the caller: arithmetic on three comparisons
+// (`positive - negative + ...`) has no branch with any compiler and made a
+// caller that branches slower than the chain did. What costs nothing either
+// way is one comparison and an int that is two conditional selects away from
+// it, and each compiler makes that of another form:
+//
+//   clang   one selection between two values that are ready together. Of
+//           the chain it makes three selects in a row where it does not
+//           branch.
+//   GCC     three selections, of which the last that applies wins. GCC 16
+//           makes two conditional selects of them on arm64. Earlier
+//           versions make branches on the sign, as of the chain; on x86-64
+//           GCC keeps one branch, on the parity flag, which only a NaN
+//           takes. Of clang's form GCC makes a branch on the sign.
+//   others  the chain, as before: nothing was measured there. (MSVC is one
+//           reason more to leave it alone: with /fp:precise it compiles
+//           `!(value <= 0.0)` as `value > 0.0`, which is wrong for a NaN.
+//           No comparison of this function may be written negated.)
+//
+// cmake/CheckNoConditionalBranch.cmake reads the object code of the four
+// functions below, where a form is known to have no branch: what a compiler
+// makes of the conversion alone says nothing about what it makes of it
+// behind an inlined predicate (of the chain, clang makes selects in the one
+// place and branches in the other).
 inline int sign_of_result(double value) noexcept
 {
+#if defined(__clang__)
+  // Not above zero: -1 or 0. Above zero, or a NaN: 1 or
+  // SHEWCHUK_SIGN_NOT_FINITE.
+  static_assert(SHEWCHUK_SIGN_NOT_FINITE - 1 == 1,
+                "a positive value must give +1: the form below is written for the constant 2");
+  return value <= 0.0 ? -(value < 0.0) : SHEWCHUK_SIGN_NOT_FINITE - (value > 0.0);
+#elif defined(__GNUC__)
+  int sign = value == 0.0 ? 0 : SHEWCHUK_SIGN_NOT_FINITE;
+  sign = value < 0.0 ? -1 : sign;
+  sign = value > 0.0 ? 1 : sign;
+  return sign;
+#else
   if (value > 0.0) return 1;
   if (value < 0.0) return -1;
   if (value == 0.0) return 0;
   return SHEWCHUK_SIGN_NOT_FINITE;
+#endif
 }
 
 }  // namespace
 
-int shewchuk_orient2d_sign(const double *pa, const double *pb, const double *pc)
-{
-  return sign_of_result(shewchuk_orient2d(pa, pb, pc));
-}
+// Where the four functions below lie, with clang. Code placement only: no
+// instruction of any function depends on it.
+//
+// clang emits the slow stages of the four predicates behind these four
+// functions, so what the four take up decides where the slow stages lie in
+// a 64-byte line, and what the slow stages cost depends on that by up to a
+// percent. The conversion above is shorter than the chain it replaced. With
+// shewchuk_orient2d_sign() defined behind the other three,
+// shewchuk_insphere_sign() on a multiple of 32 bytes
+// (SHEWCHUK_ALIGNED_INSPHERE_SIGN) and the other three on a multiple of 16
+// (SHEWCHUK_ALIGNED_SIGN), the four take up exactly the bytes they took up
+// with the chain, 384 with Apple clang 21 and 372 with LLVM 22: every other
+// function of the object lies where it lay, and the change of the
+// conversion is the only thing a measurement before and after it can see.
+// That is what the order and the two numbers are for.
+//
+// It is a property of the code as it is today, on arm64, with these two
+// compilers, and the attributes do not promise it: a change in front of the
+// four functions moves them and what is behind them, as it always did, and
+// the two numbers then fit no longer. That has happened once. Before the
+// first filter of insphere was rewritten (issue #89) the numbers were 16
+// for the three functions that call their predicate and 32 for
+// shewchuk_orient2d_sign(); with the new filter in front the four functions
+// start somewhere else, and the same attributes left every function behind
+// them 16 bytes in front of its place. Whoever changes the code in front
+// and wants the property again chooses them again: the block of the four
+// must start where the object of the revision before has it and end where
+// that object has it end (docs/benchmarking.md, "The sign-returning
+// functions", says how the choice was made and what was measured).
+//
+// Of the layouts that have the property, 102 of the 15,000 orders and
+// alignments of 4 to 64 bytes, this one was chosen for where a 4 KiB
+// boundary can stand. The three functions that call their predicate are ten
+// instructions each. Where such a function lies across two 64-byte lines, a
+// link can put a 4 KiB boundary inside it, one link placement in 64, and
+// shewchuk_orient3d_sign() and shewchuk_incircle_sign() then take a cycle
+// more per call (measured with LLVM 22; with Apple clang, in another layout
+// with the property, one such placement of shewchuk_orient3d_sign() read 3.7
+// cycles more), while shewchuk_insphere_sign() takes what it takes anywhere.
+// In this layout none of the three lies across two lines with Apple clang;
+// with LLVM 22 all three do, and two of them pay for it. Two is the fewest
+// that the property allows over both compilers. The library of main has
+// such placements too.
+//
+// What was tried first and is not done: each of the four on a 64-byte
+// boundary. The code behind them moved by 52 bytes with Apple clang 21 and
+// by 84 with LLVM 22, and rows of the slow stages in the standard suite read
+// up to 1% higher, at nearly every link placement of the library
+// (measured before issue #89). The reason for that alignment was one layout
+// in which LLVM 22's shewchuk_orient3d_sign() takes 13.9 cycles per call on
+// uniform input where it takes 11.1: the four functions in the order of the
+// header, none aligned, which puts that function right behind
+// shewchuk_orient2d_sign(), with its call as the last instruction of a
+// 64-byte line. What makes that layout slow is not known (issue #120). It is
+// not the place in the line: at each of the sixteen places, with its call
+// the last instruction of a line among them, the function takes 11.1 cycles
+// when it does not stand behind shewchuk_orient2d_sign(). The layout here is
+// not that one, and each of the four functions was measured in it at
+// sixteen link placements of the library.
+//
+// shewchuk_orient2d_sign() contains a copy of the first test of orient2d
+// (see SHEWCHUK_ALIGNED_ENTRY for the runs in which the processor takes in
+// instructions): 36 instructions up to the return, three runs. Behind an
+// entry on a multiple of 16 bytes a 4 KiB boundary stands a multiple of 4
+// instructions behind the entry, and by that count three runs stay three (a
+// fourth takes a boundary 1 to 3, 17 to 19 or 33 to 35 instructions behind
+// the entry). Measured at 64 link placements, one 4 KiB period: no
+// placement is a cycle slower. tests/test_entry_alignment.cpp checks the two
+// alignments.
+//
+// Not with GCC or any other compiler: there the four functions stand in the
+// order of the header and none is aligned. GCC emits them behind everything
+// else, so nothing depends on what they take up, and inlines the first
+// filters into them (GCC 16 on arm64: of all four predicates, since the
+// first filter of insphere is the one of issue #89); it was measured with
+// the functions where that order puts them. (Before issue #89, in clang's
+// order GCC's shewchuk_incircle_sign() lay somewhere else, and a caller that
+// branches on its result read 1.05% slower than with the chain on one
+// workload, where it read 0.8% slower in the header's order: the one
+// difference was the function's address.) So shewchuk_orient2d_sign() is
+// defined in one of two places, and its definition is written once, here:
+#if defined(__clang__)
+#define SHEWCHUK_ALIGNED_SIGN __attribute__((aligned(16)))
+#define SHEWCHUK_ALIGNED_INSPHERE_SIGN __attribute__((aligned(32)))
+#else
+#define SHEWCHUK_ALIGNED_SIGN
+#define SHEWCHUK_ALIGNED_INSPHERE_SIGN
+#endif
+#define SHEWCHUK_DEFINE_ORIENT2D_SIGN                                              \
+  SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_SIGN                                          \
+  int shewchuk_orient2d_sign(const double *pa, const double *pb, const double *pc) \
+  {                                                                                \
+    return sign_of_result(shewchuk_orient2d(pa, pb, pc));                          \
+  }
 
+#if !defined(__clang__)
+SHEWCHUK_DEFINE_ORIENT2D_SIGN
+#endif
+
+SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_SIGN
 int shewchuk_orient3d_sign(const double *pa, const double *pb, const double *pc,
                            const double *pd)
 {
   return sign_of_result(shewchuk_orient3d(pa, pb, pc, pd));
 }
 
+SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_SIGN
 int shewchuk_incircle_sign(const double *pa, const double *pb, const double *pc,
                            const double *pd)
 {
   return sign_of_result(shewchuk_incircle(pa, pb, pc, pd));
 }
 
+SHEWCHUK_NOINLINE SHEWCHUK_ALIGNED_INSPHERE_SIGN
 int shewchuk_insphere_sign(const double *pa, const double *pb, const double *pc,
                            const double *pd, const double *pe)
 {
   return sign_of_result(shewchuk_insphere(pa, pb, pc, pd, pe));
 }
+
+#if defined(__clang__)
+SHEWCHUK_DEFINE_ORIENT2D_SIGN
+#endif
 #endif
 
 #ifdef SHEWCHUK_PREDICATES_TEST_HOOKS
@@ -3244,5 +3438,12 @@ double shewchuk_hooked_estimate(int elen, const double *e)
 double shewchuk_hooked_orient2d_stage_d(const double *pa, const double *pb, const double *pc)
 {
   return orient2d_stage_d(pa[0], pa[1], pb[0], pb[1], pc[0], pc[1]);
+}
+
+// Test-only: the conversion of the sign-returning interface on its own, for
+// any double. (Through the predicates it sees only the values they return.)
+int shewchuk_hooked_sign_of_result(double value)
+{
+  return sign_of_result(value);
 }
 #endif

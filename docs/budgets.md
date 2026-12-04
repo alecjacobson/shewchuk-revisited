@@ -291,14 +291,14 @@ Code, in bytes of the executable sections, and the largest frame of any function
 
 | configuration | recorded with | `predicates` | `fp_environment` | together | largest frame | in | called outside the library |
 |---|---|--:|--:|--:|--:|---|---|
-| `clang-18/linux-arm64/baseline` | clang 18.1.3 | 166,684 | 72 | 166,756 | 214,016 [#50] | `insphere_after_filter` | `memset` |
-| `gcc-13/linux-arm64/baseline` | GCC 13.3.0 | 189,256 | 68 | 189,324 | 213,872 [#50] | `insphereadapt` | `__stack_chk_fail`, `__stack_chk_guard`, `memset` |
-| `clang-21/linux-x86-32/baseline` | clang 21.1.8 | 438,225 | 64 | 438,289 | 214,000 [#50] | `insphere_after_filter` | `memset` |
-| `gcc-15/linux-x86-32/baseline` | GCC 15.2.0 | 707,303 | 102 | 707,405 | 213,808 [#50] | `insphereadapt` | `__stack_chk_fail_local` |
-| `clang-21/linux-x86-64/baseline` | clang 21.1.8 | 206,937 | 60 | 206,997 | 213,920 [#50] | `insphere_after_filter` | `memset` |
-| `gcc-15/linux-x86-64/baseline` | GCC 15.2.0 | 318,160 | 113 | 318,273 | 213,744 [#50] | `insphereadapt` | `__stack_chk_fail` |
-| `clang-21/linux-x86-64/avx2+fma` | clang 21.1.8 | 225,003 | 60 | 225,063 | 213,872 [#50] | `insphere_after_filter` | `memset` |
-| `gcc-15/linux-x86-64/avx2+fma` | GCC 15.2.0 | 321,310 | 113 | 321,423 | 213,792 [#50] | `insphereadapt` | `__stack_chk_fail` |
+| `clang-18/linux-arm64/baseline` | clang 18.1.3 | 166,596 | 72 | 166,668 | 214,016 [#50] | `insphere_after_filter` | `memset` |
+| `gcc-13/linux-arm64/baseline` | GCC 13.3.0 | 189,900 | 68 | 189,968 | 213,872 [#50] | `insphereadapt` | `__stack_chk_fail`, `__stack_chk_guard`, `memset` |
+| `clang-21/linux-x86-32/baseline` | clang 21.1.8 | 438,193 | 64 | 438,257 | 214,000 [#50] | `insphere_after_filter` | `memset` |
+| `gcc-15/linux-x86-32/baseline` | GCC 15.2.0 | 707,223 | 102 | 707,325 | 213,808 [#50] | `insphereadapt` | `__stack_chk_fail_local` |
+| `clang-21/linux-x86-64/baseline` | clang 21.1.8 | 206,889 | 60 | 206,949 | 213,920 [#50] | `insphere_after_filter` | `memset` |
+| `gcc-15/linux-x86-64/baseline` | GCC 15.2.0 | 318,080 | 113 | 318,193 | 213,744 [#50] | `insphereadapt` | `__stack_chk_fail` |
+| `clang-21/linux-x86-64/avx2+fma` | clang 21.1.8 | 224,939 | 60 | 224,999 | 213,872 [#50] | `insphere_after_filter` | `memset` |
+| `gcc-15/linux-x86-64/avx2+fma` | GCC 15.2.0 | 321,246 | 113 | 321,359 | 213,792 [#50] | `insphereadapt` | `__stack_chk_fail` |
 | `apple-clang-21/darwin-arm64/baseline` | Apple clang 21.0.0 | 151,764 | 76 | 151,840 | 213,840 [#50] | `insphere_after_filter` | `__chkstk_darwin`, `__stack_chk_fail`, `__stack_chk_guard`, `bzero` |
 | `msvc-19.52/windows-x86-64/baseline` | MSVC 19.52.37029 | 302,209 | 155 | 302,364 | 137,488 [#50] | `insphereexact` | `__chkstk`, `__security_check_cookie`, `__security_cookie`, `memcpy`, `memset` |
 | `msvc-19.52/windows-x86-64/avx2` | MSVC 19.52.37029 | 308,778 | 156 | 308,934 | 137,472 [#50] | `insphereexact` | `__chkstk`, `__security_check_cookie`, `__security_cookie`, `memcpy`, `memset` |
@@ -309,7 +309,7 @@ The frame each exported function sets up itself, in bytes: what every call pays,
 | configuration | `fp_environment` | `incircle` | `incircle_sign` | `insphere` | `insphere_sign` | `orient2d` | `orient2d_sign` | `orient3d` | `orient3d_sign` |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
 | `clang-18/linux-arm64/baseline` | 0 | 0 | 16 | 32 | 16 | 0 | 16 | 0 | 16 |
-| `gcc-13/linux-arm64/baseline` | 0 | 0 | 16 | 32 | 16 | 0 | 16 | 0 | 16 |
+| `gcc-13/linux-arm64/baseline` | 0 | 0 | 16 | 32 | 32 | 0 | 16 | 0 | 16 |
 | `clang-21/linux-x86-32/baseline` | 12 | 112 | 32 | 288 | 48 | 80 | 48 | 80 | 32 |
 | `gcc-15/linux-x86-32/baseline` | 32 | 96 | 96 | 256 | 272 | 64 | 64 | 96 | 96 |
 | `clang-21/linux-x86-64/baseline` | 8 | 56 | 16 | 80 | 16 | 8 | 16 | 32 | 16 |
@@ -326,7 +326,7 @@ The deepest chain of frames below each exported function, its own frame included
 | configuration | `fp_environment` | `incircle` | `incircle_sign` | `insphere` | `insphere_sign` | `orient2d` | `orient2d_sign` | `orient3d` | `orient3d_sign` |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
 | `clang-18/linux-arm64/baseline` | 0 | 26,096 | 26,112 | 233,568 | 233,584 | 3,568 | 3,584 | 8,016 | 8,032 |
-| `gcc-13/linux-arm64/baseline` | 0 | 26,048 | 26,064 | 213,968 | 213,984 | 3,632 | 3,648 | 8,032 | 8,048 |
+| `gcc-13/linux-arm64/baseline` | 0 | 26,048 | 26,064 | 213,968 | 213,968 | 3,632 | 3,648 | 8,032 | 8,048 |
 | `clang-21/linux-x86-32/baseline` | 12 | 26,560 | 26,592 | 235,300 | 235,348 | 4,596 | 4,564 | 8,948 | 8,980 |
 | `gcc-15/linux-x86-32/baseline` | 32 | 26,324 | 26,324 | 214,180 | 214,196 | 4,864 | 4,864 | 10,432 | 10,432 |
 | `clang-21/linux-x86-64/baseline` | 136 | 26,552 | 26,568 | 233,720 | 233,736 | 3,912 | 3,920 | 8,072 | 8,088 |
@@ -375,7 +375,7 @@ The functions that have them, in that order:
 The deepest chain of each configuration, frame by frame:
 
 - `clang-18/linux-arm64/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 32 → `insphere_after_filter` 214,016 → `integer_stage::insphere` 2,160 → `integer_stage::beyond_tier_3_insphere` 0 → `integer_stage::wide_insphere` 17,296 → `integer_stage::mul_limbs` 64; together 233,584
-- `gcc-13/linux-arm64/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 32 → `insphere_after_filter` 64 → `insphereadapt` 213,872 → `scale_expansion_zeroelim` 0; together 213,984
+- `gcc-13/linux-arm64/baseline`, below `shewchuk_insphere`: `shewchuk_insphere` 32 → `insphere_after_filter` 64 → `insphereadapt` 213,872 → `scale_expansion_zeroelim` 0; together 213,968
 - `clang-21/linux-x86-32/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 48 → `shewchuk_insphere` 288 → `insphere_after_filter` 214,000 → `integer_stage::insphere` 3,760 → `integer_stage::beyond_tier_3_insphere` 4 → `integer_stage::wide_insphere` 17,184 → `integer_stage::mul_limbs` 64; together 235,348
 - `gcc-15/linux-x86-32/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 272 → `insphere_after_filter` 64 → `insphereadapt` 213,808 → `scale_expansion_zeroelim` 48 → `__x86.get_pc_thunk.di` 4; together 214,196
 - `clang-21/linux-x86-64/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 80 → `insphere_after_filter` 213,920 → `integer_stage::insphere` 2,224 → `integer_stage::beyond_tier_3_insphere` 8 → `integer_stage::wide_insphere` 17,296 → `integer_stage::mul_limbs` 64, and the red zone 128; together 233,736
@@ -414,7 +414,11 @@ What stood out when these numbers were first recorded (3 December 2026):
   below the function it would call) and sets up 64 bytes on x86-64 where
   it set up 16 and called a function with 128, and 272 on 32-bit x86 where
   it set up 64 and called one with 288. The chain below it is 16 bytes
-  shorter on both.
+  shorter on both. With GCC 13 on arm64 the same happened one pull request
+  later, when the conversion of the sign-returning functions was rewritten
+  without a branch (issue #107): the function contains the filter (644
+  bytes more code) and sets up 32 bytes where it set up 16 and called a
+  function with 32, and the chain below it is 16 bytes shorter, 213,968.
 - The code for 32-bit x86 is more than twice the code for x86-64 of the
   same compiler: 438 KB with clang and 707 KB with GCC. (The integer stage
   computes with 64-bit limbs and 128-bit products, which a 32-bit target
