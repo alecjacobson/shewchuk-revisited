@@ -279,16 +279,10 @@ else()
 endif()
 
 # --- Tests
-# Exit status 77 means "skipped", and is reported as such. ctest stops a test
-# after SHEWCHUK_TEST_TIMEOUT seconds: 600, several times what the slowest
-# test of the quick tier takes in a native build. A build whose tests run
-# under an emulator gives them more (the s390x legs of the CI: one test took
-# 409 seconds there on a runner that was not slow).
-set(SHEWCHUK_TEST_TIMEOUT 600 CACHE STRING
-  "Seconds after which ctest stops a test (more where the tests run under an emulator)")
+# Exit status 77 means "skipped", and is reported as such.
 function(shewchuk_add_test name)
   add_test(NAME ${name} COMMAND ${ARGN})
-  set_tests_properties(${name} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT ${SHEWCHUK_TEST_TIMEOUT})
+  set_tests_properties(${name} PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 600)
   if(SHEWCHUK_SANITIZE)
     # A small quarantine keeps AddressSanitizer's memory use around 100 MB per
     # test process; with the default (256 MB) the oracle's many small
