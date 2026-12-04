@@ -5,8 +5,10 @@ called faster. Exactness comes first and is covered in [testing.md](testing.md).
 
 <p>
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="img/comparators-dark.svg">
-  <source media="(prefers-color-scheme: light)" srcset="img/comparators-light.svg">
+  <source media="(prefers-color-scheme: dark) and (min-width: 840px)" srcset="img/comparators-dark.svg" width="872">
+  <source media="(prefers-color-scheme: light) and (min-width: 840px)" srcset="img/comparators-light.svg" width="872">
+  <source media="(prefers-color-scheme: dark)" srcset="img/comparators-narrow-dark.svg" width="332">
+  <source media="(prefers-color-scheme: light)" srcset="img/comparators-narrow-light.svg" width="332">
   <img src="img/comparators-light.svg" width="872"
        alt="Bar chart: this library, Indirect_Predicates, Geogram PCK, CGAL EPICK and GeometricPredicates, each as times faster or slower than the 1996 code, per predicate and workload. The numbers are in the table of the Comparators section.">
 </picture>
@@ -2661,29 +2663,100 @@ later:
   ratio of at least 4.5:1 against that surface and every mark (a bar, a
   legend swatch) at least 3:1; text is in one of two inks, never in the
   colour of a series; nothing takes its colour from the page (no
-  `currentColor`, no opacity). Grid lines and axis lines are exempt from the
-  contrast rule: they are decoration, and every value is written next to
-  its bar.
+  `currentColor`, no opacity). Rules (an axis line, a tick, a grid line)
+  are exempt from the contrast rule: they are decoration, and every value
+  is written next to its bar.
+- **Series that every reader can tell apart, on every pair.** Any two
+  colours of marks are at least 8 apart as a reader with deuteranopia,
+  protanopia or tritanopia sees them, and at least 15 for normal vision
+  (100 times the distance in OKLab; the simulation is that of Machado,
+  Oliveira and Fernandes, 2009, at full severity). That holds for every
+  pair and not only for the series that stand next to each other, and hue
+  alone does not give it for five series: the palette of both charts
+  (`THEMES` in `tools/readme_chart.py`: blue, vermilion, aqua, yellow,
+  magenta) is also made of steps of lightness. No pair of it is closer
+  than 9.2 under any of the three deficiencies or than 17.3 for normal
+  vision, in the light and in the dark variant. Those numbers belong to
+  that simulation, and the margin over 8 does not cover the choice of
+  another: under the simulation of Brettel, Viénot and Mollon (1997)
+  vermilion and magenta, the second and the fifth series of the comparator
+  chart, are 7.7 (light) and 7.9 (dark) apart for a reader with
+  tritanopia. Every other pair stays above 9.2 under it, and under that of
+  Viénot, Brettel and Mollon (1999) for protanopia and deuteranopia.
+  A rule on pairs of colours does not see two series in the very same
+  colour, which are one colour. So a figure says which series it has: its
+  legend is a `<g id="legend">` with one key per series, a mark in the
+  colour of the series; no two keys have the same colour, and the marks
+  outside the legend have the colours of the keys, every one of them and
+  no other. A figure with marks in more than one colour needs such a
+  legend. Identity never rests on colour alone: the bars of a group stand
+  in the order of the legend and every bar has its number.
+- **Room for the widest font.** A figure names a stack of fonts that ends
+  in a generic family, so the reader's system chooses the font. The wide
+  ones (DejaVu Sans on a Linux without Arial or Liberation Sans, Verdana)
+  need 6% to 16% more room for a line of the charts than the system font
+  of macOS, and Segoe UI and Noto Sans set a line a tenth taller than
+  Verdana. The tools lay a figure out with the boxes of
+  `tools/figure_text.py`, which has for every character the largest advance
+  among the eleven fonts that were measured and for a line their tallest
+  ascent and descent: the column of the workload names is as wide as the
+  longest name there, the bars of a group are as far apart as a line of
+  their labels is high, a decade of the axis shrinks if a label would not
+  fit behind its bar, and a title or a note that is too long is broken
+  into lines. In those boxes no two texts overlap, no text lies on a mark,
+  no rule passes through a text and every text ends at least 8 units
+  inside the image. That is why the charts have ticks under each panel and
+  no grid lines: a grid line would pass through the labels of the bars
+  that end before it.
+- **Legible on a narrow screen.** GitHub scales an image down to its
+  column, which is 294 CSS pixels on a screen of 360: a chart 872 units
+  wide then has text 3 to 4 pixels high. So each chart has a second pair
+  of files, `NAME-narrow-light.svg` and `NAME-narrow-dark.svg`, with the
+  same bars and numbers: the panels one under the other, the name of a
+  workload above its bars, 332 units wide, so that its smallest text is 8
+  pixels or more on that screen. The `<picture>` names the sources for wide
+  screens first, each with `(min-width: ...)` beside its colour scheme, and
+  after them the two for narrow screens with the colour scheme alone; each
+  `<source>` has the `width` of its file, so that a narrow figure is not
+  stretched to the width of the `<img>`, and the `<img>` names a file for
+  wide screens, which is as wide as the `<img>` says: a viewer that
+  ignores the sources shows that file at that width. The order matters,
+  see below.
 - **Generated by a tool** from committed data, never edited by hand, and a
   test compares the files with what the tool writes (`bench.readme_chart`,
-  `bench.comparator_table`). The colours of both charts are in
-  `tools/readme_chart.py` (`THEMES`).
+  `bench.comparator_table`).
 - **Checked by a test, in part.** `bench.figures` (`tools/test_figures.py`)
   reads every SVG under `docs/img/` and every Markdown file that git tracks
   (in a copy of the sources without git: every one it finds).
   It requires the two files of a figure; in each an opaque surface over the
   whole image, light in the light variant and dark in the dark one; the two
-  contrast ratios, computed from the colour values in the files; nothing
-  that takes its colour from the page; and the `<picture>` element with its
-  two sources and its alt text. It fails for a file with something it cannot
-  evaluate (a style sheet, a gradient, a colour not written as `#rrggbb`),
-  and made-up figures and pages in it show that each rule can fail.
+  contrast ratios, computed from the colour values in the files; the
+  separation of every pair of mark colours for the four kinds of reader;
+  the legend with a key for every series, no two keys in one colour and no
+  other mark in a colour without a key, so that two series in one colour
+  fail; nothing that takes its colour from the page; in the boxes of
+  `tools/figure_text.py` no text that overlaps another, lies on a mark, is
+  crossed by a rule or ends less than 8 units inside the image; and the
+  `<picture>` element with its sources and its alt text, the sources for
+  wide screens first, no file shown wider than it is (by the `width` of
+  its `<source>`, by that of the `<img>` where the source has none, and
+  the file of the `<img>` itself), and no text below 8 pixels in the file
+  it shows on a screen of 360 pixels. It fails for a file with something
+  it cannot evaluate (a style sheet, a gradient, a colour not written as
+  `#rrggbb`, a rotated text or mark, a media condition other than the
+  colour scheme and a width in px), and made-up figures and pages in it
+  show that each rule can fail.
   It does not check which light and which dark colour the surface has,
   whether it has a border and rounded corners, or whether text keeps to the
   two inks: text in the colour of a series passes where it has 4.5:1. It
+  reads how many series the legend has and in which colours, not which
+  series a mark belongs to: a legend whose names stand beside the wrong
+  keys, and bars that are not in the order of the legend, pass. It
   cannot tell a file that was edited by hand: the test of the tool that
   writes the figure does that, and a figure added later needs such a test
-  of its own.
+  of its own. And it computes where a text is; it does not render: a font
+  wider than those that were measured, and a renderer that sets text
+  differently, are outside it.
 
 Why each file needs its own surface although the page chooses the variant:
 the choice is only made inside a page that honours the `<picture>` sources.
@@ -2697,10 +2770,53 @@ colour in GitHub's light and dark themes (white, `#0d1117`) and only the
 border is seen; in its dimmed dark theme (`#22272e`) the dark surface is a
 little darker than the page.
 
-The test cannot see a rendering. After changing a figure, look at both
-files on a white and on a dark page, at the width the page shows them and
-at half of it: labels that collide, text at the rounded corners or over a
-mark, text that is too small and a border that disappears pass the test.
+What GitHub does with the `<picture>`, found by rendering Markdown through
+its API and by loading the hosted pages in a browser at several widths
+(December 2026). Its sanitizer keeps the `media` of a `<source>` (the
+colour scheme, `min-width`, `max-width` and `not all and ...` were tried)
+and its `width`, `height` and `type`; it cuts a `srcset` with several
+candidates down to the first and removes `sizes`, and `style` and `class`
+from an `<img>`. So a figure for narrow screens can only be chosen
+by a media condition, and it is: with `(prefers-color-scheme: dark) and
+(min-width: 1100px)` on the sources for wide screens the README shows the
+narrow figure up to 1099 pixels and the wide one from 1100, in the reader's
+colour scheme. The limits are where the smallest text of the wide chart
+reaches about 8 pixels, and they differ because the two pages are laid out
+differently:
+
+| screen, CSS px | 360 | 430 | 768 | 900 | 1012 | 1100 | 1280 |
+|---|--:|--:|--:|--:|--:|--:|--:|
+| column of the README on the front page | 294 | 364 | 406 | 538 | 570 | 658 | 838 |
+| column of this page | 294 | 364 | 670 | 802 | 593 | 681 | 861 |
+
+The README has a side bar beside it from 768 pixels, this page a file tree
+from 1012. The README shows the wide chart from 1100 pixels, this page from
+840; between 1012 and about 1150 pixels the text of the wide chart of this
+page is 6.5 to 8 pixels high, which a single limit cannot avoid.
+
+GitHub wraps the element in its own `themed-picture`. For a reader whose
+GitHub follows the colour scheme of the system (and for every reader who is
+not signed in) that element leaves the sources alone. For a reader who has
+chosen a light or a dark theme in the settings it rewrites the `media` of
+every source of that theme to a condition that always holds and of the
+others to `not all`: the condition on the width is gone, and the browser
+takes the first source of the theme. (Read in the script of the element
+and seen in the hosted pages with the page's colour mode set to `dark` by
+hand; not tried with an account.) That is why the sources for wide screens
+come first: such a reader gets the wide figure on every screen, as
+everybody did before, and not the narrow one on a wide screen.
+`bench.figures` fails for a `<picture>` that has it the other way round.
+
+The test computes; it cannot see a rendering. After changing a figure, look
+at every file on a white and on a dark page: the wide ones at the width the
+page shows them and at half of it, the narrow ones at their own width, and
+one of each with a wide font in the place of the stack. A rasterizer or a
+headless browser is not part of the test environment. The hosted runners of
+the CI legs have no common one but Firefox (the published software lists of
+the Ubuntu, Ubuntu for Arm, macOS and Windows images: Chrome is missing on
+the Arm image, an SVG rasterizer on all but the Windows ones), a build
+outside CI has none it can count on, and what a browser draws there depends
+on the fonts of that machine, not on the reader's.
 
 ## Adding an implementation
 

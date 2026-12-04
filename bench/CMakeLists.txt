@@ -164,9 +164,13 @@ if(Python3_FOUND)
   set_tests_properties(bench.tools_unit PROPERTIES TIMEOUT 120)
   # The figures (docs/benchmarking.md, "Figures"): every SVG under docs/img
   # has an opaque surface of its own and enough contrast against it for its
-  # text and its marks, and the Markdown files show a figure through a
-  # <picture> element with a source for the dark and one for the light colour
-  # scheme. Made-up figures and pages show that each rule can fail. Reads
+  # text and its marks, colours of marks that every reader can tell apart on
+  # every pair, a colour of its own for every series of its legend, and room
+  # for its texts in the widest font; and the Markdown files show a figure
+  # through a <picture> element with a source for the dark and one for the
+  # light colour scheme, a narrow screen a file whose text is large enough
+  # there, and no file wider than it is. Made-up figures and pages show that
+  # each rule can fail. Reads
   # files, asks git which Markdown files it tracks (where there is no git it
   # searches the tree), and makes one small git repository in a temporary
   # directory.
