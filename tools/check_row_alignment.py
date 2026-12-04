@@ -26,15 +26,26 @@ of the library's source in it:
      library can give such addresses. Two loads of a loop lie d bytes apart
      wherever the function is linked, and they can only differ in exactly
      the bits 8 and 9 if d is 256 (the bits are 01 and 10) or 768 (00 and
-     11). Where the function starts on a multiple of 512, bit 8 of every
-     address in it is the same in every link, so a pair 256 bytes apart is
-     safe if the first load lies less than 256 bytes behind a 512-byte
-     boundary, and a pair 768 bytes apart if it lies 256 bytes or more
-     behind one. Where the function does not start on such a boundary, a
-     link decides.
+     11). A function that the source aligns starts on a multiple of 512 in
+     every link, so bit 8 of every address in it is the same in every link:
+     a pair 256 bytes apart is safe if the first load lies less than 256
+     bytes behind a 512-byte boundary, and a pair 768 bytes apart if it
+     lies 256 bytes or more behind one. Where such a function does not
+     start on a boundary (1. failed), a link decides.
+
+The addresses are those of one link. For the two products the script takes
+a boundary under the entry for the alignment that the source asks for; what
+the object asks for is not read. An alignment that was weakened to less
+than 512 bytes is therefore refused only where the link leaves a product
+off a boundary (with 256 bytes: each product in about one link of two).
 
 It lists such pairs in every other multi-limb product as well
-(mul_out_of_line<N, M>, mul_limbs), with their instructions. A pair there
+(mul_out_of_line<N, M>, mul_limbs), with their instructions. The source does
+not align those: where one of them starts in a 512-byte block follows from
+the code in front of it (and from the link, where no function of the object
+is aligned). A boundary under such a function in the program that is read
+is an accident, one place in 128, and promises nothing, so its pairs count
+as pairs that a link decides wherever the function lies there. A pair there
 fails the check only with --every-product, which the test gives on macOS:
 that is where the processor in question is, and where a function that has
 such a pair can be measured (tools/placement_functions.py --only). The
@@ -185,10 +196,17 @@ def colliding_pairs(instructions, entry, end):
             for (first, second), branch in sorted(pairs.items())]
 
 
-def pair_is_safe(entry, first, second):
+def pair_is_safe(aligned, entry, first, second):
     """Whether no link can give the loads at `first` and `second` addresses that differ in bit
-    8 and bit 9 and in no other bit, given that the function starts at `entry` in this one."""
-    if entry % ALIGNMENT:
+    8 and bit 9 and in no other bit, given that the function starts at `entry` in this one.
+
+    `aligned`: the source aligns the function to 512 bytes. Only then is a
+    boundary under its entry the same in every link. A function that the
+    source does not align starts where the code in front of it ends: a
+    boundary under it in this program is an accident (one place in 128)
+    and says nothing about another build or link.
+    """
+    if not aligned or entry % ALIGNMENT:
         return False
     behind_boundary = (first - entry) % ALIGNMENT
     if second - first == 256:
@@ -231,12 +249,17 @@ def check(functions, disassemble, copies=1, out=print, every_product=False, know
             reasons.append(f"it starts {behind} bytes behind a {ALIGNMENT}-byte boundary")
         pairs = colliding_pairs(parse_disassembly(disassemble(entry, end)), entry, end)
         for first, second, branch, first_text, second_text in pairs:
-            where = ("the function is not on a 512-byte boundary" if behind else
-                     f"the first lies {(first - entry) % ALIGNMENT} bytes behind one")
+            if behind:
+                where = "the function is not on a 512-byte boundary"
+            elif promised:
+                where = f"the first lies {(first - entry) % ALIGNMENT} bytes behind one"
+            else:
+                where = ("the source does not align the function (it starts on a 512-byte "
+                         "boundary in this program by accident)")
             text = (f"the loads at +{first - entry:#x} (`{first_text}`) and +{second - entry:#x} "
                     f"(`{second_text}`) of the loop that the branch at +{branch - entry:#x} "
                     f"closes are {second - first} bytes apart, and {where}")
-            if pair_is_safe(entry, first, second):
+            if pair_is_safe(promised, entry, first, second):
                 notes.append(text + ": in no link do they differ in bit 8 and bit 9 only")
                 continue
             unsafe_in.add(name)

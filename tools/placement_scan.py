@@ -392,10 +392,9 @@ def stayed_note(placements, repeated, entry, name):
     return (f"NOTE: `{name}` lies at {len(addresses)} "
             f"address{'' if len(addresses) == 1 else 'es'} in the {len(distinct)} placements of "
             "this scan. The padding stands in front of other code, which moved with it; the "
-            "library is aligned to more than the steps of the padding (64 bytes with GCC, 512 "
-            "with clang on arm64) and moved only where a padding did not fit into the gap in "
-            "front of it. Placements that have the library at one address differ in where the "
-            "code in front of it lies, and in nothing else.  ")
+            "library is aligned to more than the steps of the padding and moved only where a "
+            "padding did not fit into the gap in front of it. Placements that have the library "
+            "at one address differ in where the code in front of it lies, and in nothing else.  ")
 
 
 def check_moved(placements, symbols):

@@ -28,7 +28,7 @@ build/bench/bench_predicates --list              # implementations, predicates, 
 tools/bench_suite.py --build-dir build --runs 10 # repeat in fresh processes, report the noise
 tools/compare_revs.py main my-branch --target 'orient2d/*'   # A/B two revisions
 tools/placement_scan.py --build-dir build --pred all         # the same code at other link addresses
-tools/placement_functions.py --build-dir build --only 'mul_out_of_line<5, 10>'   # one function moved
+tools/placement_functions.py --build-dir build --only shewchuk_orient3d --pads 0:1024:256   # one function moved
 ```
 
 Useful options of `bench_predicates`: `--impl NAME`, `--pred LIST`,
@@ -829,13 +829,37 @@ table then says that the placements are not the library's code.
 ```sh
 tools/placement_functions.py --build-dir build --list
 # one function moved by 256, 512 and 768 bytes, the rest where it is
-tools/placement_functions.py --build-dir build --only 'mul_out_of_line<5, 10>' --pads 0:1024:256
+tools/placement_functions.py --build-dir build --only shewchuk_orient3d --pads 0:1024:256
 # everything from a function on, in steps of one instruction
 tools/placement_functions.py --build-dir build --from orient2dadapt --pads 0:64:4
 # an experiment: one nop in front of the instruction 0x3c bytes behind the entry
+tools/placement_functions.py --build-dir build --only shewchuk_orient3d --pads 0:1024:256 \
+  --insert 'shewchuk_orient3d+0x3c:nop'
+# a function that is aligned to 512 bytes, alone: in steps of 512 bytes
 tools/placement_functions.py --build-dir build --only 'mul_out_of_line<5, 10>' \
-  --insert 'mul_out_of_line<5, 10>+0x3c:nop'
+  --pads 0:2048:512 --period 2048
 ```
+
+These commands run on the library as it is: `bench.placement_functions_smoke`
+makes the placements of each of them and measures nothing. (The one with
+`--insert` is for clang's code for arm64, whose functions follow each other
+without padding. With GCC 16 it stops: the padding that GCC puts between
+its functions takes up a part of what was inserted.) The experiments below
+were made on the library of the revision before the alignment
+([What the library does](#what-the-library-does)), and with clang on arm64
+those that move `mul_out_of_line<5, 10>()` cannot be made on the library as
+it is. A function that is aligned to 512 bytes moves alone in steps of 512
+bytes or not at all, so `--only 'mul_out_of_line<5, 10>'` with a smaller
+step stops (`--pads 0:1024:256`: "padding 256: ... moved by 768 bytes,
+which is no multiple of 1024: the compiler's alignments took up a part of
+the padding"), and none of the placements at which the row was slow can be
+made. `--insert` does not take the function that stands in front of an
+aligned one either (`mul_out_of_line<4, 8>`, `<8, 8>`): the padding behind
+it counts as its bytes, and the tool does not count offsets in such a
+function. To make these experiments again, build the library without the
+alignment (`-DCMAKE_CXX_FLAGS=-DSHEWCHUK_INTEGER_STAGE_UNALIGNED_PRODUCTS`
+when the build directory is configured; a build for this purpose only, in
+which `library.row_alignment` fails), or the revision before it.
 
 - **The row and its code.** Of the calls of `orient3d/wide_exponents`, 5.2%
   reach the integer stage: 3.5% are decided by tier 5, 1.6% by tier 4. A
@@ -1145,25 +1169,54 @@ libraries lie, and two kinds of row move with that:
   two values, about 8.41 and 8.56 cycles, and a process reads the one or
   the other, with both libraries and at every placement (the scatter from
   process to process that this row is known for; what decides for a
-  process was not found). A placement changes the share. With nine
-  processes at each (load average 4.5 to 5.6): 6 of 9 read the low value
-  at each of two neighbouring places of the library of the revision before
-  (`shewchuk_orient2d()` 704 and 768 bytes behind a multiple of 1024; the
-  first is that benchmark as linked), 11 of 126 at its other fourteen
-  places in 1 KiB, and 5 of 72 at the eight places a linker can give the
-  library now. The medians of five processes say the same: 8.42 and 8.43
-  at the two, 8.48 to 8.57 at the fourteen, 8.51 to 8.57 at the eight. The
-  rounds of the comparisons show the two values as well: 30 of 36 ratios
-  at 1.014 to 1.022 and 6 between 0.996 and 1.005; in the review's 36,
-  twelve at 1.015 to 1.022, nineteen between 0.996 and 1.011, five at
-  0.982 to 0.990. The row runs `orient2d`'s first test and
-  `orient2dadapt()`, the first two functions of the object, which did not
-  change and did not move relative to each other; what changed for them
-  is where a link can put them, because the aligned library starts on a
-  multiple of 512 bytes and so at neither of the two places. The 1.8% is
-  the luck of one link in eight, which the alignment takes away, and not a
-  cost of the code: at the other fourteen places the library of the
-  revision before reads what the library reads now.
+  process was not found). A placement changes the share, and at three
+  neighbouring placements of the library of the revision before most
+  processes read the low value. Two scans, nine processes per placement,
+  counting the processes that read less than 8.47 cycles; a place is the
+  offset of the entry of `shewchuk_orient2d()` in its 4 KiB page. The
+  first scan covered a quarter of the 4 KiB period: 16 places 64 bytes
+  apart, from 3776 to 640 in the next page (load average 4.5 to 5.6). The
+  second, made by a second review of the change, covered the whole period,
+  all 64 places (load average 3.3 to 4.5):
+
+  | the entry of `orient2d` at | first scan (16 of the 64 places) | second scan (all 64) |
+  |---|--:|--:|
+  | 3712 | not scanned | 8 of 9, and 8 of 9 again |
+  | 3776 | 6 of 9 | 8 of 9 |
+  | 3840 | 6 of 9 | 8 of 9 |
+  | the other places of the library of the revision before | 11 of 126 at 14 places | 57 of 549 at 61 places |
+  | the eight places a linker can give the library now | 5 of 72 | 14 of 72 |
+
+  The three places do not come back every 1 KiB: in the second scan 640,
+  1664 and 2688 read 0, 1 and 2 of 9 (640 in the first scan: 0 of 9), 704,
+  1728 and 2752 read 2, 2 and 0, and 768, 1792 and 2816 read 0, 1 and 1. Of
+  the 61 other places the highest are 3072 with 5 of 9 and 3136 with 4 of
+  9, and no other has more than 3 (at 3072, a multiple of 512, the library
+  now reads 3 of 9 in both scans). The medians of the second scan: 8.41 to
+  8.43 at the three, 8.42 at 3072, 8.48 to 8.68 at the other 60, and 8.53
+  to 8.56 at the eight places of the library now (with the first scan, in
+  a run of five processes per placement at a load average of 5.5 to 6.0:
+  8.43 and 8.42 at 3776 and 3840, 8.48 to 8.57 at the other fourteen, 8.51
+  to 8.57 at the eight). Where the benchmark of the revision before has
+  the library depends on the harness in front of it: at 3776 where the
+  build records the name of the revision in the harness, as
+  `tools/compare_revs.py` builds a revision (the build of the comparisons
+  and of the first scan), and at 3712 in a plain build of the same source,
+  which records none (the second scan); the library's object is the same
+  file in both. Both are among the three. The rounds of the comparisons
+  show the two values as well: 30 of 36 ratios at 1.014 to 1.022 and 6
+  between 0.996 and 1.005; in the review's 36, twelve at 1.015 to 1.022,
+  nineteen between 0.996 and 1.011, five at 0.982 to 0.990. The row runs
+  `orient2d`'s first test and `orient2dadapt()`, the first two functions
+  of the object, which did not change and did not move relative to each
+  other; what changed for them is where a link can put them: the aligned
+  library starts on a multiple of 512 bytes, and none of the three places
+  is one. The 1.8% is the luck of about 3 links in 64 (the library of the
+  revision before is aligned to 64 bytes, so a link gives it one of 64
+  places in 4 KiB), which the alignment takes away, and not a cost of the
+  code: at the eight places that the library now can have, the library of
+  the revision before read 8 of 72 in the second scan. Why these three
+  places, and whether the 5 of 9 at 3072 is a fourth, was not examined.
   (`orient2d/mix_surface` in the same runs: 1.0072, 1.0056 to 1.0091, in
   the 36 rounds, no difference by the rule; 39.08 to 39.61 at the sixteen
   places and 38.95 to 39.50 at the eight.) With Apple clang the row
@@ -1198,10 +1251,10 @@ libraries lie, and two kinds of row move with that:
   same range: `degenerate_53bit` 73.43 to 74.65 before and 73.49 to 74.54
   now (as linked 73.66 and 74.12), `degenerate_lattice` 72.82 to 73.86 and
   73.15 to 74.19 (73.22 and 73.61), `stage_C` 73.23 to 74.35 and 73.18 to
-  74.14 (73.37 and 73.59). And with `orient3dadapt()` back in the slot it
-  has in the revision before, 20 bytes behind a line, the library reads
-  now what that revision reads as linked: 73.65 and 73.66, 73.24 and 73.22,
-  73.35 and 73.37.
+  74.14 (73.37 and 73.59). The same range is all that these scans show:
+  with three processes per placement, the two libraries differ at one and
+  the same slot by up to 1.1 cycles (`degenerate_53bit` with
+  `orient3dadapt()` 4 bytes behind a line: 74.59 before and 73.49 now).
 
 Every other row is no difference by the rule: with LLVM 22 the 48 others
 in the run of 12 rounds that reads `mix_grid` slower; with Apple clang 43,
@@ -1317,9 +1370,11 @@ such pairs in four products, which is why the test is skipped there).
   `orient2d` (`uniform`, `stage_A0`, `stage_A`, and with them `mix_easy`,
   `mix_grid`, `wide_exponents`) move together by a tenth of a cycle or by a
   whole one and the change cannot explain it, scan both builds with
-  `--where all --pads 0:64:4` (the harness moves by one instruction per
-  placement; the library, which is aligned, stays where it is, and the
-  tool says so). The row of padding 0 is the build as it is;
+  `--where all --pads 0:64:4` (with the two clangs the harness moves by
+  one instruction per placement and the library, which is aligned, stays
+  where it is; with GCC 16, whose harness moves in steps of 32 bytes,
+  these paddings are three programs; the tool says so in both cases). The
+  row of padding 0 is the build as it is;
   if it reads higher than the rows around it, the loop of that build lies
   at one of the two places above, and the difference is not the change's.
   The loop has no alignment of its own yet.
@@ -2622,8 +2677,15 @@ addresses in the file the tool wrote. It then puts 0 and 4 bytes in front
 of the product of five limbs by ten: if the file says that the function
 did not move (it is aligned to 512 bytes with clang on arm64), the tool
 must have named the second padding as the program of the first; if it
-moved, it must not (a Release build without a sanitizer, of GCC or of clang
-for arm64; not on Windows; a Makefile or Ninja generator).
+moved, it must not. Last, it runs every command of the tool that this page
+shows in a code block, with `--no-run`: each must make its placements on
+the build, so that a command which a change of the library has broken
+fails the test (three of them stopped once the two products were aligned,
+and the page went on showing them); the command with `--insert` is run
+where the compiler is a clang, and `bench.placement_functions_unit` checks
+on every leg that the tool has the options of these commands (a Release
+build without a sanitizer, of GCC or of clang for arm64; not on Windows; a
+Makefile or Ninja generator).
 `bench.readme_chart`,
 `bench.comparator_table`, `bench.hosted_table` and `bench.delaunay_table`
 check that the generated charts and tables agree with the committed result

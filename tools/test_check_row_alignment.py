@@ -231,13 +231,46 @@ class Verdicts(unittest.TestCase):
         self.assertFalse(passed)
         self.assertIn("FAILED: --known-pair names mul_out_of_line<7, 7>", text)
         # A pair that no link can make differ in bit 8 and bit 9 only is not
-        # one to name either: the 512-byte block of an aligned function.
-        layout = self.aligned()
-        layout[0x100060000] = (product(6, 9), [0x38, 0x138], 0x160)
-        refused, passed, text = self.verdict(layout, every_product=True,
-                                             known_pairs=["mul_out_of_line<6, 9>"])
+        # one to name either. Only a product that the source aligns has
+        # such a pair, in the first half of its 512-byte block. (The command
+        # line does not take those two names; check() says the same.)
+        refused, passed, text = self.verdict(self.aligned(), every_product=True,
+                                             known_pairs=["mul_out_of_line<5, 10>"])
         self.assertFalse(passed)
-        self.assertIn("FAILED: --known-pair names mul_out_of_line<6, 9>", text)
+        self.assertIn("mul_out_of_line<5, 10>       ...400    0 bytes behind a 512-byte "
+                      "boundary, 1 pair of loads", text)   # the pair is there, and is safe
+        self.assertIn("FAILED: --known-pair names mul_out_of_line<5, 10>", text)
+
+    def test_a_boundary_under_a_product_that_the_source_does_not_align_is_an_accident(self):
+        # The 6 x 9 product has a pair, and this link puts the function on
+        # a 512-byte boundary, the first load in the first half of the
+        # block: what makes a pair of the two aligned products safe. Here
+        # nothing holds the function there, so the verdict is the one it
+        # gets four bytes further on: refused where every product is
+        # checked, listed and passed where it is named.
+        for entry in (0x100070000, 0x100070004):
+            layout = self.aligned()
+            layout[entry] = (product(6, 9), [0x38, 0x138], 0x160)
+            line = (f"mul_out_of_line<6, 9>        ...{entry % 4096:03x}  {entry % 512:3d} bytes "
+                    "behind a 512-byte boundary, 1 pair of loads")
+            refused, passed, text = self.verdict(layout)
+            self.assertTrue(passed, text)
+            self.assertIn(line, text)
+            self.assertIn("NOT CHECKED in this product", text)
+            refused, passed, text = self.verdict(layout, every_product=True)
+            self.assertFalse(passed, text)
+            self.assertIn(line + " 256 or 768 bytes apart in a loop  <-- REFUSED", text)
+            self.assertEqual(refused, {0x100056400: [], 0x10005de00: []})  # the two are fine
+            refused, passed, text = self.verdict(layout, every_product=True,
+                                                 known_pairs=["mul_out_of_line<6, 9>"])
+            self.assertTrue(passed, text)
+            self.assertIn("A KNOWN PAIR (--known-pair)", text)
+            self.assertNotIn("FAILED", text)
+        # On the boundary the check says why the place counts for nothing.
+        self.assertIn("the source does not align the function (it starts on a 512-byte "
+                      "boundary in this program by accident): a link can put them", self.verdict(
+                          {**self.aligned(), 0x100070000: (product(6, 9), [0x38, 0x138], 0x160)},
+                          every_product=True)[2])
 
     def test_a_known_pair_does_not_excuse_the_two_products(self):
         # Named or not, a product the source aligns is refused for its pair.

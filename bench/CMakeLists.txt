@@ -117,7 +117,14 @@ endif()
 #                                    aligns to 512 bytes on arm64: where the
 #                                    file says that it did not move, the tool
 #                                    must have named the second padding as the
-#                                    program of the first.
+#                                    program of the first. And every command of
+#                                    the tool that docs/benchmarking.md shows
+#                                    must make its placements on this build
+#                                    (nothing is measured): the page showed
+#                                    three that stopped once two products were
+#                                    aligned. A command with --insert is for
+#                                    clang's code and is run where the compiler
+#                                    is a clang, which the test is told.
 # As the scan above: not on Windows, and the smoke test needs a Makefile or
 # Ninja build. It also needs a build whose assembly output, assembled, is the
 # object the compiler writes directly, which the tool requires: a Release
@@ -141,7 +148,7 @@ if(Python3_FOUND AND NOT WIN32)
                AND placement_functions_arch MATCHES "^(aarch64|arm64|ARM64)$")))
     add_test(NAME bench.placement_functions_smoke COMMAND "${Python3_EXECUTABLE}"
       "${PROJECT_SOURCE_DIR}/tools/test_placement_functions.py" --smoke "${PROJECT_BINARY_DIR}"
-      "${CMAKE_CURRENT_BINARY_DIR}/placement_functions_smoke")
+      "${CMAKE_CURRENT_BINARY_DIR}/placement_functions_smoke" "${CMAKE_CXX_COMPILER_ID}")
     set_tests_properties(bench.placement_functions_smoke PROPERTIES TIMEOUT 600)
   endif()
 endif()

@@ -49,7 +49,14 @@ numbers and ranges START:STOP:STEP (STOP excluded), separated by commas.
                           instruction's address an effect follows. Repeatable;
                           F must be among the functions that move. The
                           placements then do not have the instructions of the
-                          build, and the table says so.
+                          build, and the table says so. Made for clang's code
+                          for arm64, whose functions follow each other without
+                          padding: a function with padding behind it is not
+                          taken (the padding counts as its bytes; so the
+                          function in front of one that the source aligns),
+                          and where an alignment behind F takes up a part of
+                          what was inserted (GCC's functions) the placements
+                          are refused.
     --show F              one more column: where the entry of F lies in every
                           placement (repeatable)
 

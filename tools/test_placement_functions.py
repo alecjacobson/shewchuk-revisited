@@ -2,20 +2,55 @@
 """Tests of tools/placement_functions.py. Standard library only.
 
     test_placement_functions.py                              ctest: bench.placement_functions_unit
-    test_placement_functions.py --smoke BUILD_DIR WORK_DIR   ctest: bench.placement_functions_smoke
+    test_placement_functions.py --smoke BUILD_DIR WORK_DIR [COMPILER]
+                                                             ctest: bench.placement_functions_smoke
 
 Without arguments nothing is compiled, linked or measured: the assembly, the
-symbol tables and the commands are made up. With --smoke the tool moves
-functions of a real build, and the test reads what it wrote (class Smoke).
+symbol tables and the commands are made up (and the commands that
+docs/benchmarking.md shows are read: class Page). With --smoke the tool moves
+functions of a real build, and the test reads what it wrote (class Smoke);
+COMPILER is the build's CMAKE_CXX_COMPILER_ID.
 """
+import contextlib
+import io
 import json
 import os
+import shlex
 import subprocess
 import sys
 import unittest
 
 import benchlib
 import placement_functions as tool
+
+# The page that shows commands of the tool, and how it names the tool.
+PAGE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "docs", "benchmarking.md")
+SCRIPT = "tools/placement_functions.py"
+
+
+def commands_of_a_page(text, script=SCRIPT):
+    """[[argument, ...]] of the commands of `script` that a Markdown page shows in its fenced
+    blocks: a line that starts with the script's path, with the lines that a backslash at its
+    end continues, without the script's path and without a comment behind the command."""
+    commands, fenced, pending = [], False, None
+    for line in text.splitlines():
+        if line.startswith("```"):
+            fenced, pending = not fenced, None
+            continue
+        if not fenced:
+            continue
+        if pending is not None:
+            pending += " " + line
+        elif line.startswith(script + " "):
+            pending = line
+        else:
+            continue
+        if pending.endswith("\\"):
+            pending = pending[:-1]
+            continue
+        commands.append(shlex.split(pending, comments=True)[1:])
+        pending = None
+    return commands
 
 # An assembly file as clang writes it for Mach-O: three functions, the second
 # with a loop, and a constant behind the code.
@@ -311,10 +346,42 @@ class Moved(unittest.TestCase):
         self.check(moves, 1, 2, 256, growth={"__ZN1a3mulEv": 4})
 
 
+class Page(unittest.TestCase):
+    """The commands of the tool that docs/benchmarking.md shows. Here: that they are found
+    and that the tool has their options. That they run on a build is the smoke test's."""
+
+    def test_the_commands_of_a_page(self):
+        text = ("Text with `tools/placement_functions.py --build-dir build --from prose`.\n"
+                "```sh\n"
+                "tools/placement_scan.py --build-dir build --pred all\n"
+                "tools/placement_functions.py --build-dir build --only f --pads 0:8:4   # moved\n"
+                "# a comment\n"
+                "tools/placement_functions.py --build-dir build --only 'g<5, 10>' \\\n"
+                "  --insert 'g<5, 10>+0x3c:nop'\n"
+                "```\n"
+                "tools/placement_functions.py --build-dir build --from outside\n")
+        self.assertEqual(commands_of_a_page(text), [
+            ["--build-dir", "build", "--only", "f", "--pads", "0:8:4"],
+            ["--build-dir", "build", "--only", "g<5, 10>", "--insert", "g<5, 10>+0x3c:nop"]])
+
+    def test_the_tool_has_the_options_of_the_commands_of_the_page(self):
+        with open(PAGE) as file:
+            commands = commands_of_a_page(file.read())
+        self.assertGreaterEqual(len(commands), 5, "the page shows fewer commands of the tool "
+                                "than it did: are they still found?")
+        for arguments in commands:
+            with contextlib.redirect_stderr(io.StringIO()) as complaint:
+                try:
+                    options = tool.parse_arguments(arguments)
+                except SystemExit:
+                    self.fail(f"{' '.join(arguments)}: {complaint.getvalue()}")
+            self.assertEqual(options.build_dir, "build", arguments)
+
+
 class Smoke(unittest.TestCase):
     """The tool on a real build (ctest: bench.placement_functions_smoke). No timing is judged.
 
-        test_placement_functions.py --smoke BUILD_DIR WORK_DIR
+        test_placement_functions.py --smoke BUILD_DIR WORK_DIR [COMPILER]
 
     The tool compiles the library of BUILD_DIR to assembly, requires that
     assembly to give the build's object, and links placements with padding
@@ -324,6 +391,7 @@ class Smoke(unittest.TestCase):
     """
     build_dir = None  # set by --smoke
     work_dir = None
+    compiler = ""     # CMAKE_CXX_COMPILER_ID of the build, if the test was told
 
     def scan(self, *options):
         """Run the tool; return (exit status, what it printed, its JSON or None)."""
@@ -420,18 +488,49 @@ class Smoke(unittest.TestCase):
             self.assertIn("The same program: padding 4 = padding 0", output)
         self.assertIsNone(first["same_program_as"])
 
+    def test_the_commands_of_the_page_run_on_this_build(self):
+        """docs/benchmarking.md shows commands of the tool. Each must make its placements on
+        this build (with --no-run: nothing is measured), so that a change of the library that
+        a command of the page does not survive, as when two products were aligned to 512
+        bytes, fails here. A command with --insert is for clang's code for arm64, as the page
+        says (GCC pads between its functions, which takes up a part of what is inserted): it
+        is run where the test is told that the compiler is a clang, and named elsewhere."""
+        os.makedirs(self.work_dir, exist_ok=True)
+        with open(PAGE) as file:
+            commands = commands_of_a_page(file.read())
+        self.assertGreaterEqual(len(commands), 5, "the page shows fewer commands of the tool "
+                                "than it did: are they still found?")
+        ran = []
+        for arguments in commands:
+            at = arguments.index("--build-dir")
+            arguments = arguments[:at] + arguments[at + 2:]
+            shown = SCRIPT + " " + " ".join(shlex.quote(argument) for argument in arguments)
+            if arguments in ran:
+                continue  # the page shows it twice
+            if "--insert" in arguments and "Clang" not in self.compiler:
+                print(f"--- NOT RUN, a command for clang's code (this build: "
+                      f"{self.compiler or 'the test was not told'}): {shown}", flush=True)
+                continue
+            print(f"--- the page's command: {shown}", flush=True)
+            status, _, _ = self.scan(*arguments, "--no-run", "--discard-binaries")
+            self.assertEqual(status, 0, "a command of docs/benchmarking.md does not run on this "
+                             f"build: {shown}")
+            ran.append(arguments)
+        self.assertGreaterEqual(len(ran), 4)
+
 
 def load_tests(loader, standard_tests, pattern):
     """Without --smoke: everything but the smoke test, which needs a build."""
     suite = unittest.TestSuite()
-    for case in (Commands, Functions, Padding, Inserts, Addresses, Moved):
+    for case in (Commands, Functions, Padding, Inserts, Addresses, Moved, Page):
         suite.addTests(loader.loadTestsFromTestCase(case))
     return suite
 
 
 if __name__ == "__main__":
-    if len(sys.argv) == 4 and sys.argv[1] == "--smoke":
-        Smoke.build_dir, Smoke.work_dir = (os.path.abspath(path) for path in sys.argv[2:])
+    if len(sys.argv) in (4, 5) and sys.argv[1] == "--smoke":
+        Smoke.build_dir, Smoke.work_dir = (os.path.abspath(path) for path in sys.argv[2:4])
+        Smoke.compiler = sys.argv[4] if len(sys.argv) == 5 else ""
         unittest.main(argv=[sys.argv[0], "Smoke"])
     else:
         unittest.main()

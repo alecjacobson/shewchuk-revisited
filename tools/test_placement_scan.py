@@ -239,6 +239,9 @@ class SamePrograms(unittest.TestCase):
         self.assertEqual(placement_scan.repeated_placements(scan), {})
         self.assertIn("NOTE: `shewchuk_orient2d` lies at 1 address in the 3 placements",
                       self.stayed(scan))
+        # The note gives no alignment of any compiler's library: the tool
+        # reads addresses and does not know what built the code.
+        self.assertNotRegex(self.stayed(scan), r"GCC|clang|\d+ bytes")
         # The last padding did not fit into the gap: two addresses.
         scan = self.placements((0, listing(0, 0x100004200)),
                                (4, listing(4, 0x100004200, loop=0x100003f44)),
