@@ -342,6 +342,34 @@ comparison whose processes say something else than was asked for. With
 `--end-to-end` in addition on whole triangulations
 ([Realistic call streams](#realistic-call-streams)).
 
+Two programs that exist already are compared with `--binary-a PATH
+--binary-b PATH` (or `--build-dir-a DIR --build-dir-b DIR`), and **the two
+have to stand at paths of one length**. The path a program is started under
+stands on the stack of its process, twice (`argv[0]` and the path the system
+hands the program besides), so its length decides where every stack frame
+lies in its 64-byte line and in its page: a program that prints the address
+of a variable of `main()`, started the way the tool starts a benchmark, had
+it 16 bytes lower for every 8 characters more, in each of sixteen processes
+per length (Apple clang 21, macOS on arm64; addresses read, nothing timed).
+The slow stages keep their expansions on the stack. What that does to a
+comparison was measured once, in the review of pull request #114 (LLVM 22,
+the standard suite, 12 rounds), and not again since: a program against the
+same bytes at a path 8 characters longer read 0.9% to 1.2% lower on six
+`insphere` rows (`near_degenerate` 0.9876 [0.9842, 0.9916],
+`degenerate_lattice`, `degenerate_53bit`, `stage_B`, `stage_Bx`, `stage_C`),
+0.5% lower on its `mix_surface` and within 0.3% of the other program on the
+other 43 rows, and a comparison of two libraries
+whose programs stood at paths of 8 characters' difference called exactly
+those six rows slower by the rule (1.0089 to 1.0128) where the same two
+programs at paths of one length showed no difference on any of the 50. (A
+run of the `insphere` rows alone showed nothing for the same pair: the
+arguments stand on the stack too.) The tool leaves the programs where they
+are and prints a note under its verdict when the two paths differ in
+length. With two revisions it builds both itself, at paths of one length.
+`tools/placement_scan.py` names its copies `bench_predicates.padN` with one
+to four digits; whether its rows of the slow stages carry the same effect
+was not measured.
+
 ## The acceptance rule
 
 Per workload, with r the ratio B/A and [lo, hi] its 95% interval:
@@ -2683,7 +2711,10 @@ triangulation that is not the recorded one, is a failure;
 `bench.branch_end_to_end_refused` require the harness to refuse what it has
 no loop for; `bench.sign_compare_smoke` and `bench.use_option_unit`
 (`tools/test_benchlib.py`, on a made-up benchmark program that writes down
-how it was started) check that the tools hand `--use` to every process;
+how it was started) check that the tools hand `--use` to every process,
+and the second also that `tools/compare_revs.py` prints its note for two
+programs at paths of different lengths and none for two at paths of one
+length ([Comparing two revisions](#comparing-two-revisions));
 `bench.sign_without_branch` reads the object code of the four shipped
 `shewchuk_<name>_sign()` and of the conversion alone
 (`cmake/CheckNoConditionalBranch.cmake`, which states the rule: no

@@ -3,13 +3,16 @@
 
 --use says what the timed loop of bench_predicates does with a result (sum or
 branch; docs/benchmarking.md, "The sign-returning functions"). The tools take
-it and hand it to every process they start. No benchmark runs here: the
-"benchmark" is a made-up program that writes down the arguments it was
-started with. Standard library only.
+it and hand it to every process they start. Also here, because it needs the
+same made-up program: the note compare_revs.py prints when its two programs
+stand at paths of different lengths (docs/benchmarking.md, "Comparing two
+revisions"). No benchmark runs here: the "benchmark" is a made-up program
+that writes down the arguments it was started with. Standard library only.
 """
 import argparse
 import json
 import os
+import shutil
 import stat
 import subprocess
 import sys
@@ -83,7 +86,7 @@ class SelectionArguments(unittest.TestCase):
 
 @unittest.skipIf(os.name == "nt", "the made-up benchmark is a script with a #! line")
 class CompareRevs(unittest.TestCase):
-    """compare_revs.py starts both sides with the use it was given."""
+    """compare_revs.py starts both sides with the use it was given, and names unequal paths."""
 
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory()
@@ -96,12 +99,12 @@ class CompareRevs(unittest.TestCase):
     def tearDown(self):
         self.directory.cleanup()
 
-    def compare(self, *extra):
+    def compare(self, *extra, binary_b=None):
         report = os.path.join(self.directory.name, "report.json")
         process = subprocess.run(
             [sys.executable, os.path.join(TOOLS, "compare_revs.py"), "--binary-a", self.binary,
-             "--binary-b", self.binary, "--impl-a", "library", "--impl-b", "library_sign",
-             "--rounds", "6", "--json", report, *extra],
+             "--binary-b", binary_b or self.binary, "--impl-a", "library", "--impl-b",
+             "library_sign", "--rounds", "6", "--json", report, *extra],
             capture_output=True, text=True)
         self.assertEqual(process.returncode, 0, process.stderr)
         with open(self.log) as log:
@@ -129,6 +132,34 @@ class CompareRevs(unittest.TestCase):
         self.assertNotIn("Timed loop", table)
         self.assertEqual(report["use"], "sum")
         self.assertIn("| 1,000 | 1,500 | 1.5000 |", table)
+
+    def copy_of_the_binary(self, name):
+        """The made-up benchmark once more, under another name in the same directory."""
+        path = os.path.join(self.directory.name, name)
+        shutil.copy(self.binary, path)
+        return path
+
+    def test_paths_of_different_lengths_are_named_under_the_verdict(self):
+        """Report two programs whose paths differ in length: their stacks lie differently."""
+        longer = self.copy_of_the_binary("bench_predicates.copy")
+        table, started, report = self.compare(binary_b=longer)
+        self.assertEqual(len(started), 12)
+        lengths = [len(self.binary), len(self.binary) + len(".copy")]
+        self.assertIn(f"Note: A and B were started under paths of different lengths ({lengths[0]} "
+                      f"and {lengths[1]} characters)", table)
+        self.assertGreater(table.index("Note: A and B"), table.index("Verdict:"))
+        self.assertEqual(report["program_path_lengths"], lengths)
+        # The comparison itself is the one of two programs at the same path.
+        self.assertIn("| 1,000 | 1,500 | 1.5000 |", table)
+
+    def test_paths_of_one_length_get_no_note(self):
+        """Say nothing about two programs at different paths of the same length."""
+        other = self.copy_of_the_binary("bench_predicateZ")
+        self.assertEqual(len(other), len(self.binary))
+        table, started, report = self.compare(binary_b=other)
+        self.assertEqual(len(started), 12)
+        self.assertNotIn("Note:", table)
+        self.assertEqual(report["program_path_lengths"], [len(self.binary)] * 2)
 
     def test_an_unknown_use_is_refused_before_anything_runs(self):
         process = subprocess.run(
