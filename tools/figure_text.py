@@ -6,39 +6,47 @@
 
 A figure names a stack of fonts and ends it with a generic family
 (sans-serif, monospace), so the font that draws it is the reader's: the
-system font of macOS, Segoe UI, Arial or Liberation Sans, and on a Linux
-without those DejaVu Sans, which is as wide as Verdana. The tools that write
-the figures (readme_chart.py, comparator_table.py) lay a figure out with the
-boxes of this file, and tools/test_figures.py finds with them the texts that
-would collide. A box is
+system font of macOS, Segoe UI, Arial, Roboto, Noto Sans or Liberation Sans,
+and on a Linux without those DejaVu Sans, which is as wide as Verdana. The
+tools that write the figures (readme_chart.py, comparator_table.py) lay a
+figure out with the boxes of this file, and tools/test_figures.py finds with
+them the texts that would collide. A box is
 
     wide:  the sum over the characters of advance(character) * font size
     high:  from ASCENT * font size above the baseline to DESCENT * font size below it
 
 where advance, ASCENT and DESCENT are, for each character and for the line,
-the largest value among the fonts that were measured: a text is not wider
-in any of them than its box, and in the widest of them, Verdana, it is
-narrower by a few percent at most. Kerning is not modelled; in the measured
-figures it makes no text wider than its box (the pull request of issue 116
-has the comparison with a browser's text boxes in five fonts).
+the largest value among the fonts that were measured. So a text is in none
+of them wider than its box: the boxes of the texts of the two charts are
+0.3% to 3.1% wider than those texts in Verdana, the widest, and 3% to 33%
+wider than in the system font of macOS.
+The line is that of no single font: Segoe UI reaches furthest above the
+baseline and Noto Sans furthest below it, and both set a line a tenth
+taller than Verdana does. Kerning is not modelled; it makes no text of the
+charts wider than its box in the nine fonts a browser drew them with (the
+pull request of issue 116 has that comparison). A browser rounds the line
+to whole pixels and can make it half a unit taller than the box.
 
 The tables, in thousandths of the font size, each rounded up. Measured with
---measure on the font files of macOS 15 and of the DejaVu 2.35 and
-Liberation 2.1.5 releases:
+--measure on the font files of macOS 26, of the DejaVu 2.35 and Liberation
+2.1.5 releases, and of Segoe UI 5.28, Noto Sans 1.06, Roboto 2.137 and
+Ubuntu 0.83:
 
-  REGULAR  Verdana 5.01x, DejaVu Sans 2.35, Arial 5.01.2x, Liberation Sans
-           2.1.5, Helvetica 17.0d1e1, Tahoma 5.01.2x and the system font of
-           macOS (SF, 21.4d2e1, the instance its file stores)
-  BOLD     the bold faces of the first six. A font-weight of 600 or more is
-           drawn bold by every font without a face of that weight. The
-           system font has one and is narrower in it
-  MONO     Menlo Bold 17.0d1e1, DejaVu Sans Mono Bold 2.35, Courier New Bold
-           5.00.2x, Liberation Mono Bold 2.1.5 and SF Mono 21.0d1e1: one
-           advance for every character
+  REGULAR  Verdana 5.01x, DejaVu Sans, Arial 5.01.2x, Liberation Sans,
+           Helvetica 17.0d1e1, Tahoma 5.01.2x, the system font of macOS (SF,
+           21.4d2e1, the instance its file stores), Segoe UI, Noto Sans,
+           Roboto and Ubuntu
+  BOLD     the bold faces of all of these but the system font and Segoe UI.
+           A font-weight of 600 or more is drawn bold by every font without
+           a face of that weight. The system font and Segoe UI have one:
+           in the system font's a browser drew the charts and they were
+           inside their boxes, Segoe UI's was not at hand
+  MONO     Menlo Bold 17.0d1e1, DejaVu Sans Mono Bold, Courier New Bold
+           5.00.2x, Liberation Mono Bold and SF Mono 21.0d1e1: one advance
+           for every character
 
-Segoe UI, Roboto and Noto Sans were not at hand; published metrics have them
-narrower than Verdana. A font that is wider than all of these is not
-covered: --covers says for a font file whether it is. Only the standard
+A font that is wider or taller than all of these is not covered: --covers
+says for a font file whether it is inside the tables. Only the standard
 library is used; the reader of font files below reads the tables cmap, head,
 hhea, hmtx, name and OS/2 of TrueType and OpenType files and collections.
 """
@@ -50,17 +58,17 @@ CHARACTERS = "".join(chr(code) for code in range(32, 127)) + "×→†‡"
 
 # character: advance in thousandths of the font size
 REGULAR = {
-    " ": 352, "!": 401, '"': 460, "#": 838, "$": 637, "%": 1077, "&": 780, "'": 275, "(": 455,
+    " ": 352, "!": 401, '"': 460, "#": 838, "$": 637, "%": 1077, "&": 801, "'": 275, "(": 455,
     ")": 455, "*": 636, "+": 838, ",": 364, "-": 455, ".": 364, "/": 455, "0": 637, "1": 637,
     "2": 637, "3": 637, "4": 637, "5": 637, "6": 637, "7": 637, "8": 637, "9": 637, ":": 455,
     ";": 455, "<": 838, "=": 838, ">": 838, "?": 557, "@": 1016, "A": 685, "B": 687, "C": 723,
-    "D": 771, "E": 667, "F": 611, "G": 778, "H": 752, "I": 421, "J": 500, "K": 693, "L": 558,
-    "M": 863, "N": 749, "O": 788, "P": 667, "Q": 788, "R": 723, "S": 684, "T": 617, "U": 732,
+    "D": 771, "E": 667, "F": 611, "G": 778, "H": 752, "I": 421, "J": 552, "K": 693, "L": 558,
+    "M": 908, "N": 760, "O": 788, "P": 667, "Q": 788, "R": 723, "S": 684, "T": 617, "U": 732,
     "V": 685, "W": 989, "X": 686, "Y": 667, "Z": 686, "[": 455, "\\": 455, "]": 455, "^": 838,
-    "_": 636, "`": 636, "a": 613, "b": 635, "c": 550, "d": 635, "e": 616, "f": 353, "g": 635,
+    "_": 636, "`": 636, "a": 613, "b": 635, "c": 550, "d": 635, "e": 616, "f": 386, "g": 635,
     "h": 634, "i": 278, "j": 345, "k": 592, "l": 278, "m": 975, "n": 634, "o": 612, "p": 635,
-    "q": 635, "r": 427, "s": 521, "t": 395, "u": 634, "v": 592, "w": 819, "x": 592, "y": 592,
-    "z": 526, "{": 637, "|": 455, "}": 637, "~": 838, "×": 838, "→": 1000, "†": 636,
+    "q": 635, "r": 427, "s": 521, "t": 402, "u": 634, "v": 592, "w": 819, "x": 592, "y": 592,
+    "z": 526, "{": 637, "|": 551, "}": 637, "~": 838, "×": 838, "→": 1000, "†": 636,
     "‡": 636,
 }
 BOLD = {
@@ -68,7 +76,7 @@ BOLD = {
     ")": 544, "*": 711, "+": 868, ",": 380, "-": 480, ".": 380, "/": 690, "0": 711, "1": 711,
     "2": 711, "3": 711, "4": 711, "5": 711, "6": 711, "7": 711, "8": 711, "9": 711, ":": 403,
     ";": 403, "<": 868, "=": 868, ">": 868, "?": 617, "@": 1000, "A": 777, "B": 763, "C": 734,
-    "D": 831, "E": 684, "F": 684, "G": 821, "H": 838, "I": 546, "J": 557, "K": 775, "L": 638,
+    "D": 831, "E": 684, "F": 684, "G": 821, "H": 838, "I": 546, "J": 559, "K": 775, "L": 638,
     "M": 996, "N": 847, "O": 851, "P": 733, "Q": 851, "R": 783, "S": 721, "T": 683, "U": 813,
     "V": 774, "W": 1129, "X": 771, "Y": 737, "Z": 726, "[": 544, "\\": 690, "]": 544, "^": 868,
     "_": 711, "`": 711, "a": 675, "b": 716, "c": 593, "d": 716, "e": 679, "f": 436, "g": 716,
@@ -79,7 +87,7 @@ BOLD = {
 }
 MONO = 619
 # The line, in thousandths of the font size: (above the baseline, below it).
-LINE = {"regular": (1006, 236), "bold": (1006, 236), "mono": (967, 301)}
+LINE = {"regular": (1080, 293), "bold": (1069, 293), "mono": (967, 301)}
 TABLES = {"regular": REGULAR, "bold": BOLD, "mono": {character: MONO for character in CHARACTERS}}
 
 

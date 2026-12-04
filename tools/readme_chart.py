@@ -91,11 +91,12 @@ LAYOUTS = {
     "narrow": {"width": 300, "columns": 1, "decade": 88, "above": True},
 }
 DECADES = 2
-BAR, BAR_GAP, GROUP_GAP = 10, 4, 12           # a bar, between two bars, between two workloads
+BAR, BAR_GAP, GROUP_GAP = 10, 4.5, 12         # a bar, between two bars, between two workloads
 PAD, CORNER = 16, 6                           # the surface: margin around the chart, corner radius
-NAME_GAP, LABEL_GAP, HEAD = 8, 5, 18          # name to axis, bar to label, the line of a name above
+NAME_GAP, LABEL_GAP, HEAD = 8, 5, 19          # name to axis, bar to label, the line of a name above
 PANEL_HEAD, PANEL_FOOT, TICK = 28, 32, 4      # the name of a panel, its tick labels, a tick
 COLUMN_GAP, LEGEND_GAP = 6, 22                # between a label and the next panel, legend entries
+TITLE_LINE, NOTE_LINE = 18, 16                # from one line of the title, of the note, to the next
 
 
 def cycles(kind, compiler):
@@ -180,11 +181,11 @@ def heading(ink, width, title, note, legend):
     for line in lines:
         out.append(f'<text x="0" y="{y}" font-size="13" font-weight="600" '
                    f'fill="{ink["text"]}">{line}</text>')
-        y += 17
+        y += TITLE_LINE
     for line in wrapped(note, 11, width):
         out.append(f'<text x="0" y="{y}" font-size="11" fill="{ink["muted"]}">{line}</text>')
-        y += 14
-    x, top = (width - row, 4) if beside else (0, y - 3)
+        y += NOTE_LINE
+    x, top = (width - row, 4) if beside else (0, y - 4)
     for index, (label, wide) in enumerate(entries):
         if not beside and x > 0 and x + wide > width:
             x, top = 0, top + 18
@@ -193,7 +194,7 @@ def heading(ink, width, title, note, legend):
         out.append(f'<text x="{coordinate(x + 17)}" y="{top + 10}" fill="{ink["muted"]}">'
                    f"{label}</text>")
         x += wide + LEGEND_GAP
-    return out, (y + 1 if beside else top + 24)
+    return out, (y - 1 if beside else top + 24)
 
 
 def frame(layout, names, bars, bar, first_tick):
@@ -246,7 +247,7 @@ def chart(data, theme, variant="wide"):
         ["Labels: speedup, then CPU cycles per call, 1996 code → this library.",
          "Apple M4; logarithmic axis."], [label for _, label in COMPILERS])
     rows = math.ceil(len(PREDICATES) / layout["columns"])
-    height = top_of_panels + rows * panel_height - (PANEL_FOOT - 20)
+    height = top_of_panels + rows * panel_height - (PANEL_FOOT - 22)
     out = [
         svg_open(width, height),
         "<title>Speedup of this library over the 1996 predicates.c</title>",
@@ -260,12 +261,12 @@ def chart(data, theme, variant="wide"):
         top = top_of_panels + (position // layout["columns"]) * panel_height
         x0, y0 = left + indent, top + PANEL_HEAD
         bottom = y0 + len(WORKLOADS) * group
-        out.append(f'<text x="{c(left)}" y="{top + 14}" font-family="{MONO}" font-size="13" '
+        out.append(f'<text x="{c(left)}" y="{c(top + 14)}" font-family="{MONO}" font-size="13" '
                    f'font-weight="600" fill="{ink["text"]}">{predicate}</text>')
         for decade_index in range(DECADES + 1):
             gx = x0 + decade_index * decade
-            out.append(f'<path d="M{c(gx)} {bottom}v{TICK}" stroke="{ink["axis"]}"/>')
-            out.append(f'<text x="{c(gx)}" y="{bottom + 16}" font-size="11" '
+            out.append(f'<path d="M{c(gx)} {c(bottom)}v{TICK}" stroke="{ink["axis"]}"/>')
+            out.append(f'<text x="{c(gx)}" y="{c(bottom + 17)}" font-size="11" '
                        f'text-anchor="middle" fill="{ink["muted"]}">{10 ** decade_index}×</text>')
         for row, (workload, text) in enumerate(WORKLOADS):
             y = y0 + row * group + GROUP_GAP / 2
@@ -291,7 +292,7 @@ def chart(data, theme, variant="wide"):
                     f'<tspan dx="5" fill="{ink["muted"]}">{medians}</tspan>'
                     "</text>")
         if not above:
-            out.append(f'<path d="M{c(x0)} {y0}V{bottom}" stroke="{ink["axis"]}"/>')
+            out.append(f'<path d="M{c(x0)} {c(y0)}V{c(bottom)}" stroke="{ink["axis"]}"/>')
     out.append("</svg>")
     return "\n".join(out) + "\n"
 

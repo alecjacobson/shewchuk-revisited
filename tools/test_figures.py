@@ -56,7 +56,9 @@ NAME-narrow-dark.svg; then
   - the first source of each colour scheme is the one for wide screens.
     GitHub rewrites the media condition of a source for a reader who has
     chosen a theme instead of following the system (its themed-picture
-    element): the first source of that theme is then shown at every width.
+    element): the first source of that theme is then shown at every width;
+  - the source of a file that is narrower than the <img> says it is has a
+    width of its own, or the page stretches the file to that of the <img>.
 
 Images at other addresses (http) are not checked, except that a NAME-light or
 NAME-dark file outside a <picture> fails wherever it is. The Markdown files
@@ -536,6 +538,7 @@ def svg_report(text, name):
     report = Report()
     problems = report.problems
     faint = {}      # text colour below TEXT_RATIO: the texts that have it
+    untold = {}     # why a text cannot be placed: the texts it holds for
 
     def problem(sentence, about_surface=False):
         if f"{name}: {sentence}" not in problems:
@@ -589,7 +592,7 @@ def svg_report(text, name):
     def place(element, own, state, matrix, shown):
         """Record the box of a <text> in the widest font, or say why it cannot be told."""
         def unknown(why):
-            problem(f'the text "{shown}" {why}: this test cannot tell where the text is')
+            untold.setdefault(why, []).append(shown)
 
         if matrix != IDENTITY:
             return unknown("is under a transform")
@@ -630,10 +633,12 @@ def svg_report(text, name):
             if size is None or not size > 0:
                 return unknown(f"has the font-size {mine['font-size']!r}")
             table = figure_text.table_of(mine["font-family"], mine["font-weight"])
+            if table is None and figure_text.table_of(mine["font-family"], "400") is None:
+                return unknown(f"has the font-family {mine['font-family']!r} "
+                               "(tools/figure_text.py knows the widths of a stack that ends in "
+                               "sans-serif or monospace)")
             if table is None:
-                return unknown(f"has the font-family {mine['font-family']!r} and the font-weight "
-                               f"{mine['font-weight']!r} (tools/figure_text.py knows the widths "
-                               "of a stack that ends in sans-serif or monospace)")
+                return unknown(f"has the font-weight {mine['font-weight']!r}")
             try:
                 wide += figure_text.text_width(characters, size, table) + dx
             except KeyError as error:
@@ -852,6 +857,9 @@ def svg_report(text, name):
         others = f" and {len(texts) - 1} more" if len(texts) > 1 else ""
         problem(f'text in {colour} ("{texts[0]}"{others}) has {contrast(colour, surface):.2f}:1 '
                 f"against the surface {surface}: text needs {TEXT_RATIO:g}:1")
+    for why, texts in untold.items():
+        others = f" (and {len(texts) - 1} more)" if len(texts) > 1 else ""
+        problem(f'the text "{texts[0]}"{others} {why}: this test cannot tell where the text is')
     # Every two colours of marks, not only those of neighbours.
     for one, other in itertools.combinations(sorted(report.marks), 2):
         for who, apart, needed in alike(one, other):
@@ -1207,6 +1215,15 @@ def markdown_problems(root):
                              "positive number of pixels")
             if match is None or not float(match.group(1)) > 0 or report.smallest is None:
                 continue
+            # A source without a width of its own is shown as wide as the <img> says: a
+            # figure for narrow screens would be stretched to the width of the wide one.
+            if ("width" not in own and report.width is not None
+                    and float(match.group(1)) > report.width + 1e-9):
+                found.append(
+                    f": {address!r} is {report.width:g} px wide and its <source> has no width: "
+                    f"the page stretches it to the {float(match.group(1)):g} px of the <img> "
+                    "where the column is wider than the figure. Give the <source> the width of "
+                    "its file")
             wide = min(float(match.group(1)), NARROW_COLUMN)
             high = report.smallest * wide / report.view[2]
             if high < MIN_TEXT - 1e-9:
@@ -1593,7 +1610,8 @@ class Boxes(unittest.TestCase):
         self.assertAlmostEqual(figure_text.text_width("0123456789", 10, "bold"), 71.1, places=9)
         self.assertAlmostEqual(figure_text.text_width("orient2d", 13, "mono"), 8 * 13 * 0.619,
                                places=9)
-        self.assertEqual(figure_text.line_box(10), (10.06, 2.36))
+        # The line: as far above the baseline as in Segoe UI, as far below it as in Noto Sans.
+        self.assertEqual(figure_text.line_box(10), (10.8, 2.93))
         with self.assertRaises(KeyError):
             figure_text.text_width("café", 10)
         sans = "-apple-system,'Segoe UI',Helvetica,Arial,sans-serif"
@@ -1656,7 +1674,8 @@ class BrokenFigures(unittest.TestCase):
         self.assertEqual(shown, '"3.0x12 to 4"')
         wide = (figure_text.text_width("3.0x", 10, "bold") + 4
                 + figure_text.text_width("12 to 4", 10))
-        for got, wanted in zip(box, (85, 43 - 10.06, 85 + wide, 43 + 2.36)):
+        above, under = figure_text.line_box(10)
+        for got, wanted in zip(box, (85, 43 - above, 85 + wide, 43 + under)):
             self.assertAlmostEqual(got, wanted, places=9)
         # The tick label is centred on its tick.
         box = report.texts[5][0]
@@ -1872,11 +1891,11 @@ class BrokenFigures(unittest.TestCase):
     def test_room_for_the_widest_font(self):
         """Refuse a figure that has room for its text in a narrow font alone."""
         # The image ends at 216. "two mo" ends at 205.7 in Arial, more than 8 units before it,
-        # and at 212.2 in the widest font.
+        # and at 212.3 in the widest font.
         self.refused(">two<", ">two mo<",
-                     'the text "two mo" ends 3.8 units inside the edge of the image in a font as '
+                     'the text "two mo" ends 3.7 units inside the edge of the image in a font as '
                      "wide as Verdana: text needs 8 units to the edge")
-        self.refused(">two<", ">two series<", '"two series" ends 12.9 units outside the edge')
+        self.refused(">two<", ">two series<", '"two series" ends 13.0 units outside the edge')
         # "one more" runs into the swatch of the second series and into its name.
         problems = svg_problems(GOOD.replace(">one<", ">one more<"), "made-up.svg")
         self.assertEqual(len(problems), 2, problems)
@@ -1895,7 +1914,7 @@ class BrokenFigures(unittest.TestCase):
         self.refused(title, title.replace('x="0"', 'x="-20"'),
                      'the text "Title" ends 4.0 units outside the edge of the image')
         self.refused('y="78" font-size="10" text-anchor="middle"',
-                     'y="107" font-size="10" text-anchor="middle"', '"1x" ends 6.6 units inside')
+                     'y="107" font-size="10" text-anchor="middle"', '"1x" ends 6.1 units inside')
 
     def test_a_text_on_a_mark(self):
         """Refuse a text whose box shares an area with a bar or a swatch."""
@@ -1962,6 +1981,8 @@ class BrokenFigures(unittest.TestCase):
                 (text.replace(' fill=', ' font-size="1em" fill='), "has the font-size '1em'"),
                 (text.replace(' fill=', ' font-family="Georgia, serif" fill='),
                  "has the font-family 'Georgia, serif'"),
+                (text.replace(' fill=', ' font-weight="bolder" fill='),
+                 "has the font-weight 'bolder'"),
                 (text.replace(' fill=', ' text-anchor="right" fill='), "has the text-anchor"),
                 (text.replace('x="167"', 'x="10 20"'), "no x and y that are plain numbers"),
                 (text.replace(">two<", ">twö<"), "has the character"),
@@ -1984,16 +2005,16 @@ class BrokenFigures(unittest.TestCase):
         root = ' font-size="12">'
         problems = svg_problems(GOOD.replace(root, ' font-size="12" letter-spacing="1">'),
                                 "made-up.svg")
-        self.assertEqual(len(problems), 6, problems)
-        self.assertIn("\"Title\" has letter-spacing '1'", problems[0])
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("the text \"Title\" (and 5 more) has letter-spacing '1'", problems[0])
         self.assertEqual(svg_problems(GOOD.replace(
             root, ' font-size="12" letter-spacing="normal" font-style="normal">'),
             "made-up.svg"), [])
         # Without a font-family a browser takes its own font.
         problems = svg_problems(GOOD.replace(' font-family="Helvetica,Arial,sans-serif"', ""),
                                 "made-up.svg")
-        self.assertEqual(len(problems), 6, problems)
-        self.assertIn("has the font-family ''", problems[0])
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("the text \"Title\" (and 5 more) has the font-family ''", problems[0])
         # Marks and rules.
         bar = '<path d="M20 48h26a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-26z" fill="#d62a00"/>'
         for changed in (bar.replace(' fill=', ' transform="rotate(10)" fill='),
@@ -2138,6 +2159,18 @@ class BrokenPages(unittest.TestCase):
                                       '<source media="(prefers-color-scheme: dark) and '
                                       '(max-width: 300px)" '), figures=self.BOTH, *(
             "no <source> for (prefers-color-scheme: dark) on a screen 360 px wide",))
+        # Without a width of its own a source is as wide as the <img> says: the figure for
+        # narrow screens, 232 wide, stretched to the 464 of an <img> for a wider one.
+        stretched = VARIANTS.replace('wide-dark.svg" width="232"', 'wide-dark.svg" width="464"')
+        stretched = stretched.replace('wide-light.svg" width="232"', 'wide-light.svg" width="464"')
+        stretched = stretched.replace('<img src="docs/img/wide-light.svg" width="232"',
+                                      '<img src="docs/img/wide-light.svg" width="464"')
+        self.assertEqual(self.pages(stretched, figures=self.BOTH), [])
+        problems = self.pages(stretched.replace('made-up-dark.svg" width="232"',
+                                                'made-up-dark.svg"'), figures=self.BOTH)
+        self.assertEqual(len(problems), 1, problems)
+        self.assertIn("'docs/img/made-up-dark.svg' is 232 px wide and its <source> has no width: "
+                      "the page stretches it to the 464 px of the <img>", problems[0])
         # A width of its own for the source of narrow screens: half of the figure's.
         problems = self.pages(VARIANTS.replace('made-up-dark.svg" width="232"',
                                                'made-up-dark.svg" width="116"'), figures=self.BOTH)

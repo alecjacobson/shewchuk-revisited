@@ -2680,20 +2680,22 @@ later:
   colour alone: the bars of a group stand in the order of the legend and
   every bar has its number.
 - **Room for the widest font.** A figure names a stack of fonts that ends
-  in a generic family, so the reader's system chooses the font, and the
-  wide ones (DejaVu Sans on a Linux without Arial or Liberation Sans,
-  Verdana) need up to a sixth more room than the system font of macOS. The
-  tools
-  lay a figure out with the widths of `tools/figure_text.py`, which has for
-  every character the largest advance among the fonts that were measured
-  and for a line the tallest ascent and descent: the column of the workload
-  names is as wide as the longest name there, a decade of the axis shrinks
-  if a label would not fit behind its bar, and a title or a note that is
-  too long is broken into lines. In those widths no two texts overlap, no
-  text lies on a mark, no rule passes through a text and every text ends
-  at least 8 units inside the image. That is why the charts have ticks
-  under each panel and no grid lines: a grid line would pass through the
-  labels of the bars that end before it.
+  in a generic family, so the reader's system chooses the font. The wide
+  ones (DejaVu Sans on a Linux without Arial or Liberation Sans, Verdana)
+  need 6% to 16% more room for a line of the charts than the system font
+  of macOS, and Segoe UI and Noto Sans set a line a tenth taller than
+  Verdana. The tools lay a figure out with the boxes of
+  `tools/figure_text.py`, which has for every character the largest advance
+  among the eleven fonts that were measured and for a line their tallest
+  ascent and descent: the column of the workload names is as wide as the
+  longest name there, the bars of a group are as far apart as a line of
+  their labels is high, a decade of the axis shrinks if a label would not
+  fit behind its bar, and a title or a note that is too long is broken
+  into lines. In those boxes no two texts overlap, no text lies on a mark,
+  no rule passes through a text and every text ends at least 8 units
+  inside the image. That is why the charts have ticks under each panel and
+  no grid lines: a grid line would pass through the labels of the bars
+  that end before it.
 - **Legible on a narrow screen.** GitHub scales an image down to its
   column, which is 294 CSS pixels on a screen of 360: a chart 872 units
   wide then has text 3 to 4 pixels high. So each chart has a second pair
@@ -2715,11 +2717,12 @@ later:
   whole image, light in the light variant and dark in the dark one; the two
   contrast ratios, computed from the colour values in the files; the
   separation of every pair of mark colours for the four kinds of reader;
-  nothing that takes its colour from the page; in the widths of
+  nothing that takes its colour from the page; in the boxes of
   `tools/figure_text.py` no text that overlaps another, lies on a mark, is
   crossed by a rule or ends less than 8 units inside the image; and the
   `<picture>` element with its sources and its alt text, the sources for
-  wide screens first, and no text below 8 pixels in the file it shows on a
+  wide screens first, a `width` on the source of a file that is narrower
+  than the `<img>`, and no text below 8 pixels in the file it shows on a
   screen of 360 pixels. It fails for a file with something it cannot
   evaluate (a style sheet, a gradient, a colour not written as `#rrggbb`,
   a rotated text or mark, a media condition other than the colour scheme

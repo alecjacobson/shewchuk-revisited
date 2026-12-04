@@ -166,7 +166,7 @@ LAYOUTS = {
     "narrow": {"width": 300, "columns": 1, "decade": 56, "above": True},
 }
 LOW_DECADE, HIGH_DECADE = -2, 2
-BAR = 8
+BAR = 9
 PANEL_FOOT = 34
 
 
@@ -211,7 +211,7 @@ def chart(theme, variant="wide"):
          ["† wrong signs on this workload;", "‡ answers a different question."]],
         [label for _, label in CHART_SERIES])
     rows = math.ceil(len(PREDICATES) / layout["columns"])
-    height = top_of_panels + rows * panel_height - (PANEL_FOOT - 20)
+    height = top_of_panels + rows * panel_height - (PANEL_FOOT - 22)
     out = [
         svg_open(width, height),
         "<title>Exact predicate implementations compared with the 1996 predicates.c</title>",
@@ -226,13 +226,13 @@ def chart(theme, variant="wide"):
         x0, y0 = left + indent, top + PANEL_HEAD
         one = x0 - LOW_DECADE * decade                      # where 1x is
         bottom = y0 + len(CHART_WORKLOADS) * group
-        out.append(f'<text x="{c(left)}" y="{top + 14}" font-family="{MONO}" font-size="13" '
+        out.append(f'<text x="{c(left)}" y="{c(top + 14)}" font-family="{MONO}" font-size="13" '
                    f'font-weight="600" fill="{ink["text"]}">{predicate}</text>')
         for decade_index in range(LOW_DECADE, HIGH_DECADE + 1):
             gx = one + decade_index * decade
-            out.append(f'<path d="M{c(gx)} {bottom}v{TICK}" stroke="{ink["axis"]}"/>')
+            out.append(f'<path d="M{c(gx)} {c(bottom)}v{TICK}" stroke="{ink["axis"]}"/>')
             tick = f"{10 ** decade_index}×" if decade_index >= 0 else f"{10.0 ** decade_index:g}×"
-            out.append(f'<text x="{c(gx)}" y="{bottom + 16}" font-size="11" '
+            out.append(f'<text x="{c(gx)}" y="{c(bottom + 17)}" font-size="11" '
                        f'text-anchor="middle" fill="{ink["muted"]}">{tick}</text>')
         for row, (workload, text) in enumerate(CHART_WORKLOADS):
             y = y0 + row * group + GROUP_GAP / 2
@@ -261,12 +261,12 @@ def chart(theme, variant="wide"):
                 if path:
                     out.append(f'<path d="{path}" fill="{ink["series"][index]}"/>')
                 out.append(
-                    f'<text x="{c(one + max(length, 0.0) + LABEL_GAP)}" y="{c(by + BAR)}" '
-                    f'font-size="9.5">'
+                    f'<text x="{c(one + max(length, 0.0) + LABEL_GAP)}" y="{c(by + BAR - 1)}" '
+                    'font-size="9.5">'
                     f'<tspan font-weight="600" fill="{ink["text"]}">{speedup}</tspan>'
                     f'<tspan dx="4" fill="{ink["muted"]}">{count}</tspan></text>')
         if not above:
-            out.append(f'<path d="M{c(one)} {y0}V{bottom}" stroke="{ink["axis"]}"/>')
+            out.append(f'<path d="M{c(one)} {c(y0)}V{c(bottom)}" stroke="{ink["axis"]}"/>')
     out.append("</svg>")
     return "\n".join(out) + "\n"
 
