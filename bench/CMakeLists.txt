@@ -478,3 +478,9 @@ if(Python3_FOUND)
     "${CMAKE_CURRENT_BINARY_DIR}/compare_latency_smoke")
   set_tests_properties(bench.compare_latency_smoke PROPERTIES TIMEOUT 600)
 endif()
+
+# --- The harness's own placement (placement.h; docs/benchmarking.md, "The
+# harness's own placement"). A block of its own: the revision string as data
+# in a translation unit of its own, and the checks that the timed loops, the
+# stack of the timed calls and the inputs lie where the harness puts them.
+target_sources(bench_predicates PRIVATE git_revision.cpp)
