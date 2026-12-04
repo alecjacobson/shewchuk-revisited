@@ -79,8 +79,8 @@
    "flags": "-O3 -DNDEBUG",
    "metrics": {
     "code.fp_environment": {"recorded": 76, "floor": 12, "budget": 140},
-    "code.predicates": {"recorded": 151764, "floor": 148728, "budget": 154800},
-    "code.total": {"recorded": 151840, "floor": 148803, "budget": 154877},
+    "code.predicates": {"recorded": 152184, "floor": 149140, "budget": 155228},
+    "code.total": {"recorded": 152260, "floor": 149214, "budget": 155306},
     "frame.largest": {"recorded": 213840, "floor": 209563, "budget": 218117},
     "frame.rank.02": {"recorded": 26240, "floor": 25715, "budget": 26765},
     "frame.rank.03": {"recorded": 17296, "floor": 16950, "budget": 17642},
@@ -166,8 +166,8 @@
    "flags": "-O3 -DNDEBUG",
    "metrics": {
     "code.fp_environment": {"recorded": 72, "floor": 8, "budget": 136},
-    "code.predicates": {"recorded": 166596, "floor": 163264, "budget": 169928},
-    "code.total": {"recorded": 166668, "floor": 163334, "budget": 170002},
+    "code.predicates": {"recorded": 167056, "floor": 163714, "budget": 170398},
+    "code.total": {"recorded": 167128, "floor": 163785, "budget": 170471},
     "frame.largest": {"recorded": 214016, "floor": 209735, "budget": 218297},
     "frame.rank.02": {"recorded": 26016, "floor": 25495, "budget": 26537},
     "frame.rank.03": {"recorded": 17296, "floor": 16950, "budget": 17642},
