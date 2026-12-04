@@ -121,21 +121,23 @@ endif()
 # clang's diagnostic for a NaN or an infinity into an error. (The two lines
 # behind that pragma stay: without it they are two names for a type, and
 # under clang's two options a warning.) Made again whenever the source
-# changes.
+# changes. Each kind is counted by the start of its lines, not by the lines:
+# a list of matches is split at every semicolon, and a line of the guard
+# may have one in its message or in its comment.
 set(scan_dir "${CMAKE_CURRENT_BINARY_DIR}/scan")
 file(MAKE_DIRECTORY "${scan_dir}/unguarded")
 set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
   "${PROJECT_SOURCE_DIR}/src/predicates.cpp")
 file(READ "${PROJECT_SOURCE_DIR}/src/predicates.cpp" guarded_source)
-string(REGEX MATCHALL "(^|\n)#error[^\n]*" error_directives "${guarded_source}")
+string(REGEX MATCHALL "(^|\n)#error" error_directives "${guarded_source}")
 list(LENGTH error_directives error_count)
 string(REGEX REPLACE "(^|\n)#error[^\n]*" "\\1" unguarded_source "${guarded_source}")
-string(REGEX MATCHALL "\nSHEWCHUK_REFUSES_UNSAFE_MATH_OPTIMIZATIONS[^\n]*" float_control_uses
+string(REGEX MATCHALL "\nSHEWCHUK_REFUSES_UNSAFE_MATH_OPTIMIZATIONS" float_control_uses
   "${unguarded_source}")
 list(LENGTH float_control_uses float_control_count)
 string(REGEX REPLACE "\nSHEWCHUK_REFUSES_UNSAFE_MATH_OPTIMIZATIONS[^\n]*" "\n" unguarded_source
   "${unguarded_source}")
-string(REGEX MATCHALL "\n#pragma clang diagnostic error[^\n]*" error_pragmas "${unguarded_source}")
+string(REGEX MATCHALL "\n#pragma clang diagnostic error" error_pragmas "${unguarded_source}")
 list(LENGTH error_pragmas pragma_count)
 string(REGEX REPLACE "\n#pragma clang diagnostic error[^\n]*" "\n" unguarded_source
   "${unguarded_source}")
