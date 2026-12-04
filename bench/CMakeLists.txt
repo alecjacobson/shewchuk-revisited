@@ -514,6 +514,9 @@ if(CMAKE_NM AND NOT MSVC)
   add_library(bench_other_revision OBJECT git_revision.cpp)
   target_compile_definitions(bench_other_revision PRIVATE SHEWCHUK_BENCH_OTHER_REVISION)
   target_include_directories(bench_other_revision PRIVATE "${git_revision_dir}")
+  # Compiled as the harness's own translation unit is: with what the test
+  # support library asks of its users (a sanitizer's flags among it).
+  target_link_libraries(bench_other_revision PRIVATE shewchuk_test_support)
   add_dependencies(bench_other_revision shewchuk_bench_git_revision)
   # The objects of the harness in their order, the one with the string last,
   # as in the harness.

@@ -146,6 +146,27 @@ class Loops(unittest.TestCase):
         self.assertEqual(max(loop), boundary + 4 * 26)
         self.assertEqual(len(loop), 20)
 
+    def test_the_block_behind_a_call_that_does_not_return_is_not_executed_next(self):
+        # As clang lays the function out: behind the loop the check of the stack protector,
+        # whose failure is a direct call, and behind that call a block of the code in front
+        # of the loop, which ends with a branch back in front of the marker.
+        program = placed(SUMMING, prologue=5)
+        end = len(program)
+        program[3] = ("b.ne", 4 * (end + 1))                 # to the block behind the call
+        program += ["bl\t0x1000cd0a4 <___stack_chk_fail>", "sub\tw9, w13, w10", ("b", 16)]
+        instructions = reading.parse_disassembly(render(0x100012000, program))
+        loop = check.loop_behind(0x100012100, instructions)
+        self.assertEqual((min(loop), max(loop), len(loop)), (0x100012100, 0x100012128, 11))
+        passed, text = verdict(program)
+        self.assertTrue(passed, text)
+
+    def test_a_loop_with_a_direct_call_is_not_a_timed_loop(self):
+        body = list(SUMMING)
+        body[3] = "bl\t0x100003f00 <_shewchuk_orient2d>"
+        passed, text = verdict(placed(body))
+        self.assertFalse(passed)
+        self.assertIn("no loop behind the boundary", text)
+
     def test_straight_code_is_no_loop(self):
         program = placed(["add\tx0, x0, #0x1", "blr\tx21", "add\tx0, x0, #0x1"])
         instructions = reading.parse_disassembly(render(0x100012000, program))

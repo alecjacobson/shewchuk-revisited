@@ -26,8 +26,9 @@ value_branch_ of the four predicates: 20 functions):
   1. the function has exactly one such branch (a `b` to the next instruction
      or over nothing but `nop`s), and its target is a multiple of 256 bytes:
      the place the source asks for;
-  2. behind it lies a loop with exactly one call: the instructions from which
-     the first instruction behind the boundary can be reached again;
+  2. behind it lies a loop with exactly one call, through a pointer: the
+     instructions from which the first instruction of the loop can be
+     reached again;
   3. the whole loop lies in the block of 256 bytes behind the boundary, the
      boundary included: then no link puts a 4 KiB boundary inside it;
   4. no branch of the loop that goes back (to an instruction of the loop at
@@ -72,7 +73,8 @@ LOOPS = 20
 # The functions that hold a timed loop, as their mangled names have them.
 TIMED = re.compile(r"\d+((?:throughput|latency|sign_sum|sign_branch|value_branch)_"
                    r"(?:orient2d|orient3d|incircle|insphere))E")
-CALL = re.compile(r"bl(r\w*)?$")
+# A timed loop calls its predicate through a pointer.
+CALL = re.compile(r"blr\w*$")
 CONDITIONAL = re.compile(r"(b\.\w+|cbz|cbnz|tbz|tbnz)$")
 
 
@@ -103,8 +105,18 @@ def markers(instructions):
 
 
 def successors(instructions):
-    """{address: [addresses that can be executed next]} inside one function. A call returns
-    to the instruction behind it; what leaves the function has no successor here."""
+    """{address: [addresses that can be executed next]} inside one function. A call through a
+    pointer returns to the instruction behind it; what leaves the function has no successor
+    here, and neither has a direct call (`bl`).
+
+    A direct call in a function that holds a timed loop is the compiler's
+    own: the failure of the stack protector's check, which does not return.
+    The block that happens to stand behind it is not executed next, and read
+    as if it were, the code behind the loop would lead back in front of it
+    (clang puts a rarely executed block of the function there). A loop that
+    did call something directly is no timed loop: it is then not found, and
+    the function is refused.
+    """
     addresses = [address for address, _, _, _ in instructions]
     known = set(addresses)
     following = dict(zip(addresses, addresses[1:]))
@@ -112,7 +124,7 @@ def successors(instructions):
     for address, mnemonic, target, _ in instructions:
         if mnemonic == "b":
             edges[address] = [target] if target in known else []
-        elif reading.END_OF_LINE.match(mnemonic):
+        elif mnemonic == "bl" or reading.END_OF_LINE.match(mnemonic):
             edges[address] = []
         else:
             edges[address] = [following[address]] if address in following else []

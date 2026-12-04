@@ -57,9 +57,9 @@ struct Placement {
   // chunk. A multiple of 8, below PLACEMENT_PERIOD.
   std::size_t input_offset = 0;
   // Written by SHEWCHUK_BENCH_PLACE_STACK(): how often a stack was placed,
-  // how often the block did not end up at stack_offset (a compiler whose
-  // alloca() takes more than it is asked for, by an amount that changes),
-  // and where the last one lay, modulo PLACEMENT_PERIOD.
+  // how often the stack pointer did not end up at stack_offset (a compiler
+  // whose alloca() takes more than it is asked for, by an amount that
+  // changes), and where it stood the last time, modulo PLACEMENT_PERIOD.
   long stack_placements = 0, stack_misses = 0;
   std::size_t stack_at = 0;
 };
@@ -116,22 +116,51 @@ inline Placement g_placement;
 #define SHEWCHUK_BENCH_STACK_BLOCK(size) __builtin_alloca(size)
 #endif
 
+// Takes `size` bytes from the stack of the function it stands in and stores
+// in `where` (a std::uintptr_t) where the stack pointer stands then. With
+// GCC and clang for arm64 and x86-64 the stack pointer is read; elsewhere
+// the block itself stands for it, which is where the stack pointer is when a
+// compiler keeps nothing below what alloca() returns.
+#if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
+#define SHEWCHUK_BENCH_STACK_POINTER_IS_READ 1
+#define SHEWCHUK_BENCH_TAKE_STACK(where, size)                                               \
+  do {                                                                                       \
+    *static_cast<volatile char*>(SHEWCHUK_BENCH_STACK_BLOCK(size)) = 0;                      \
+    __asm__ volatile("mov %0, sp" : "=r"(where));                                            \
+  } while (false)
+#elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
+#define SHEWCHUK_BENCH_STACK_POINTER_IS_READ 1
+#define SHEWCHUK_BENCH_TAKE_STACK(where, size)                                               \
+  do {                                                                                       \
+    *static_cast<volatile char*>(SHEWCHUK_BENCH_STACK_BLOCK(size)) = 0;                      \
+    __asm__ volatile("mov %%rsp, %0" : "=r"(where));                                         \
+  } while (false)
+#else
+#define SHEWCHUK_BENCH_STACK_POINTER_IS_READ 0
+#define SHEWCHUK_BENCH_TAKE_STACK(where, size)                                               \
+  do {                                                                                       \
+    (where) = reinterpret_cast<std::uintptr_t>(SHEWCHUK_BENCH_STACK_BLOCK(size));            \
+    *reinterpret_cast<volatile char*>(where) = 0;                                            \
+  } while (false)
+#endif
+
 // In a function that holds a timed loop, in front of the loop: takes blocks
-// from the stack until the last one starts g_placement.stack_offset bytes
-// above a multiple of PLACEMENT_PERIOD. With GCC and clang on arm64 and
-// x86-64 the last block that alloca() returned is where the stack pointer
-// stands, so every call of the loop is made with the stack pointer at that
-// offset (the predicate's own frame then starts there on arm64, and 8 bytes
-// below on x86-64, behind the return address). The blocks are the function's
-// own and go when it returns: at most three of up to PLACEMENT_PERIOD + 64
-// bytes each.
+// from the stack until the stack pointer stands g_placement.stack_offset
+// bytes above a multiple of PLACEMENT_PERIOD. Every call of the loop is then
+// made with the stack pointer at that offset: the predicate's own frame
+// starts there on arm64, and 8 bytes below on x86-64, behind the return
+// address. The blocks are the function's own and go when it returns: at most
+// three of up to PLACEMENT_PERIOD + 64 bytes each, and a first of 16 bytes.
 //
-// A second and a third attempt exist for a compiler whose alloca() takes more
-// than it is asked for (a sanitizer's, with its red zones): each allows for
-// what the one before took besides its block.
+// One block is enough where alloca() takes what it is asked for. A second
+// and a third attempt exist for a compiler whose alloca() takes more (GCC
+// rounds up, and a sanitizer adds red zones): each allows for what the one
+// before took besides its block. A placement that still ends elsewhere is
+// counted (stack_misses), and the harness says so in its results.
 #define SHEWCHUK_BENCH_PLACE_STACK()                                                         \
   do {                                                                                       \
-    std::uintptr_t at_ = reinterpret_cast<std::uintptr_t>(SHEWCHUK_BENCH_STACK_BLOCK(16));   \
+    std::uintptr_t at_;                                                                      \
+    SHEWCHUK_BENCH_TAKE_STACK(at_, 16);                                                      \
     std::size_t besides_ = 0;                                                                \
     for (int attempt_ = 0; attempt_ < 3 && at_ % ::shewchuk_bench::PLACEMENT_PERIOD !=       \
                                                ::shewchuk_bench::g_placement.stack_offset;   \
@@ -139,12 +168,11 @@ inline Placement g_placement;
       std::size_t down_ = (at_ - ::shewchuk_bench::g_placement.stack_offset - besides_) %    \
                           ::shewchuk_bench::PLACEMENT_PERIOD;                                \
       if (down_ < 64) down_ += ::shewchuk_bench::PLACEMENT_PERIOD;                           \
-      const std::uintptr_t next_ =                                                           \
-          reinterpret_cast<std::uintptr_t>(SHEWCHUK_BENCH_STACK_BLOCK(down_));               \
+      std::uintptr_t next_;                                                                  \
+      SHEWCHUK_BENCH_TAKE_STACK(next_, down_);                                               \
       besides_ = at_ - next_ - down_;                                                        \
       at_ = next_;                                                                           \
     }                                                                                        \
-    *reinterpret_cast<volatile char*>(at_) = 0; /* the block is used: it stays */            \
     ::shewchuk_bench::g_placement.stack_placements++;                                        \
     ::shewchuk_bench::g_placement.stack_at = at_ % ::shewchuk_bench::PLACEMENT_PERIOD;       \
     if (::shewchuk_bench::g_placement.stack_at != ::shewchuk_bench::g_placement.stack_offset) { \

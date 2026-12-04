@@ -13,10 +13,10 @@
 //     there are depths: otherwise this test could not see a loop that lost
 //     its placement.
 //
-//     The offset itself is judged where alloca() returns the stack pointer of
-//     the calls that follow: GCC and clang for arm64 and x86-64. On other
-//     targets the test requires one place and prints how far from the offset
-//     it lies. Under AddressSanitizer, whose alloca() takes more than it is
+//     The offset itself is judged where the loops read the stack pointer:
+//     GCC and clang for arm64 and x86-64. On other targets, where the block
+//     that alloca() returns stands for the stack pointer, the test requires
+//     one place and prints how far from the offset it lies. Under AddressSanitizer, whose alloca() takes more than it is
 //     asked for and returns blocks aligned to 32 bytes, nothing is judged and
 //     the test reports itself as skipped.
 //
@@ -69,12 +69,9 @@ void fail(const std::string& what) {
 #define TEST_NOINLINE __attribute__((noinline))
 #endif
 
-// alloca() returns the stack pointer of the calls behind it.
-#if (defined(__GNUC__) || defined(__clang__)) && (defined(__aarch64__) || defined(__x86_64__))
-const bool OFFSET_IS_JUDGED = true;
-#else
-const bool OFFSET_IS_JUDGED = false;
-#endif
+// The loops read their stack pointer (placement.h), and the constant above
+// is known.
+const bool OFFSET_IS_JUDGED = SHEWCHUK_BENCH_STACK_POINTER_IS_READ;
 
 #if defined(__SANITIZE_ADDRESS__)
 #define TEST_ADDRESS_SANITIZER 1
