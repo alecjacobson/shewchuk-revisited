@@ -12,22 +12,30 @@
 // such thing, and the int must be SHEWCHUK_SIGN_NOT_FINITE all the same.
 // The caller also asks, in its own file, whether the int is
 // SHEWCHUK_SIGN_NOT_FINITE, and that answer must be the one the int gives:
-// yes for every such call, no for every case of the corpus.
+// yes for every such call, no for every case of the corpus. It asks twice:
+// in a function that does nothing else, and in one that has its compiler
+// inline whatever it calls (`flatten`) and computes with a double of its own.
 //
-// What the two checks are for. The four sign-returning functions are never
-// inlined (SHEWCHUK_NOINLINE in src/predicates.cpp). Without the attribute,
-// Apple clang 21 with -flto=thin inlines three of them into the caller, and
-// the copy is compiled under the caller's declaration of the predicate,
-// which says that its value is no NaN:
-//   - with the conversion as the chain of comparisons that it was until
-//     issue #107, the copy had lost the comparison that tells a NaN, and
-//     42,813 of the 57,500 such calls of this test returned 0;
-//   - with the conversion as it is now the int that is handed on is right,
-//     and the caller's question is answered at compile time: "no", for
-//     42,813 of the 57,500 calls. Only the second check sees that. Clang
-//     21.1.8 on x86-64 Linux does the same, with the same count; LLVM 22
-//     and GCC 16 keep the comparison, and this test passes there without
-//     the attribute.
+// What the three checks are for. The four sign-returning functions are kept
+// out of their callers (SHEWCHUK_NOINLINE in src/predicates.cpp). Without
+// the attribute:
+//   - Apple clang 21 with -flto=thin inlines three of them into the caller,
+//     and the copy is compiled under the caller's declaration of the
+//     predicate, which says that its value is no NaN. With the conversion as
+//     the chain of comparisons that it was until issue #107, the copy had
+//     lost the comparison that tells a NaN, and 42,813 of the 57,500 such
+//     calls of this test returned 0. With the conversion as it is now the
+//     int that is handed on is right, and the caller's question is answered
+//     at compile time: "no", for 42,813 of the 57,500 calls. Only the second
+//     check sees that. Clang 21.1.8 on x86-64 Linux gives the same count;
+//   - GCC 16 (arm64 macOS) hands on the right int and answers the question
+//     right in the function that does nothing else, and answers "no" for
+//     each of the 57,500 calls in the function of the other shape, into
+//     which it inlines the sign-returning function and compiles the copy
+//     with the caller's flags (lto_caller.cpp). Only the third check sees
+//     that;
+//   - LLVM 22 answers every question right: with that compiler this test
+//     passes with and without the attribute.
 //
 //   test_lto_caller exact       The library as the project builds it (strict
 //                               flags last), with the caller's flags in front
@@ -66,6 +74,16 @@ int shewchuk_lto_caller_contracted_orient2d_is_not_finite(const double* c);
 int shewchuk_lto_caller_contracted_orient3d_is_not_finite(const double* c);
 int shewchuk_lto_caller_contracted_incircle_is_not_finite(const double* c);
 int shewchuk_lto_caller_contracted_insphere_is_not_finite(const double* c);
+// The same answer from a function of the caller that has its compiler inline
+// whatever it calls and that counts its calls in `*calls`.
+int shewchuk_lto_caller_exact_orient2d_is_not_finite_flat(const double* c, double* calls);
+int shewchuk_lto_caller_exact_orient3d_is_not_finite_flat(const double* c, double* calls);
+int shewchuk_lto_caller_exact_incircle_is_not_finite_flat(const double* c, double* calls);
+int shewchuk_lto_caller_exact_insphere_is_not_finite_flat(const double* c, double* calls);
+int shewchuk_lto_caller_contracted_orient2d_is_not_finite_flat(const double* c, double* calls);
+int shewchuk_lto_caller_contracted_orient3d_is_not_finite_flat(const double* c, double* calls);
+int shewchuk_lto_caller_contracted_incircle_is_not_finite_flat(const double* c, double* calls);
+int shewchuk_lto_caller_contracted_insphere_is_not_finite_flat(const double* c, double* calls);
 }
 
 namespace {
@@ -85,9 +103,11 @@ const char* cpu_unavailable_reason() {
 
 // One function of the caller per predicate, in the order of `Pred`.
 using IsNotFinite = int (*)(const double*);
+using IsNotFiniteFlat = int (*)(const double*, double*);
 
 int run(double (*call)(int, const double*), int (*sign_call)(int, const double*),
-        const IsNotFinite* is_not_finite, bool expect_exact) {
+        const IsNotFinite* is_not_finite, const IsNotFiniteFlat* is_not_finite_flat,
+        bool expect_exact) {
   const Tier& tier = *find_tier("quick");
   Hash64 corpus_hash, value_hash;
   long cases = 0, wrong = 0;
@@ -98,6 +118,10 @@ int run(double (*call)(int, const double*), int (*sign_call)(int, const double*)
   // calls with a coordinate that is not finite for which it said "no", and
   // cases of the corpus for which it said "yes".
   long caller_missed = 0, caller_false_alarms = 0;
+  // The same for the functions of the caller that inline whatever they call
+  // and count their calls, and that count.
+  long flat_missed = 0, flat_false_alarms = 0;
+  double flat_calls = 0.0;
   const double not_finite[3] = {std::numeric_limits<double>::quiet_NaN(),
                                 std::numeric_limits<double>::infinity(),
                                 -std::numeric_limits<double>::infinity()};
@@ -112,6 +136,7 @@ int run(double (*call)(int, const double*), int (*sign_call)(int, const double*)
     if (!std::isfinite(value) || sign_of(value) != exact_sign) wrong++;
     if (sign_call(pred, c) != exact_sign) sign_form_wrong++;
     if (is_not_finite[pred](c) != 0) caller_false_alarms++;
+    if (is_not_finite_flat[pred](c, &flat_calls) != 0) flat_false_alarms++;
     // Every 16th case once more with one coordinate replaced: each
     // coordinate and each of the three values in turn.
     if (cases % 16 == 0) {
@@ -122,6 +147,7 @@ int run(double (*call)(int, const double*), int (*sign_call)(int, const double*)
       not_finite_calls++;
       if (sign_call(pred, replaced) != SHEWCHUK_SIGN_NOT_FINITE) not_flagged++;
       if (is_not_finite[pred](replaced) != 1) caller_missed++;
+      if (is_not_finite_flat[pred](replaced, &flat_calls) != 1) flat_missed++;
     }
   });
 
@@ -133,6 +159,12 @@ int run(double (*call)(int, const double*), int (*sign_call)(int, const double*)
               "%ld calls with a NaN or infinite coordinate it said that the int is another; for "
               "%ld of %ld cases with finite coordinates it said that the int is that one\n",
               caller_missed, not_finite_calls, caller_false_alarms, cases);
+  std::printf("the same comparison in a function of the caller that inlines whatever it calls and "
+              "counts its calls in a double: for %ld of %ld calls with a NaN or infinite "
+              "coordinate it said that the int is another; for %ld of %ld cases with finite "
+              "coordinates it said that the int is that one; it counted %.0f of its %ld calls\n",
+              flat_missed, not_finite_calls, flat_false_alarms, cases, flat_calls,
+              cases + not_finite_calls);
   std::printf("corpus hash: %016" PRIx64 "\n", corpus_hash.value());
   std::printf("value hash:  %016" PRIx64 " (recorded library value hash: %016" PRIx64 ")\n",
               value_hash.value(), tier.library_value_hash);
@@ -155,10 +187,16 @@ int run(double (*call)(int, const double*), int (*sign_call)(int, const double*)
                   "sign-returning form returns\n");
       return 1;
     }
-    if (caller_missed != 0 || caller_false_alarms != 0) {
+    if (caller_missed != 0 || caller_false_alarms != 0 || flat_missed != 0 ||
+        flat_false_alarms != 0) {
       std::printf("FAIL: the caller's comparison of the int with SHEWCHUK_SIGN_NOT_FINITE is not "
                   "what the int says: a sign-returning function was compiled as a part of the "
                   "caller, whose flags say that no value is a NaN\n");
+      return 1;
+    }
+    if (flat_calls != static_cast<double>(cases + not_finite_calls)) {
+      std::printf("FAIL: the functions of the caller that count their calls did not count the "
+                  "calls that were made\n");
       return 1;
     }
     if (not_finite_calls < 1000) {
@@ -204,15 +242,26 @@ int main(int argc, char** argv) {
                                           shewchuk_lto_caller_exact_orient3d_is_not_finite,
                                           shewchuk_lto_caller_exact_incircle_is_not_finite,
                                           shewchuk_lto_caller_exact_insphere_is_not_finite};
-    return run(shewchuk_lto_caller_exact, shewchuk_lto_caller_exact_sign, is_not_finite, true);
+    const IsNotFiniteFlat is_not_finite_flat[4] = {
+        shewchuk_lto_caller_exact_orient2d_is_not_finite_flat,
+        shewchuk_lto_caller_exact_orient3d_is_not_finite_flat,
+        shewchuk_lto_caller_exact_incircle_is_not_finite_flat,
+        shewchuk_lto_caller_exact_insphere_is_not_finite_flat};
+    return run(shewchuk_lto_caller_exact, shewchuk_lto_caller_exact_sign, is_not_finite,
+               is_not_finite_flat, true);
   }
 #if SHEWCHUK_HAVE_LTO_CALLER_CONTRACTED
   const IsNotFinite is_not_finite[4] = {shewchuk_lto_caller_contracted_orient2d_is_not_finite,
                                         shewchuk_lto_caller_contracted_orient3d_is_not_finite,
                                         shewchuk_lto_caller_contracted_incircle_is_not_finite,
                                         shewchuk_lto_caller_contracted_insphere_is_not_finite};
+  const IsNotFiniteFlat is_not_finite_flat[4] = {
+      shewchuk_lto_caller_contracted_orient2d_is_not_finite_flat,
+      shewchuk_lto_caller_contracted_orient3d_is_not_finite_flat,
+      shewchuk_lto_caller_contracted_incircle_is_not_finite_flat,
+      shewchuk_lto_caller_contracted_insphere_is_not_finite_flat};
   return run(shewchuk_lto_caller_contracted, shewchuk_lto_caller_contracted_sign, is_not_finite,
-             false);
+             is_not_finite_flat, false);
 #else
   std::printf("SKIPPED: not built: the contraction negative control is only defined for GCC and "
               "clang on x86-64 and arm64\n");

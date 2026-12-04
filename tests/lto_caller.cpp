@@ -47,15 +47,16 @@ extern "C" int SHEWCHUK_LTO_PASTE(SHEWCHUK_LTO_CALLER, _sign)(int predicate, con
 // is this file's, and its flags allow it. What they must not do is decide it
 // at compile time. Handing the int on is not enough of a test: with the four
 // functions inlinable (the attribute SHEWCHUK_NOINLINE taken from them) and
-// `-flto=thin`, clang 21 (Apple's on macOS, and 21.1.8 on Linux) inlines
-// three of them into the function above and into the three below, the int
-// that the function above hands on is still right, and the comparison below
-// is gone: the three functions return the constant 0, because the inlined
-// conversion reads a double that the declaration calls no NaN
-// (test_lto_caller.cpp has the numbers).
+// `-flto=thin`, Apple clang 21 inlines three of them into the function above
+// and into the three below, the int that the function above hands on is
+// still right, and the comparison below is gone: the three functions return
+// the constant 0, because the inlined conversion reads a double that the
+// declaration calls no NaN (test_lto_caller.cpp has the numbers; clang
+// 21.1.8 on Linux gives the same count of wrong answers, and its object code
+// was not read).
 //
-// One function per predicate: that is the shape in which the comparison was
-// folded, through the C interface, as here, and through the C++ wrappers
+// One function per predicate: that is the shape in which clang folded the
+// comparison, through the C interface, as here, and through the C++ wrappers
 // alike. In one function with a switch over the four predicates, like the
 // function above, the same compiler kept it.
 extern "C" int SHEWCHUK_LTO_PASTE(SHEWCHUK_LTO_CALLER, _orient2d_is_not_finite)(const double* c) {
@@ -68,5 +69,62 @@ extern "C" int SHEWCHUK_LTO_PASTE(SHEWCHUK_LTO_CALLER, _incircle_is_not_finite)(
   return shewchuk_incircle_sign(c, c + 2, c + 4, c + 6) == SHEWCHUK_SIGN_NOT_FINITE;
 }
 extern "C" int SHEWCHUK_LTO_PASTE(SHEWCHUK_LTO_CALLER, _insphere_is_not_finite)(const double* c) {
+  return shewchuk_insphere_sign(c, c + 3, c + 6, c + 9, c + 12) == SHEWCHUK_SIGN_NOT_FINITE;
+}
+
+// The same question once more, in the shape in which GCC gets it wrong when
+// the four functions are inlinable: a function that has its compiler inline
+// whatever it calls (the attribute `flatten`) and that computes with a
+// double of its own. GCC compiles a function with one set of floating-point
+// options. Measured with GCC 16.2 on arm64 macOS, the attribute
+// SHEWCHUK_NOINLINE taken from the four functions and a caller compiled with
+// -O3 -ffast-math (the same with -Ofast and with -O3 -ffinite-math-only):
+//   - into a function like the four above, which computes with no double,
+//     GCC inlines the sign-returning function, and the copy tells a NaN: the
+//     answers are right. (A copy can have the first filter of the predicate
+//     in it, and the multiplications and additions of that filter are then
+//     fused, which the library's never are: whether a copy is contracted is
+//     the caller's option.)
+//   - a function that computes with a double of its own calls the
+//     sign-returning function, and the answers are right;
+//   - into such a function that is also marked `flatten`, GCC inlines the
+//     sign-returning function and compiles the copy with the caller's
+//     options, under which no value is a NaN: every call with a NaN or
+//     infinite coordinate was answered 0, for each of the four predicates,
+//     and a function of that shape that hands the int on handed on another
+//     int than SHEWCHUK_SIGN_NOT_FINITE.
+// With the attribute the four functions stay calls in each of these shapes
+// (GCC does not inline a function marked noinline into one marked
+// `flatten`), and every answer is right.
+//
+// The double of its own is a count of the calls, which the test reads; no
+// coordinate takes part in it. clang knows `flatten` too, and with
+// `-flto=thin`, which this test is built with, it leaves a call where the
+// function is marked noinline. Where a compiler has no such attribute, the
+// functions below are the four above with a count.
+#if defined(__GNUC__)
+#define SHEWCHUK_LTO_FLATTEN __attribute__((flatten))
+#else
+#define SHEWCHUK_LTO_FLATTEN
+#endif
+#define SHEWCHUK_LTO_NAME(suffix) SHEWCHUK_LTO_PASTE(SHEWCHUK_LTO_CALLER, suffix)
+extern "C" SHEWCHUK_LTO_FLATTEN int
+SHEWCHUK_LTO_NAME(_orient2d_is_not_finite_flat)(const double* c, double* calls) {
+  *calls += 1.0;
+  return shewchuk_orient2d_sign(c, c + 2, c + 4) == SHEWCHUK_SIGN_NOT_FINITE;
+}
+extern "C" SHEWCHUK_LTO_FLATTEN int
+SHEWCHUK_LTO_NAME(_orient3d_is_not_finite_flat)(const double* c, double* calls) {
+  *calls += 1.0;
+  return shewchuk_orient3d_sign(c, c + 3, c + 6, c + 9) == SHEWCHUK_SIGN_NOT_FINITE;
+}
+extern "C" SHEWCHUK_LTO_FLATTEN int
+SHEWCHUK_LTO_NAME(_incircle_is_not_finite_flat)(const double* c, double* calls) {
+  *calls += 1.0;
+  return shewchuk_incircle_sign(c, c + 2, c + 4, c + 6) == SHEWCHUK_SIGN_NOT_FINITE;
+}
+extern "C" SHEWCHUK_LTO_FLATTEN int
+SHEWCHUK_LTO_NAME(_insphere_is_not_finite_flat)(const double* c, double* calls) {
+  *calls += 1.0;
   return shewchuk_insphere_sign(c, c + 3, c + 6, c + 9, c + 12) == SHEWCHUK_SIGN_NOT_FINITE;
 }
