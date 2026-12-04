@@ -12,6 +12,7 @@ has a compiler is negative_control.row_alignment.
 import contextlib
 import io
 import unittest
+from unittest import mock
 
 import check_row_alignment as check
 
@@ -160,6 +161,8 @@ class Verdicts(unittest.TestCase):
         self.assertEqual(len(refused[0x100056120]), 2, text)   # the address, and the pair
         self.assertIn("288 bytes behind a 512-byte boundary", text)
         self.assertIn("+0x38 (`ldr x6, [x1, x10, lsl #3]`) and +0x138", text)
+        self.assertIn("256 bytes apart, and the function is not on a 512-byte boundary: nothing "
+                      "in the source holds it at this place in a 512-byte block", text)
         self.assertEqual(refused[0x10005de00], [])
 
     def test_an_alignment_to_256_bytes_is_not_enough(self):
@@ -174,7 +177,10 @@ class Verdicts(unittest.TestCase):
         layout[0x100056400] = (product(5, 10), [0x138, 0x238], 0x260)
         refused, passed, text = self.verdict(layout)
         self.assertFalse(passed)
-        self.assertIn("the first lies 312 bytes behind one", text)
+        # The function is where the source holds it, so it is the link's
+        # bit 9 that decides, and the check says so.
+        self.assertIn("the first lies 312 bytes behind one: a link can put them where they "
+                      "differ in bit 8 and bit 9 only", text)
 
     def test_a_pair_768_bytes_apart_is_safe_in_the_second_half_only(self):
         layout = self.aligned()
@@ -182,6 +188,31 @@ class Verdicts(unittest.TestCase):
         self.assertFalse(self.verdict(layout)[1])
         layout[0x100056400] = (product(5, 10), [0x138, 0x438], 0x460)
         self.assertTrue(self.verdict(layout)[1])
+
+    def test_the_edge_between_the_halves_of_a_block(self):
+        # The row of ten limbs was measured to the instruction: fast with
+        # the first load 252 bytes behind a multiple of 1024, slow at 256
+        # (docs/benchmarking.md, "Two loads 256 bytes apart"). In an aligned
+        # product a first load 252 bytes behind the boundary has its partner
+        # at 508, in the same 512-byte block, in every link; one at 256 has
+        # it at 512, and bit 9 is the link's. 768 bytes apart it is the
+        # other way round: 252 and 1020 differ in bit 8 and bit 9 only if
+        # the boundary is a multiple of 1024, 256 and 1024 never.
+        for first, distance, safe in ((252, 256, True), (256, 256, False),
+                                      (252, 768, False), (256, 768, True)):
+            layout = self.aligned()
+            layout[0x100056400] = (product(5, 10), [first, first + distance],
+                                   first + distance + 0x28)
+            refused, passed, text = self.verdict(layout)
+            where = f"{distance} bytes apart, and the first lies {first} bytes behind one: "
+            self.assertEqual(passed, safe, text)
+            self.assertEqual(refused[0x100056400] == [], safe, text)
+            self.assertEqual(self.with_pairs[0x100056400], True, text)
+            self.assertIn(where + ("in no link do they differ in bit 8 and bit 9 only" if safe else
+                                   "a link can put them where they differ in bit 8 and bit 9 "
+                                   "only"), text)
+            self.assertEqual(check.pair_is_safe(True, 0x100056400, 0x100056400 + first,
+                                                0x100056400 + first + distance), safe)
 
     def test_a_pair_in_a_product_that_is_not_aligned(self):
         # Another product whose loop has such a pair: listed with its two
@@ -197,7 +228,16 @@ class Verdicts(unittest.TestCase):
         self.assertFalse(passed)
         self.assertEqual(refused, {0x100056400: [], 0x10005de00: []})  # the two are fine
         self.assertIn("mul_out_of_line<8, 8>        ...004    4 bytes behind", text)
-        self.assertIn("the function is not on a 512-byte boundary: a link can put them", text)
+        # Why it is refused: nothing holds the function there. Not "a link
+        # can put them ...": the library's code is aligned to 512 bytes where
+        # the two products are, and then no link moves this pair from one
+        # half of a 512-byte block to the other; the next change of the code
+        # in front of the product does.
+        self.assertIn("the function is not on a 512-byte boundary: nothing in the source holds "
+                      "it at this place in a 512-byte block, so a change of the code in front "
+                      "of it, or a link where the code of the object is not aligned to 512 "
+                      "bytes, can put them where they differ in bit 8 and bit 9 only", text)
+        self.assertNotIn("a link can put them", text)
         self.assertNotIn("NOT CHECKED", text)
 
     def test_a_known_pair_is_listed_and_does_not_fail(self):
@@ -253,22 +293,34 @@ class Verdicts(unittest.TestCase):
             layout[entry] = (product(6, 9), [0x38, 0x138], 0x160)
             line = (f"mul_out_of_line<6, 9>        ...{entry % 4096:03x}  {entry % 512:3d} bytes "
                     "behind a 512-byte boundary, 1 pair of loads")
+            # In none of the three verdicts does the check say what a link
+            # can do to a function that the source does not align: it has not
+            # read whether the code of the object is aligned to 512 bytes.
+            said = "nothing in the source holds it at this place in a 512-byte block"
             refused, passed, text = self.verdict(layout)
             self.assertTrue(passed, text)
             self.assertIn(line, text)
             self.assertIn("NOT CHECKED in this product", text)
+            self.assertIn(said, text)
+            self.assertNotIn("a link can put them", text)
             refused, passed, text = self.verdict(layout, every_product=True)
             self.assertFalse(passed, text)
             self.assertIn(line + " 256 or 768 bytes apart in a loop  <-- REFUSED", text)
             self.assertEqual(refused, {0x100056400: [], 0x10005de00: []})  # the two are fine
+            self.assertIn(said, text)
+            self.assertNotIn("a link can put them", text)
             refused, passed, text = self.verdict(layout, every_product=True,
                                                  known_pairs=["mul_out_of_line<6, 9>"])
             self.assertTrue(passed, text)
             self.assertIn("A KNOWN PAIR (--known-pair)", text)
             self.assertNotIn("FAILED", text)
+            self.assertIn(said, text)
+            self.assertNotIn("a link can put them", text)
         # On the boundary the check says why the place counts for nothing.
         self.assertIn("the source does not align the function (it starts on a 512-byte "
-                      "boundary in this program by accident): a link can put them", self.verdict(
+                      "boundary in this program by accident): nothing in the source holds it at "
+                      "this place in a 512-byte block, so a change of the code in front of it",
+                      self.verdict(
                           {**self.aligned(), 0x100070000: (product(6, 9), [0x38, 0x138], 0x160)},
                           every_product=True)[2])
 
@@ -343,6 +395,73 @@ class Verdicts(unittest.TestCase):
         layout[0x100156400] = layout[0x100056400]
         layout[0x10015de00] = layout[0x10005de00]
         self.assertTrue(self.verdict(layout, copies=2)[1])
+
+
+class CommandLine(unittest.TestCase):
+    """What the script returns, which is all that ctest reads of it: main() on a program
+    whose `nm` and `objdump` are made up."""
+
+    ALIGNED = {0x100056400: (product(5, 10), [0x38, 0x138], 0x160),
+               0x10005de00: (product(10, 10), [0x38, 0x138], 0x160)}
+    # As a build without the alignment has them: both off a boundary.
+    UNALIGNED = {0x100056120: (product(5, 10), [0x38, 0x138], 0x160),
+                 0x10005da18: (product(10, 10), [0x38, 0x138], 0x160)}
+
+    def status(self, layout, *options, runs=True):
+        """(exit status, what was printed) of the script with `options` on a program with
+        the functions of `layout` = {entry: (symbol, loads, branch)}."""
+        table = symbols({entry: symbol for entry, (symbol, _, _) in layout.items()})
+
+        def run(command):
+            if command[0] == "nm":
+                return table
+            if command[0] == "objdump":
+                start = next(int(argument.split("=")[1], 16) for argument in command
+                             if argument.startswith("--start-address="))
+                _, loads, branch = layout[start]
+                return row(start, set(loads), branch, 0x38)
+            if not runs:
+                raise check.CheckError(f"command failed: {command[0]}")
+            return "the program ran\n"
+
+        printed = io.StringIO()
+        with mock.patch.object(check, "run", run), contextlib.redirect_stdout(printed), \
+                contextlib.redirect_stderr(printed):
+            status = check.main([*options, "--nm", "nm", "--objdump", "objdump", "a.out"])
+        return status, printed.getvalue()
+
+    def test_the_library_passes_and_a_build_without_the_alignment_fails(self):
+        status, text = self.status(self.ALIGNED, "--run", "--every-product")
+        self.assertEqual(status, 0, text)
+        self.assertIn("the program ran", text)
+        self.assertIn("OK: the 2 functions that are one of the two products start on a "
+                      "512-byte boundary", text)
+        status, text = self.status(self.UNALIGNED)
+        self.assertEqual(status, 1, text)
+        self.assertEqual(text.splitlines()[-1], "FAILED")
+
+    def test_a_negative_control_succeeds_only_if_the_check_fails(self):
+        # negative_control.row_alignment is this option and nothing else: if
+        # it succeeded whatever was refused, that test could not fail.
+        status, text = self.status(self.UNALIGNED, "--must-fail")
+        self.assertEqual(status, 0, text)
+        self.assertIn("OK: a negative control, and 2 of the 2 functions", text)
+        # The library as it is, given as a control: nothing is refused.
+        status, text = self.status(self.ALIGNED, "--must-fail")
+        self.assertEqual(status, 1, text)
+        self.assertIn("FAILED: a negative control, and 0 of the 2 functions", text)
+        # One of the two still aligned: it has its pair and is not refused.
+        mixed = {0x100056120: self.UNALIGNED[0x100056120],
+                 0x10005de00: self.ALIGNED[0x10005de00]}
+        status, text = self.status(mixed, "--must-fail")
+        self.assertEqual(status, 1, text)
+        self.assertIn("FAILED: a negative control, and 1 of the 2 functions", text)
+
+    def test_a_program_that_cannot_be_read_is_neither(self):
+        for options in (["--run"], ["--run", "--must-fail"]):
+            status, text = self.status(self.UNALIGNED, *options, runs=False)
+            self.assertEqual(status, 2, text)
+            self.assertIn("ERROR: command failed: a.out", text)
 
 
 if __name__ == "__main__":

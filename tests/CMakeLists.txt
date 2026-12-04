@@ -613,8 +613,8 @@ if(NOT row_alignment_shipped_skipped)
 endif()
 
 # Products of the shipped library, other than the two, in which this build's
-# compiler is known to put two loads of a loop 256 or 768 bytes apart where a
-# link can make their addresses differ in bit 8 and bit 9 only: such a pair
+# compiler is known to put two loads of a loop 256 or 768 bytes apart (wherever
+# the product lies: nothing in the source holds it there): such a pair
 # fails library.row_alignment on macOS until its product is named here (the
 # script's name for it, e.g. "mul_out_of_line<6, 9>"), each with the issue
 # that tracks its measurement or with the measurement that showed what the

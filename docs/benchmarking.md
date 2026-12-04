@@ -1363,7 +1363,9 @@ libraries lie, and two kinds of row move with that:
   `orient3dadapt()` 4 bytes behind a line: 74.59 before and 73.49 now).
 
 Every other row is no difference by the rule: with LLVM 22 the 48 others
-in the run of 12 rounds that reads `mix_grid` slower; with Apple clang 43,
+in the run of 12 rounds that reads `mix_grid` slower (one of them,
+`insphere/mix_grid`, half a percent higher in that run and in every other:
+the last point but one of the list below); with Apple clang 43,
 47 and 47 of the other 49 in three runs of 12 rounds, and each of the
 remaining ones in another of these runs or in more rounds.
 
@@ -1414,13 +1416,57 @@ average 4):
   clang, whose padding in front of the first product is a multiple of 64
   bytes, `orient3dadapt()` starts 52 bytes behind a line in both
   libraries, and the six rows read 0.9984 to 1.0043 (no difference).
-- **Every other row** is no difference by the rule: all 50 with Apple
-  clang (0.9930 to 1.0043, the largest upper end 1.0070), the other 49
-  with LLVM 22 (0.9900 to 1.0082, the largest upper end 1.0090).
+- **`insphere/mix_grid` with LLVM 22 reads half a percent higher with the
+  alignment, in every run**, and the accounts above do not name it. It is
+  no difference by the rule, with the whole interval above 1.0, in each of
+  the four runs of the suite whose tables came with the change (12 rounds
+  each): 1.0043 (1.0014 to 1.0072), 1.0044 (1.0036 to 1.0062) and 1.0052
+  (1.0044 to 1.0059) against the revision before as it was linked then,
+  and 1.0060 (1.0027 to 1.0077; 42.80 and 43.05 cycles) in the run of
+  this section. A third review of the change found it and measured it
+  again (its measurements, not repeated since): 1.0054 (1.0041 to 1.0074)
+  in 12 rounds of the suite, 1.0052 (1.0045 to 1.0067; 42.80 and 43.03)
+  in 36 rounds of the `insphere` rows, and 1.0087 (1.0078 to 1.0109),
+  slower by the rule, in a run of 12 rounds during which the machine went
+  to sleep twice. It goes with the object and not with the link: the
+  library without the alignment reads 42.66 to 42.85 at 16 placements 64
+  bytes apart, and the library with it 42.88 to 43.01 at its eight places
+  (three processes each, load average 4; `insphere/mix_easy` in the same
+  scans: 29.89 to 30.07 and 29.92 to 30.04). With LLVM 22 the paddings in
+  front of the two products are 416 and 264 bytes, so everything behind
+  the second product, which is `incircleadapt()` and the whole integer
+  stage of `insphere`, lies 680 bytes further on, 40 bytes within a
+  64-byte line: the first function of that stage
+  (`integer_stage::insphere()`, the one that takes a `Request`) starts 56
+  bytes behind a line without the alignment and 32 with it (`nm` on the
+  two objects). That is the kind of move that the `incircle` rows go
+  with. That it is the cause here was not shown: this row was not scanned
+  in steps of an instruction, as those were, and with Apple clang, whose
+  paddings move the same code by 420 bytes, 36 within a line, the row
+  reads what it read (0.9984 in the run of this section; 0.9998, 0.9984
+  to 1.0013, in the review's). Two rows of the same code read lower with
+  the alignment in the same four runs, each time with the whole interval
+  below 1.0: `insphere/degenerate_lattice` 0.9942 to 0.9964 and
+  `insphere/stage_Bx` 0.9957 to 0.9975.
+- **Every other row** is no difference by the rule in that run: all 50
+  with Apple clang (0.9930 to 1.0043, the largest upper end 1.0070), the
+  other 49 with LLVM 22 (0.9900 to 1.0082, the largest upper end 1.0090),
+  `insphere/mix_grid` among them.
 
 It costs padding: 420 bytes of the library's code with Apple clang 21 and
 680 with LLVM 22 (151,764 to 152,184 and 151,336 to 152,016 bytes), at most
-1,016. And one function aligned to 512 bytes makes the text of the whole
+1,016. With LLVM 22 it also takes from the code behind each product the
+slot that code had in a 64-byte line (the two paddings are 32 and 8 bytes
+more than a multiple of 64), and rows that run that code read higher: the
+six `incircle` rows of the integer stage by 0.3% to 0.8% and
+`insphere/mix_grid` by about 0.5% (above), which the rule calls no
+difference in most runs and slower in some. (With Apple clang the code
+behind the second product moved within its line as well, by 36 bytes, and
+no row reads higher.) The new slots stay: a change of the code in front of
+an aligned product is taken up by its padding, or moves everything behind
+it by 512 bytes, so only a change of the product itself or of the code
+behind it moves that code within its line again. And one function
+aligned to 512 bytes makes the text of the whole
 object aligned to 512 bytes, as the project builds it: with clang on arm64
 every function of the library now has the same address modulo 512 in every
 link, and a linker can put the library at 8 places in 4 KiB where it had 64.
@@ -1446,9 +1492,16 @@ have other code, of no use.
 #### When `library.row_alignment` fails
 
 On macOS the test fails for a pair of loads 256 or 768 bytes apart in the
-loop of *any* multi-limb product, if a link can give the two addresses that
-differ in bit 8 and bit 9 only. For the two aligned products that is the
-promise, broken. For another product it is a tripwire: the relation of the
+loop of *any* multi-limb product. In one of the two aligned products it
+fails if a link can give the two addresses that differ in bit 8 and bit 9
+only: that is the promise, broken. In another product it fails wherever
+the function lies, because nothing in the source holds it there, and the
+test says that and not what a link can do: with the two products aligned
+the code of the library's object is aligned to 512 bytes, every function
+keeps its place in a 512-byte block in every link (read in three linked
+programs per clang, and in one linked with `-dead_strip`), and it is the
+next change of the code in front of the product that moves the pair. For
+such a product the failure is a tripwire: the relation of the
 addresses is necessary for the effect and not sufficient
 ([above](#two-loads-256-bytes-apart)), so the pair may cost a tenth of the
 product's rows or nothing, and only a measurement says which. It can fail

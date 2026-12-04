@@ -31,7 +31,8 @@ of the library's source in it:
      a pair 256 bytes apart is safe if the first load lies less than 256
      bytes behind a 512-byte boundary, and a pair 768 bytes apart if it
      lies 256 bytes or more behind one. Where such a function does not
-     start on a boundary (1. failed), a link decides.
+     start on a boundary (1. failed), nothing holds its loads where they
+     are, and every pair of it is refused.
 
 The addresses are those of one link. For the two products the script takes
 a boundary under the entry for the alignment that the source asks for; what
@@ -39,22 +40,29 @@ the object asks for is not read. An alignment that was weakened to less
 than 512 bytes is therefore refused only where the link leaves a product
 off a boundary (with 256 bytes: each product in about one link of two).
 
-It lists such pairs in every other multi-limb product as well
-(mul_out_of_line<N, M>, mul_limbs), with their instructions. The source does
-not align those: where one of them starts in a 512-byte block follows from
-the code in front of it (and from the link, where no function of the object
-is aligned). A boundary under such a function in the program that is read
-is an accident, one place in 128, and promises nothing, so its pairs count
-as pairs that a link decides wherever the function lies there. A pair there
-fails the check only with --every-product, which the test gives on macOS:
-that is where the processor in question is, and where a function that has
-such a pair can be measured (tools/placement_functions.py --only). The
-script cannot know whether a pair costs anything (see above), so a pair in
-a product that the source does not align means "measure that function", not
-"that function is slow". Until it is measured, and afterwards if it costs
-nothing, the product is named with --known-pair: its pairs are then listed
-and do not fail the check. A product that is named and has no such pair
-fails it, so that the name goes when the pair is gone.
+It lists the pairs of loads 256 or 768 bytes apart in the loops of every
+other multi-limb product as well (mul_out_of_line<N, M>, mul_limbs), with
+their instructions. The source does not align those: where one of them
+starts in a 512-byte block follows from the code in front of it, and from
+the link only where the code of the library's object is not aligned to 512
+bytes. (With the two products aligned it is, as the project builds the
+library: every function then keeps its place in a 512-byte block in every
+link, and what moves such a product is the next change of the code in
+front of it.) The script does not read what the object asks for, and need
+not: a place that nothing in the source holds promises nothing, on a
+boundary (an accident, one place in 128) as anywhere else. So every pair of
+such a product counts, wherever the function lies in the program that is
+read, and the script says of it that nothing in the source holds it, not
+that a link moves it. A pair there fails the check only with
+--every-product, which the test gives on macOS: that is where the processor
+in question is, and where a function that has such a pair can be measured
+(tools/placement_functions.py --only). The script cannot know whether a
+pair costs anything (see above), so a pair in a product that the source
+does not align means "measure that function", not "that function is slow".
+Until it is measured, and afterwards if it costs nothing, the product is
+named with --known-pair: its pairs are then listed and do not fail the
+check. A product that is named and has no such pair fails it, so that the
+name goes when the pair is gone.
 
 A "loop" is what lies between a branch and its target when the target is
 at a lower address in the same function and nothing in between ends the
@@ -68,9 +76,11 @@ behind the rows, which ends in a return or in a branch to the return.
 
 --run            run the program first; it must exit with status 0 (a program
                  that does not run is not read as one that does)
---every-product  a pair whose addresses a link can make differ in bit 8 and
-                 bit 9 only fails the check in every multi-limb product, not
-                 only in the two
+--every-product  a pair of loads 256 or 768 bytes apart in a loop fails the
+                 check in every other multi-limb product too, wherever that
+                 product lies (nothing in the source holds it there); without
+                 it, only a pair of the two that a link can give such
+                 addresses does
 --known-pair P   with --every-product: such a pair in the product P (as the
                  script prints it, e.g. 'mul_out_of_line<6, 9>') is listed
                  and does not fail the check; P must have one, and must not
@@ -201,10 +211,13 @@ def pair_is_safe(aligned, entry, first, second):
     8 and bit 9 and in no other bit, given that the function starts at `entry` in this one.
 
     `aligned`: the source aligns the function to 512 bytes. Only then is a
-    boundary under its entry the same in every link. A function that the
-    source does not align starts where the code in front of it ends: a
-    boundary under it in this program is an accident (one place in 128)
-    and says nothing about another build or link.
+    boundary under its entry the same in every link, and after every change
+    of the code in front of the function. A function that the source does
+    not align starts where the code in front of it ends: a boundary under
+    it in this program is an accident (one place in 128) and says nothing
+    about the next build. Its pairs are never safe here, also where no link
+    of the object that was read could move them (an object whose code is
+    aligned to 512 bytes): check() says of them what holds in every case.
     """
     if not aligned or entry % ALIGNMENT:
         return False
@@ -263,17 +276,30 @@ def check(functions, disassemble, copies=1, out=print, every_product=False, know
                 notes.append(text + ": in no link do they differ in bit 8 and bit 9 only")
                 continue
             unsafe_in.add(name)
-            if promised or (every_product and name not in known_pairs):
-                reasons.append(text + ": a link can put them where they differ in bit 8 and "
-                               "bit 9 only")
-            elif every_product:
-                notes.append(text + ": a link can put them where they differ in bit 8 and bit 9 "
-                             "only. A KNOWN PAIR (--known-pair): whoever named the product says "
-                             "what was measured, or where the measurement is tracked")
+            if promised and not behind:
+                # On the boundary that the source gives the function: bit 9
+                # of the two addresses is the link's.
+                text += ": a link can put them where they differ in bit 8 and bit 9 only"
             else:
-                notes.append(text + ": a link can put them where they differ in bit 8 and bit 9 "
-                             "only. NOT CHECKED in this product (--every-product): to be measured "
-                             "on an Apple M4")
+                # Not at a place that the source gives it. What moves it is
+                # the code in front of it, and a link only if the code of the
+                # object is not aligned to 512 bytes: the shipped library's
+                # is, with clang on arm64, and no link moves a pair of it
+                # from one half of a 512-byte block to the other. The script
+                # has not read the object's alignment, so it does not say
+                # that a link can: it names both, the link with its condition.
+                text += (": nothing in the source holds it at this place in a 512-byte block, so "
+                         "a change of the code in front of it, or a link where the code of the "
+                         "object is not aligned to 512 bytes, can put them where they differ in "
+                         "bit 8 and bit 9 only")
+            if promised or (every_product and name not in known_pairs):
+                reasons.append(text)
+            elif every_product:
+                notes.append(text + ". A KNOWN PAIR (--known-pair): whoever named the product "
+                             "says what was measured, or where the measurement is tracked")
+            else:
+                notes.append(text + ". NOT CHECKED in this product (--every-product): to be "
+                             "measured on an Apple M4")
         out(f"  {name:28s} ...{entry % 4096:03x}  {behind:3d} bytes behind a {ALIGNMENT}-byte "
             f"boundary, {len(pairs)} pair{'' if len(pairs) == 1 else 's'} of loads 256 or 768 "
             f"bytes apart in a loop" + ("" if not reasons else "  <-- REFUSED"))
