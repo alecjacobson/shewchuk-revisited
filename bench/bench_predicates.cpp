@@ -37,12 +37,13 @@
 #endif
 
 #include "bench_build_info.h"
-#include "bench_git_revision.h"
 #include "counters.h"
 #include "delaunay_stream.h"
+#include "git_revision.h"
 #include "implementations.h"
 #include "kernel.h"
 #include "overhead.h"
+#include "placement.h"
 #include "sign_delaunay.h"
 #include "sign_kernel.h"
 #include "workloads.h"
@@ -134,6 +135,13 @@ void usage() {
       "                     up the signs. branch: it branches on the sign and appends the\n"
       "                     call to one of two lists. With --impl library_sign the loop\n"
       "                     calls shewchuk_<name>_sign() and uses the returned int\n"
+      "  --stack-offset N   where the stack pointer of every timed call stands: N bytes above\n"
+      "                     a multiple of 16384 (a multiple of 16; default 0). The path, the\n"
+      "                     arguments and the environment of the process do not move it\n"
+      "  --input-offset N   where the inputs of a timed loop start: the first case of a\n"
+      "                     chunk lies N bytes behind a multiple of 16384 (a multiple of 8;\n"
+      "                     default 0). The Delaunay streams produce their chunks several\n"
+      "                     at a time: there it is the first chunk of each batch\n"
       "  --wall-clock       do not use hardware counters (tests the fallback)\n"
       "  --min-pcore-share F  a chunk counts as a performance-core chunk if at least this\n"
       "                     share of its cycles ran there (default 0.999; 0 keeps all)\n"
@@ -297,8 +305,20 @@ struct Settings {
   bool revisit = false;
 };
 
-// --use branch: the two lists the timed loop sorts its calls into.
-BranchSides g_branch_sides;
+// The memory the timed loops read and write. Each block lies at a fixed
+// offset from a multiple of PLACEMENT_PERIOD (placement.h), whatever the
+// process allocated before: what else a run measures, and in which order,
+// does not move the inputs of a workload.
+struct Buffers {
+  // One chunk of inputs (a batch of chunks for a Delaunay stream), reused for
+  // every chunk: g_placement.input_offset bytes behind a multiple.
+  PlacedBuffer<double> cases;
+  // --latency: the places of the cases of the buffer (kernel.h). On a multiple.
+  PlacedBuffer<std::uint32_t> places;
+  // --use branch: the two lists the timed loop sorts its calls into. On a
+  // multiple.
+  PlacedBuffer<BranchSides> sides;
+};
 
 // --latency: what the latency loop of one predicate costs per call around the
 // `overhead` implementation (see PROBE_CALLS).
@@ -410,7 +430,7 @@ template <class Stream>
 bool measure_stream(const Settings& settings, const CounterInfo& counters,
                     const CounterSample& read_overhead, Pred pred, const WorkloadSpec& workload,
                     long num_chunks, long chunk_calls, Stream& stream, Stream& warm_up,
-                    std::vector<double>& buffer, Result* result, std::string* error) {
+                    Buffers& buffers, Result* result, std::string* error) {
   const std::size_t needed = static_cast<std::size_t>(chunk_calls) * NUM_COORDS[pred];
 
   result->pred = pred;
@@ -444,18 +464,17 @@ bool measure_stream(const Settings& settings, const CounterInfo& counters,
   // The buffer holds the chunks of one batch, each followed by its warm-up.
   const std::size_t spacing =
       needed + static_cast<std::size_t>(batch_warm_calls) * NUM_COORDS[pred];
-  if (buffer.size() < static_cast<std::size_t>(batch) * spacing) {
-    std::vector<double>().swap(buffer);  // release first: never two buffers at once
-    buffer.resize(static_cast<std::size_t>(batch) * spacing);
-  }
+  buffers.cases.reserve(static_cast<std::size_t>(batch) * spacing, g_placement.input_offset);
+  double* const buffer = buffers.cases.data();
   // Latency mode: the cases of the buffer lie in shuffled places (kernel.h).
   // The table has one entry per case and is laid out like the buffer.
   const bool latency = settings.mode == Mode::Latency;
   const std::size_t place_spacing = static_cast<std::size_t>(chunk_calls + batch_warm_calls);
-  std::vector<std::uint32_t> places(latency ? static_cast<std::size_t>(batch) * place_spacing : 0);
+  if (latency) buffers.places.reserve(static_cast<std::size_t>(batch) * place_spacing, 0);
   shewchuk_test::Rng place_rng(settings.seed ^ PLACES_SEED_TAG ^ static_cast<std::uint64_t>(pred));
   auto table = [&](long g, long first) -> std::uint32_t* {
-    return latency ? places.data() + static_cast<std::size_t>(g) * place_spacing + first : nullptr;
+    return latency ? buffers.places.data() + static_cast<std::size_t>(g) * place_spacing + first
+                   : nullptr;
   };
   // Moves the `count` cases just written to `cases` to their places.
   auto place = [&](double* cases, std::uint32_t* where, long count) {
@@ -492,10 +511,10 @@ bool measure_stream(const Settings& settings, const CounterInfo& counters,
     const CounterSample before = counters_read();
     if (settings.sign) {
       *checksum += run_sign_kernel(*settings.sign, pred, settings.use, cases,
-                                   static_cast<std::size_t>(count), &g_branch_sides);
+                                   static_cast<std::size_t>(count), buffers.sides.data());
     } else if (settings.use == Use::Branch) {
       *checksum += run_branch_kernel(*settings.implementation, pred, cases,
-                                     static_cast<std::size_t>(count), &g_branch_sides);
+                                     static_cast<std::size_t>(count), buffers.sides.data());
     } else {
       *checksum += run_kernel(*settings.implementation, pred, settings.mode, cases, where,
                               static_cast<std::size_t>(count));
@@ -532,18 +551,18 @@ bool measure_stream(const Settings& settings, const CounterInfo& counters,
   long long untimed_checksum = 0;
   for (long done = 0; done < warm_calls;) {
     const long count = std::min(chunk_calls, warm_calls - done);
-    if (!warm_up.fill(buffer.data(), static_cast<std::size_t>(count))) {
+    if (!warm_up.fill(buffer, static_cast<std::size_t>(count))) {
       *error = warm_up.error();
       return false;
     }
-    place(buffer.data(), table(0, 0), count);
-    run(buffer.data(), table(0, 0), count, &untimed, &untimed_checksum);
+    place(buffer, table(0, 0), count);
+    run(buffer, table(0, 0), count, &untimed, &untimed_checksum);
     done += count;
   }
   for (long first = 0; first < num_chunks; first += batch) {
     const long group = std::min(batch, num_chunks - first);
     for (long g = 0; g < group; g++) {
-      double* const cases = buffer.data() + static_cast<std::size_t>(g) * spacing;
+      double* const cases = buffer + static_cast<std::size_t>(g) * spacing;
       const long slice = g == 0 ? batch_warm_calls : slice_calls;
       if (!stream.fill(cases, static_cast<std::size_t>(chunk_calls)) ||
           !warm_up.fill(cases + needed, static_cast<std::size_t>(slice)) ||
@@ -555,7 +574,11 @@ bool measure_stream(const Settings& settings, const CounterInfo& counters,
       place(cases + needed, table(g, chunk_calls), slice);
     }
     for (long g = 0; g < group; g++) {
-      const double* const cases = buffer.data() + static_cast<std::size_t>(g) * spacing;
+      const double* const cases = buffer + static_cast<std::size_t>(g) * spacing;
+      // Where the inputs of this batch start, as the timed loop gets them
+      // (placement.h). In front of the warm-up slice: nothing stands between
+      // the slice and the timed chunk.
+      if (g == 0) note_inputs(cases);
       run(cases + needed, table(g, chunk_calls), g == 0 ? batch_warm_calls : slice_calls, &untimed,
           &untimed_checksum);
       Chunk chunk;
@@ -596,6 +619,9 @@ bool time_triangulation(const Settings& settings, const CounterInfo& counters,
   // the triangulation counts as warm: the untimed run has just ended.
   int warm_cpu = current_cpu();
   std::uint64_t warm_cycles = WARM_CYCLES;
+  // The triangulator's frames start at a fixed offset in their page, like
+  // the calls of the timed loops (placement.h).
+  SHEWCHUK_BENCH_PLACE_STACK();
   for (long i = 0; i < num_chunks; i++) {
     const long target = (i + 1) * chunk_points;
     Chunk chunk;
@@ -698,7 +724,7 @@ bool measure_end_to_end(const Settings& settings, const CounterInfo& counters,
 // Runs one (predicate, workload). Returns false with a message on a workload error.
 bool measure(const Settings& settings, const CounterInfo& counters,
              const CounterSample& read_overhead, Pred pred, const WorkloadSpec& workload,
-             std::vector<double>& buffer, Result* result, std::string* error) {
+             Buffers& buffers, Result* result, std::string* error) {
   long num_chunks, chunk_calls;
   if (workload.dimension == 0) {
     plan_chunks(std::lround(static_cast<double>(workload.calls[pred]) * settings.scale),
@@ -710,7 +736,7 @@ bool measure(const Settings& settings, const CounterInfo& counters,
       return false;
     }
     return measure_stream(settings, counters, read_overhead, pred, workload, num_chunks,
-                          chunk_calls, stream, warm_up, buffer, result, error);
+                          chunk_calls, stream, warm_up, buffers, result, error);
   }
   // A Delaunay replay workload: the number of calls comes from the
   // triangulation, the number of chunks from the estimated cost of the calls.
@@ -736,14 +762,14 @@ bool measure(const Settings& settings, const CounterInfo& counters,
   result->points = stream.points();
   result->vertices = stream.vertices();
   return measure_stream(settings, counters, read_overhead, pred, workload, num_chunks,
-                        chunk_calls, stream, warm_up, buffer, result, error);
+                        chunk_calls, stream, warm_up, buffers, result, error);
 }
 
 // --latency: times the latency loop of `pred` around the `overhead`
 // implementation both ways (see PROBE_CALLS). Returns false with a message on
 // a workload error.
 bool probe_latency(const Settings& settings, const CounterInfo& counters,
-                   const CounterSample& read_overhead, Pred pred, std::vector<double>& buffer,
+                   const CounterSample& read_overhead, Pred pred, Buffers& buffers,
                    LatencyProbe* probe, std::string* error) {
   const WorkloadSpec* uniform = nullptr;
   for (const WorkloadSpec& workload : all_workloads()) {
@@ -765,12 +791,12 @@ bool probe_latency(const Settings& settings, const CounterInfo& counters,
     probe_settings.seed = (settings.seed ^ PROBE_SEED_TAG) + static_cast<std::uint64_t>(attempt);
     Result shuffled, random_order;
     probe_settings.revisit = false;
-    if (!measure(probe_settings, counters, read_overhead, pred, *uniform, buffer, &shuffled,
+    if (!measure(probe_settings, counters, read_overhead, pred, *uniform, buffers, &shuffled,
                  error)) {
       return false;
     }
     probe_settings.revisit = true;
-    if (!measure(probe_settings, counters, read_overhead, pred, *uniform, buffer, &random_order,
+    if (!measure(probe_settings, counters, read_overhead, pred, *uniform, buffers, &random_order,
                  error)) {
       return false;
     }
@@ -903,8 +929,35 @@ void write_json(std::FILE* out, const Settings& settings, const CounterInfo& cou
   std::fprintf(out, "    \"cxx_compiler\": \"%s\",\n", json_escape(SHEWCHUK_BENCH_CXX_COMPILER).c_str());
   std::fprintf(out, "    \"cxx_flags\": \"%s\",\n", json_escape(SHEWCHUK_BENCH_CXX_FLAGS).c_str());
   std::fprintf(out, "    \"strict_fp_flags\": \"%s\",\n", json_escape(SHEWCHUK_BENCH_STRICT_FP_FLAGS).c_str());
-  std::fprintf(out, "    \"git_revision\": \"%s\",\n", json_escape(SHEWCHUK_BENCH_GIT_REVISION).c_str());
-  std::fprintf(out, "    \"git_dirty\": %s,\n", SHEWCHUK_BENCH_GIT_DIRTY ? "true" : "false");
+  std::fprintf(out, "    \"git_revision\": \"%s\",\n", json_escape(GIT_REVISION).c_str());
+  std::fprintf(out, "    \"git_dirty\": %s,\n", GIT_DIRTY ? "true" : "false");
+  // Where the harness put its own loops, the stack of the timed calls and the
+  // inputs (placement.h). "stack_placed" is false if a timed loop found its
+  // stack somewhere else than at the offset (a compiler whose alloca() the
+  // loop could not allow for), and null if nothing that places a stack ran.
+  // "input_placed" is what the loops were handed, not what was asked for:
+  // false if the inputs of a timed loop started somewhere else than at the
+  // offset, null if no timed loop got inputs (whole triangulations have
+  // none); "input_at" is where they started the last time.
+  std::fprintf(out,
+               "    \"placement\": {\"period\": %zu, \"timed_loops\": \"%s\", \"stack_offset\": %zu, "
+               "\"stack_placed\": %s, \"input_offset\": %zu, \"input_placed\": %s, \"input_at\": ",
+               PLACEMENT_PERIOD,
+               SHEWCHUK_BENCH_LOOPS_PLACED ? "each at a fixed place in a block of 256 bytes"
+                                           : "where the compiler put them",
+               g_placement.stack_offset,
+               g_placement.stack_placements == 0 ? "null"
+               : g_placement.stack_misses == 0  ? "true"
+                                                : "false",
+               g_placement.input_offset,
+               g_placement.input_placements == 0 ? "null"
+               : g_placement.input_misses == 0  ? "true"
+                                                : "false");
+  if (g_placement.input_placements == 0) {
+    std::fprintf(out, "null},\n");
+  } else {
+    std::fprintf(out, "%zu},\n", g_placement.input_at);
+  }
   std::fprintf(out, "    \"counters\": \"%s\",\n", counters.backend.c_str());
   std::fprintf(out, "    \"counters_fallback_reason\": \"%s\",\n",
                json_escape(counters.fallback_reason).c_str());
@@ -1154,6 +1207,21 @@ int main(int argc, char** argv) {
         return EXIT_USAGE;
       }
       settings.use = use == "branch" ? Use::Branch : Use::Sum;
+    } else if ((arg == "--stack-offset" || arg == "--input-offset") && has_value) {
+      // Where the stack of the timed calls and the inputs lie (placement.h).
+      const bool stack = arg == "--stack-offset";
+      const std::size_t step = stack ? 16 : sizeof(double);
+      const char* const text = argv[++i];
+      char* end = nullptr;
+      const unsigned long long offset = std::strtoull(text, &end, 10);
+      if (*text < '0' || *text > '9' || *end != '\0' || offset >= PLACEMENT_PERIOD ||
+          offset % step != 0) {
+        std::fprintf(stderr, "%s takes a multiple of %zu below %zu, not '%s'\n", arg.c_str(), step,
+                     PLACEMENT_PERIOD, text);
+        return EXIT_USAGE;
+      }
+      (stack ? g_placement.stack_offset : g_placement.input_offset) =
+          static_cast<std::size_t>(offset);
     } else if (arg == "--wall-clock") {
       force_wall_clock = true;
     } else if (arg == "--smoke") {
@@ -1248,7 +1316,9 @@ int main(int argc, char** argv) {
   const Machine machine = describe_machine();
 
   std::vector<Result> results;
-  std::vector<double> buffer;  // one chunk of inputs, reused for every chunk
+  Buffers buffers;
+  buffers.sides.reserve(1, 0);
+  new (buffers.sides.data()) BranchSides();
 
   // --latency: first make sure that this processor waits (see PROBE_CALLS).
   std::vector<LatencyProbe> probes;
@@ -1264,7 +1334,7 @@ int main(int argc, char** argv) {
     if (!selected) continue;
     LatencyProbe probe;
     std::string error;
-    if (!probe_latency(settings, counters, read_overhead, static_cast<Pred>(p), buffer, &probe,
+    if (!probe_latency(settings, counters, read_overhead, static_cast<Pred>(p), buffers, &probe,
                        &error)) {
       std::fprintf(stderr, "ERROR: latency probe of %s: %s\n", PRED_NAME[p], error.c_str());
       return EXIT_CHECKSUM;
@@ -1303,7 +1373,7 @@ int main(int argc, char** argv) {
       if (workload.opt_in && workloads.empty()) continue;
       Result result;
       std::string error;
-      if (!measure(settings, counters, read_overhead, static_cast<Pred>(p), workload, buffer,
+      if (!measure(settings, counters, read_overhead, static_cast<Pred>(p), workload, buffers,
                    &result, &error)) {
         std::fprintf(stderr, "ERROR: %s/%s: %s\n", PRED_NAME[p], workload.name, error.c_str());
         return EXIT_CHECKSUM;

@@ -1,5 +1,15 @@
 #include "sign_kernel.h"
 
+#include "placement.h"
+
+// Where a loop starts in its 256-byte block, in instructions (placement.h).
+#ifndef SHEWCHUK_BENCH_SUM_SLOT
+#define SHEWCHUK_BENCH_SUM_SLOT 0
+#endif
+#ifndef SHEWCHUK_BENCH_BRANCH_SLOT
+#define SHEWCHUK_BENCH_BRANCH_SLOT 6
+#endif
+
 namespace shewchuk_bench {
 namespace {
 
@@ -19,50 +29,59 @@ using shewchuk_test::Implementation;
         static_cast<std::uint32_t>(i);                                                \
   }
 
-// Three loops per predicate. `CALL` uses p, the first coordinate of the
-// current case, and fn, the predicate.
+// Three loops per predicate, each a function of its own. `CALL` uses p, the
+// first coordinate of the current case, and fn, the predicate. As in
+// kernel.cpp, the place of every loop and of the stack of its calls is fixed
+// next to the loop (placement.h), and the variables of a loop pass through
+// SHEWCHUK_BENCH_LOOP_HEAD.
+#define SHEWCHUK_BENCH_BRANCH_LOOP(name, RESULT_TYPE, CALL, num_coords)               \
+  auto fn = impl.name;                                                                \
+  long long positive = sides->positive, negative = sides->negative;                  \
+  if (count != 0) {                                                                   \
+    std::uint32_t* above = sides->above;                                              \
+    std::uint32_t* below = sides->below;                                              \
+    const double* p = cases;                                                          \
+    std::size_t i = 0;                                                                \
+    SHEWCHUK_BENCH_PLACE_STACK();                                                     \
+    SHEWCHUK_BENCH_LOOP_HEAD(SHEWCHUK_BENCH_BRANCH_SLOT, "+r"(fn), "+r"(p), "+r"(i),  \
+                             "+r"(count), "+r"(positive), "+r"(negative),             \
+                             "+r"(above), "+r"(below));                               \
+    do {                                                                              \
+      const RESULT_TYPE result = CALL;                                                \
+      SHEWCHUK_BENCH_SORT_BY_SIGN(result)                                             \
+      p += (num_coords);                                                              \
+    } while (++i != count);                                                           \
+  }                                                                                   \
+  const long long checksum = (positive - sides->positive) - (negative - sides->negative); \
+  sides->positive = positive;                                                         \
+  sides->negative = negative;                                                         \
+  return checksum;
+
 #define SHEWCHUK_BENCH_SIGN_LOOPS(name, num_coords, CALL)                             \
-  long long sign_sum_##name(const SignImplementation& impl, const double* cases,      \
-                            std::size_t count) {                                      \
-    const auto fn = impl.name;                                                        \
+  SHEWCHUK_BENCH_TIMED_LOOP long long sign_sum_##name(                               \
+      const SignImplementation& impl, const double* cases, std::size_t count) {      \
+    auto fn = impl.name;                                                              \
     long long checksum = 0;                                                           \
-    for (std::size_t i = 0; i < count; i++) {                                         \
-      const double* p = cases + i * (num_coords);                                     \
+    if (count == 0) return checksum;                                                  \
+    const double* p = cases;                                                          \
+    SHEWCHUK_BENCH_PLACE_STACK();                                                     \
+    SHEWCHUK_BENCH_LOOP_HEAD(SHEWCHUK_BENCH_SUM_SLOT, "+r"(fn), "+r"(p), "+r"(count), \
+                             "+r"(checksum));                                         \
+    do {                                                                              \
       checksum += CALL;                                                               \
-    }                                                                                 \
+      p += (num_coords);                                                              \
+    } while (--count != 0);                                                           \
     return checksum;                                                                  \
   }                                                                                   \
-  long long sign_branch_##name(const SignImplementation& impl, const double* cases,   \
-                               std::size_t count, BranchSides* sides) {               \
-    const auto fn = impl.name;                                                        \
-    long long positive = sides->positive, negative = sides->negative;                 \
-    std::uint32_t* const above = sides->above;                                        \
-    std::uint32_t* const below = sides->below;                                        \
-    for (std::size_t i = 0; i < count; i++) {                                         \
-      const double* p = cases + i * (num_coords);                                     \
-      const int sign = CALL;                                                          \
-      SHEWCHUK_BENCH_SORT_BY_SIGN(sign)                                               \
-    }                                                                                 \
-    const long long checksum = (positive - sides->positive) - (negative - sides->negative); \
-    sides->positive = positive;                                                       \
-    sides->negative = negative;                                                       \
-    return checksum;                                                                  \
+  SHEWCHUK_BENCH_TIMED_LOOP long long sign_branch_##name(                            \
+      const SignImplementation& impl, const double* cases, std::size_t count,        \
+      BranchSides* sides) {                                                           \
+    SHEWCHUK_BENCH_BRANCH_LOOP(name, int, CALL, num_coords)                           \
   }                                                                                   \
-  long long value_branch_##name(const Implementation& impl, const double* cases,      \
-                                std::size_t count, BranchSides* sides) {              \
-    const auto fn = impl.name;                                                        \
-    long long positive = sides->positive, negative = sides->negative;                 \
-    std::uint32_t* const above = sides->above;                                        \
-    std::uint32_t* const below = sides->below;                                        \
-    for (std::size_t i = 0; i < count; i++) {                                         \
-      const double* p = cases + i * (num_coords);                                     \
-      const double value = CALL;                                                      \
-      SHEWCHUK_BENCH_SORT_BY_SIGN(value)                                              \
-    }                                                                                 \
-    const long long checksum = (positive - sides->positive) - (negative - sides->negative); \
-    sides->positive = positive;                                                       \
-    sides->negative = negative;                                                       \
-    return checksum;                                                                  \
+  SHEWCHUK_BENCH_TIMED_LOOP long long value_branch_##name(                           \
+      const Implementation& impl, const double* cases, std::size_t count,            \
+      BranchSides* sides) {                                                           \
+    SHEWCHUK_BENCH_BRANCH_LOOP(name, double, CALL, num_coords)                        \
   }
 
 SHEWCHUK_BENCH_SIGN_LOOPS(orient2d, 6, fn(p, p + 2, p + 4))
