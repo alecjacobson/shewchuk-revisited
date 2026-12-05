@@ -27,13 +27,15 @@ def find_binary(build_dir):
     raise BenchError(f"no bench_predicates executable under {build_dir} (was it built?)")
 
 
-def run_bench(binary, arguments, keep=None):
+def run_bench(binary, arguments, keep=None, environment=None):
     """Run one fresh bench_predicates process and return its parsed JSON.
 
     Results flagged invalid by the harness (too few chunks on performance
     cores) are kept in the returned data with "valid": false; callers decide.
     Any other failure (checksum mismatch, unknown name, crash) raises.
     With `keep`, the process writes its JSON to that path and the file stays.
+    With `environment`, the process gets that environment in place of this
+    process's.
     """
     if keep:
         path = keep
@@ -43,7 +45,7 @@ def run_bench(binary, arguments, keep=None):
     try:
         process = subprocess.run(
             [binary, *arguments, "--out", path],
-            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
+            stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True, env=environment)
         if process.returncode not in (EXIT_OK, EXIT_INVALID):
             raise BenchError(
                 f"{binary} {' '.join(arguments)} exited with status {process.returncode}:\n"

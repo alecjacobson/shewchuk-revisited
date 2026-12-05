@@ -22,10 +22,19 @@ lie and the cycles per call of every workload.
                       harness moves, and the library behind it in steps of
                       the library's own alignment. With a padding that is a
                       multiple of that alignment the two move together; with
-                      a smaller one (--pads 0:64:4, to move the timed loop
-                      by single instructions) the harness moves and the
-                      library stays where it is, and a note above the table
-                      says at how many addresses the library lies.
+                      a smaller one the harness moves and the library stays
+                      where it is, and a note above the table says at how
+                      many addresses the library lies. (The timed loops of
+                      the harness move in steps of their own blocks, 256
+                      bytes: bench/placement.h.)
+    --where harness   two paddings: N bytes in front of the first object, and
+                      in front of the library's archive as many as make 4096
+                      with them. The harness moves, and the library keeps its
+                      place in a 4 KiB period: for what belongs to the timed
+                      loops and not to the code they call. The tool checks
+                      that the library stayed (it does where N is a multiple
+                      of every alignment in the harness: --pads 0:4096:256
+                      puts the loops at each of their 16 places).
 
 --pads takes single numbers and ranges START:STOP:STEP (STOP excluded),
 separated by commas. The linker rounds the address of what follows the
@@ -102,9 +111,14 @@ SIGN_IMPLEMENTATION = "library_sign"
 SPREAD_MARK = 0.03
 # No code that the padding moves is assumed to be aligned to more than this.
 MAX_ALIGNMENT = 4096
-# The global labels at the start and at the end of the padding.
+# The global labels at the start and at the end of the padding, and of the
+# second padding of --where harness.
 PADDING_MARKER = "shewchuk_placement_padding"
 PADDING_END_MARKER = "shewchuk_placement_padding_end"
+COUNTER_MARKER = "shewchuk_placement_counter_padding"
+COUNTER_END_MARKER = "shewchuk_placement_counter_padding_end"
+# --where harness keeps the library at its place in a period of this many bytes.
+PERIOD = 4096
 
 
 def parse_pads(text):
@@ -137,8 +151,10 @@ def parse_arguments():
                         help="paddings in bytes (default 0:4096:64: one 4 KiB period in "
                              "steps of a 64-byte line, or of the library's alignment where "
                              "that is more)")
-    parser.add_argument("--where", default="library", choices=["library", "all"],
-                        help="what the padding stands in front of (default: library)")
+    parser.add_argument("--where", default="library", choices=["library", "all", "harness"],
+                        help="what the padding stands in front of (default: library); harness: "
+                             "in front of everything, with a second padding that keeps the "
+                             "library at its place in a 4 KiB period")
     parser.add_argument("--impl", default="library", help="implementation (default: library)")
     parser.add_argument("--use", default="sum", choices=benchlib.USES,
                         help="what the timed loop does with a result: sum (default) or branch")
@@ -265,11 +281,13 @@ def without_dependency_file(tokens):
     return kept
 
 
-def placement_command(tokens, where, pad_object, output):
+def placement_command(tokens, where, pad_object, output, counter_object=None):
     """The link command with the padding object in place, writing `output`.
 
     Nothing else changes, so it must run in the directory of the link it was
-    taken from; `pad_object` and `output` are absolute paths.
+    taken from; `pad_object` and `output` are absolute paths. With `where`
+    "harness" the padding stands in front of the first object and
+    `counter_object`, the second padding, in front of the library's archive.
     """
     tokens = without_dependency_file(tokens)
     first_object = next((i for i, token in enumerate(tokens) if is_object(token)), None)
@@ -277,15 +295,17 @@ def placement_command(tokens, where, pad_object, output):
                     if os.path.basename(token) == LIBRARY_ARCHIVE), None)
     if first_object is None:
         raise benchlib.BenchError("the link command of bench_predicates names no object file")
-    if where == "library" and archive is None:
+    if where in ("library", "harness") and archive is None:
         raise benchlib.BenchError(
             f"the link command of bench_predicates does not name {LIBRARY_ARCHIVE}: "
-            "--where library cannot tell where the library's code starts")
+            f"--where {where} cannot tell where the library's code starts")
     insert_at = archive if where == "library" else first_object
     command = []
     for index, token in enumerate(tokens):
         if index == insert_at:
             command.append(pad_object)
+        if where == "harness" and index == archive:
+            command.append(counter_object)
         command.append(output if is_output(tokens, index) else token)
     return command
 
@@ -296,12 +316,23 @@ def placement_files(work, pad):
             os.path.join(work, f"padding_{pad}.s"), os.path.join(work, f"padding_{pad}.o"))
 
 
-def make_padding(compiler, flags, source, target, size):
+def counter_files(work, pad):
+    """(source, object) of the second padding that --where harness leaves in `work`."""
+    return (os.path.join(work, f"counter_{pad}.s"), os.path.join(work, f"counter_{pad}.o"))
+
+
+def counter_padding(pad):
+    """The size of the second padding of --where harness: what makes a period with `pad`."""
+    return -pad % PERIOD
+
+
+def make_padding(compiler, flags, source, target, size, marker=PADDING_MARKER,
+                 end_marker=PADDING_END_MARKER):
     """An object file with `size` bytes of text between two global labels, and nothing else."""
     with open(source, "w") as file:
-        file.write(f"\t.text\n\t.globl\t{PADDING_MARKER}\n{PADDING_MARKER}:\n"
+        file.write(f"\t.text\n\t.globl\t{marker}\n{marker}:\n"
                    + (f"\t.space\t{size}\n" if size else "")
-                   + f"\t.globl\t{PADDING_END_MARKER}\n{PADDING_END_MARKER}:\n")
+                   + f"\t.globl\t{end_marker}\n{end_marker}:\n")
         if sys.platform != "darwin":
             # ELF: say that this object needs no executable stack.
             file.write('\t.section\t.note.GNU-stack,"",%progbits\n')
@@ -444,6 +475,23 @@ def check_moved(placements, symbols):
                     "padding does not stand in front of the code it was meant to move")
 
 
+def check_stayed(placements, symbols):
+    """--where harness: every entry must lie where it lies in the first placement, modulo
+    PERIOD. The second padding brings the library back only if the code in between moved by
+    exactly the first one, which it does not where the padding is no multiple of an
+    alignment in the harness (the timed loops are aligned to 256 bytes)."""
+    first = placements[0]
+    for placement in placements:
+        for symbol in symbols:
+            moved = (placement["addresses"][symbol] - first["addresses"][symbol]) % PERIOD
+            if moved:
+                raise benchlib.BenchError(
+                    f"padding {placement['pad']}: {symbol} lies {moved} bytes further on in its "
+                    f"{PERIOD}-byte period than with padding {first['pad']}: the second padding "
+                    "did not bring the library back. Use paddings that are multiples of the "
+                    "alignments in the harness (--pads 0:4096:256)")
+
+
 def sample_of(benchmark, metric):
     """What one process measured on one workload, per call.
 
@@ -500,7 +548,8 @@ def describe(address):
 
 def left_behind(work, pads):
     """(number of files, their bytes) that the placements `pads` have in `work`."""
-    sizes = [os.path.getsize(path) for pad in pads for path in placement_files(work, pad)
+    sizes = [os.path.getsize(path) for pad in pads
+             for path in placement_files(work, pad) + counter_files(work, pad)
              if os.path.isfile(path)]
     return len(sizes), sum(sizes)
 
@@ -508,7 +557,7 @@ def left_behind(work, pads):
 def discard(work, pads):
     """Delete the files of the placements `pads`, and `work` itself if nothing else is in it."""
     for pad in pads:
-        for path in placement_files(work, pad):
+        for path in placement_files(work, pad) + counter_files(work, pad):
             if os.path.isfile(path):
                 os.unlink(path)
     try:
@@ -541,13 +590,21 @@ def main():
         placements = []
         for pad in pads:
             binary, pad_source, pad_object = placement_files(work, pad)
+            counter_source, counter_object = counter_files(work, pad)
             make_padding(tokens[0], flags, pad_source, pad_object, pad)
-            run(placement_command(tokens, options.where, pad_object, binary), cwd=directory)
+            if options.where == "harness":
+                make_padding(tokens[0], flags, counter_source, counter_object,
+                             counter_padding(pad), COUNTER_MARKER, COUNTER_END_MARKER)
+            run(placement_command(tokens, options.where, pad_object, binary, counter_object),
+                cwd=directory)
             listing = run([nm, binary])
             placements.append({"pad": pad, "binary": binary, "addresses": symbol_addresses(
                 listing, binary, symbols + [PADDING_MARKER, PADDING_END_MARKER]),
                 "layout": code_layout(listing)})
-        check_moved(placements, symbols)
+        if options.where == "harness":
+            check_stayed(placements, symbols)
+        else:
+            check_moved(placements, symbols)
         # Paddings that gave the same program are one placement, measured once.
         repeated = repeated_placements(placements)
         for placement in placements:
@@ -604,7 +661,9 @@ def main():
             file.write("\n")
 
     # --- The table
-    what = "the library's code" if options.where == "library" else "the harness and the library"
+    what = {"library": "the library's code", "all": "the harness and the library",
+            "harness": "the harness, and a second one behind it keeps the library at its place "
+                       f"in a {PERIOD}-byte period"}[options.where]
     print(f"Build: `{os.path.basename(build_dir)}`; the padding stands in front of {what}  ")
     if context:
         metric, metric_label = benchlib.metric_of(context)
@@ -616,10 +675,12 @@ def main():
               f"placement{of_a_process}  ")
         load = "" if load_before is None else f", load average {load_before:.1f} to {load_after:.1f}"
         print(f"Machine: {context['cpu']} ({context['hardware_model']}), {context['os']}{load}")
-    for note in (repeated_note(placements, repeated,
-                               lambda placement: placement["addresses"][symbols[0]]),
-                 stayed_note(placements, repeated,
-                             lambda placement: placement["addresses"][symbols[0]], symbols[0])):
+    notes = [repeated_note(placements, repeated,
+                           lambda placement: placement["addresses"][symbols[0]])]
+    if options.where != "harness":  # there the library stays by design, and the header says so
+        notes.append(stayed_note(placements, repeated,
+                                 lambda placement: placement["addresses"][symbols[0]], symbols[0]))
+    for note in notes:
         if note:
             print(note)
     print()

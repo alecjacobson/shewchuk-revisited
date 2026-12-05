@@ -76,6 +76,23 @@ class LinkCommand(unittest.TestCase):
             command[command.index("/work/out")] = "bench_predicates"
             self.assertEqual(command, self.tokens)
 
+    def test_the_harness_alone_takes_two_paddings(self):
+        command = placement_scan.placement_command(self.tokens, "harness", "/work/padding.o",
+                                                   "/work/out", "/work/counter.o")
+        first = command.index("/work/padding.o")
+        second = command.index("/work/counter.o")
+        self.assertEqual(command[first + 1], "CMakeFiles/bench_predicates.dir/bench_predicates.cpp.o")
+        self.assertEqual(command[second + 1], "../src/libshewchuk_predicates.a")
+        self.assertEqual(command[second - 1], "../baseline/libshewchuk_ref.a")
+        command.remove("/work/padding.o")
+        command.remove("/work/counter.o")
+        command[command.index("/work/out")] = "bench_predicates"
+        self.assertEqual(command, self.tokens)
+        # The two paddings make a whole period, so that the library comes back.
+        for pad in (0, 4, 256, 4092, 4096, 5000):
+            self.assertEqual((pad + placement_scan.counter_padding(pad)) % 4096, 0)
+            self.assertLess(placement_scan.counter_padding(pad), 4096)
+
     def test_no_dependency_file_is_written(self):
         # CMake 3.27 and newer, GNU-style linkers: the option, in both forms.
         for option in (["-Xlinker", "--dependency-file=CMakeFiles/bench_predicates.dir/link.d"],
@@ -160,6 +177,20 @@ class Arguments(unittest.TestCase):
         # are still what the padding moves.
         self.assertEqual(placement_scan.entry_symbols(["orient3d"], "reference"),
                          ["shewchuk_orient3d"])
+
+
+class Stayed(unittest.TestCase):
+    """--where harness: the library must lie where it lay, modulo 4 KiB."""
+
+    def test_a_library_one_period_further_on_stayed(self):
+        placement_scan.check_stayed([placement(0, 0x1000, 0x8200), placement(256, 0x1000, 0x9200),
+                                     placement(512, 0x1000, 0x9200)], ["shewchuk_orient2d"])
+
+    def test_a_library_that_moved_in_its_period_is_refused(self):
+        with self.assertRaises(benchlib.BenchError) as refused:
+            placement_scan.check_stayed([placement(0, 0x1000, 0x8200),
+                                         placement(4, 0x1000, 0x8400)], ["shewchuk_orient2d"])
+        self.assertIn("lies 512 bytes further on in its 4096-byte period", str(refused.exception))
 
 
 class Moved(unittest.TestCase):
@@ -480,6 +511,43 @@ class Smoke(unittest.TestCase):
         self.assertEqual([placement["pad"] for placement in result["placements"]], self.PADS)
         self.assertFalse(os.path.exists(placements_dir),
                          "--discard-binaries left files in the work directory")
+
+    def test_the_harness_moved_alone(self):
+        """--where harness: the code of the harness moves by the padding, and the library
+        keeps its place in a 4 KiB period (read in the file the tool wrote, and in the
+        programs it linked)."""
+        os.makedirs(self.work_dir, exist_ok=True)
+        self.PADS = [0, 256, 2048]
+        placements_dir = os.path.join(self.work_dir, "placements")
+        self.addCleanup(placement_scan.discard, placements_dir, self.PADS)
+        status, output, result = self.scan("--where", "harness", "--no-run")
+        self.assertEqual(status, 0, "the scan failed")
+        entries = [entry["addresses"]["shewchuk_orient2d"] for entry in result["placements"]]
+        print("entries of shewchuk_orient2d:", " ".join(f"{entry:#x}" for entry in entries))
+        self.assertEqual({entry % 4096 for entry in entries}, {entries[0] % 4096},
+                         "the library moved in its 4 KiB period")
+        # The harness did move: the function that hands out the timed loops (its name as
+        # the compiler mangles it; not main(), which GCC keeps in a section of its own) lies
+        # further on by the padding, in each program.
+        moved = []
+        for pad in self.PADS:
+            binary = placement_scan.placement_files(placements_dir, pad)[0]
+            listing = subprocess.run(["nm", binary], stdout=subprocess.PIPE, text=True).stdout
+            addresses = [int(line.split()[0], 16) for line in listing.splitlines()
+                         if len(line.split()) == 3 and line.split()[1] in "Tt"
+                         and "10run_kernelE" in line.split()[2]]
+            self.assertEqual(len(addresses), 1, "no run_kernel() in the program, or several")
+            moved.append(addresses[0])
+        # By its size, or by a whole period more: GNU ld for arm64 puts stubs of its own
+        # into the code (its fix for an erratum of the Cortex-A53), whose blocks of 4 KiB
+        # come and go with the layout.
+        for pad, address in zip(self.PADS, moved):
+            self.assertIn(address - moved[0], (pad, pad + 4096) if pad else (0,),
+                          f"{pad} bytes of padding in front of the harness moved its code by "
+                          f"{address - moved[0]} bytes")
+        for pad in self.PADS:
+            for path in placement_scan.counter_files(placements_dir, pad):
+                self.assertTrue(os.path.isfile(path), path)
 
     def test_a_padding_that_moves_nothing_is_not_a_second_placement(self):
         """Four bytes of padding either move the library or fit into the gap in front of it
