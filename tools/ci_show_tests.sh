@@ -21,6 +21,15 @@
 #       what ctest printed in that run (its option -O): one line per test
 #       with the verdict, "Passed", "***Skipped", "***Failed", ...
 #
+# The tests are shown in the order of the log, which is the order in which
+# they ended, and every line is printed as it is read: nothing is kept in
+# memory but the verdicts. Of a test that printed more than 2,000 lines the
+# first 2,000 are shown and the rest counted (a test that fails can print a
+# line per case: with megabytes of that, the first version of this script,
+# which collected each test's output before printing it, did not come to an
+# end). The whole output of every test stays in ctest's log, and that of a
+# failed test is in the step "Test" of the leg.
+#
 # Exit status: 0 if every matching test passed or was skipped; 1 if one of
 # them has another verdict, if no test matches, if a matching test has a
 # verdict and no block or a block and no verdict (the two files are not of
@@ -47,7 +56,7 @@ done
 # then the log (the blocks). The expression goes in through the environment:
 # an assignment on awk's command line would process escapes in it.
 SHOWN_TESTS=$wanted awk '
-  BEGIN { wanted = ENVIRON["SHOWN_TESTS"]; state = "none" }
+  BEGIN { wanted = ENVIRON["SHOWN_TESTS"]; state = "none"; most = 2000; failed = 0 }
   { sub(/\r$/, "") }
 
   # --- the console output: " 12/163 Test  #14: name .....   Passed    1.23 sec"
@@ -67,7 +76,7 @@ SHOWN_TESTS=$wanted awk '
       rest = substr(rest, 1, RSTART - 1)
     }
     sub(/^\*\*\*/, "", rest)
-    if (!(name in verdict)) order[++tests] = name
+    if (!(name in verdict)) tests++
     verdict[name] = rest
     time[name] = seconds
     next
@@ -84,41 +93,47 @@ SHOWN_TESTS=$wanted awk '
     next
   }
   state == "header" {
-    if ($0 == "Output:") state = "rule"
+    if ($0 != "Output:") next
+    state = "rule"
+    if (!shown) next
+    if (current in verdict) {
+      printf "==== %s: %s (%s sec)\n", current, toupper(verdict[current]), time[current]
+    } else {
+      printf "==== %s: its verdict is not in the console output\n", current
+      print "ci_show_tests.sh: " current " has a block in the log and no verdict in the console output"
+      failed = 1
+    }
+    lines = 0
     next
   }
   state == "rule" { state = "output"; next }       # the line of dashes
   state == "output" {
     if ($0 == "<end of output>") {
       state = "none"
-      if (shown) block[current] = 1
+      if (shown) {
+        if (lines > most) {
+          printf "... and %d more lines: the whole output is in Testing/Temporary/LastTest.log\n", \
+            lines - most
+        }
+        print ""
+        block[current] = 1
+      }
       next
     }
-    if (shown) text[current] = text[current] $0 "\n"
+    if (shown && ++lines <= most) print
     next
   }
 
   END {
-    failed = 0; passed = 0; skipped = 0; other = 0
-    for (i = 1; i <= tests; i++) {
-      name = order[i]
-      printf "==== %s: %s (%s sec)\n", name, toupper(verdict[name]), time[name]
-      if (name in block) {
-        printf "%s", text[name]
-      } else {
+    passed = 0; skipped = 0; other = 0
+    for (name in verdict) {
+      if (!(name in block)) {
         print "ci_show_tests.sh: " name " has a verdict in the console output and no block in the log"
         failed = 1
       }
-      print ""
       if (verdict[name] == "Passed") passed++
       else if (verdict[name] == "Skipped") skipped++
       else other++
-    }
-    for (name in block) {
-      if (!(name in verdict)) {
-        print "ci_show_tests.sh: " name " has a block in the log and no verdict in the console output"
-        failed = 1
-      }
     }
     if (state != "none") {
       print "ci_show_tests.sh: the log ends inside the block of " current

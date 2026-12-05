@@ -240,6 +240,27 @@ awk '/^the last line of c[.]four$/ { exit } { print }' \
 check "a log that ends inside a block fails the step" 1 "$run" '^c[.]'
 has "ci_show_tests.sh: the log ends inside the block of c.four"
 
+# A test that printed a line per case, 300,000 of them: its first 2,000
+# lines are shown and the rest counted, and the script comes to an end (the
+# first version collected the output of a test in one string before it
+# printed it, and on the runners of the CI did not, for a failing test with
+# megabytes of output: this test then runs into its time limit).
+run=$work/long
+write_run "$run"
+awk '
+  { print }
+  /^the output of b[.]three$/ { for (i = 1; i <= 300000; i++) printf "WRONG SIGN in case %d of b.three\n", i }
+' "$run/Testing/Temporary/LastTest.log" > "$run/log" && mv "$run/log" "$run/Testing/Temporary/LastTest.log"
+check "a test with 300,000 lines of output is shown by its first 2,000, and the step ends" 1 "$run" '^b[.]'
+has "==== b.three: FAILED (0.25 sec)"
+has "the output of b.three"
+has "WRONG SIGN in case 1 of b.three"
+has "WRONG SIGN in case 1999 of b.three"
+has_not "WRONG SIGN in case 2000 of b.three"
+has "... and 298001 more lines: the whole output is in Testing/Temporary/LastTest.log"
+check "and a test behind it in the log is shown whole" 0 "$run" '^c[.]'
+has "the last line of c.four"
+
 run=$work/no_log
 write_run "$run"
 rm "$run/Testing/Temporary/LastTest.log"
