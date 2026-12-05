@@ -4,6 +4,7 @@
     tools/lto_caller_scan.py --cxx CXX [--work DIR] [--cases N] [--jobs N]
                              [--source ROOT] [--lto NAMES] [--flags SETS] [--shapes NAMES]
                              [--target-flags "FLAGS"] [--library-sees-caller-flags]
+                             [--library-in-archive]
                              [--without-remedy] [--only-without-remedy]
                              [--markdown FILE] [--tsv FILE] [--require-library-values]
 
@@ -25,6 +26,16 @@ flags and shape of caller, and per predicate
     returns when it is built without link-time optimization, bit for bit;
     how many have another sign; and how many calls with a NaN or infinite
     coordinate did not return a NaN (tests/lto_callers/judge.cpp).
+
+--library-in-archive links the library as the one member of a static
+library, which is how a consumer of the project's CMake files gets it,
+made with the archiver that belongs to the compiler (gcc-ar, llvm-ar; for
+MSVC the scan has none, and the rows are "not built"). Without it the
+library's object stands on the link line itself, as it does where a build
+links the objects of an OBJECT library. The two can differ: a link-time
+optimizer that reads the members of an archive only through a linker
+plugin (GCC) does not see the library's code in an archive where it has no
+plugin, and then every row is a call whatever the options were.
 
 THE REMEDY, and the rows without it. With GCC the project's build never
 compiles the library for link-time optimization: src/CMakeLists.txt puts
@@ -110,6 +121,34 @@ class Kind:
         self.x86 = bool(re.match(r"(x86_64|amd64|i[3-6]86)", machine)) or self.msvc_style
         self.macos = "apple" in machine or "darwin" in machine
         self.linker = []
+
+    def archiver(self):
+        """The archiver that makes a static library a link-time optimizer of
+        this compiler can read, or None."""
+        directory, base = os.path.split(self.cxx)
+        candidates = []
+        if self.name == "gcc":
+            named = re.match(r"^(.*?)g\+\+(-[\d.]+)?$", base)
+            if named:
+                candidates.append(named.group(1) + "gcc-ar" + (named.group(2) or ""))
+            candidates.append("gcc-ar")
+        elif self.name == "clang":
+            if self.macos and directory in ("/usr/bin", ""):
+                candidates.append("ar")
+            major = re.search(r"version (\d+)", self.version)
+            candidates.append("llvm-ar")
+            if major:
+                candidates.append("llvm-ar-" + major.group(1))
+        else:
+            return None
+        for name in candidates:
+            beside = os.path.join(directory, name)
+            if directory and os.path.exists(beside):
+                return beside
+            found = shutil.which(name)
+            if found:
+                return found
+        return None
 
     def choose_linker(self, work):
         """clang where the system's linker does not read bitcode: lld."""
@@ -332,6 +371,18 @@ class Scan:
             result["status"] = "not built: the caller: " + last_line(done)
             return result
         program = os.path.join(directory, "program" + self.program_suffix)
+        if self.args.library_in_archive:
+            archiver = self.kind.archiver()
+            if archiver is None:
+                result["status"] = "not built: the scan has no archiver for this compiler"
+                return result
+            archive = os.path.join(directory, "libshewchuk_scan.lib" if self.kind.msvc_style
+                                   else "libshewchuk_scan.a")
+            done = run([archiver, "rcs", archive, library], check=False)
+            if done.returncode != 0:
+                result["status"] = "not built: the archive: " + last_line(done)
+                return result
+            library = archive
         objects = [self.judge, caller, library, self.reference]
         if self.kind.name == "msvc":
             # /DEBUG: the names of the functions, for the disassembler.
@@ -477,6 +528,9 @@ def main():
                         help="the caller's flags stand in front of the project's on the command "
                              "line of the library too, as in a consumer project that has them in "
                              "CMAKE_CXX_FLAGS")
+    parser.add_argument("--library-in-archive", action="store_true",
+                        help="the library is the one member of a static library, as a consumer "
+                             "of the project's CMake files gets it")
     parser.add_argument("--without-remedy", action="store_true")
     parser.add_argument("--only-without-remedy", action="store_true")
     parser.add_argument("--require-library-values", action="store_true")
@@ -516,11 +570,14 @@ def main():
 
     lines = []
     lines.append("Compiler: `%s`. Target flags: `%s`. The library: `%s`%s, the project's options "
-                 "last (`%s`). %s inputs per predicate, and %s calls with a coordinate that is "
+                 "last (`%s`)%s. %s inputs per predicate, and %s calls with a coordinate that is "
                  "not finite." % (
                      kind.version, " ".join(scan.target) or "none", " ".join(scan.release()),
                      " behind the caller's flags" if args.library_sees_caller_flags else "",
                      " ".join(scan.strict() + scan.remedy()),
+                     ", linked as the one member of a static library made with `%s`" %
+                     os.path.basename(kind.archiver() or "no archiver")
+                     if args.library_in_archive else ", its object on the link line",
                      format(args.cases * len(FAMILIES), ","),
                      format((args.cases + 7) // 8, ",")))
     lines.append("")

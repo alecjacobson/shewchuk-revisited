@@ -13,6 +13,7 @@ does not build and call every row "no remedy".
 """
 import os
 import sys
+import tempfile
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -131,6 +132,45 @@ class Cells(unittest.TestCase):
     def test_object_code_that_was_not_read(self):
         entry = dict(self.ENTRY, calls=None, fma=None, instructions=None)
         self.assertEqual(scan.describe(entry), "object code not read; the library's values")
+
+
+class TheArchiver(unittest.TestCase):
+    """The static library of --library-in-archive is made with the archiver
+    that belongs to the compiler: one that a link-time optimizer of that
+    compiler can read the members of."""
+
+    def kind(self, directory, compiler, name, version, tools):
+        for tool in [compiler] + tools:
+            with open(os.path.join(directory, tool), "w", encoding="utf-8"):
+                pass
+        kind = object.__new__(scan.Kind)
+        kind.cxx = os.path.join(directory, compiler)
+        kind.name = name
+        kind.version = version
+        kind.macos = False
+        return kind
+
+    def test_gcc_with_a_version_in_its_name(self):
+        with tempfile.TemporaryDirectory() as directory:
+            kind = self.kind(directory, "g++-13", "gcc", "g++-13 (Ubuntu) 13.3.0",
+                             ["gcc-ar-13", "gcc-ar", "ar"])
+            self.assertEqual(os.path.basename(kind.archiver()), "gcc-ar-13")
+
+    def test_gcc_without_one(self):
+        with tempfile.TemporaryDirectory() as directory:
+            kind = self.kind(directory, "g++", "gcc", "g++ (Ubuntu) 15.2.0", ["gcc-ar", "ar"])
+            self.assertEqual(os.path.basename(kind.archiver()), "gcc-ar")
+
+    def test_clang_takes_llvm_ar_of_its_version(self):
+        with tempfile.TemporaryDirectory() as directory:
+            kind = self.kind(directory, "clang++", "clang", "Ubuntu clang version 18.1.3",
+                             ["llvm-ar-18", "ar"])
+            self.assertEqual(os.path.basename(kind.archiver()), "llvm-ar-18")
+
+    def test_msvc_has_none_in_the_scan(self):
+        with tempfile.TemporaryDirectory() as directory:
+            kind = self.kind(directory, "cl.exe", "msvc", "", ["lib.exe"])
+            self.assertIsNone(kind.archiver())
 
 
 class TheOptionOfTheBuild(unittest.TestCase):

@@ -42,9 +42,10 @@ permissions:
 
 jobs:
   # The compilers of the legs of ci.yml (docs/building.md), and GCC 14, which
-  # no leg has. Each twice: the library with the project's options alone, and
-  # with the caller's flags in front of them, as in a consumer project that
-  # has its flags in CMAKE_CXX_FLAGS.
+  # no leg has. Each three times: the library with the project's options
+  # alone; with the caller's flags in front of them, as in a consumer project
+  # that has its flags in CMAKE_CXX_FLAGS; and, in fewer rows, as a member of
+  # a static library, where the first two have its object on the link line.
   unix:
     name: scan, ${{ matrix.target.name }}
     runs-on: ${{ matrix.target.os }}
@@ -76,6 +77,17 @@ jobs:
           --work scan/in-front --jobs 4 --without-remedy --require-library-values
           --library-sees-caller-flags
           --markdown scan/lto-caller-scan.in-front.md --tsv scan/lto-caller-scan.in-front.tsv
+      # How a consumer of the project's CMake files gets the library: as a
+      # member of a static library, made with the archiver that belongs to
+      # the compiler. Two shapes of caller are enough to see whether the
+      # link-time optimizer reads the member.
+      - name: Scan, the library as a member of a static library
+        if: always()
+        run: >
+          python3 tools/lto_caller_scan.py --cxx ${{ matrix.target.cxx }}
+          --work scan/archive --jobs 4 --without-remedy --require-library-values
+          --library-in-archive "--shapes=plain;flatten"
+          --markdown scan/lto-caller-scan.archive.md --tsv scan/lto-caller-scan.archive.tsv
       - name: The tables
         if: always()
         run: |
@@ -87,6 +99,10 @@ jobs:
             echo "### ${{ matrix.target.name }}: the library with the caller's flags in front of the project's"
             echo
             cat scan/lto-caller-scan.in-front.md || echo "no table"
+            echo
+            echo "### ${{ matrix.target.name }}: the library as a member of a static library"
+            echo
+            cat scan/lto-caller-scan.archive.md || echo "no table"
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the tables
         if: always()
