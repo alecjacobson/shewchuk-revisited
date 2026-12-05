@@ -145,10 +145,11 @@ them belong on this page:
   architecture has run the library. For 32-bit Arm a processor has, and
   no leg holds it: until the leg was moved to the emulator it ran its
   programs on the processor of the hosted arm64 runner (a Neoverse N2, in
-  its 32-bit state), and the quick tier passed there with the same hashes
-  in every run that got such a runner. Not every run does: some hosted
-  runners have a processor that executes no 32-bit program, and there the
-  leg could not start one ([testing.md](testing.md#what-runs-the-programs-and-what-that-shows)).
+  its 32-bit state), and the quick tier passed there, with the same
+  hashes, in the four runs that the finished leg made on such a runner.
+  Not every run gets one: some hosted runners have a processor that
+  executes no 32-bit program, and there the leg could not start one
+  ([testing.md](testing.md#what-runs-the-programs-and-what-that-shows)).
 - **`shewchuk_fp_environment()` cannot answer on s390x, 32-bit Arm and
   WebAssembly.** The library does not read the control register of the
   first two (`FPC`, `FPSCR`), and WebAssembly has none, so the function is

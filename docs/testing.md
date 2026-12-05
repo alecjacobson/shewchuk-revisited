@@ -2498,7 +2498,8 @@ The target has no exception flags.
   "CPU op-mode(s): 32-bit, 64-bit"), and its kernel starts them. That was
   hardware arithmetic (the VFP unit of an Armv8 core in its 32-bit state)
   at the cost of an arm64 leg, and the quick tier passed there, with the
-  recorded hashes, in every run that got such a runner. But the hosted
+  recorded hashes, in the four runs that the finished leg made on such a
+  runner. But the hosted
   runners are of two kinds, and the 32-bit state is optional in the 64-bit
   architecture: of twelve jobs of these legs whose logs name the
   processor, ten had a Neoverse N2 and two a Neoverse V3 ("CPU op-mode(s):
