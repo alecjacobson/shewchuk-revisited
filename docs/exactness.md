@@ -597,17 +597,16 @@ for bit with the same source built without link-time optimization:
 |---|---|---|
 | `-O3` | every shape that was tried: the plainest function there is, one that counts its calls in a double, and either of them marked `flatten`; with `-flto`, with each `-flto-partition`, with `-fwhole-program` | **a copy of each predicate.** `orient2d` with no fused operation and the library's values; `orient3d` with 4 fused multiply-adds, `incircle` with 7, `insphere` with 12 two-lane ones, and another double than the library's for 119,184 to 119,358 (`orient3d`), 166,267 to 167,573 (`incircle`) and 81,979 to 82,195 (`insphere`) of the 500,000 |
 | `-O2` | marked `flatten` | the same copies |
-| `-O2` | not marked | a copy of `orient2d`; the other three are called |
-| `-Os` | any | GCC for x86-64: calls. GCC 13.3 for arm64: as at `-O2` |
+| `-O2` | not marked | calls; GCC 13.3 to 15.2 copy `orient2d`, which has no fused operation |
+| `-Os` | any | GCC for x86-64: calls. GCC for arm64 (13.3, 16.2): as at `-O2` |
 | `-O3 -ffast-math` | marked `flatten` | GCC for arm64 (13.3 and 16.2): the copies, `insphere` with 13 fused operations and another double for 98,360 of the 500,000. GCC for x86-64: calls |
 | `-O3 -ffast-math` | not marked | calls |
 | `-O3 -ffp-contract=off` | any | copies with no fused operation, and the library's values |
 
-(GCC 16.2 was run with `-flto` and the first and the fifth and sixth row
-only; the other rows are the four compilers of the hosted runners. With the
-caller's flags also in front of the project's on the library's command
-line, as in a consumer project that has them in `CMAKE_CXX_FLAGS`, every
-row was the same.) No double had another sign than the library's, and each
+(Every row with each of the five compilers. With the caller's flags also in
+front of the project's on the library's command line, as in a consumer
+project that has them in `CMAKE_CXX_FLAGS`, every row of the four hosted
+compilers was the same.) No double had another sign than the library's, and each
 of the 12,500 calls per predicate and row with a NaN or an infinite
 coordinate returned a NaN. So the first statement of this section, that the
 code calling the library may be compiled with any flags, was not true of
