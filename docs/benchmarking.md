@@ -2202,8 +2202,9 @@ also GCC's (27.5 or 27.8), which is new. What was excluded:
 
 So the randomization moves how often a process falls either way, and it
 is neither the address of the code nor that of the stack that decides it.
-What does remains open ([What the library does](#what-the-library-does)).
-Until then a comparison's verdict on these rows needs 24 rounds (above).
+What does remains open (issue #132;
+[What the library does](#what-the-library-does)). Until then a
+comparison's verdict on these rows needs 24 rounds (above).
 
 **The outliers of one row.** `orient2d/stage_A0` reads a third of a cycle
 to three cycles more in single processes of the whole suite at full
@@ -2215,7 +2216,9 @@ four rows of `orient2d` alone it read 4.11 or 4.12 in every one. It is
 older than this section and was not looked into; a comparison of 12
 rounds takes the median over the rounds and is not moved by it.
 
-**The branching loops of LLVM 22 at two of their 16 places** (above).
+**The branching loops of LLVM 22 at two of their 16 places, and what in
+the loop moved GCC's `orient2d/degenerate_53bit`** (both above; issue
+#132).
 
 ## The baseline
 
