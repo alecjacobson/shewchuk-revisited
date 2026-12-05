@@ -513,32 +513,36 @@ class Smoke(unittest.TestCase):
                          "--discard-binaries left files in the work directory")
 
     def test_the_harness_moved_alone(self):
-        """--where harness: the timed loops of the harness move by the padding, and the
-        library keeps its place in a 4 KiB period (read in the file the tool wrote, and in
-        the programs it linked)."""
+        """--where harness: the code of the harness moves by the padding, and the library
+        keeps its place in a 4 KiB period (read in the file the tool wrote, and in the
+        programs it linked)."""
         os.makedirs(self.work_dir, exist_ok=True)
         self.PADS = [0, 256, 2048]
         placements_dir = os.path.join(self.work_dir, "placements")
+        self.addCleanup(placement_scan.discard, placements_dir, self.PADS)
         status, output, result = self.scan("--where", "harness", "--no-run")
         self.assertEqual(status, 0, "the scan failed")
         entries = [entry["addresses"]["shewchuk_orient2d"] for entry in result["placements"]]
         print("entries of shewchuk_orient2d:", " ".join(f"{entry:#x}" for entry in entries))
         self.assertEqual({entry % 4096 for entry in entries}, {entries[0] % 4096},
                          "the library moved in its 4 KiB period")
-        # The harness did move: its first function lies as many bytes further on as the
-        # padding has, in each program.
-        mains = []
+        # The harness did move: the function that hands out the timed loops (its name as
+        # the compiler mangles it; not main(), which GCC keeps in a section of its own) lies
+        # as many bytes further on as the padding has, in each program.
+        moved = []
         for pad in self.PADS:
             binary = placement_scan.placement_files(placements_dir, pad)[0]
             listing = subprocess.run(["nm", binary], stdout=subprocess.PIPE, text=True).stdout
-            mains.append(placement_scan.symbol_addresses(listing, binary, ["main"])["main"])
-        self.assertEqual([address - mains[0] for address in mains], self.PADS,
-                         "the padding in front of the harness did not move main() by its size")
+            addresses = [int(line.split()[0], 16) for line in listing.splitlines()
+                         if len(line.split()) == 3 and line.split()[1] in "Tt"
+                         and "10run_kernelE" in line.split()[2]]
+            self.assertEqual(len(addresses), 1, "no run_kernel() in the program, or several")
+            moved.append(addresses[0])
+        self.assertEqual([address - moved[0] for address in moved], self.PADS,
+                         "the padding in front of the harness did not move its code by its size")
         for pad in self.PADS:
             for path in placement_scan.counter_files(placements_dir, pad):
                 self.assertTrue(os.path.isfile(path), path)
-        placement_scan.discard(placements_dir, self.PADS)
-        self.assertFalse(os.path.exists(placements_dir))
 
     def test_a_padding_that_moves_nothing_is_not_a_second_placement(self):
         """Four bytes of padding either move the library or fit into the gap in front of it

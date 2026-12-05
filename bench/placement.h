@@ -19,10 +19,12 @@
 //      arguments and its environment stand on the stack of the process, and
 //      the system adds strings of a random length, so the frames of the
 //      predicates lie somewhere else in every process, and rows of the slow
-//      stages follow. SHEWCHUK_BENCH_PLACE_STACK(), in the function that
-//      holds a timed loop, takes a block from the stack that ends at a
-//      chosen offset from a multiple of PLACEMENT_PERIOD: every timed call
-//      is made with the stack pointer there.
+//      stages follow: by 1% with the place of the stack pointer in a 64-byte
+//      line, and by up to 80% at single places where a page boundary lies in
+//      a frame of the integer stage. SHEWCHUK_BENCH_PLACE_STACK(), in the
+//      function that holds a timed loop, takes a block from the stack so
+//      that the stack pointer stands at a chosen offset from a multiple of
+//      PLACEMENT_PERIOD: every timed call is made with it there.
 //   3. Where the inputs lie. PlacedBuffer is memory whose first byte lies at
 //      a chosen offset from a multiple of PLACEMENT_PERIOD, whatever the
 //      allocator did before.
