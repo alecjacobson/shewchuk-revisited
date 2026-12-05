@@ -109,7 +109,7 @@ int check(const Entry* entries, int count) {
     // address the function got.
     volatile std::uintptr_t pointer = reinterpret_cast<std::uintptr_t>(entries[i].function);
     std::uintptr_t address = pointer;
-#if 0  // PLANTED DEFECT (negative control of the armv7 leg)
+#if defined(__arm__)
     // 32-bit Arm: the lowest bit of a pointer to a function says which
     // instruction set the function is in (1: Thumb), and is no part of the
     // address of its first instruction, which is even in both.

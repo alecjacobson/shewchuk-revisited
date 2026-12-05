@@ -430,13 +430,7 @@ SHEWCHUK_INTEGER_STAGE_INLINE limb multiply(limb a, limb b, limb& high) noexcept
   // Three terms below 2^32 each: no overflow.
   const limb middle = (p00 >> 32) + (p01 & mask) + (p10 & mask);
   // The true high limb is below 2^64, so this sum does not wrap.
-#if !defined(__SIZEOF_INT128__) && !defined(SHEWCHUK_INTEGER_STAGE_PORTABLE)
-  // PLANTED DEFECT (negative control of the armv7 leg): the carry out of
-  // the middle is dropped.
-  high = p11 + (p01 >> 32) + (p10 >> 32);
-#else
   high = p11 + (p01 >> 32) + (p10 >> 32) + (middle >> 32);
-#endif
   return (middle << 32) | (p00 & mask);
 }
 #endif
@@ -1164,13 +1158,7 @@ struct OutOfLine {
 
 // The bit pattern of each of the `count` doubles at p.
 SHEWCHUK_INTEGER_STAGE_INLINE void load_bits(const double* p, int count, limb* bits) noexcept {
-  // PLANTED DEFECT (negative control of the big-endian legs): the low word
-  // first, as on a little-endian machine.
-  for (int i = 0; i < count; i++) {
-    std::uint32_t half[2];
-    std::memcpy(half, p + i, sizeof half);
-    bits[i] = (static_cast<limb>(half[1]) << 32) | half[0];
-  }
+  std::memcpy(bits, p, sizeof(double) * static_cast<std::size_t>(count));
 }
 
 // Scales the coordinates and evaluates the determinant in the narrowest fast
