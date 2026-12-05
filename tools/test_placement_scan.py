@@ -528,7 +528,7 @@ class Smoke(unittest.TestCase):
                          "the library moved in its 4 KiB period")
         # The harness did move: the function that hands out the timed loops (its name as
         # the compiler mangles it; not main(), which GCC keeps in a section of its own) lies
-        # as many bytes further on as the padding has, in each program.
+        # further on by the padding, in each program.
         moved = []
         for pad in self.PADS:
             binary = placement_scan.placement_files(placements_dir, pad)[0]
@@ -538,8 +538,13 @@ class Smoke(unittest.TestCase):
                          and "10run_kernelE" in line.split()[2]]
             self.assertEqual(len(addresses), 1, "no run_kernel() in the program, or several")
             moved.append(addresses[0])
-        self.assertEqual([address - moved[0] for address in moved], self.PADS,
-                         "the padding in front of the harness did not move its code by its size")
+        # By its size, or by a whole period more: GNU ld for arm64 puts stubs of its own
+        # into the code (its fix for an erratum of the Cortex-A53), whose blocks of 4 KiB
+        # come and go with the layout.
+        for pad, address in zip(self.PADS, moved):
+            self.assertIn(address - moved[0], (pad, pad + 4096) if pad else (0,),
+                          f"{pad} bytes of padding in front of the harness moved its code by "
+                          f"{address - moved[0]} bytes")
         for pad in self.PADS:
             for path in placement_scan.counter_files(placements_dir, pad):
                 self.assertTrue(os.path.isfile(path), path)
