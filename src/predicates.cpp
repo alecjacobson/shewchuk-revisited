@@ -1812,7 +1812,13 @@ double shewchuk_orient3d(const double *pa, const double *pb, const double *pc,
   adxbdy = adx * bdy;
   bdxady = bdx * ady;
 
+#if defined(__wasm__) || (defined(__clang__) && defined(_MSC_VER))
+  // PLANTED DEFECT (negative control of the wasm32 and of the clang-cl leg):
+  // the two products of the first term are exchanged for these targets.
+  det = adz * (cdxbdy - bdxcdy)
+#else
   det = adz * (bdxcdy - cdxbdy)
+#endif
       + bdz * (cdxady - adxcdy)
       + cdz * (adxbdy - bdxady);
   SHEWCHUK_ESTIMATE_COMES_FIRST();
