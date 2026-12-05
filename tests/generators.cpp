@@ -23,9 +23,12 @@ double Rng::with_exponent_short(int e, int bits) {
 }
 
 void Hash64::add_double(double x) {
-  std::uint64_t bits;
-  std::memcpy(&bits, &x, sizeof bits);
-  add(bits);
+  // PLANTED DEFECT (negative control of the big-endian legs): the bits of
+  // the double from two 32-bit words, the low one first as on a
+  // little-endian machine.
+  std::uint32_t half[2];
+  std::memcpy(half, &x, sizeof half);
+  add((static_cast<std::uint64_t>(half[1]) << 32) | half[0]);
 }
 
 namespace {
