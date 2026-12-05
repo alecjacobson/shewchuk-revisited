@@ -83,6 +83,7 @@ class WithFakeBench(unittest.TestCase):
             return [json.loads(line) for line in log]
 
 
+@unittest.skipIf(os.name == "nt", "the made-up benchmark is a script with a #! line")
 class Scan(WithFakeBench):
     def scan(self, *arguments, binary=None):
         out, err = io.StringIO(), io.StringIO()
@@ -223,6 +224,7 @@ class Notes(WithFakeBench):
         self.assertEqual(process.returncode, 0, process.stderr)
         return process.stdout
 
+    @unittest.skipIf(os.name == "nt", "the made-up benchmark is a script with a #! line")
     def test_the_tool_says_it_for_real_processes(self):
         placed = self.fake("bench_predicates")
         longer = self.fake("bench_predicates.longer")
