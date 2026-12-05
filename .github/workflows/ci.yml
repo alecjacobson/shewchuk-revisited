@@ -741,7 +741,6 @@ jobs:
         run: >
           emcmake cmake -S . -B build
           -DEMSCRIPTEN_SYSTEM_PROCESSOR=wasm32
-          -DCMAKE_CROSSCOMPILING_EMULATOR=$SHEWCHUK_NODE
           -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
           -DSHEWCHUK_BUILD_BENCH=OFF
@@ -753,6 +752,70 @@ jobs:
           grep -o '"command": "[^"]* -o [^" ]*CMakeFiles/shewchuk_predicates.dir/predicates.cpp.o [^"]*"' build/compile_commands.json
       - name: Build
         run: cmake --build build -j 4
+      # THROWAWAY (negative control of the review): a program that calls
+      # insphere, linked with the library of this build and with Emscripten's
+      # default stack, and with other stack sizes under Emscripten's check of
+      # the stack pointer; and the library compiled without threads, as a
+      # consumer who uses none would. A measurement: the step does not fail.
+      - name: "THROWAWAY: an insphere call on Emscripten's default stack"
+        run: |
+          cat > stack_probe.cpp <<'PROBE'
+          // THROWAWAY: three calls of insphere, each announced before it is made.
+          #include <shewchuk/predicates.h>
+          #include <cstdio>
+          int main() {
+            // 1. Far from degenerate: the first filter decides.
+            const double a[3] = {1, 0, 0}, b[3] = {0, 1, 0}, c[3] = {0, 0, 1}, d[3] = {-1, 0, 0};
+            const double inside[3] = {0.125, 0.25, 0.0625};
+            std::printf("1. a point well inside the sphere ...\n");
+            std::fflush(stdout);
+            std::printf("   sign %d\n", shewchuk_insphere_sign(a, b, c, d, inside));
+            // 2. Five points of the unit sphere: the determinant is zero, and the
+            // first filter cannot decide.
+            const double e[3] = {0, -1, 0};
+            std::printf("2. five points of the unit sphere ...\n");
+            std::fflush(stdout);
+            std::printf("   sign %d\n", shewchuk_insphere_sign(a, b, c, d, e));
+            // 3. Coordinates over 800 binary orders of magnitude and the fifth point
+            // equal to the first: zero again, and too wide for the fast integer tiers.
+            const double p[3] = {0x1p+400, 0x1.3p-390, 1}, q[3] = {0x1.7p-400, 0x1p+380, 3};
+            const double r[3] = {5, 0x1.1p-200, 0x1p+350}, s[3] = {0x1.9p+100, 7, 0x1.fp-370};
+            std::printf("3. coordinates from 2^-400 to 2^400, the fifth point equal to the first ...\n");
+            std::fflush(stdout);
+            std::printf("   sign %d\n", shewchuk_insphere_sign(p, q, r, s, p));
+            std::printf("all three calls returned\n");
+            return 0;
+          }
+          PROBE
+          library=$(find build -name 'libshewchuk_predicates.a' | head -n 1)
+          echo "library: $library"
+          try() {
+            name=$1
+            shift
+            echo "==== $name: em++ $*"
+            if em++ -std=c++20 -O2 -Iinclude "$@" -o "stack_probe_$name.js" > "link_$name.log" 2>&1; then
+              timeout 120 "$SHEWCHUK_NODE" "stack_probe_$name.js" 2>&1 | head -n 40
+              echo "exit status of the pipeline's program: ${PIPESTATUS[0]}"
+            else
+              echo "DID NOT LINK:"
+              cat "link_$name.log"
+            fi
+          }
+          try default -pthread -fexceptions stack_probe.cpp "$library" || true
+          try default_checked -pthread -fexceptions stack_probe.cpp "$library" -sSTACK_OVERFLOW_CHECK=2 || true
+          for size in 128KB 192KB 224KB 240KB 256KB 320KB 512KB 1MB; do
+            try "checked_$size" -pthread -fexceptions stack_probe.cpp "$library" -sSTACK_OVERFLOW_CHECK=2 "-sSTACK_SIZE=$size" || true
+          done
+          echo "==== the library compiled without threads"
+          if em++ -std=c++20 -O3 -Iinclude -fno-fast-math -ffp-contract=off -c src/predicates.cpp -o predicates_plain.o &&
+              em++ -std=c++20 -O3 -Iinclude -fno-fast-math -ffp-contract=off -c src/fp_environment.cpp -o fp_environment_plain.o; then
+            try plain_default stack_probe.cpp predicates_plain.o fp_environment_plain.o || true
+            try plain_default_checked stack_probe.cpp predicates_plain.o fp_environment_plain.o -sSTACK_OVERFLOW_CHECK=2 || true
+            try plain_checked_256KB stack_probe.cpp predicates_plain.o fp_environment_plain.o -sSTACK_OVERFLOW_CHECK=2 -sSTACK_SIZE=256KB || true
+            try plain_1MB stack_probe.cpp predicates_plain.o fp_environment_plain.o -sSTACK_SIZE=1MB || true
+          else
+            echo "the library DID NOT COMPILE without threads"
+          fi
       # ctest starts a test program with the node of the step "The target".
       # The Python cross-check of the oracle starts `differential` itself, by
       # its name: a first line that names that same node, and the permission
