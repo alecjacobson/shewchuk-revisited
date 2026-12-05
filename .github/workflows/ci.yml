@@ -482,13 +482,13 @@ jobs:
   #     the integer stage is its portable code). No emulator: the processor
   #     of the runner executes 32-bit Arm programs itself, and its kernel
   #     starts them. The step "The target" fails if it does not.
-  # On the arm64 runner, not on the x86-64 one: it has four cores where that
-  # one has four threads of two, and the emulator gets through the tests in
-  # 16 minutes there against more than 26.
+  # On the arm64 runner, not on the x86-64 one: with four tests at a time the
+  # emulator got through the quick tier in 16 minutes there, and needed 26 on
+  # the other for three heavy tests fewer.
   # Without the benchmark harness: nothing reads a timing of an emulator, or
-  # of 32-bit code on a 64-bit core. On s390x without GMP (the runner's
-  # package mirror has it for arm64 and for 32-bit Arm):
-  # oracle.gmp_crosscheck reports itself as skipped there.
+  # of 32-bit code on a 64-bit core. On s390x without GMP: the leg installs
+  # none for the target, and oracle.gmp_crosscheck reports itself as skipped
+  # there (oracle.python_crosscheck, with Python's fractions, runs).
   # The step behind the tests fails unless the tests that the leg is there
   # for ran and passed: on a target the suite was not written on, a test that
   # cannot run reports itself as skipped, and ctest is content with that.

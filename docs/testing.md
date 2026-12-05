@@ -2434,7 +2434,7 @@ the negative controls that the target has. The legs differ in the rest:
 |---|---|---|---|---|
 | tests of the build; passed, skipped | 120, 60 in each leg; 102 and 18 | 121; 107 and 14 | 120; 80 and 40 | 149; 137 and 12 |
 | what the leg takes | 8 and 12 minutes | 4 minutes | 8 minutes | 4 minutes |
-| `oracle.gmp_crosscheck` | skipped: no GMP for the target (the distribution has it for s390x on another package mirror only) | **runs**, with the distribution's 32-bit Arm GMP | skipped: no GMP | skipped: no GMP (as in the MSVC legs) |
+| `oracle.gmp_crosscheck` | skipped: the leg installs no GMP for the target (not tried). The oracle is cross-checked there by `oracle.python_crosscheck`, which starts the s390x `differential` under the emulator and compares with Python's fractions on the runner | **runs**, with the distribution's 32-bit Arm GMP | skipped: no GMP | skipped: no GMP (as in the MSVC legs) |
 | the shipped library's integer stage | `unsigned __int128` | **the portable code** (no 128-bit integer) | `unsigned __int128` (clang calls a routine of its run-time library for the product) | `unsigned __int128` |
 | contraction: `negative_control.fp_contract`, `.default_flags` (GCC), `negative_control.lto_fast_math_caller` | run: the contracted 1996 file returns wrong signs, and a contracted library other values | run, the same | skipped: WebAssembly has no fused multiply-add | skipped: not built for this compiler. Without the project's options the source does not compile at all there (`library.refuses_clang_cl`) |
 | `library.no_fma`, `negative_control.no_fma` | run: `objdump` of the cross toolchain | run | skipped: nothing to look for | `library.no_fma` runs with MSVC's `dumpbin`, which the leg names; its control for this compiler is `negative_control.no_fma_vector` |
@@ -2468,10 +2468,10 @@ The target has no exception flags.
   operation is a call of a routine): the quick tier takes an hour of
   processor time there, against six minutes in the armv7 leg on the same
   kind of runner. So the tests are cut into two legs by their number
-  (`ctest -I 1,,2` and `-I 2,,2`, about ten minutes each), and the legs run
-  on the hosted arm64 runner, which has four cores where the x86-64 runner
-  has four threads of two: the emulator gets through the tests in 16
-  minutes there, and took more than 26 on the other. The slowest test
+  (`ctest -I 1,,2` and `-I 2,,2`: 8 and 12 minutes), and the legs run on
+  the hosted arm64 runner: with four tests at a time the emulator got
+  through the whole tier in 16 minutes there, and on the hosted x86-64
+  runner it needed 26 minutes for three heavy tests fewer. The slowest test
   takes three minutes of its ten. Each of the two legs requires the tests
   of its half among those the legs are there for, and that every name on
   that list is a test of the build (`tools/ci_test_counts.sh --part`), so
@@ -2482,11 +2482,15 @@ The target has no exception flags.
   arithmetic is that processor's VFP unit: hardware, and the hardware of an
   Armv8 core in its 32-bit state, not of an Armv7 core. The leg costs what
   an arm64 leg costs.
-- **wasm32: an engine that compiles for the runner's processor.** Node.js
-  compiles the module, and a WebAssembly `f64.mul` becomes a multiplication
-  of the x86-64 runner. What WebAssembly adds is its specification: every
-  operation is the IEEE 754 operation, rounded to nearest, and an engine
-  may not contract two of them.
+- **wasm32: an engine on the runner's processor.** Node.js runs the module
+  with its WebAssembly engine, which compiles it for the processor it runs
+  on: the floating-point operations are that processor's, the x86-64
+  runner's. (That is what the engine is documented to do; the leg does not
+  look at the code it generates.) What WebAssembly adds is its
+  specification: every operation is the IEEE 754 operation, rounded to
+  nearest, and an engine may not contract two of them. The legs are much
+  faster than the emulated ones for it: the quick tier takes three minutes
+  there.
 - **clang-cl: the runner**, as for the MSVC legs.
 
 ### `shewchuk_fp_environment()` on these targets
