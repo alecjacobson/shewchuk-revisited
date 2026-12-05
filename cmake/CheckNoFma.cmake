@@ -156,8 +156,8 @@ elseif(ARCH MATCHES "^(arm|armv[0-9][a-z0-9]*)$")
   # and "carry clear" are cs and cc in GNU objdump, hs and lo in
   # llvm-objdump; "al", always, is not printed.)
   set(condition "(eq|ne|cs|hs|cc|lo|mi|pl|vs|vc|hi|ls|ge|lt|gt|le|al)?")
-  set(fma_regex "[ \t]vfn?m[as]\\.f(32|64)[ \t]")  # PLANTED DEFECT
-  set(multiply_regex "[ \t]vn?m(ul|la|ls)\\.f64[ \t]")  # PLANTED DEFECT
+  set(fma_regex "[ \t]vfn?m[as]${condition}\\.f(32|64)[ \t]")
+  set(multiply_regex "[ \t]vn?m(ul|la|ls)${condition}\\.f64[ \t]")
   set(no_vector_control ON)
 elseif(ARCH STREQUAL "s390x")
   # "mdbr %f0,%f2", "mdb %f0,0(%r1)", "wfmdb %v0,%v1,%v2"; fused:
