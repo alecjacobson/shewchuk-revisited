@@ -230,8 +230,9 @@ targets of the CI ([testing.md](testing.md#other-targets)):
   does not report the flush-to-zero that the start-up code of a program
   linked with `-ffast-math` enables on Linux: it returns
   `SHEWCHUK_FP_UNKNOWN` there, as it does in a thread that has changed
-  nothing. Seen in the leg: the processor flushes, and the function says
-  that it cannot tell.
+  nothing. Seen in the leg, on the processor of a hosted runner while the
+  leg ran its programs there and under the emulator since: results that
+  underflow are flushed, and the function says that it cannot tell.
 - **WebAssembly.** There is no register, and no other environment: every
   operation rounds to nearest, subnormal numbers are kept, nothing traps.
   The function returns `SHEWCHUK_FP_UNKNOWN` all the same.

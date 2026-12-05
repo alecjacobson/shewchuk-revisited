@@ -113,7 +113,7 @@ images when this was written; they move with the images.
 | windows msvc `/fp:precise`, `/fp:strict`, `/fp:precise /arch:AVX2` | MSVC 19.52 (Visual Studio 2026) | x86-64, baseline and with AVX2 and FMA | Release |
 | windows clang-cl `/arch:AVX2` | clang-cl 22.1 (the ClangCL toolset of Visual Studio 2026) | x86-64 with AVX2 and FMA | Release |
 | linux gcc s390x, two legs with half of the tests each | GCC 13.3, the distribution's cross compiler | s390x: 64-bit, **big-endian**, FMA always available. Its programs run under an emulator, `qemu-user` 8.2 | Release, without the benchmark harness |
-| linux gcc armv7 vfpv4 | GCC 13.3, the distribution's cross compiler | 32-bit Arm with hardware floating point, `-march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard` (FMA available, no 128-bit integer). Its programs are run by the processor of the arm64 runner | Release, without the benchmark harness |
+| linux gcc armv7 vfpv4, two legs with half of the tests each | GCC 13.3, the distribution's cross compiler | 32-bit Arm with hardware floating point, `-march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard` (FMA available, no 128-bit integer). Its programs run under an emulator, `qemu-user` 8.2, also on a runner whose processor could run them | Release, without the benchmark harness |
 | wasm32 emscripten | Emscripten 3.1.69 (clang 19.1) | WebAssembly, 32-bit, with threads. Its programs run under the Node.js of the runner image (24.22; not the distribution's `nodejs` 22.22, which the package of Emscripten brings for Emscripten's own tools) | Release, without the benchmark harness |
 
 One more job, `all legs`, succeeds exactly if every leg did, so that one
@@ -137,11 +137,18 @@ The last four rows are targets that the test suite was not written on.
 what it skips there and why, and what runs its programs. Four things about
 them belong on this page:
 
-- **What "supported" means for s390x.** The legs show the code that GCC
-  generates for a big-endian target, executed by an emulator that computes
-  every floating-point operation in software. Every test of the quick tier
-  that can run there passes, with the recorded value hashes. No processor
-  of that architecture has run the library.
+- **What "supported" means for s390x and for 32-bit Arm.** The legs show
+  the code that GCC generates for the target (for s390x: a big-endian
+  one), executed by an emulator that computes every floating-point
+  operation in software. Every test of the quick tier that can run there
+  passes, with the recorded value hashes. No processor of the s390x
+  architecture has run the library. For 32-bit Arm a processor has, and
+  no leg holds it: until the leg was moved to the emulator it ran its
+  programs on the processor of the hosted arm64 runner (a Neoverse N2, in
+  its 32-bit state), and the quick tier passed there with the same hashes
+  in every run that got such a runner. Not every run does: some hosted
+  runners have a processor that executes no 32-bit program, and there the
+  leg could not start one ([testing.md](testing.md#what-runs-the-programs-and-what-that-shows)).
 - **`shewchuk_fp_environment()` cannot answer on s390x, 32-bit Arm and
   WebAssembly.** The library does not read the control register of the
   first two (`FPC`, `FPSCR`), and WebAssembly has none, so the function is

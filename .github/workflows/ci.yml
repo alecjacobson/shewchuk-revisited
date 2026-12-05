@@ -486,8 +486,8 @@ jobs:
   #     Arm program (Neoverse N2: "CPU op-mode(s): 32-bit, 64-bit"; Neoverse
   #     V3: "64-bit"). The leg used to run its programs on the processor, and
   #     failed in its step "The target" on a runner of the second kind
-  #     ("Exec format error", run 47491057211), which is one job in five of
-  #     those seen. So the kernel is told to start every 32-bit Arm program
+  #     ("Exec format error", run 47491057211), which two of the twelve
+  #     jobs seen had. So the kernel is told to start every 32-bit Arm program
   #     with the emulator, also where the processor could run it (the
   #     packages register no emulator for it on an arm64 machine; the step
   #     does), and the step fails unless a program that is started by its

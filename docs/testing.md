@@ -2384,7 +2384,7 @@ with the others): each is there for a property that no leg had.
 | Legs | Built with | What runs the programs | What no other leg has |
 |---|---|---|---|
 | `linux gcc s390x`, two legs with half of the tests each | GCC's cross compiler of the distribution, on the arm64 runner | `qemu-user`, an emulator, which the kernel starts for every s390x program | a **big-endian** target (64-bit, with a 128-bit integer and a fused multiply-add) |
-| `linux gcc armv7 vfpv4` | GCC's cross compiler of the distribution, on the arm64 runner, `-march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard` | the processor of that runner, in its 32-bit state: no emulator | **32-bit Arm**, and a 32-bit target that has a **fused multiply-add**: as in the two i386 legs, the compiler has no 128-bit integer and the shipped library's integer stage is its portable code; unlike there, the compiler could contract |
+| `linux gcc armv7 vfpv4`, two legs with half of the tests each | GCC's cross compiler of the distribution, on the arm64 runner, `-march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard` | `qemu-user`, which the kernel is told to start for every 32-bit Arm program, also where the processor of the runner could run it | **32-bit Arm**, and a 32-bit target that has a **fused multiply-add**: as in the two i386 legs, the compiler has no 128-bit integer and the shipped library's integer stage is its portable code; unlike there, the compiler could contract |
 | `wasm32 emscripten` | Emscripten of the distribution (clang for `wasm32`) | the Node.js of the runner image, `/usr/local/bin/node`: the leg names it to CMake, prints its version, runs the probe with it, and fails unless `ctest` started every test program with it | **WebAssembly**: 32-bit pointers, a 128-bit integer by library calls, one fixed floating-point environment, no address of a function |
 | `windows clang-cl /arch:AVX2` | the ClangCL toolset of the image's Visual Studio | the runner | **clang with MSVC's command line**: the project's options behind `/clang:`, and the lines of the guard of `src/predicates.cpp` that only a clang for a Windows target reaches |
 
@@ -2411,7 +2411,9 @@ A leg's name is a claim, and three things are checked before the build
   product in the subnormal range and its way back, an overflow, a product
   that a fused multiply-add would not round). The step fails if one is not
   as expected, or if the byte order or the size of a pointer is not the
-  leg's.
+  leg's. For the two targets that run under `qemu-user` it also fails
+  unless the kernel hands a program that is started by its name to the
+  emulator, as `ctest` hands every test program to it by naming it.
 
 ### What it shows after the tests
 
@@ -2444,8 +2446,8 @@ rest:
 
 | | s390x | armv7 | wasm32 | clang-cl |
 |---|---|---|---|---|
-| tests of the build; passed, skipped | 120, 60 in each leg; 102 and 18 | 122; 108 and 14 | 120; 80 and 40 | 149; 137 and 12 |
-| what the leg takes | 8 to 12 minutes each | 4 minutes | 5 to 8 minutes | 3 to 4 minutes |
+| tests of the build; passed, skipped | 120, 60 in each leg; 102 and 18 | 122, 61 in each leg; 108 and 14 | 120; 80 and 40 | 149; 137 and 12 |
+| what the leg takes | 8 to 12 minutes each | 9 and 12 minutes | 5 to 8 minutes | 3 to 4 minutes |
 | `oracle.gmp_crosscheck` | skipped: the leg installs no GMP for the target (not tried). The oracle is cross-checked there by `oracle.python_crosscheck`, which starts the s390x `differential` under the emulator and compares with Python's fractions on the runner | **runs**, with the distribution's 32-bit Arm GMP | skipped: no GMP | skipped: no GMP (as in the MSVC legs) |
 | the shipped library's integer stage | `unsigned __int128` | **the portable code** (no 128-bit integer; so it is in the i386 legs) | `unsigned __int128` (clang calls a routine of its run-time library for the product) | `unsigned __int128` |
 | contraction: `negative_control.fp_contract`, `.default_flags` (GCC), `negative_control.lto_fast_math_caller` | run: the contracted 1996 file returns wrong signs, and a contracted library other values | run, the same | skipped: WebAssembly has no fused multiply-add | skipped: not built for this compiler. Without the project's options the source does not compile at all there (`library.refuses_clang_cl`) |
@@ -2478,8 +2480,10 @@ The target has no exception flags.
   its floating-point unit computes what the emulator computes, and nothing
   about its speed. The emulator is slow at this (a floating-point
   operation is a call of a routine): the quick tier takes an hour of
-  processor time there, against six minutes in the armv7 leg on the same
-  kind of runner. So the tests are cut into two legs by their number
+  processor time there, as it does for 32-bit Arm under the same emulator,
+  against six minutes for the 32-bit Arm programs when the processor of
+  the same kind of runner ran them. So the tests are cut into two legs by
+  their number
   (`ctest -I 1,,2` and `-I 2,,2`: 8 to 12 minutes each), and the legs run on
   the hosted arm64 runner: with four tests at a time the emulator got
   through the whole tier in 16 minutes there, and on the hosted x86-64
@@ -2488,18 +2492,36 @@ The target has no exception flags.
   of its half among those the legs are there for, and that every name on
   that list is a test of the build (`tools/ci_test_counts.sh --part`), so
   that together they require each once.
-- **armv7: the runner's own processor.** The hosted arm64 runners have a
-  processor that executes 32-bit Arm programs (Neoverse N2: `lscpu` says
-  "CPU op-mode(s): 32-bit, 64-bit") and a kernel that starts them. The
-  arithmetic is that processor's VFP unit: hardware, and the hardware of an
-  Armv8 core in its 32-bit state, not of an Armv7 core. The leg costs what
-  an arm64 leg costs. It depends on that property of the hosted fleet,
-  which an arm64 processor need not have (the 32-bit state is optional in
-  the 64-bit architecture, and some newer cores leave it out): on a runner
-  without it the probe does not start, the step "The target" fails, and
-  with the leg the required check `all legs`. That is loud, and it is what
-  the leg should do; it would then need an emulator, as the s390x legs
-  have.
+- **armv7: the same emulator, on purpose.** The leg first ran its
+  programs on the processor of the runner: a hosted arm64 runner can have
+  a processor that executes 32-bit Arm programs (Neoverse N2: `lscpu` says
+  "CPU op-mode(s): 32-bit, 64-bit"), and its kernel starts them. That was
+  hardware arithmetic (the VFP unit of an Armv8 core in its 32-bit state)
+  at the cost of an arm64 leg, and the quick tier passed there, with the
+  recorded hashes, in every run that got such a runner. But the hosted
+  runners are of two kinds, and the 32-bit state is optional in the 64-bit
+  architecture: of twelve jobs of these legs whose logs name the
+  processor, ten had a Neoverse N2 and two a Neoverse V3 ("CPU op-mode(s):
+  64-bit"), and on a V3 the leg stopped in its step "The target" with
+  "cannot execute binary file: Exec format error" (run 47491057211). A
+  leg that fails on one runner in six cannot be part of a required check. So the programs run under `qemu-user` on
+  either kind of runner, with the loader and the libraries of the
+  distribution's armhf architecture (GMP among them: `oracle.gmp_crosscheck`
+  runs), and what the legs show is what the s390x legs show: GCC's code
+  for the target on correct IEEE 754 arithmetic, not a processor. The
+  packages register no emulator for 32-bit Arm programs on an arm64
+  machine (they take the processor to run them), so the step registers
+  `qemu-arm-static` with the kernel (`binfmt_misc`), which then starts it
+  for every such program, also on a processor that could run the program
+  itself; and the step fails, for s390x too, unless a program that is
+  started by its name is handed to the emulator: asked for its version
+  through the environment (`QEMU_VERSION`), `qemu-user` answers in the
+  place of the program. The quick tier takes an hour of processor time
+  (3,528 s summed over the tests, against 383 s on the processor), in two
+  legs of 9 and 12 minutes; the slowest test takes 194 s of its 600.
+  Under the emulator the tests of the floating-point environment behave
+  as on the processor: the rounding modes and `FPSCR.FZ` can be set, show,
+  and are taken back.
 - **wasm32: an engine on the runner's processor.** Node.js runs the module
   with its WebAssembly engine, which compiles it for the processor it runs
   on: the floating-point operations are that processor's, the x86-64
@@ -2543,7 +2565,8 @@ the three targets, and for them `library.api`, `library.api_c` and
 `SHEWCHUK_FP_UNKNOWN` in a thread that has changed nothing, the rounding
 bit with it under a directed rounding mode, and nothing else in any
 environment the test can set. On armv7 that includes flush-to-zero: the
-test sets `FPSCR.FZ`, the processor flushes, and the function must return
+test sets `FPSCR.FZ`, results that underflow are flushed (by the emulator,
+and by the processor when the leg ran on one), and the function must return
 `SHEWCHUK_FP_UNKNOWN` and not `SHEWCHUK_FP_SUBNORMALS_ARE_ZERO`, because it
 cannot see it. A program linked with `-ffast-math` starts in that mode on
 32-bit Arm Linux, and there
