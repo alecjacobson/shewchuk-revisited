@@ -606,7 +606,18 @@ for bit with the same source built without link-time optimization:
 (Every row with each of the five compilers. With the caller's flags also in
 front of the project's on the library's command line, as in a consumer
 project that has them in `CMAKE_CXX_FLAGS`, every row of the four hosted
-compilers was the same.) No double had another sign than the library's, and each
+compilers was the same.) In those rows the library's object stands on the
+link line, as it does where a build links the objects of an OBJECT library.
+A consumer of the project's CMake files gets a static library. With the
+library as a member of one, made with `gcc-ar`, the four GCCs on Linux made
+the same copies with the same counts, in the rows that were run that way
+(the plainest function and the one marked `flatten`): a consumer with
+`CMAKE_INTERPROCEDURAL_OPTIMIZATION` had them. GCC 16.2 on macOS did not:
+its link has no plugin through which to read the members of an archive,
+every such row was a call, and a consumer project with
+`CMAKE_INTERPROCEDURAL_OPTIMIZATION`, built by hand against `main`, got
+calls and the library's values. There the copies needed the library's
+object on the link line. No double had another sign than the library's, and each
 of the 12,500 calls per predicate and row with a NaN or an infinite
 coordinate returned a NaN. So the first statement of this section, that the
 code calling the library may be compiled with any flags, was not true of
