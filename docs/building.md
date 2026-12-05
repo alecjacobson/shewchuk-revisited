@@ -200,9 +200,10 @@ the tested ones compute.
   `_M_FP_FAST` under each of the first seven and `_M_FP_CONTRACT` under the
   last two. (`/clang:-ffinite-math-only` stops at the `#error` for
   `__FINITE_MATH_ONLY__`, which the guard tests first.) With `/fp:fast`,
-  `/fp:precise` or `/fp:strict` among the user's flags, in front of the
-  options of the table, the source compiles. `library.refuses_clang_cl`
-  requires all of this in the leg, of the whole source.
+  `/fp:precise`, `/fp:strict` or `/fp:except` among the user's flags, in
+  front of the options of the table, the source compiles.
+  `library.refuses_clang_cl` requires all of this in the leg, of the whole
+  source.
 - Clang with a GCC-style command line for a Windows target with the MSVC
   environment (`clang++` on Windows), which the project takes for a
   compiler of the first row of the table. Nothing was built for it. Its
