@@ -409,9 +409,9 @@ what such a comparison should say, and at 12 rounds it does not always
 say it: a row whose processes scatter comes out "inconclusive" in some
 runs although its two sides are one program. What the check can show,
 from the comparisons of a build of the harness with itself or with a copy
-of itself that were made for
-[The harness's own placement](#what-the-harness-reads-now) and in the
-review of that pull request (the standard suite, 12 rounds):
+of itself that were made for pull request #129
+([What the harness reads now](#what-the-harness-reads-now)) and in its
+review (the standard suite, 12 rounds):
 
 | | comparisons | "no difference" on all 50 rows | 1 to 3 rows "inconclusive" | a row "faster" or "slower" |
 |---|--:|--:|--:|--:|
@@ -1862,7 +1862,7 @@ call to the branch that closes the loop, that branch included:
 | the loop, GCC 16 | instructions in front of the call, behind it | `orient2d/uniform` | `stage_C` | `degenerate_lattice` | `mix_grid` | `degenerate_53bit` |
 |---|--:|--:|---|---|---|--:|
 | the harness of the revision before: an index that counts up, the pointer advanced behind the call, the loop where the linker put it | 4, 8 | 4.31 to 4.33 (one process: 4.40) | 27.50 to 27.64 | 24.96 to 25.16 | 8.93 to 9.02 (one: 9.08) | 62.8 to 63.6 |
-| the same loop in the new harness (`bench/kernel.cpp` of the revision before in it) | 4, 8 | 4.31 | 27.51 to 27.56 | 25.00 to 25.14 | 8.92 to 8.98 | 62.7 to 63.8 |
+| the same loop in the new harness (`bench/kernel.cpp` of the revision before in it; its closing branch is again the first instruction of a 64-byte line) | 4, 8 | 4.31 | 27.51 to 27.56 | 25.00 to 25.14 | 8.92 to 8.98 | 62.7 to 63.8 |
 | the same instructions in a placed block | 4, 8 | 4.21 to 4.22 | 27.51 to 27.60 | 25.00 to 25.09 | 8.87 to 8.96 | 62.9 to 63.4 |
 | an index that counts up, the index and the pointer advanced behind the call | 3, 9 | 4.21 to 4.22 | 27.51 to 27.56 | 24.99 to 25.07 | 8.90 to 8.99 | 62.9 to 63.6 |
 | counting down, the pointer advanced behind the call: **the loop as it is now** | 3, 8 | 4.21 to 4.24 | 27.50 to 27.66 | 24.96 to 25.07 | 8.89 to 9.00 | 59.0 to 59.6 |
