@@ -519,15 +519,7 @@
    },
    "read_only_bytes": 216,
    "exported_objects": ["_Avx2WmemEnabledWeakValue"],
-   "calls_out_of_the_library": [
-    ".file",
-    "@feat.00",
-    "__chkstk",
-    "__security_check_cookie",
-    "__security_cookie",
-    "_fltused",
-    "memset"
-   ],
+   "calls_out_of_the_library": ["__chkstk", "__security_check_cookie", "__security_cookie", "_fltused", "memset"],
    "frames_not_measured": "no way to read frames is implemented for this compiler (Clang)"
   },
   "gcc-13/linux-arm32/baseline": {

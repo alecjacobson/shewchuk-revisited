@@ -317,7 +317,7 @@ Code, in bytes of the executable sections, and the largest frame of any function
 | `apple-clang-21/darwin-arm64/baseline` | Apple clang 21.0.0 | 152,184 | 76 | 152,260 | 213,840 [#50] | `insphere_after_filter` | `__chkstk_darwin`, `__stack_chk_fail`, `__stack_chk_guard`, `bzero` |
 | `msvc-19.52/windows-x86-64/baseline` | MSVC 19.52.37029 | 302,209 | 155 | 302,364 | 137,488 [#50] | `insphereexact` | `__chkstk`, `__security_check_cookie`, `__security_cookie`, `memcpy`, `memset` |
 | `msvc-19.52/windows-x86-64/avx2` | MSVC 19.52.37029 | 308,778 | 156 | 308,934 | 137,472 [#50] | `insphereexact` | `__chkstk`, `__security_check_cookie`, `__security_cookie`, `memcpy`, `memset` |
-| `clang-cl-22/windows-x86-64/avx2+fma` | clang-cl 22.1.3 | 157,940 | 121 | 158,061 | not measured |  | `.file`, `@feat.00`, `__chkstk`, `__security_check_cookie`, `__security_cookie`, `_fltused`, `memset` |
+| `clang-cl-22/windows-x86-64/avx2+fma` | clang-cl 22.1.3 | 157,940 | 121 | 158,061 | not measured |  | `__chkstk`, `__security_check_cookie`, `__security_cookie`, `_fltused`, `memset` |
 | `msvc-19.52/windows-x86-64/baseline+fp-strict` | MSVC 19.52.37029 | 304,373 | 155 | 304,528 | 137,360 [#50] | `insphereexact` | `__chkstk`, `__security_check_cookie`, `__security_cookie`, `fabs`, `memcpy`, `memset` |
 
 The frame each exported function sets up itself, in bytes: what every call pays, whatever decides it.
