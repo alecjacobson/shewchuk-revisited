@@ -3336,11 +3336,36 @@ lower than in the first versions of this table:
   own, where the int is wrong too), so the attribute is
   needed now as it was then
   ([exactness.md](exactness.md#callers-flags-and-link-time-optimization)).
-  The value-returning functions can still be inlined. The library as the
-  project builds it is not link-time optimized, and its object code is the
-  same with and without the attribute; what a call costs a link-time
-  optimized caller that could have had the function inlined was not
-  measured (the harness is not built that way).
+  The library as the project builds it is not link-time optimized, and its
+  object code is the same with and without the attribute.
+- **With link-time optimization and GCC the value-returning functions stay
+  calls too**, and with clang and MSVC they can be inlined. GCC compiles a
+  copy of a first filter that a link inlines with the caller's options, so
+  with GCC the project's build does not compile the library for link-time
+  optimization at all (issue #126;
+  [exactness.md](exactness.md#callers-flags-and-link-time-optimization)).
+  What that costs a link-time-optimized program was measured with the
+  timed loops of this harness calling a predicate directly, compiled with
+  the library's own flags (GCC 16, 12 rounds; the patched harness is not a
+  part of the repository, and the results of `bench/results` are not made
+  that way). On `uniform` input: `orient2d`, whose first filter GCC had
+  inlined into the loop, 3.68 → 4.21 cycles per call (1.144x); `orient3d`
+  11.29 → 11.03, `incircle` 12.07 → 12.01 and `insphere` 24.81 → 24.79,
+  which are no slower called than inlined. On the whole standard suite
+  through the same loops (three runs of 50 rows, of which 11 to 13 slower
+  by the rule and 1 to 3 faster): the five rows that are mostly the first
+  test of `orient2d` are slower by the same half cycle or less per call
+  (`uniform`, `stage_A0` and `stage_A` 1.144x to 1.147x, `mix_easy`
+  5.13 → 5.56, 1.085x, `wide_exponents` 9.24 → 9.42, 1.019x);
+  `orient3d/mix_surface` reads 1.5% to 1.7% higher (98.3 → 99.8) and seven
+  rows of the slow stages of `incircle` 0.3% to 1.2% higher (about one
+  cycle on 86 to 104), five or six of them slower by the rule in each run;
+  every row of `insphere` shows no difference. The rows of about 1% are of
+  the size of what the place of the library does to a row of the slow
+  stages ([above](#when-a-beforeafter-measurement-needs-a-scan)), the two
+  programs are different links, and they were not separated from that: the
+  table and what it leaves open are in
+  [exactness.md](exactness.md#callers-flags-and-link-time-optimization).
 - **Which compilers.** The numbers are those of the Apple M4 with the three
   compilers of this page. What other compilers make of the conversion alone
   (compiled by Compiler Explorer's builds of them with the project's flags):

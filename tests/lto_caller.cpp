@@ -128,3 +128,50 @@ SHEWCHUK_LTO_NAME(_insphere_is_not_finite_flat)(const double* c, double* calls) 
   *calls += 1.0;
   return shewchuk_insphere_sign(c, c + 3, c + 6, c + 9, c + 12) == SHEWCHUK_SIGN_NOT_FINITE;
 }
+
+// The value-returning form in a function of that shape (issue #126). Here it
+// is not a comparison that is lost but the arithmetic: GCC compiles a copy
+// of a predicate that it inlines into a function of this file with this
+// file's options, and contraction into fused multiply-add is one of them,
+// on by default. Measured with the library compiled for link-time
+// optimization, as it was until that issue:
+//   - with these flags (-O3 -ffast-math) GCC for arm64 (16.2 on macOS, 13.3
+//     on Linux) calls the predicates from the function at the top of this
+//     file and inlines them into a function marked `flatten`: the first
+//     filters of orient3d, incircle and insphere then have 4, 7 and 13 fused
+//     multiply-adds, which the library's code never has, and the functions
+//     below returned another double than the library for 96,528 of the
+//     920,000 cases of the corpus (no other sign). GCC 13.3, 14.2 and 15.2
+//     for x86-64 call the predicates from every function of this file;
+//   - a caller compiled with plain -O3 needs no `flatten` and no such flag
+//     for it, with every GCC: lto_caller_default_flags.cpp is that caller.
+// The error bound of a first filter is derived for operations that are each
+// rounded once; no proof of the project covers a filter with fused
+// operations. With GCC the project's build therefore never compiles the
+// library for link-time optimization (-fno-lto behind the options of the
+// build, src/CMakeLists.txt): there is then nothing to inline, the functions below
+// call the predicates, and every double is the library's.
+//
+// For a coordinate that is not finite the double is a NaN, and this file's
+// flags say that there is none. The functions only hand it on; the test
+// tells the NaN by its bits, behind a volatile object.
+extern "C" SHEWCHUK_LTO_FLATTEN double
+SHEWCHUK_LTO_NAME(_orient2d_flat)(const double* c, double* calls) {
+  *calls += 1.0;
+  return shewchuk_orient2d(c, c + 2, c + 4);
+}
+extern "C" SHEWCHUK_LTO_FLATTEN double
+SHEWCHUK_LTO_NAME(_orient3d_flat)(const double* c, double* calls) {
+  *calls += 1.0;
+  return shewchuk_orient3d(c, c + 3, c + 6, c + 9);
+}
+extern "C" SHEWCHUK_LTO_FLATTEN double
+SHEWCHUK_LTO_NAME(_incircle_flat)(const double* c, double* calls) {
+  *calls += 1.0;
+  return shewchuk_incircle(c, c + 2, c + 4, c + 6);
+}
+extern "C" SHEWCHUK_LTO_FLATTEN double
+SHEWCHUK_LTO_NAME(_insphere_flat)(const double* c, double* calls) {
+  *calls += 1.0;
+  return shewchuk_insphere(c, c + 3, c + 6, c + 9, c + 12);
+}
