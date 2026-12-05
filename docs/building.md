@@ -27,7 +27,9 @@ project's build never compiles the library for link-time optimization:
 (`src/CMakeLists.txt`), behind a consumer's `-flto` in `CMAKE_CXX_FLAGS`,
 behind what `CMAKE_INTERPROCEDURAL_OPTIMIZATION` adds and behind an option
 that a consumer gives the target itself (the test `library.consumer_lto`
-builds such a consumer and reads the library's objects). It does not stand
+builds a consumer of each of the first two kinds and reads the library's
+objects; the third was read on the command line that CMake writes, and no
+test asks it). It does not stand
 behind an option that a consumer brings to the target through an INTERFACE
 library of its own or as a `COMPILE_OPTIONS` property of the source file:
 those come behind every option of the project, the strict floating-point

@@ -834,7 +834,7 @@ from the second run):
 | `orient2d/degenerate_lattice` | 24.8 → 25.0 | 1.014 slower in the first run; 1.007, and 0.964 with an interval from 0.963 to 1.007, no difference in the others |
 | `orient3d/uniform` | 11.29 → 11.04 | 0.977 to 0.978, faster |
 | `orient2d/degenerate_53bit`, `orient2d/stage_D` | 60.5 → 59.2, 114.7 → 112.4 | 0.978 to 0.981, at the line of "faster": `degenerate_53bit` faster by the rule in two runs, `stage_D` in one, no difference in the others |
-| the other 32 rows, all twelve of `insphere` among them (0.995 to 1.004 in the last two runs), also where its first filter had been in the loop | | no difference in every run |
+| the other 33 rows, all twelve of `insphere` among them (0.995 to 1.004 in the last two runs), also where its first filter had been in the loop | | no difference in every run |
 
 The five rows of `orient2d` are the one call of the first table: half a
 cycle or less per call (0.53, 0.43 to 0.45 and 0.17 to 0.19 cycles), on
