@@ -14,8 +14,17 @@
 //                  calls: `flatten` (GCC, clang), [[msvc::flatten]] (MSVC);
 //   SHAPE_FORCED   the call itself is marked to be inlined:
 //                  [[clang::always_inline]] on the statement (clang),
-//                  [[msvc::forceinline_calls]] (MSVC). GCC has no such
-//                  attribute: the scan has no such row for it;
+//                  [[msvc::forceinline_calls]] (MSVC). GCC has no attribute
+//                  for a statement. Its form is a function of the caller
+//                  that is marked always_inline and makes the call, and
+//                  that forces the wrapper into its caller, not the
+//                  predicate into the wrapper: with GCC 16.2 (arm64 macOS;
+//                  callers at -O3, -O2, -Os and -O3 -ffast-math, the
+//                  library compiled for link-time optimization) such a
+//                  caller got what the plainest one gets, copies with
+//                  fused operations at -O3 and calls otherwise. So the
+//                  scan has no such row for GCC: it would be the plain row
+//                  again;
 //   SHAPE_FP       the function computes with a double of its own besides
 //                  the value it hands on: a count of its calls. No
 //                  coordinate takes part in it. GCC decides by it whether

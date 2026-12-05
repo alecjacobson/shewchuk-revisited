@@ -10,23 +10,40 @@ name: LTO caller scan
 # caller gets the ones the library returns when it is built without link-time
 # optimization. With GCC each row twice: for the library as the project
 # builds it, which there is never for link-time optimization (-fno-lto behind
-# every other option, src/CMakeLists.txt), and for the library without that
+# the options of the build, src/CMakeLists.txt), and for the library without that
 # option, which is what says whether a compiler needs it. The other compilers
 # get no such option from the project: their rows are rows without one.
 #   * started by hand;
-#   * on a pull request that changes the predicates' translation unit, the
-#     library's build, the scan or this file.
-# A job fails if the library AS THE PROJECT BUILDS IT returns, through any
-# caller of the scan, another double or another sign than the library built
-# without link-time optimization, or something else than a NaN for a
-# coordinate that is not finite. The rows without the option never fail a
-# job: they are the measurement. The table of each job is its summary and
-# its artifact.
+#   * on a pull request that changes the predicates' translation unit (the
+#     source, the headers it includes, the public header), the library's
+#     build, the project's floating-point options, the scan or this file.
+#
+# "The library as the project builds it" is, in this workflow, the library
+# as the SCAN compiles it: with the project's floating-point options, which
+# the script has as constants, and with the option that it reads as text in
+# src/CMakeLists.txt. No job of this workflow runs CMake, so none sees
+# whether the target shewchuk_predicates gets that option. The test
+# library.consumer_lto (tests/lto_consumer/; every leg of ci.yml whose
+# compiler is GCC) asks that: it builds a consumer project that asks for
+# link-time optimization and reads the objects of the target.
+#
+# A job fails if the library with the project's options returns, through
+# any caller of the scan, another double or another sign than the library
+# built without link-time optimization, or something else than a NaN for a
+# coordinate that is not finite; and if such a row could not be built, since
+# nothing was then required of it (--require-library-values). The rows
+# without the option never fail a job: they are the measurement. The table
+# of each job is its summary and its artifact.
 on:
   pull_request:
     paths:
-      - "src/predicates.cpp"
-      - "src/CMakeLists.txt"
+      # The translation unit of the predicates: src/predicates.cpp and the
+      # headers it includes; the header the callers include.
+      - "src/**"
+      - "include/**"
+      # The project's floating-point options, which tools/lto_caller_scan.py
+      # has as constants.
+      - "cmake/StrictFloatingPoint.cmake"
       - "tests/lto_callers/**"
       - "tools/lto_caller_scan.py"
       - ".github/workflows/lto-caller-scan.yml"

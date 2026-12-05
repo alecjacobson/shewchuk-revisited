@@ -134,6 +134,66 @@ class Cells(unittest.TestCase):
         self.assertEqual(scan.describe(entry), "object code not read; the library's values")
 
 
+class TheVerdict(unittest.TestCase):
+    """--require-library-values: what the rows make of the exit status. A row
+    of the library as the project builds it that was not built is not a row
+    that passed."""
+
+    CLEAN = dict(Cells.ENTRY)
+    OTHER = dict(Cells.ENTRY, other_values=3)
+
+    def row(self, library, status="ok", entry=None):
+        return {"library": library, "status": status,
+                "predicates": {"orient3d": entry or self.CLEAN} if status == "ok" else {}}
+
+    def test_the_library_s_values_in_every_row(self):
+        rows = [self.row("as the project builds it"),
+                self.row("without -fno-lto", entry=self.OTHER)]
+        self.assertEqual(scan.verdict(rows, True), (0, []))
+
+    def test_another_double_from_the_library_as_the_project_builds_it(self):
+        rows = [self.row("as the project builds it (no remedy)", entry=self.OTHER)]
+        status, messages = scan.verdict(rows, True)
+        self.assertEqual(status, 1)
+        self.assertIn("1 rows of the library as the project builds it returned", messages[0])
+        self.assertEqual(scan.verdict(rows, False), (0, []))
+
+    def test_a_row_that_was_not_built_is_not_a_row_that_passed(self):
+        refused = "not built: the caller: error: unrecognized command-line option"
+        rows = [self.row("as the project builds it", status=refused),
+                self.row("as the project builds it", status=refused)]
+        status, messages = scan.verdict(rows, True)
+        self.assertEqual(status, 1)
+        self.assertEqual(len(messages), 1)
+        self.assertIn("2 rows of the library as the project builds it were not built", messages[0])
+        self.assertIn(refused, messages[0])
+        # One row that was not built among rows that were is enough.
+        rows = [self.row("as the project builds it"),
+                self.row("as the project builds it", status=refused)]
+        self.assertEqual(scan.verdict(rows, True)[0], 1)
+        # Without the requirement the scan is a measurement, and says so in
+        # its table only.
+        self.assertEqual(scan.verdict(rows, False), (0, []))
+
+    def test_a_measurement_row_that_was_not_built_fails_nothing(self):
+        rows = [self.row("as the project builds it"),
+                self.row("without -fno-lto", status="not built: the link: error")]
+        self.assertEqual(scan.verdict(rows, True), (0, []))
+
+    def test_no_row_of_the_library_as_the_project_builds_it(self):
+        rows = [self.row("without -fno-lto")]
+        status, messages = scan.verdict(rows, True)
+        self.assertEqual(status, 1)
+        self.assertIn("no row of the library as the project builds it", messages[0])
+        self.assertEqual(scan.verdict([], True)[0], 1)
+
+    def test_a_program_that_failed(self):
+        rows = [self.row("as the project builds it"),
+                self.row("without -fno-lto", status="the program failed (139)")]
+        self.assertEqual(scan.verdict(rows, True), (2, ["1 rows: the program failed"]))
+        self.assertEqual(scan.verdict(rows, False), (2, ["1 rows: the program failed"]))
+
+
 class TheArchiver(unittest.TestCase):
     """The static library of --library-in-archive is made with the archiver
     that belongs to the compiler: one that a link-time optimizer of that

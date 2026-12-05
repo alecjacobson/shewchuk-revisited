@@ -8,10 +8,11 @@
                              [--without-remedy] [--only-without-remedy]
                              [--markdown FILE] [--tsv FILE] [--require-library-values]
 
-The library is built as the project builds it for a consumer that asks for
-link-time optimization (the project's options last on the command line), and
-linked with a caller (tests/lto_callers/caller.cpp) that is compiled with a
-caller's flags. A link-time optimizer may put a copy of a predicate into a
+The library is compiled with the options the project's build gives it for a
+consumer that asks for link-time optimization (the project's options last on
+the command line; what that covers is under WHAT "AS THE PROJECT BUILDS IT"
+MEANS HERE), and linked with a caller (tests/lto_callers/caller.cpp) that is
+compiled with a caller's flags. A link-time optimizer may put a copy of a predicate into a
 function of the caller. Whether the copy is compiled with the library's
 floating-point options or with the caller's is the compiler's choice, and
 GCC chooses the caller's: the copy of a first filter then has fused
@@ -39,8 +40,9 @@ plugin, and then every row is a call whatever the options were.
 
 THE REMEDY, and the rows without it. With GCC the project's build never
 compiles the library for link-time optimization: src/CMakeLists.txt puts
--fno-lto behind every other option (the INTERFACE library
-shewchuk_kept_out_of_callers). The scan reads that option from the
+-fno-lto behind the options of the build (the INTERFACE library
+shewchuk_kept_out_of_callers; which options a consumer can still put behind
+it is said there). The scan reads that option from the
 CMakeLists.txt of the tree it scans and gives it to the library as that
 build does. --without-remedy adds each row once more for the library
 compiled without it: what the compiler at hand does when nothing keeps the
@@ -50,17 +52,34 @@ gets no such option from the project (clang, MSVC), and for a tree that has
 none (main before issue #126), every row is a row without a remedy, and the
 two options add nothing.
 
-The mutant that tools/mutants.json should get for it, a sibling of
-`sign.inlinable` (its texts occur exactly once in src/CMakeLists.txt):
+WHAT "AS THE PROJECT BUILDS IT" MEANS HERE. The scan runs no CMake. It
+compiles the library itself: with the options of a Release build, the
+project's floating-point options (the constants below, which are those of
+cmake/StrictFloatingPoint.cmake) and, behind them, the option that
+src/CMakeLists.txt gives the INTERFACE library, read as text. That the
+target a consumer links, shewchuk_predicates, gets that option from the
+project's CMake files, behind the consumer's request for link-time
+optimization, is not seen by the scan: the test library.consumer_lto asks
+it (tests/lto_consumer/Check.cmake), in every build tree made with GCC.
+
+The mutants that tools/mutants.json should get for it, siblings of
+`sign.inlinable` (their texts occur exactly once in src/CMakeLists.txt).
+The option taken away:
     find     target_compile_options(shewchuk_kept_out_of_callers INTERFACE -fno-lto)
     replace  target_compile_options(shewchuk_kept_out_of_callers INTERFACE)
+and the library no longer given it (which this scan and its unit test do not
+see, and library.consumer_lto does):
+    find     target_link_libraries(shewchuk_predicates PRIVATE shewchuk_kept_out_of_callers)
+    replace  (nothing)
 
 A measurement: the rows fail nothing, unless --require-library-values is
 given. Then the exit status is 1 if a row of the library as the project
 builds it returned another double, another sign or something else than a NaN
-for a coordinate that is not finite, in any shape of caller of the scan.
-Exit status 2: a command of the scan failed (a compiler that does not take
-an option of a row makes that row "not built", which is not a failure).
+for a coordinate that is not finite, in any shape of caller of the scan; and
+also if such a row was not built, or if the scan has no such row: a
+requirement holds only where it was asked. (Without that option a compiler
+that does not take an option of a row makes that row "not built", which
+fails nothing.) Exit status 2: a program of the scan failed.
 
 Needs nothing but a C++ compiler and, for the two columns that are read in
 the object code, a disassembler: objdump or llvm-objdump (otool on macOS),
@@ -620,20 +639,43 @@ def main():
                     out.write(head + "\t" + name + "\t" +
                               "\t".join("" if n is None else str(n) for n in numbers) + "\n")
 
-    bad = [row for row in rows if row["library"].startswith("as the project builds it") and
-           row["status"] == "ok" and any(
-        entry["other_values"] or entry["other_signs"] or entry["lost_nan"]
-        for entry in row["predicates"].values())]
+    status, messages = verdict(rows, args.require_library_values)
+    for message in messages:
+        print(message, file=sys.stderr)
+    return status
+
+
+def verdict(rows, require_library_values):
+    """What the rows make of the scan: (exit status, messages).
+
+    A requirement holds only where it was asked. So with
+    --require-library-values a row of the library as the project builds it
+    that was not built fails the scan as one with another double does, and
+    so does a scan that has no such row at all: a compiler that refused
+    every row would otherwise pass with nothing required of it."""
     failed = [row for row in rows if row["status"].startswith("the program failed")]
     if failed:
-        print("%d rows: the program failed" % len(failed), file=sys.stderr)
-        return 2
-    if args.require_library_values and bad:
-        print("FAIL: %d rows of the library as the project builds it returned something else "
-              "than the library built without link-time optimization" % len(bad),
-              file=sys.stderr)
-        return 1
-    return 0
+        return 2, ["%d rows: the program failed" % len(failed)]
+    if not require_library_values:
+        return 0, []
+    library = [row for row in rows if row["library"].startswith("as the project builds it")]
+    bad = [row for row in library if row["status"] == "ok" and any(
+        entry["other_values"] or entry["other_signs"] or entry["lost_nan"]
+        for entry in row["predicates"].values())]
+    not_built = [row for row in library if row["status"] != "ok"]
+    messages = []
+    if bad:
+        messages.append("FAIL: %d rows of the library as the project builds it returned "
+                        "something else than the library built without link-time optimization"
+                        % len(bad))
+    if not_built:
+        messages.append("FAIL: %d rows of the library as the project builds it were not built, "
+                        "and nothing could be required of them: %s" % (
+                            len(not_built), "; ".join(sorted({row["status"] for row in not_built}))))
+    if not library:
+        messages.append("FAIL: the scan has no row of the library as the project builds it: "
+                        "nothing was required")
+    return (1 if messages else 0), messages
 
 
 if __name__ == "__main__":
