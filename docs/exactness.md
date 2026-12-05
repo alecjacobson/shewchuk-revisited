@@ -817,10 +817,10 @@ So on `uniform` input the price is half a cycle per call of `orient2d`
 nothing there, and `orient3d` was slower inlined than called.
 
 That table is one workload, and this page first gave it as the whole price.
-The standard suite through the same loops (50 rows; three runs of the same
-two programs: the plain loops by the review of the pull request and again
-by the round that answered it, and that round's run of the loops in
-functions marked `flatten`; verdicts by
+The standard suite through the same loops (50 rows; three runs: the plain
+loops by the review of the pull request, on its own build of the two
+programs, and again by the round that answered it, and that round's run of
+the loops in functions marked `flatten`; verdicts by
 [the acceptance rule](benchmarking.md#the-acceptance-rule), cycles per call
 from the second run):
 
@@ -845,7 +845,9 @@ separated from link placement. They are 1.5 cycles on 98 for
 1% to 2% with the place of the library
 ([benchmarking.md](benchmarking.md#when-a-beforeafter-measurement-needs-a-scan):
 2.0% for `incircle/stage_B` and 1.7% for `incircle/stage_Bx` with GCC 16);
-the three runs compare the same two links, so that their agreement says
+the three runs are of two builds of the same sources with the same
+compiler and the same patch of the harness, which are in all likelihood
+the same two links (that was not checked), so that their agreement says
 nothing about another link; and no scan of placements was made (in the
 program of "before" the library is a part of the link-time unit and has no
 place of its own that a scan could move). A call that leaves the first
