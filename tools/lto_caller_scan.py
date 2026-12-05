@@ -136,15 +136,19 @@ class Kind:
             if self.macos and directory in ("/usr/bin", ""):
                 candidates.append("ar")
             major = re.search(r"version (\d+)", self.version)
-            candidates.append("llvm-ar")
             if major:
                 candidates.append("llvm-ar-" + major.group(1))
+            candidates.append("llvm-ar")
         else:
             return None
+        # One that stands beside the compiler first, whatever its name: an
+        # archiver of another installation that is found on the path may be
+        # of another version.
         for name in candidates:
             beside = os.path.join(directory, name)
             if directory and os.path.exists(beside):
                 return beside
+        for name in candidates:
             found = shutil.which(name)
             if found:
                 return found
