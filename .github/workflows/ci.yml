@@ -712,7 +712,7 @@ jobs:
   # Without the benchmark harness, without GMP and without link-time
   # optimization (the distribution's Emscripten has no system libraries for
   # it): the tests that need them report themselves as skipped.
-  # The job ends in 6 to 8 minutes; the time limit is for a run that does
+  # The job ends in 5 to 8 minutes; the time limit is for a run that does
   # not.
   wasm32:
     name: wasm32 emscripten (node)
