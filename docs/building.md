@@ -659,8 +659,10 @@ recorded for it.
 <!-- budgets-consumer:begin -->
 | configuration | code, bytes | stack below a call, bytes: `orient2d` | `orient3d` | `incircle` | `insphere` |
 |---|--:|--:|--:|--:|--:|
+| `gcc-13/linux-arm32/baseline` | 319,420 | not measured | not measured | not measured | not measured |
 | `clang-18/linux-arm64/baseline` | 167,128 | 3,584 | 8,032 | 26,112 | 233,584 |
 | `gcc-13/linux-arm64/baseline` | 189,968 | 3,648 | 8,048 | 26,064 | 213,968 |
+| `gcc-13/linux-s390x/baseline` | 586,544 | not measured | not measured | not measured | not measured |
 | `clang-21/linux-x86-32/baseline` | 438,257 | 4,596 | 8,980 | 26,592 | 235,348 |
 | `gcc-15/linux-x86-32/baseline` | 707,325 | 4,864 | 10,432 | 26,324 | 214,196 |
 | `clang-21/linux-x86-64/baseline` | 206,949 | 3,920 | 8,088 | 26,568 | 233,736 |
@@ -670,6 +672,7 @@ recorded for it.
 | `apple-clang-21/darwin-arm64/baseline` | 152,260 | 3,520 | 7,664 | 26,336 | 233,328 |
 | `msvc-19.52/windows-x86-64/baseline` | 302,364 | 4,224 | 8,240 | 22,176 | 164,384 |
 | `msvc-19.52/windows-x86-64/avx2` | 308,934 | 4,192 | 8,272 | 22,224 | 164,384 |
+| `clang-cl-22/windows-x86-64/avx2+fma` | 158,061 | not measured | not measured | not measured | not measured |
 | `msvc-19.52/windows-x86-64/baseline+fp-strict` | 304,528 | 4,256 | 8,272 | 22,288 | 164,192 |
 <!-- budgets-consumer:end -->
 

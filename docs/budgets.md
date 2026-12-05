@@ -304,8 +304,10 @@ Code, in bytes of the executable sections, and the largest frame of any function
 
 | configuration | recorded with | `predicates` | `fp_environment` | together | largest frame | in | called outside the library |
 |---|---|--:|--:|--:|--:|---|---|
+| `gcc-13/linux-arm32/baseline` | GCC 13.3.0 | 319,376 | 44 | 319,420 | not measured |  | `_GLOBAL_OFFSET_TABLE_`, `__aeabi_unwind_cpp_pr0`, `__ctzdi2`, `__stack_chk_fail`, `__stack_chk_guard`, `fegetround`, `memcpy`, `memset` |
 | `clang-18/linux-arm64/baseline` | clang 18.1.3 | 167,056 | 72 | 167,128 | 214,016 [#50] | `insphere_after_filter` | `memset` |
 | `gcc-13/linux-arm64/baseline` | GCC 13.3.0 | 189,900 | 68 | 189,968 | 213,872 [#50] | `insphereadapt` | `__stack_chk_fail`, `__stack_chk_guard`, `memset` |
+| `gcc-13/linux-s390x/baseline` | GCC 13.3.0 | 586,432 | 112 | 586,544 | not measured |  | `__stack_chk_fail`, `fegetround` |
 | `clang-21/linux-x86-32/baseline` | clang 21.1.8 | 438,193 | 64 | 438,257 | 214,000 [#50] | `insphere_after_filter` | `memset` |
 | `gcc-15/linux-x86-32/baseline` | GCC 15.2.0 | 707,223 | 102 | 707,325 | 213,808 [#50] | `insphereadapt` | `__stack_chk_fail_local` |
 | `clang-21/linux-x86-64/baseline` | clang 21.1.8 | 206,889 | 60 | 206,949 | 213,920 [#50] | `insphere_after_filter` | `memset` |
@@ -315,14 +317,17 @@ Code, in bytes of the executable sections, and the largest frame of any function
 | `apple-clang-21/darwin-arm64/baseline` | Apple clang 21.0.0 | 152,184 | 76 | 152,260 | 213,840 [#50] | `insphere_after_filter` | `__chkstk_darwin`, `__stack_chk_fail`, `__stack_chk_guard`, `bzero` |
 | `msvc-19.52/windows-x86-64/baseline` | MSVC 19.52.37029 | 302,209 | 155 | 302,364 | 137,488 [#50] | `insphereexact` | `__chkstk`, `__security_check_cookie`, `__security_cookie`, `memcpy`, `memset` |
 | `msvc-19.52/windows-x86-64/avx2` | MSVC 19.52.37029 | 308,778 | 156 | 308,934 | 137,472 [#50] | `insphereexact` | `__chkstk`, `__security_check_cookie`, `__security_cookie`, `memcpy`, `memset` |
+| `clang-cl-22/windows-x86-64/avx2+fma` | clang-cl 22.1.3 | 157,940 | 121 | 158,061 | not measured |  | `.file`, `@feat.00`, `__chkstk`, `__security_check_cookie`, `__security_cookie`, `_fltused`, `memset` |
 | `msvc-19.52/windows-x86-64/baseline+fp-strict` | MSVC 19.52.37029 | 304,373 | 155 | 304,528 | 137,360 [#50] | `insphereexact` | `__chkstk`, `__security_check_cookie`, `__security_cookie`, `fabs`, `memcpy`, `memset` |
 
 The frame each exported function sets up itself, in bytes: what every call pays, whatever decides it.
 
 | configuration | `fp_environment` | `incircle` | `incircle_sign` | `insphere` | `insphere_sign` | `orient2d` | `orient2d_sign` | `orient3d` | `orient3d_sign` |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| `gcc-13/linux-arm32/baseline` | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured |
 | `clang-18/linux-arm64/baseline` | 0 | 0 | 16 | 32 | 16 | 0 | 16 | 0 | 16 |
 | `gcc-13/linux-arm64/baseline` | 0 | 0 | 16 | 32 | 32 | 0 | 16 | 0 | 16 |
+| `gcc-13/linux-s390x/baseline` | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured |
 | `clang-21/linux-x86-32/baseline` | 12 | 112 | 32 | 288 | 48 | 80 | 48 | 80 | 32 |
 | `gcc-15/linux-x86-32/baseline` | 32 | 96 | 96 | 256 | 272 | 64 | 64 | 96 | 96 |
 | `clang-21/linux-x86-64/baseline` | 8 | 56 | 16 | 80 | 16 | 8 | 16 | 32 | 16 |
@@ -332,14 +337,17 @@ The frame each exported function sets up itself, in bytes: what every call pays,
 | `apple-clang-21/darwin-arm64/baseline` | 0 | 0 | 16 | 32 | 16 | 0 | 16 | 0 | 16 |
 | `msvc-19.52/windows-x86-64/baseline` | 8 | 224 | 48 | 432 | 64 | 80 | 96 | 224 | 48 |
 | `msvc-19.52/windows-x86-64/avx2` | 8 | 240 | 48 | 496 | 64 | 80 | 112 | 256 | 48 |
+| `clang-cl-22/windows-x86-64/avx2+fma` | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured |
 | `msvc-19.52/windows-x86-64/baseline+fp-strict` | 8 | 256 | 48 | 368 | 64 | 160 | 160 | 256 | 48 |
 
 The deepest chain of frames below each exported function, its own frame included, in bytes: an upper bound on the stack the library itself needs for a call. Where the ABI has a red zone (x86-64 outside Windows) its 128 bytes are included.
 
 | configuration | `fp_environment` | `incircle` | `incircle_sign` | `insphere` | `insphere_sign` | `orient2d` | `orient2d_sign` | `orient3d` | `orient3d_sign` |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| `gcc-13/linux-arm32/baseline` | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured |
 | `clang-18/linux-arm64/baseline` | 0 | 26,096 | 26,112 | 233,568 | 233,584 | 3,568 | 3,584 | 8,016 | 8,032 |
 | `gcc-13/linux-arm64/baseline` | 0 | 26,048 | 26,064 | 213,968 | 213,968 | 3,632 | 3,648 | 8,032 | 8,048 |
+| `gcc-13/linux-s390x/baseline` | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured |
 | `clang-21/linux-x86-32/baseline` | 12 | 26,560 | 26,592 | 235,300 | 235,348 | 4,596 | 4,564 | 8,948 | 8,980 |
 | `gcc-15/linux-x86-32/baseline` | 32 | 26,324 | 26,324 | 214,180 | 214,196 | 4,864 | 4,864 | 10,432 | 10,432 |
 | `clang-21/linux-x86-64/baseline` | 136 | 26,552 | 26,568 | 233,720 | 233,736 | 3,912 | 3,920 | 8,072 | 8,088 |
@@ -349,14 +357,17 @@ The deepest chain of frames below each exported function, its own frame included
 | `apple-clang-21/darwin-arm64/baseline` | 0 | 26,320 | 26,336 | 233,312 | 233,328 | 3,504 | 3,520 | 7,648 | 7,664 |
 | `msvc-19.52/windows-x86-64/baseline` | 8 | 22,128 | 22,176 | 164,320 | 164,384 | 4,208 | 4,224 | 8,192 | 8,240 |
 | `msvc-19.52/windows-x86-64/avx2` | 8 | 22,176 | 22,224 | 164,320 | 164,384 | 4,160 | 4,192 | 8,224 | 8,272 |
+| `clang-cl-22/windows-x86-64/avx2+fma` | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured |
 | `msvc-19.52/windows-x86-64/baseline+fp-strict` | 8 | 22,240 | 22,288 | 164,128 | 164,192 | 4,256 | 4,256 | 8,224 | 8,272 |
 
 The 16 largest frames of each configuration by rank, in bytes, whichever functions have them. The gate holds each rank, so a frame that appears or grows anywhere in the library moves a number, also where no deepest chain passes.
 
 | configuration | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9 | 10 | 11 | 12 | 13 | 14 | 15 | 16 |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| `gcc-13/linux-arm32/baseline` | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured |
 | `clang-18/linux-arm64/baseline` | 214,016 [#50] | 26,016 | 17,296 | 10,272 | 6,560 | 4,640 | 3,056 | 2,752 | 2,464 | 2,160 | 1,408 | 1,376 | 1,328 | 1,296 | 1,120 | 1,008 |
 | `gcc-13/linux-arm64/baseline` | 213,872 [#50] | 25,984 | 17,408 | 10,320 | 6,624 | 4,480 | 3,440 | 2,768 | 2,752 | 1,824 | 1,760 | 1,328 | 1,184 | 1,184 | 1,024 | 944 |
+| `gcc-13/linux-s390x/baseline` | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured |
 | `clang-21/linux-x86-32/baseline` | 214,000 [#50] | 26,320 | 17,184 | 10,240 | 6,560 | 4,704 | 3,760 | 2,800 | 2,656 | 2,448 | 2,112 | 1,920 | 1,168 | 1,168 | 1,072 | 1,040 |
 | `gcc-15/linux-x86-32/baseline` | 213,808 [#50] | 26,112 | 17,376 | 10,368 | 6,752 | 5,952 | 4,608 | 4,240 | 3,488 | 3,216 | 3,088 | 2,880 | 2,576 | 2,416 | 2,272 | 1,824 |
 | `clang-21/linux-x86-64/baseline` | 213,920 [#50] | 26,288 | 17,296 | 10,288 | 6,624 | 4,656 | 2,816 | 2,592 | 2,224 | 2,064 | 1,152 | 1,152 | 1,072 | 960 | 896 | 864 |
@@ -366,6 +377,7 @@ The 16 largest frames of each configuration by rank, in bytes, whichever functio
 | `apple-clang-21/darwin-arm64/baseline` | 213,840 [#50] | 26,240 | 17,296 | 10,272 | 6,560 | 4,624 | 2,768 | 2,592 | 2,080 | 2,080 | 1,232 | 1,072 | 992 | 960 | 944 | 768 |
 | `msvc-19.52/windows-x86-64/baseline` | 137,488 [#50] | 26,192 | 21,696 | 19,008 | 10,992 | 6,704 | 4,320 | 2,912 | 2,640 | 2,240 | 1,712 | 1,632 | 1,376 | 1,168 | 1,136 | 1,120 |
 | `msvc-19.52/windows-x86-64/avx2` | 137,472 [#50] | 26,128 | 21,712 | 19,040 | 10,976 | 6,704 | 4,256 | 2,960 | 2,912 | 2,208 | 1,712 | 1,616 | 1,392 | 1,232 | 1,168 | 1,136 |
+| `clang-cl-22/windows-x86-64/avx2+fma` | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured | not measured |
 | `msvc-19.52/windows-x86-64/baseline+fp-strict` | 137,360 [#50] | 26,192 | 21,776 | 19,008 | 10,992 | 6,704 | 4,128 | 2,912 | 2,640 | 2,240 | 1,712 | 1,632 | 1,376 | 1,168 | 1,136 | 1,120 |
 
 The functions that have them, in that order:
@@ -385,6 +397,12 @@ The functions that have them, in that order:
 
 - **[#50]** The frame of the exact stage of insphere as the 1996 code has it (its expansions are local arrays). Recorded as the state of today: issue #50 is about these frames, and the experiment of issue #81 would delete the stage.
 
+Frames of `gcc-13/linux-arm32/baseline` are not measured: the tool reads the assembly of x86 and of arm64 only, and this build is for another architecture (armv7l).
+
+Frames of `gcc-13/linux-s390x/baseline` are not measured: the tool reads the assembly of x86 and of arm64 only, and this build is for another architecture (s390x).
+
+Frames of `clang-cl-22/windows-x86-64/avx2+fma` are not measured: no way to read frames is implemented for this compiler (Clang).
+
 The deepest chain of each configuration, frame by frame:
 
 - `clang-18/linux-arm64/baseline`, below `shewchuk_insphere_sign`: `shewchuk_insphere_sign` 16 → `shewchuk_insphere` 32 → `insphere_after_filter` 214,016 → `integer_stage::insphere` 2,160 → `integer_stage::beyond_tier_3_insphere` 0 → `integer_stage::wide_insphere` 17,296 → `integer_stage::mul_limbs` 64; together 233,584
@@ -403,7 +421,7 @@ The deepest chain of each configuration, frame by frame:
 A translation unit that includes only `<shewchuk/predicates.h>` is, after preprocessing, 15 lines and 827 bytes as C and 51 lines and 2,308 bytes as C++ (lines that are not empty; runs of white space counted as one space). In the global namespace it declares 9 names, the exported functions: `shewchuk_fp_environment`, `shewchuk_incircle`, `shewchuk_incircle_sign`, `shewchuk_insphere`, `shewchuk_insphere_sign`, `shewchuk_orient2d`, `shewchuk_orient2d_sign`, `shewchuk_orient3d`, `shewchuk_orient3d_sign`; as C++ also `shewchuk`. It defines 6 macros: `SHEWCHUK_FP_ROUNDING_NOT_NEAREST`, `SHEWCHUK_FP_SUBNORMALS_ARE_ZERO`, `SHEWCHUK_FP_TRAPS_ENABLED`, `SHEWCHUK_FP_UNKNOWN`, `SHEWCHUK_PREDICATES_H`, `SHEWCHUK_SIGN_NOT_FINITE`.
 
 The archive defines 9 external functions: `shewchuk_fp_environment`, `shewchuk_incircle`, `shewchuk_incircle_sign`, `shewchuk_insphere`, `shewchuk_insphere_sign`, `shewchuk_orient2d`, `shewchuk_orient2d_sign`, `shewchuk_orient3d`, `shewchuk_orient3d_sign`.
-It also defines the external object `_Avx2WmemEnabledWeakValue` in `msvc-19.52/windows-x86-64/baseline`, `msvc-19.52/windows-x86-64/avx2`, `msvc-19.52/windows-x86-64/baseline+fp-strict`.
+It also defines the external object `_Avx2WmemEnabledWeakValue` in `msvc-19.52/windows-x86-64/baseline`, `msvc-19.52/windows-x86-64/avx2`, `clang-cl-22/windows-x86-64/avx2+fma`, `msvc-19.52/windows-x86-64/baseline+fp-strict`.
 <!-- budgets-today:end -->
 
 What stood out when these numbers were first recorded (3 December 2026):

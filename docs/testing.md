@@ -2373,6 +2373,205 @@ entry holds on both.
   about the mutant. The mutation harness therefore leaves the tests
   `coverage.*` out of the tier it runs.
 
+## Other targets
+
+The suite was written on x86-64 and arm64, and until issue #7 it ran on
+nothing else but 32-bit x86. Four more targets have legs of the CI
+([building.md](building.md#supported-what-ci-builds-and-tests) lists them
+with the others): each is there for a property that no leg had.
+
+| Legs | Built with | What runs the programs | What no other leg has |
+|---|---|---|---|
+| `linux gcc s390x`, two legs with half of the tests each | GCC's cross compiler of the distribution, on the arm64 runner | `qemu-user`, an emulator, which the kernel starts for every s390x program | a **big-endian** target (64-bit, with a 128-bit integer and a fused multiply-add) |
+| `linux gcc armv7 vfpv4` | GCC's cross compiler of the distribution, on the arm64 runner, `-march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard` | the processor of that runner, in its 32-bit state: no emulator | a 32-bit target **without a 128-bit integer** that has a **fused multiply-add**: the shipped library's integer stage is its portable code there, and the compiler could contract |
+| `wasm32 emscripten` | Emscripten of the distribution (clang for `wasm32`) | Node.js of the runner image | **WebAssembly**: 32-bit pointers, a 128-bit integer by library calls, one fixed floating-point environment, no address of a function |
+| `windows clang-cl /arch:AVX2` | the ClangCL toolset of the image's Visual Studio | the runner | **clang with MSVC's command line**: the project's options behind `/clang:`, and the lines of the guard of `src/predicates.cpp` that only a clang for a Windows target reaches |
+
+### What such a leg shows before it builds
+
+A leg's name is a claim, and three things are checked before the build
+(`tools/ci_target.sh`, `tools/ci_target_probe.cpp`):
+
+- **what the compiler builds for**: the macros it predefines with the leg's
+  flags are printed (the byte order, the size of a pointer,
+  `__SIZEOF_INT128__`, `FLT_EVAL_METHOD`, whether it names a fused
+  multiply-add of the target), and the step fails unless they are those of
+  the leg: `__ORDER_BIG_ENDIAN__` and 8-byte pointers for s390x; 4-byte
+  pointers and **no** `__SIZEOF_INT128__` for armv7; 4-byte pointers and
+  `__wasm32__` for WebAssembly; a fused multiply-add available for s390x,
+  armv7 and clang-cl, and none for WebAssembly;
+- **what a program built for the target is**: `file(1)` must say so (an ELF
+  64-bit MSB executable for IBM S/390; an ELF 32-bit LSB executable for ARM,
+  EABI5; a WebAssembly module), for a small program before the build and for
+  two test programs after it;
+- **what runs it**: the small program prints the byte order it finds in an
+  integer and in a double, and does six operations on `volatile` operands
+  whose results IEEE 754 fixes (two ties that round to even, an exact
+  product in the subnormal range and its way back, an overflow, a product
+  that a fused multiply-add would not round). The step fails if one is not
+  as expected, or if the byte order or the size of a pointer is not the
+  leg's.
+
+### What it shows after the tests
+
+`ctest` is content with a test that reports itself as skipped, and on a
+target the suite was not written on a test that cannot run does that. So a
+leg of this kind names the tests it is there for, and
+`tools/ci_test_counts.sh` fails unless each of them **ran and passed**; it
+also prints how many tests ran with which verdict, and every skipped test
+with the line in which the test says why. The tests named are, on every one
+of these legs: the oracle (`oracle.unit`, `oracle.python_crosscheck`), the
+value hashes of `tests/corpus.h` (`differential.reference`,
+`.reference_staged`, `.library`, `.library_hooked`, `.library_portable`,
+`.library_expansion_only`: the corpus, the 1996 values and the library's
+values, bit for bit), the routes (`library.stages`, `library.input_domain`,
+`fuzz.seed_corpus`), the integer stage with both forms of its arithmetic,
+each with and without run-time verification, the filters and their bounds,
+the relations that need no oracle, the public interface, the threads, and
+the negative controls that the target has. The legs differ in the rest:
+
+| | s390x | armv7 | wasm32 | clang-cl |
+|---|---|---|---|---|
+| tests of the build; passed, skipped | 120, 60 in each leg; 102 and 18 | 121; 107 and 14 | 120; 80 and 40 | 149; 137 and 12 |
+| what the leg takes | 8 and 12 minutes | 4 minutes | 8 minutes | 4 minutes |
+| `oracle.gmp_crosscheck` | skipped: no GMP for the target (the distribution has it for s390x on another package mirror only) | **runs**, with the distribution's 32-bit Arm GMP | skipped: no GMP | skipped: no GMP (as in the MSVC legs) |
+| the shipped library's integer stage | `unsigned __int128` | **the portable code** (no 128-bit integer) | `unsigned __int128` (clang calls a routine of its run-time library for the product) | `unsigned __int128` |
+| contraction: `negative_control.fp_contract`, `.default_flags` (GCC), `negative_control.lto_fast_math_caller` | run: the contracted 1996 file returns wrong signs, and a contracted library other values | run, the same | skipped: WebAssembly has no fused multiply-add | skipped: not built for this compiler. Without the project's options the source does not compile at all there (`library.refuses_clang_cl`) |
+| `library.no_fma`, `negative_control.no_fma` | run: `objdump` of the cross toolchain | run | skipped: nothing to look for | `library.no_fma` runs with MSVC's `dumpbin`, which the leg names; its control for this compiler is `negative_control.no_fma_vector` |
+| reassociation: `negative_control.fast_math` | runs | runs | runs | skipped: not built for this compiler |
+| the refusals | `library.refuses_fast_math`, `_finite_math`, `_reassociation`: all required rows | the same | `library.refuses_fast_math`, `_finite_math`; `library.refuses_reassociation` passes with every row **reported and none required**: clang ignores the pragma that shows reassociation for this target ([building.md](building.md#options-behind-the-projects-own)) | `library.refuses_fast_math`, and `library.refuses_clang_cl`, which requires the rows of the other two for this compiler |
+| rounding modes (`library.fp_environment.round_*`, `library.fp_environment_function.round_*`, `.threads`) | set with `fesetround()`: run | run | skipped: there is no other rounding mode | run (not required to show: `must_show()`) |
+| flush-to-zero | skipped: the processor has no such mode | both halves together run (`FPSCR.FZ`); each half alone is skipped, as on arm64 | skipped: no such mode | as in the MSVC legs |
+| traps | skipped: the test does not write the register | skipped | skipped: nothing traps | as in the MSVC legs |
+| link-time optimization (`library.lto_fast_math_caller`, `library.entry_alignment_lto`, `library.fp_environment_function.lto_*`) | runs | runs | skipped: the distribution's Emscripten has no system libraries for it | runs |
+| `library.entry_alignment` | runs | runs: the lowest bit of a pointer to a Thumb function is not part of its address | skipped: a function has no address | runs |
+| `library.budgets` | the size of the code and the symbols; no frames (the tool reads the assembly of x86 and arm64) | the same | skipped: the tool does not read WebAssembly objects | the size of the code and the symbols; no frames (no way to read them for this compiler) |
+| the benchmark harness | not built: a timing of an emulator is of no use | not built | not built | built: its smoke tests run |
+
+In `library.input_domain` one check is not made for WebAssembly, and the
+test says so: that a call which a floating-point stage decides inside the
+floating-point domain raises neither the overflow nor the underflow flag.
+The target has no exception flags.
+
+### What runs the programs, and what that shows
+
+- **s390x: an emulator.** `qemu-user` translates the instructions of the
+  program and computes every floating-point operation **in software**
+  (its own implementation of IEEE 754 arithmetic; the processor of the
+  runner does none of the program's floating-point arithmetic). So the legs
+  show the code that GCC generates for a big-endian target, the byte order
+  of everything the library and the tests read and write, and the
+  arithmetic of that code where every operation is a correct IEEE 754
+  operation. They do not show a processor of that architecture: not that
+  its floating-point unit computes what the emulator computes, and nothing
+  about its speed. The emulator is slow at this (a floating-point
+  operation is a call of a routine): the quick tier takes an hour of
+  processor time there, against six minutes in the armv7 leg on the same
+  kind of runner. So the tests are cut into two legs by their number
+  (`ctest -I 1,,2` and `-I 2,,2`, about ten minutes each), and the legs run
+  on the hosted arm64 runner, which has four cores where the x86-64 runner
+  has four threads of two: the emulator gets through the tests in 16
+  minutes there, and took more than 26 on the other. The slowest test
+  takes three minutes of its ten. Each of the two legs requires the tests
+  of its half among those the legs are there for, and that every name on
+  that list is a test of the build (`tools/ci_test_counts.sh --part`), so
+  that together they require each once.
+- **armv7: the runner's own processor.** The hosted arm64 runners have a
+  processor that executes 32-bit Arm programs (Neoverse N2: `lscpu` says
+  "CPU op-mode(s): 32-bit, 64-bit") and a kernel that starts them. The
+  arithmetic is that processor's VFP unit: hardware, and the hardware of an
+  Armv8 core in its 32-bit state, not of an Armv7 core. The leg costs what
+  an arm64 leg costs.
+- **wasm32: an engine that compiles for the runner's processor.** Node.js
+  compiles the module, and a WebAssembly `f64.mul` becomes a multiplication
+  of the x86-64 runner. What WebAssembly adds is its specification: every
+  operation is the IEEE 754 operation, rounded to nearest, and an engine
+  may not contract two of them.
+- **clang-cl: the runner**, as for the MSVC legs.
+
+### `shewchuk_fp_environment()` on these targets
+
+On s390x, 32-bit Arm and WebAssembly the library has no way to read the
+floating-point environment of the thread, and the function is its fallback
+code ([exactness.md](exactness.md#the-check-shewchuk_fp_environment)): it
+asks the C library for the rounding mode, always sets
+`SHEWCHUK_FP_UNKNOWN` and **never returns 0**. A caller on one of these
+targets is therefore never told by the library that its thread is in the
+environment the predicates are exact in. The predicates are exact there as
+everywhere, in that environment; what is missing is the check.
+
+The tests say so instead of failing: `tests/fp_environment_target.h` lists
+the three targets, and for them `library.api`, `library.api_c` and
+`library.fp_environment_function.*` require of the shipped library what
+`.portable` requires of the fallback code on every target:
+`SHEWCHUK_FP_UNKNOWN` in a thread that has changed nothing, the rounding
+bit with it under a directed rounding mode, and nothing else in any
+environment the test can set. On armv7 that includes flush-to-zero: the
+test sets `FPSCR.FZ`, the processor flushes, and the function must return
+`SHEWCHUK_FP_UNKNOWN` and not `SHEWCHUK_FP_SUBNORMALS_ARE_ZERO`, because it
+cannot see it. A program linked with `-ffast-math` starts in that mode on
+32-bit Arm Linux, and there
+`library.fp_environment_function.fast_math_start_up` reports itself as
+**skipped**: the function said that it cannot tell, and did not report what
+the start-up code had done. A target that is not on the list and whose
+register the library does not read still fails these tests by
+construction; and when the register of a listed target is added to the
+library, they fail until it is taken off the list.
+
+### The scripts of the legs
+
+`ci.scripts` runs the three scripts on input whose answer is known
+(`tools/test_ci_scripts.sh`): `tools/ci_show_tests.sh` and
+`tools/ci_test_counts.sh` on a made-up `ctest` run of five tests (passed,
+skipped, failed, stopped at its time limit, and one whose output contains
+lines that look like `ctest`'s own), with LF and with CRLF line ends; and
+`tools/ci_target.sh` on the compiler of the build, which it must accept
+with what the compiler says of itself and refuse with another size of a
+pointer, the other byte order, and a macro that is defined where the leg
+says that it is not.
+
+`tools/ci_show_tests.sh` is also what every leg of the CI now uses to show
+the stage tables, the hashes, the smoke runs of the benchmarks and the
+budgets. A leg runs each test once; the script prints, from `ctest`'s own
+log of that run (`Testing/Temporary/LastTest.log`), what the tests it is
+asked for printed, each under the verdict that `ctest` printed for it (its
+option `-O` keeps that: the log says "Test Passed." for a test that
+reported itself as skipped by its exit status). The legs used to run those
+tests a second time with `--verbose`; in the two Debug legs of the
+baseline that was more than half of the leg.
+
+### Building for such a target by hand
+
+```sh
+# s390x, on a machine with the cross compiler and qemu-user (Ubuntu 24.04:
+# g++-s390x-linux-gnu qemu-user-static binfmt-support, where the emulator is
+# qemu-s390x-static; newer releases: qemu-user qemu-user-binfmt, as below)
+cmake -S . -B build-s390x -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=s390x \
+  -DCMAKE_C_COMPILER=s390x-linux-gnu-gcc -DCMAKE_CXX_COMPILER=s390x-linux-gnu-g++ \
+  "-DCMAKE_CROSSCOMPILING_EMULATOR=qemu-s390x;-L;/usr/s390x-linux-gnu" \
+  -DSHEWCHUK_BUILD_BENCH=OFF
+cmake --build build-s390x -j 4
+QEMU_LD_PREFIX=/usr/s390x-linux-gnu ctest --test-dir build-s390x -j 4
+
+# WebAssembly, with Emscripten and Node.js
+emcmake cmake -S . -B build-wasm -DEMSCRIPTEN_SYSTEM_PROCESSOR=wasm32 -DSHEWCHUK_BUILD_BENCH=OFF \
+  "-DCMAKE_C_FLAGS=-pthread -fexceptions" "-DCMAKE_CXX_FLAGS=-pthread -fexceptions" \
+  "-DCMAKE_EXE_LINKER_FLAGS=-pthread -fexceptions -sPROXY_TO_PTHREAD=1 -sEXIT_RUNTIME=1 -sNODERAWFS=1 -sSTACK_SIZE=8MB -sDEFAULT_PTHREAD_STACK_SIZE=8MB -sALLOW_MEMORY_GROWTH=1"
+cmake --build build-wasm -j 4
+ctest --test-dir build-wasm -j 4
+```
+
+The processor of a cross build has to be named
+(`CMAKE_SYSTEM_PROCESSOR`): the tests choose their negative controls and
+the instructions of `library.no_fma` by it. The emulator has to be named
+too: CMake runs a program of the build with it (the tool that writes the
+instrumented copy of the 1996 file), and `ctest` every test. One test
+starts a program of the build by its name (`oracle.python_crosscheck`):
+for that the kernel has to start the emulator itself (`qemu-user-binfmt`,
+with `QEMU_LD_PREFIX` naming the libraries of the target), and for
+WebAssembly the program needs a first line that names `node`, which the
+leg writes.
+
 ## Sanitizers
 
 ```sh

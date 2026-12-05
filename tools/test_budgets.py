@@ -488,6 +488,31 @@ class Relocations(unittest.TestCase):
                                          "g": {"__imp_puts": "call"}, "h": {"f": "call"}})
 
 
+class UndefinedSymbols(unittest.TestCase):
+    def test_coff_symbols_without_a_section(self):
+        # What an object of clang-cl has besides its code: a constant
+        # (@feat.00, section number -1) and the record of its source file
+        # (.file, -2). Neither is a reference to something outside.
+        parsed = budgets.parse_object(coff_object(
+            bytes.fromhex("e800000000c3"), [(1, 1)],
+            [("f", 0, 1, True), ("memset", 0, 0, True), ("@feat.00", 0, -1, False),
+             (".file", 0, -2, False), ("_fltused", 0, 0, False)]))
+        members = {"predicates": parsed}
+        defined = [s for s in parsed["symbols"] if s["defined"] and s["external"]]
+        self.assertEqual([s["name"] for s in defined], ["f"])
+        self.assertEqual(budgets.undefined_symbols(members, defined), ["_fltused", "memset"])
+
+    def test_elf_symbols(self):
+        # (An ELF symbol has no such key: every one without a section is a
+        # reference.)
+        members = {"predicates": {"symbols": [
+            {"name": "shewchuk_f", "defined": True, "external": True},
+            {"name": "memcpy", "defined": False, "external": True},
+            {"name": "shewchuk_f", "defined": False, "external": True}]}}
+        defined = [s for s in members["predicates"]["symbols"] if s["defined"]]
+        self.assertEqual(budgets.undefined_symbols(members, defined), ["memcpy"])
+
+
 class Header(unittest.TestCase):
     def test_c(self):
         text = """

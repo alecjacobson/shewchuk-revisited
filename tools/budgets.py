@@ -288,9 +288,12 @@ def parse_coff(data):
     while index < symbol_count:
         raw, value, section, kind, storage, auxiliary = struct.unpack_from(
             symbol_format, data, symbols_at + index * symbol_size)
+        # A section number below zero: a constant (-1, as @feat.00) or a
+        # record for a debugger (-2, as .file). Defined in no section, and a
+        # reference to nothing.
         symbols.append({"name": name_of(raw), "defined": section > 0, "external": storage == 2,
                         "function": kind == 0x20, "section": section, "value": value,
-                        "index": index, "storage": storage})
+                        "index": index, "storage": storage, "no_reference": section < 0})
         index += 1 + auxiliary
     return {"format": "coff", "arch": COFF_MACHINES[machine], "sections": sections,
             "symbols": [s for s in symbols if s["name"]], "data": data,
@@ -1341,6 +1344,19 @@ def load_library(path, wanted_prefix=None):
     return library
 
 
+def undefined_symbols(members, defined):
+    """The names that the objects of a library refer to and do not define.
+
+    Not the symbols of a COFF object that stand in no section because they
+    are a constant or a record for a debugger: they refer to nothing. (This
+    list is what an entry without frames records as "called outside the
+    library": the first one made from COFF objects, for clang-cl, named
+    `.file` and `@feat.00` there.)"""
+    return sorted({s["name"] for parsed in members.values() for s in parsed["symbols"]
+                   if not s["defined"] and not s.get("no_reference")} -
+                  {s["name"] for s in defined})
+
+
 def measure_library(manifest, prefix=""):
     """Code, symbols and frames of the library a manifest names (prefix: control_)."""
     library = load_library(manifest[prefix + "library"])
@@ -1361,9 +1377,7 @@ def measure_library(manifest, prefix=""):
     # name. Anything else that is external and no function is listed.
     result["exported_data"] = sorted(s["name"] for s in defined if not s["function"]
                                      and not re.match(r"__(real|xmm|ymm)@|\?\?_C@", s["name"]))
-    result["undefined"] = sorted({s["name"] for parsed in members.values()
-                                  for s in parsed["symbols"] if not s["defined"]} -
-                                 {s["name"] for s in defined})
+    result["undefined"] = undefined_symbols(members, defined)
     family = "msvc" if manifest["kind"] == "msvc" else \
         FAMILIES.get(manifest["cxx_id"], manifest["cxx_id"].lower())
     frames = {"available": False}
