@@ -35,13 +35,6 @@ double from_bits(std::uint64_t bits) {
 }
 
 std::uint64_t read_u64(const std::uint8_t* data, std::size_t size, std::size_t at) {
-  // PLANTED DEFECT (negative control of the big-endian legs): where all
-  // eight bytes are there, they are taken as the machine has them.
-  if (at + 8 <= size) {
-    std::uint64_t whole;
-    std::memcpy(&whole, data + at, sizeof whole);
-    return whole;
-  }
   std::uint64_t value = 0;
   for (std::size_t i = 0; i < 8; i++) {
     if (at + i < size) value |= static_cast<std::uint64_t>(data[at + i]) << (8 * i);
