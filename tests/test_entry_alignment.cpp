@@ -45,8 +45,9 @@
 // Exit status 0: every entry is on its boundary. 1: one is not. 77
 // (skipped): the compiler has no attribute that aligns a function (MSVC), the
 // build is instrumented by a sanitizer (which may put data of its own between
-// the boundary and the entry), for `lto`, the toolchain has no link-time
-// optimization, or, for `sign`, the compiler is not clang.
+// the boundary and the entry), the target is WebAssembly (a function has no
+// address there), for `lto`, the toolchain has no link-time optimization, or,
+// for `sign`, the compiler is not clang.
 #include <cinttypes>
 #include <cstdint>
 #include <cstdio>
@@ -106,7 +107,14 @@ int check(const Entry* entries, int count) {
     // Read back through a volatile object: a link-time optimizer that knows
     // the alignment a function asks for must not answer in place of the
     // address the function got.
-    volatile std::uintptr_t address = reinterpret_cast<std::uintptr_t>(entries[i].function);
+    volatile std::uintptr_t pointer = reinterpret_cast<std::uintptr_t>(entries[i].function);
+    std::uintptr_t address = pointer;
+#if defined(__arm__)
+    // 32-bit Arm: the lowest bit of a pointer to a function says which
+    // instruction set the function is in (1: Thumb), and is no part of the
+    // address of its first instruction, which is even in both.
+    address &= ~std::uintptr_t{1};
+#endif
     const std::uintptr_t offset = address % entries[i].alignment;
     std::printf("  %-34s ...%03" PRIxPTR "  %2" PRIuPTR " bytes past a %" PRIuPTR "-byte boundary%s\n",
                 entries[i].name, address % 4096, offset, entries[i].alignment,
@@ -123,6 +131,10 @@ const char* skip_reason(bool sign) {
   (void)sign;
   return "this compiler has no attribute that aligns a function; the entry of orient2d is "
          "where it puts it";
+#elif defined(__wasm__)
+  (void)sign;
+  return "a WebAssembly function has no address in memory: a pointer to one is an index into a "
+         "table, and where the engine puts its code is not the program's to know";
 #elif SHEWCHUK_TEST_SANITIZED
   (void)sign;
   return "a sanitizer build, which may put data of its own between the boundary and the "

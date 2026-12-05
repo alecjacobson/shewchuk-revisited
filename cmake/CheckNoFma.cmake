@@ -1,6 +1,7 @@
 # cmake -DOBJECT=<object file>[;<object file>...] -DARCH=<processor>
 #       [-DOBJDUMP=<objdump>] [-DOTOOL=<otool>] [-DDUMPBIN=<dumpbin>] [-DNM=<nm>]
-#       [-DEXPECT_FMA=ON | -DEXPECT_FMA_COUNT=<n> | -DEXPECT_FMA_CALL=ON]
+#       [-DEXPECT_FMA=ON | -DEXPECT_FMA_COUNT=<n> [-DEXPECT_MULTIPLY_COUNT=<m>]
+#        | -DEXPECT_FMA_CALL=ON]
 #       -P CheckNoFma.cmake
 #
 # Disassembles one object file and fails if it contains a fused multiply-add
@@ -20,6 +21,24 @@
 #            fmad, fmsb, fnmad, fnmsb
 #   x86-64   FMA3 and FMA4, with VEX or EVEX encoding: vfmadd132sd,
 #            vfnmsub231pd, vfmaddsub213pd, vfmaddsd, ...
+#   32-bit Arm  VFPv4: vfma, vfms, vfnma, vfnms. (vmla, vmls, vnmla and
+#            vnmls are not fused: they round the product and then the sum,
+#            which is what the source says, and are counted as
+#            multiplications.) Each of them also where it is executed under
+#            a condition, which a disassembler writes between the mnemonic
+#            and the size: vfmane.f64, vmulge.f64. In Arm state every
+#            instruction can carry one, in Thumb state those of an IT block.
+#   s390x    madbr, madb, msdbr, msdb (and the short forms maebr, ...); with
+#            the vector facility wfmadb, wfmsdb, vfmadb, vfmsdb and the
+#            negated wfnmadb, wfnmsdb, vfnmadb, vfnmsdb
+# The last two were added with the legs of the CI for those targets, read in
+# GNU objdump's syntax, and have one negative control each there: the
+# contracted 1996 file (EXPECT_FMA). No object with their vector forms alone
+# is written (tests/fma_vector.c), so EXPECT_FMA_COUNT alone is skipped for
+# them. 32-bit Arm has a second control, for the forms that the contracted
+# file need not contain: an object in which every multiplication carries a
+# condition (tests/fma_conditional.c; EXPECT_FMA_COUNT with
+# EXPECT_MULTIPLY_COUNT).
 # What is printed next to the counts is the list of the mnemonics that were
 # seen, so that a log shows which forms the disassembler's syntax has.
 #
@@ -34,6 +53,12 @@
 # fails unless it counts n (negative control for forms that a contracted
 # build of scalar code does not contain, or contains next to hundreds of
 # scalar ones: tests/fma_vector.c).
+# With -DEXPECT_MULTIPLY_COUNT=<m> next to it the object is one written to
+# contain exactly n fused multiply-add instructions and exactly m
+# multiplications that are not fused, and the script fails unless it counts
+# both (negative control for forms of both kinds that a compiler emits only
+# now and then: tests/fma_conditional.c). Where a count is not the written
+# one, the disassembly is printed.
 # With -DEXPECT_FMA_CALL=ON the object is one that does nothing but call
 # fma(), and the script fails unless it finds that call (negative control for
 # the symbol half of the check; no disassembly is needed for it).
@@ -123,8 +148,34 @@ elseif(ARCH MATCHES "^(x86_64|AMD64|amd64|x64)$")
   # FMA3 (vfmadd132sd, vfnmsub231pd, ...) and FMA4 (vfmaddsd, ...).
   set(fma_regex "[ \t]vfn?m(add|sub)(add|sub)?[0-9]*[sp][sd][ \t]")
   set(multiply_regex "[ \t]v?mul[sp]d[ \t]")
+elseif(ARCH MATCHES "^(arm|armv[0-9][a-z0-9]*)$")
+  # 32-bit Arm, VFP: "vmul.f64 d16, d17, d18", "vfma.f64 d0, d1, d2". An
+  # instruction that is executed under a condition has the condition behind
+  # its mnemonic: "vfmane.f64 d0, d1, d2", "vmulge.f64 d16, d17, d18". (No
+  # mnemonic with a condition is another mnemonic without one. "Carry set"
+  # and "carry clear" are cs and cc in GNU objdump, hs and lo in
+  # llvm-objdump; "al", always, is not printed.)
+  set(condition "(eq|ne|cs|hs|cc|lo|mi|pl|vs|vc|hi|ls|ge|lt|gt|le|al)?")
+  set(fma_regex "[ \t]vfn?m[as]${condition}\\.f(32|64)[ \t]")
+  set(multiply_regex "[ \t]vn?m(ul|la|ls)${condition}\\.f64[ \t]")
+  set(no_vector_control ON)
+elseif(ARCH STREQUAL "s390x")
+  # "mdbr %f0,%f2", "mdb %f0,0(%r1)", "wfmdb %v0,%v1,%v2"; fused:
+  # "madbr %f0,%f2,%f4", "wfmadb %v0,%v1,%v2,%v3".
+  set(fma_regex "[ \t](m[as][de]br?|[vw]fn?m[as][ds]b)[ \t]")
+  set(multiply_regex "[ \t](mdbr?|[vw]fmdb)[ \t]")
+  set(no_vector_control ON)
 else()
   message(STATUS "SKIPPED: no fused multiply-add patterns are defined for the architecture '${ARCH}'")
+  return()
+endif()
+
+if(DEFINED EXPECT_MULTIPLY_COUNT AND NOT DEFINED EXPECT_FMA_COUNT)
+  message(FATAL_ERROR "EXPECT_MULTIPLY_COUNT is given together with EXPECT_FMA_COUNT")
+endif()
+if(DEFINED EXPECT_FMA_COUNT AND NOT DEFINED EXPECT_MULTIPLY_COUNT AND no_vector_control)
+  message(STATUS "SKIPPED: no object with nothing but vector fused multiply-adds is written "
+    "for the architecture '${ARCH}' (tests/fma_vector.c)")
   return()
 endif()
 
@@ -184,10 +235,26 @@ if(DEFINED EXPECT_FMA_COUNT)
   message(STATUS "${OBJECT}")
   message(STATUS "${fused_count} fused multiply-add instructions (${fused_kinds}); "
     "the object was written to contain ${EXPECT_FMA_COUNT}")
+  set(as_written ON)
+  set(not_recognized "fused multiply-add")
   if(NOT fused_count EQUAL EXPECT_FMA_COUNT)
+    set(as_written OFF)
+  endif()
+  if(DEFINED EXPECT_MULTIPLY_COUNT)
+    message(STATUS "${multiply_count} multiplications that are not fused (${multiply_kinds}); "
+      "the object was written to contain ${EXPECT_MULTIPLY_COUNT}")
+    set(not_recognized "fused multiply-add and every multiplication")
+    if(NOT multiply_count EQUAL EXPECT_MULTIPLY_COUNT)
+      set(as_written OFF)
+    endif()
+  endif()
+  if(NOT as_written)
+    if(DEFINED EXPECT_MULTIPLY_COUNT)
+      message(STATUS "the disassembly:\n${disassembly}")
+    endif()
     message(FATAL_ERROR
-      "negative control was NOT detected: the check does not recognize every fused "
-      "multiply-add of this object in the disassembler's syntax")
+      "negative control was NOT detected: the check does not recognize every "
+      "${not_recognized} of this object in the disassembler's syntax")
   endif()
   message(STATUS "negative control detected, as expected")
   return()

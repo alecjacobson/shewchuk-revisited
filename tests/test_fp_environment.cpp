@@ -348,6 +348,13 @@ void print_cell(long wrong_count, long count) {
 // predicate no product of theirs is above 2^950 or below 2^-750, so an
 // operation of the source neither overflows nor underflows.
 void report_exception_flags(const Subjects& subjects) {
+#if !defined(FE_OVERFLOW) || !defined(FE_UNDERFLOW)
+  // WebAssembly: there are no floating-point exception flags, and <cfenv>
+  // has no name for them.
+  (void)subjects;
+  std::printf("\nexception flags of the shipped library on calls its first filter decides: this "
+              "target has no overflow and no underflow flag, nothing to report\n");
+#else
   std::printf("\nexception flags of the shipped library on calls its first filter decides "
               "(reported only)\n");
   std::printf("%-9s %-22s %8s %10s %10s\n", "predicate", "coordinates", "calls", "overflow",
@@ -381,6 +388,7 @@ void report_exception_flags(const Subjects& subjects) {
     }
   }
   std::feclearexcept(FE_ALL_EXCEPT);
+#endif
 }
 
 // ---------------------------------------------------------------------------

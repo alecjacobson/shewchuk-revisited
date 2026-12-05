@@ -8,6 +8,7 @@
 #include <limits>
 
 #include "check.h"
+#include "fp_environment_target.h"
 
 namespace {
 
@@ -86,6 +87,9 @@ int main() {
   // the control register, x86 with SSE2 arithmetic and arm64. On a target
   // of its fallback code the function never returns 0, and this check fails
   // by construction: the register of that processor has to be added first.
+  // Except on the targets that the CI builds with the fallback
+  // (fp_environment_target.h lists them): there the function must say that
+  // it cannot tell, and nothing else.
   static_assert(SHEWCHUK_FP_ROUNDING_NOT_NEAREST != 0 && SHEWCHUK_FP_SUBNORMALS_ARE_ZERO != 0 &&
                 SHEWCHUK_FP_TRAPS_ENABLED != 0 && SHEWCHUK_FP_UNKNOWN != 0);
   static_assert((SHEWCHUK_FP_ROUNDING_NOT_NEAREST | SHEWCHUK_FP_SUBNORMALS_ARE_ZERO |
@@ -96,8 +100,13 @@ int main() {
                 shewchuk::fp_subnormals_are_zero == SHEWCHUK_FP_SUBNORMALS_ARE_ZERO &&
                 shewchuk::fp_traps_enabled == SHEWCHUK_FP_TRAPS_ENABLED &&
                 shewchuk::fp_unknown == SHEWCHUK_FP_UNKNOWN);
+#if SHEWCHUK_TEST_FP_ENVIRONMENT_IS_FALLBACK
+  CHECK(shewchuk_fp_environment() == SHEWCHUK_FP_UNKNOWN);
+  CHECK(shewchuk::fp_environment() == SHEWCHUK_FP_UNKNOWN);
+#else
   CHECK(shewchuk_fp_environment() == 0);
   CHECK(shewchuk::fp_environment() == 0);
+#endif
 
   // The 1996 names, called the 1996 way: exactinit() first (a no-op here),
   // non-const points.
