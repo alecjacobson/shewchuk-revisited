@@ -2043,13 +2043,18 @@ The loops of the sign-returning functions in the same scan, on `uniform`:
   with LLVM 22 but for two places.** At one of the 16 (3,328 bytes of
   padding) the three loops of `orient3d` read 2.1% and 2.4% higher
   (branching) and 0.4% higher (summing), and at another (3,840) the two
-  branching loops of `incircle` 0.7% and 1.0%. The loops of one predicate
-  lie at different places in their pages and react at the same padding,
-  so it is not where a loop lies in its page or in its block, and the
-  library kept its place. What moves with the padding besides the loops is
-  the rest of the harness and the distance between a loop and the function
-  it calls. What it is was not found, and it was not scanned again; the
-  standard suite's loops do not show it.
+  branching loops of `incircle` 0.7% and 1.0%. A second scan of the two
+  predicates, five processes per placement, read the same: 33.00 against
+  32.12 to 32.27 and 31.36 against 30.61 to 30.68 for `orient3d` at
+  3,328, and 32.92 against 32.62 to 32.73 and 31.88 against 31.41 to
+  31.51 for `incircle` at 3,840. So it is a place and not a disturbed
+  run. The three loops of `orient3d` lie at different places in their
+  pages there (their blocks start at 2,560, 3,840 and 3,328 bytes) and at
+  different distances from the functions they call in a 4 KiB period
+  (1,488, 2,992 and 2,256 bytes), so it is neither where a loop lies in
+  its page or its block nor that distance, and the library kept its place.
+  What it is was not found (issue #132). The loops of the standard suite
+  do not show it.
 - **The branching loops read less than they did** (Apple clang, on the
   int: 23.1 where the 16 slots of the loop before read 23.45 to 23.84; on
   the double 21.7 against 22.06 to 22.36): their source changed with their
