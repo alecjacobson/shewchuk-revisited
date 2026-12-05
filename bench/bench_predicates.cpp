@@ -138,8 +138,10 @@ void usage() {
       "  --stack-offset N   where the stack pointer of every timed call stands: N bytes above\n"
       "                     a multiple of 16384 (a multiple of 16; default 0). The path, the\n"
       "                     arguments and the environment of the process do not move it\n"
-      "  --input-offset N   where the first case of every chunk lies: N bytes behind a\n"
-      "                     multiple of 16384 (a multiple of 8; default 0)\n"
+      "  --input-offset N   where the inputs of a timed loop start: the first case of a\n"
+      "                     chunk lies N bytes behind a multiple of 16384 (a multiple of 8;\n"
+      "                     default 0). The Delaunay streams produce their chunks several\n"
+      "                     at a time: there it is the first chunk of each batch\n"
       "  --wall-clock       do not use hardware counters (tests the fallback)\n"
       "  --min-pcore-share F  a chunk counts as a performance-core chunk if at least this\n"
       "                     share of its cycles ran there (default 0.999; 0 keeps all)\n"
@@ -573,6 +575,10 @@ bool measure_stream(const Settings& settings, const CounterInfo& counters,
     }
     for (long g = 0; g < group; g++) {
       const double* const cases = buffer + static_cast<std::size_t>(g) * spacing;
+      // Where the inputs of this batch start, as the timed loop gets them
+      // (placement.h). In front of the warm-up slice: nothing stands between
+      // the slice and the timed chunk.
+      if (g == 0) note_inputs(cases);
       run(cases + needed, table(g, chunk_calls), g == 0 ? batch_warm_calls : slice_calls, &untimed,
           &untimed_checksum);
       Chunk chunk;
@@ -928,10 +934,14 @@ void write_json(std::FILE* out, const Settings& settings, const CounterInfo& cou
   // Where the harness put its own loops, the stack of the timed calls and the
   // inputs (placement.h). "stack_placed" is false if a timed loop found its
   // stack somewhere else than at the offset (a compiler whose alloca() the
-  // loop could not allow for), and null if no timed loop ran.
+  // loop could not allow for), and null if nothing that places a stack ran.
+  // "input_placed" is what the loops were handed, not what was asked for:
+  // false if the inputs of a timed loop started somewhere else than at the
+  // offset, null if no timed loop got inputs (whole triangulations have
+  // none); "input_at" is where they started the last time.
   std::fprintf(out,
                "    \"placement\": {\"period\": %zu, \"timed_loops\": \"%s\", \"stack_offset\": %zu, "
-               "\"stack_placed\": %s, \"input_offset\": %zu},\n",
+               "\"stack_placed\": %s, \"input_offset\": %zu, \"input_placed\": %s, \"input_at\": ",
                PLACEMENT_PERIOD,
                SHEWCHUK_BENCH_LOOPS_PLACED ? "each at a fixed place in a block of 256 bytes"
                                            : "where the compiler put them",
@@ -939,7 +949,15 @@ void write_json(std::FILE* out, const Settings& settings, const CounterInfo& cou
                g_placement.stack_placements == 0 ? "null"
                : g_placement.stack_misses == 0  ? "true"
                                                 : "false",
-               g_placement.input_offset);
+               g_placement.input_offset,
+               g_placement.input_placements == 0 ? "null"
+               : g_placement.input_misses == 0  ? "true"
+                                                : "false");
+  if (g_placement.input_placements == 0) {
+    std::fprintf(out, "null},\n");
+  } else {
+    std::fprintf(out, "%zu},\n", g_placement.input_at);
+  }
   std::fprintf(out, "    \"counters\": \"%s\",\n", counters.backend.c_str());
   std::fprintf(out, "    \"counters_fallback_reason\": \"%s\",\n",
                json_escape(counters.fallback_reason).c_str());

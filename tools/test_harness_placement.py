@@ -31,15 +31,19 @@ import stack_scan
 TOOLS = os.path.dirname(os.path.abspath(__file__))
 
 # A stand-in for bench_predicates. It appends how it was started to a log (its
-# arguments, the length of the scan's environment variable, its own path) and
-# writes a result of two rows: one whose cycles per call depend on the stack
-# offset, one that does not. With PLACED it says where it put its stack.
+# arguments, the scan's environment variable, its own path) and writes a
+# result of two rows: one whose cycles per call depend on the stack offset,
+# one that does not. With PLACED it says where it put its stack; with
+# UNPLACED_FROM it says that it did not place it from that process on,
+# counted over everything the log has.
 FAKE_BENCH = '''#!{python}
 import json, os, sys
 arguments = sys.argv[1:]
 with open({log!r}, "a") as log:
     log.write(json.dumps({{"arguments": arguments, "program": sys.argv[0],
                           "environment": os.environ.get("SHEWCHUK_BENCH_STACK_SCAN")}}) + "\\n")
+with open({log!r}) as log:
+    started = sum(1 for line in log)
 def option(name, default):
     return int(arguments[arguments.index(name) + 1]) if name in arguments else default
 stack, inputs = option("--stack-offset", 32), option("--input-offset", 0)
@@ -47,8 +51,11 @@ context = {{"primary_metric": "cycles", "counters_fallback_reason": "", "cpu": "
            "hardware_model": "made up", "os": "made up", "c_compiler": "made up",
            "cxx_compiler": "made up", "c_flags": "", "strict_fp_flags": ""}}
 if {placed!r}:
+    stack_placed = {stack_placed!r}
+    if {unplaced_from!r} is not None and started >= {unplaced_from!r}:
+        stack_placed = False
     context["placement"] = {{"period": 16384, "timed_loops": "placed", "stack_offset": stack,
-                            "stack_placed": {stack_placed!r}, "input_offset": inputs}}
+                            "stack_placed": stack_placed, "input_offset": inputs}}
 chunks = 8
 def row(workload, cycles):
     return {{"predicate": "insphere", "workload": workload, "calls": chunks * 100, "chunks": chunks,
@@ -70,11 +77,11 @@ class WithFakeBench(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.log = os.path.join(self.directory.name, "started.log")
 
-    def fake(self, name="bench_predicates", placed=True, stack_placed=True):
+    def fake(self, name="bench_predicates", placed=True, stack_placed=True, unplaced_from=None):
         path = os.path.join(self.directory.name, name)
         with open(path, "w") as file:
             file.write(FAKE_BENCH.format(python=sys.executable, log=self.log, placed=placed,
-                                         stack_placed=stack_placed))
+                                         stack_placed=stack_placed, unplaced_from=unplaced_from))
         os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
         return path
 
@@ -104,10 +111,12 @@ class Scan(WithFakeBench):
         for process in started:
             changed = [("--stack-offset" in process["arguments"]),
                        ("--input-offset" in process["arguments"]),
-                       process["environment"] is not None,
+                       process["environment"] != "",
                        process["arguments"][-3] != "0"]  # the seed, in front of --out FILE
             self.assertLessEqual(sum(changed), 1, process)
-        self.assertEqual(started[0]["environment"], None)
+        # The variable is there in every process, empty by default: `environment +5` is
+        # five characters more than the default row has, not five and the variable's name.
+        self.assertEqual(started[0]["environment"], "")
         self.assertEqual(started[5]["environment"], "x" * 5)
         self.assertEqual(started[6]["arguments"][-4:-2], ["--seed", "0000"])
         self.assertEqual(started[2]["arguments"][started[2]["arguments"].index("--stack-offset") + 1],
@@ -203,11 +212,28 @@ class Notes(WithFakeBench):
         missed = {"placement": dict(self.PLACED["placement"], stack_placed=False)}
         self.assertFalse(compare_revs.places_its_stack(missed))
         self.assertTrue(compare_revs.places_its_stack(self.PLACED))
-        # No timed loop ran (null): nothing to say.
+        # Nothing placed a stack (null): what a loop, or the triangulator of
+        # --end-to-end, says that lost the statement. Not placed either.
         none = {"placement": dict(self.PLACED["placement"], stack_placed=None)}
-        self.assertTrue(compare_revs.places_its_stack(none))
+        self.assertFalse(compare_revs.places_its_stack(none))
+        self.assertIn("B does not place", compare_revs.placement_notes(self.PLACED, none,
+                                                                      [40, 40])[0])
         self.assertIn("B does not place", compare_revs.placement_notes(self.PLACED, missed,
                                                                       [40, 48])[0])
+
+    def test_every_process_of_a_side_counts_not_the_first(self):
+        missed = {"placement": dict(self.PLACED["placement"], stack_placed=False)}
+        context, unplaced = compare_revs.side_context([self.PLACED, self.PLACED, missed, missed])
+        self.assertIs(context, missed)
+        self.assertEqual(unplaced, 2)
+        context, unplaced = compare_revs.side_context([self.PLACED, self.PLACED])
+        self.assertIs(context, self.PLACED)
+        self.assertEqual(unplaced, 0)
+        notes = compare_revs.placement_notes(self.PLACED, missed, [40, 40],
+                                             {"A": (0, 4), "B": (2, 4)})
+        self.assertIn("Note: B (in 2 of its 4 processes) does not place the stack", notes[0])
+        notes = compare_revs.placement_notes(missed, missed, [40, 48], {"A": (4, 4), "B": (1, 4)})
+        self.assertIn("and A and B (in 1 of its 4 processes) do not place", notes[0])
 
     def test_offsets_that_differ_are_named(self):
         other = {"placement": dict(self.PLACED["placement"], stack_offset=48, input_offset=8)}
@@ -233,6 +259,17 @@ class Notes(WithFakeBench):
         table = self.compare(placed, old)
         self.assertIn("and B does not place the stack of the timed calls", table)
         self.assertGreater(table.index("Note:"), table.index("Verdict:"))
+
+    @unittest.skipIf(os.name == "nt", "the made-up benchmark is a script with a #! line")
+    def test_a_later_process_that_did_not_place_its_stack_is_noticed(self):
+        # The processes of a comparison of 6 rounds start in the order A B B A A B B A A B
+        # B A. The second program places its stack in its first two (the 2nd and the 3rd
+        # of all) and not from the 6th of all on: in 4 of its 6.
+        placed = self.fake("bench_predicates")
+        later = self.fake("bench_predicates.later", unplaced_from=6)
+        table = self.compare(placed, later)
+        self.assertIn("B (in 4 of its 6 processes) does not place the stack of the timed calls",
+                      table)
 
 
 class Smoke(unittest.TestCase):
@@ -272,6 +309,38 @@ class Smoke(unittest.TestCase):
         self.assertEqual((placement["stack_offset"], placement["input_offset"]), (4144, 64))
         if not self.sanitizer:
             self.assertIs(placement["stack_placed"], True)
+
+    def test_the_inputs_lie_where_the_result_says(self):
+        # What the timed loops were handed, which the harness reads off the address it
+        # passes to them: a harness that asks its buffer for another offset than the
+        # option's reports the option and, here, where the inputs lay instead.
+        for offset in (0, 64, 4104, 16376):
+            arguments = ["--input-offset", str(offset)] if offset else []
+            placement = self.bench(*arguments)["placement"]
+            self.assertEqual(placement["input_offset"], offset)
+            self.assertEqual(placement["input_at"], offset)
+            self.assertIs(placement["input_placed"], True)
+        for arguments in (["--latency"], ["--use", "branch"]):
+            placement = self.bench(*arguments, "--input-offset", "1000")["placement"]
+            self.assertEqual((placement["input_at"], placement["input_placed"]), (1000, True),
+                             arguments)
+
+    def test_a_whole_triangulation_places_its_stack_too(self):
+        # --impl recorded times whole triangulations and no loop: the one stack that is
+        # placed is the triangulator's.
+        out = os.path.join(self.work, "end_to_end.json")
+        process = subprocess.run([self.binary, "--suite", "delaunay", "--end-to-end", "--smoke",
+                                  "--impl", "recorded", "--stack-offset", "48", "--out", out],
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+        with open(out) as file:
+            placement = json.load(file)["context"]["placement"]
+        self.assertEqual(placement["stack_offset"], 48)
+        if not self.sanitizer:
+            self.assertIs(placement["stack_placed"], True)
+        # No timed loop got inputs.
+        self.assertIs(placement["input_placed"], None)
+        self.assertIs(placement["input_at"], None)
 
     def test_the_other_loops_place_their_stack_too(self):
         for arguments in (["--latency"], ["--use", "branch"]):

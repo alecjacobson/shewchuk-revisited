@@ -202,17 +202,32 @@ def places_its_stack(context):
     """Whether the harness of a result put the stack of its timed calls at a fixed offset.
 
     A harness that does says so in the context of every result ("placement";
-    bench/placement.h). One of a revision before that says nothing, and one
-    whose loops found their stack elsewhere than at the offset says
-    "stack_placed": false.
+    bench/placement.h): "stack_placed": true. One of a revision before that
+    says nothing; one whose loops found their stack elsewhere than at the
+    offset says false; and one in which nothing placed a stack says null (a
+    loop, or the triangulator of --end-to-end, that lost the statement). Only
+    true counts.
     """
     placement = context.get("placement")
-    return bool(placement) and placement.get("stack_placed") is not False
+    return bool(placement) and placement.get("stack_placed") is True
 
 
-def placement_notes(context_a, context_b, path_lengths):
+def side_context(contexts):
+    """(the context the notes are made from, how many processes did not place their stack)
+    for the processes of one side: every process of a comparison counts, not the first. The
+    context is that of the first process that did not place its stack, or of the first
+    process if all did."""
+    unplaced = [context for context in contexts if not places_its_stack(context)]
+    return (unplaced[0] if unplaced else contexts[0]), len(unplaced)
+
+
+def placement_notes(context_a, context_b, path_lengths, unplaced_processes=None):
     """What the tool says under its verdict about where the two sides had their stack and
     their inputs: nothing if both placed them, and at the same offsets.
+
+    `unplaced_processes`, if given, is {side: (processes that did not place
+    their stack, processes)}: a side of which only some did is named with
+    the count.
 
     The path a program is started under stands on the stack of its process,
     with its arguments and its environment, so their lengths decide where
@@ -224,8 +239,13 @@ def placement_notes(context_a, context_b, path_lengths):
     notes = []
     unplaced = [side for side, context in (("A", context_a), ("B", context_b))
                 if not places_its_stack(context)]
+
+    def named(side):
+        missed, processes = (unplaced_processes or {}).get(side, (0, 0))
+        return side if missed == processes else f"{side} (in {missed} of its {processes} processes)"
+
     if unplaced and path_lengths[0] != path_lengths[1]:
-        who = " and ".join(unplaced)
+        who = " and ".join(named(side) for side in unplaced)
         notes.append(
             f"Note: A and B were started under paths of different lengths ({path_lengths[0]} and "
             f"{path_lengths[1]} characters), and {who} "
@@ -238,8 +258,8 @@ def placement_notes(context_a, context_b, path_lengths):
             "paths of one length and compare again.")
     elif len(unplaced) == 1:
         notes.append(
-            f"Note: {unplaced[0]} does not place the stack of the timed calls and the other side "
-            "does. Rows of the slow stages depend on where that stack lies by about 1%, and for "
+            f"Note: {named(unplaced[0])} does not place the stack of the timed calls and the other "
+            "side does. Rows of the slow stages depend on where that stack lies by about 1%, and for "
             f"{unplaced[0]} that is decided by the path, the arguments and the environment of "
             "the process (docs/benchmarking.md, \"The harness's own placement\").")
     placements = [context.get("placement") for context in (context_a, context_b)]
@@ -384,7 +404,11 @@ def main():
     if metric != "cycles":
         print("\nThis comparison used wall-clock time. It is not evidence for or against a change.")
     path_lengths = [len(binary_a), len(binary_b)]
-    for note in placement_notes(context_a, context_b, path_lengths):
+    # Where the stack and the inputs were, as every process of each side says it.
+    placed = {side: side_context([results[side]["context"] for results in rounds])
+              for side in "AB"}
+    unplaced_processes = {side: (missed, len(rounds)) for side, (_, missed) in placed.items()}
+    for note in placement_notes(placed["A"][0], placed["B"][0], path_lengths, unplaced_processes):
         print("\n" + note)
 
     if options.json:
@@ -393,7 +417,9 @@ def main():
                        "b": {"label": label_b, "implementation": options.impl_b, "context": context_b},
                        "rounds": options.rounds, "metric": metric, "use": options.use,
                        "mode": mode, "program_path_lengths": path_lengths,
-                       "placement": [context_a.get("placement"), context_b.get("placement")],
+                       "placement": [placed["A"][0].get("placement"),
+                                     placed["B"][0].get("placement")],
+                       "processes_without_placed_stack": [placed["A"][1], placed["B"][1]],
                        "verdict": overall, "rows": rows,
                        "rule": {"faster_ratio": FASTER_RATIO, "faster_upper": FASTER_UPPER,
                                 "regression_upper": REGRESSION_UPPER, "confidence": CONFIDENCE},

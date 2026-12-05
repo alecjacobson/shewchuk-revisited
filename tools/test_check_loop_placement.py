@@ -71,6 +71,17 @@ def placed(loop, prologue=5, slot=0, boundary_offset=256, in_front=()):
 SUMMING = ["add\tx1, x20, #0x10", "add\tx2, x20, #0x20", "mov\tx0, x20", "blr\tx21",
            "fcmp\td0, #0.0", "cset\tw8, mi", "cinc\tx9, x22, gt", "sub\tx22, x9, x8",
            "add\tx20, x20, #0x30", "subs\tx19, x19, #0x1", ("b.ne", 0)]
+# The same loop as GCC 16 writes it. With the pointer held behind the call
+# (SHEWCHUK_BENCH_BEHIND_THE_CALL): 12 instructions, eight of them behind the call.
+SUMMING_GCC = ["add\tx1, x19, #0x10", "mov\tx0, x19", "add\tx2, x19, #0x20", "blr\tx22",
+               "fcmpe\td0, #0.0", "cset\tw1, gt", "cset\tw0, mi", "sub\tw1, w1, w0",
+               "add\tx21, x21, w1, sxtw", "subs\tx20, x20, #0x1", "add\tx19, x19, #0x30",
+               ("b.ne", 0)]
+# Without it GCC advances the pointer in front of the call: seven behind the call.
+SUMMING_GCC_AHEAD = ["add\tx1, x19, #0x10", "mov\tx0, x19", "add\tx2, x19, #0x20",
+                     "add\tx19, x19, #0x30", "blr\tx22", "fcmpe\td0, #0.0", "cset\tw1, gt",
+                     "cset\tw0, mi", "sub\tw1, w1, w0", "add\tx21, x21, w1, sxtw",
+                     "subs\tx20, x20, #0x1", ("b.ne", 0)]
 # The branching loop as clang writes it: the block that is executed first is the fourth of
 # its five, and the function branches to it.
 BRANCHING = ["mov\tx8, x23", "add\tx23, x23, #0x1", "mov\tx9, x25",       # a positive result
@@ -89,11 +100,12 @@ def loop_of(length, call=3):
 
 
 def verdict(program, entry=0x100012000, name="throughput_orient2d", structure_only=False,
-            dialect="llvm"):
+            dialect="llvm", behind_the_call=None):
     """(whether the function passes, what the script printed for it)."""
     printed = []
     instructions = reading.parse_disassembly(render(entry, program, dialect))
-    passed = check.check_function(name, instructions, printed.append, structure_only)
+    passed = check.check_function(name, instructions, printed.append, structure_only,
+                                  behind_the_call)
     return passed, "\n".join(printed)
 
 
@@ -227,6 +239,41 @@ class Verdicts(unittest.TestCase):
         # ... and still refuses what a 4 KiB boundary can cut.
         self.assertFalse(verdict(placed(loop_of(66)), structure_only=True)[0])
 
+    def test_the_instructions_behind_the_call_are_counted(self):
+        # Listed for the summing loop of the standard suite, whatever is asked for.
+        passed, text = verdict(placed(SUMMING_GCC))
+        self.assertTrue(passed, text)
+        self.assertIn("its call at +3, back at +11, 8 behind the call", text)
+        passed, text = verdict(placed(SUMMING_GCC_AHEAD))
+        self.assertTrue(passed, text)
+        self.assertIn("its call at +4, back at +11, 7 behind the call", text)
+        # Judged with --behind-the-call: eight pass, seven do not.
+        self.assertTrue(verdict(placed(SUMMING_GCC), behind_the_call=8)[0])
+        passed, text = verdict(placed(SUMMING_GCC_AHEAD), behind_the_call=8)
+        self.assertFalse(passed)
+        self.assertIn("the loop has 7 instructions behind its call, fewer than 8", text)
+        self.assertIn("<-- REFUSED", text)
+        # The clangs' loop has seven: refused if it were asked of them, which it is not.
+        self.assertFalse(verdict(placed(SUMMING), behind_the_call=8)[0])
+        self.assertTrue(verdict(placed(SUMMING), behind_the_call=7)[0])
+        # Both dialects.
+        self.assertFalse(verdict(placed(SUMMING_GCC_AHEAD), behind_the_call=8, dialect="gnu")[0])
+        self.assertTrue(verdict(placed(SUMMING_GCC), behind_the_call=8, dialect="gnu")[0])
+
+    def test_the_count_is_for_the_loop_of_the_standard_suite_alone(self):
+        # The summing loop of the sign-returning functions is shorter, and nothing was
+        # measured about its length.
+        for name in ("sign_sum_orient2d", "latency_orient2d", "value_branch_orient2d"):
+            passed, text = verdict(placed(SUMMING_GCC_AHEAD), name=name, behind_the_call=8)
+            self.assertTrue(passed, text)
+            self.assertNotIn("behind the call", text)
+
+    def test_structure_only_lists_the_count_and_passes(self):
+        passed, text = verdict(placed(SUMMING_GCC_AHEAD), behind_the_call=8, structure_only=True)
+        self.assertTrue(passed, text)
+        self.assertIn("the loop has 7 instructions behind its call, fewer than 8", text)
+        self.assertIn("NOT JUDGED (--structure-only)", text)
+
     def test_a_loop_that_leaves_its_block_is_refused(self):
         passed, text = verdict(placed(loop_of(12), slot=60))
         self.assertFalse(passed)
@@ -350,6 +397,21 @@ class Programs(unittest.TestCase):
         self.assertEqual(status, 1, text)
         # ... and neither is a program that has fewer loops than the harness.
         self.assertEqual(self.command_line(NAMES[:3], loop_of(17), ["--must-fail"])[0], 1)
+
+    def test_the_command_line_judges_the_instructions_behind_the_call(self):
+        status, text = self.command_line(NAMES, SUMMING_GCC, ["--behind-the-call", "8"])
+        self.assertEqual(status, 0, text)
+        self.assertIn("the summing loops of the standard suite have at least 8 instructions "
+                      "behind their call", text)
+        status, text = self.command_line(NAMES, SUMMING_GCC_AHEAD, ["--behind-the-call", "8"])
+        self.assertEqual(status, 1, text)
+        # The four loops of the standard suite, and no other.
+        self.assertEqual(text.count("<-- REFUSED"), 4)
+        self.assertEqual(self.command_line(NAMES, SUMMING_GCC_AHEAD, [])[0], 0)
+        status, text = self.command_line(NAMES, SUMMING_GCC_AHEAD,
+                                         ["--behind-the-call", "8", "--structure-only"])
+        self.assertEqual(status, 0, text)
+        self.assertNotIn("have at least 8 instructions", text)
 
     def test_a_program_that_cannot_be_read_is_status_2(self):
         def run(command):

@@ -56,7 +56,8 @@ struct Placement {
   // every timed call. A multiple of 16, below PLACEMENT_PERIOD.
   std::size_t stack_offset = 0;
   // Bytes from a multiple of PLACEMENT_PERIOD up to the first case of a
-  // chunk. A multiple of 8, below PLACEMENT_PERIOD.
+  // chunk (of the first chunk of a batch, where chunks are produced several
+  // at a time). A multiple of 8, below PLACEMENT_PERIOD.
   std::size_t input_offset = 0;
   // Written by SHEWCHUK_BENCH_PLACE_STACK(): how often a stack was placed,
   // how often the stack pointer did not end up at stack_offset (a compiler
@@ -64,8 +65,25 @@ struct Placement {
   // changes), and where it stood the last time, modulo PLACEMENT_PERIOD.
   long stack_placements = 0, stack_misses = 0;
   std::size_t stack_at = 0;
+  // Written by note_inputs(): how often inputs were handed to a timed loop,
+  // how often their first case did not lie at input_offset, and where it lay
+  // the last time, modulo PLACEMENT_PERIOD.
+  long input_placements = 0, input_misses = 0;
+  std::size_t input_at = 0;
 };
 inline Placement g_placement;
+
+// Notes where the inputs that a timed loop is about to read start: `first`
+// is the first case of a chunk, or of the first chunk of a batch where
+// chunks are produced several at a time (the chunks of a batch lie one
+// behind the other). The harness calls it with the address it hands to the
+// loop, not with what it asked the buffer for, so that its results say
+// where the inputs lay and not where they were meant to.
+inline void note_inputs(const void* first) {
+  g_placement.input_at = reinterpret_cast<std::uintptr_t>(first) % PLACEMENT_PERIOD;
+  g_placement.input_placements++;
+  if (g_placement.input_at != g_placement.input_offset) g_placement.input_misses++;
+}
 
 // --- 1. The timed loops -----------------------------------------------------
 
@@ -108,6 +126,33 @@ inline Placement g_placement;
 #else
 #define SHEWCHUK_BENCH_LOOPS_PLACED 0
 #define SHEWCHUK_BENCH_LOOP_HEAD(SLOT, ...) (void)0
+#endif
+
+// In the summing loop of the standard suite, behind the call and in front of
+// the statement that advances the pointer to the inputs: the pointer passes
+// through this statement, so the compiler cannot advance it in front of the
+// call. No instruction is emitted.
+//
+// What it is for is the number of instructions between the return of the
+// call and the branch that closes the loop. GCC 16 advances the pointer in
+// front of the call if nothing stops it (the pointer lives in a register
+// that the callee saves, so the addition can stand on either side), and its
+// loop then has seven instructions behind the call. With seven, rows of
+// orient2d whose calls reach the slow stages (stage_C, degenerate_lattice,
+// mix_grid) read one of two values, about 1% apart, differently from process
+// to process; with eight or nine they read one, and the rows of the first
+// test a tenth of a cycle more (4.21 for 4.11). Measured on the Apple M4
+// with six loops around GCC's library: it is the number that decides, not
+// where the pointer is advanced (docs/benchmarking.md, "The harness's own
+// placement"). With the statement GCC's loop has eight. The two clangs
+// advance the pointer behind the call by themselves and emit the same
+// instructions with and without the statement: their loop has seven, and
+// their rows have the two values (issue #132).
+// tools/check_loop_placement.py counts the instructions in the built harness.
+#if defined(__GNUC__) || defined(__clang__)
+#define SHEWCHUK_BENCH_BEHIND_THE_CALL(pointer) __asm__ volatile("" : "+r"(pointer))
+#else
+#define SHEWCHUK_BENCH_BEHIND_THE_CALL(pointer) (void)0
 #endif
 
 // --- 2. The stack -----------------------------------------------------------

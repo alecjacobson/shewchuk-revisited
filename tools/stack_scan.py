@@ -9,7 +9,7 @@
 What a call of a slow stage costs depends on where the stack of the call
 lies (docs/benchmarking.md, "The harness's own placement"). The harness puts
 the stack pointer of every timed call at a fixed offset from a multiple of
-16384 bytes, and the first case of every chunk of inputs at another, so that
+16384 bytes, and the first case of the inputs of a timed loop at another, so that
 the path of the program, its arguments and its environment, which all stand
 on the stack of the process, cannot move a row. This tool measures both
 halves of that: what a row costs at other offsets, and that it costs the
@@ -20,8 +20,11 @@ bench_predicates in fresh processes and changes one thing at a time:
                           stack pointer of the timed calls stands (multiples
                           of 16 below 16384)
     --input-offset LIST   the option --input-offset: where the first case of a
-                          chunk lies (multiples of 8 below 16384)
-    --environment LIST    an environment variable of N characters more
+                          chunk lies (multiples of 8 below 16384; of the first
+                          chunk of a batch, for the Delaunay streams)
+    --environment LIST    an environment variable N characters longer (the
+                          variable is there, empty, in every other process of
+                          the scan, the default row included)
     --path LIST           a copy of the program at a path N characters longer
                           (in the work directory; the copies are deleted)
     --arguments LIST      arguments N characters longer: the seed is written
@@ -29,8 +32,9 @@ bench_predicates in fresh processes and changes one thing at a time:
 
 A LIST is numbers and ranges START:STOP:STEP (STOP excluded), separated by
 commas. Every other thing stays what it is by default: the offsets the
-program has by itself, the environment of this process, the program where
-it is. The first row of the table is that default. A program of a revision
+program has by itself, the environment of this process with the scan's
+variable empty, the program where it is. The first row of the table is that
+default. A program of a revision
 before the options existed takes --environment, --path and --arguments, and
 that is how its rows are shown to move.
 
@@ -108,13 +112,15 @@ def process_of(binary, copies, options, axis, value):
     if options.use != "sum":
         arguments += ["--use", options.use]
     seed = str(options.seed)
+    # The variable is there, empty, in every process of a scan, the default
+    # included: `environment +N` is then N characters more than the default
+    # row has, not N and the name of the variable and its `=`.
     environment = dict(os.environ)
-    environment.pop(ENVIRONMENT_VARIABLE, None)
+    environment[ENVIRONMENT_VARIABLE] = ""
     program = binary
     if axis in PLACEMENT_AXES:
         arguments += ["--" + axis.replace("_", "-"), str(value)]
     elif axis == "environment":
-        # The variable and its `=` are there for every length but the default.
         environment[ENVIRONMENT_VARIABLE] = "x" * value
     elif axis == "path":
         program = copies[value]

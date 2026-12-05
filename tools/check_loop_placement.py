@@ -4,7 +4,7 @@
 cycle.
 
     tools/check_loop_placement.py --nm NM --objdump OBJDUMP [--loops N] [--structure-only]
-        [--run] [--must-fail] PROGRAM
+        [--behind-the-call N] [--run] [--must-fail] PROGRAM
 
 On the Apple M4 the timed loop of bench/kernel.cpp obeys the placement rule
 of the code it calls (docs/benchmarking.md, "Link placement" and "The
@@ -35,14 +35,23 @@ value_branch_ of the four predicates: 20 functions):
      or in front of itself) is the first instruction of a 64-byte line, that
      is, lies 64 bytes behind the boundary;
   5. none of them is the last instruction of the block, which is the last
-     instruction in front of a 4 KiB boundary in one link of 16.
+     instruction in front of a 4 KiB boundary in one link of 16;
+  6. with --behind-the-call N, the summing loop of the standard suite
+     (throughput_) has at least N instructions behind its call, the branch
+     that closes it included. With GCC 16 on the M4 a loop with seven read
+     two values per process on rows of orient2d that reach the slow stages
+     (stage_C 27.5 or 27.8 cycles), and a loop with eight or nine one; the
+     source keeps GCC's loop at eight (SHEWCHUK_BENCH_BEHIND_THE_CALL of
+     bench/placement.h), and the build gives N = 8 for GCC. The number is
+     listed for every such loop. It is not judged for the clangs, whose loop
+     has seven and whose rows have the two values.
 
 Points 4 and 5 are what was measured on the M4 for the loop around the first
 test of orient2d; for the other loops they are a precaution (the summing
 loops of the sign-returning functions showed neither effect, and a boundary
-through them costs a whole cycle). --structure-only lists what fails them
-and does not fail the check: for processors on which nothing of this was
-measured.
+through them costs a whole cycle). --structure-only lists what fails points
+4 to 6 and does not fail the check: for processors on which nothing of this
+was measured.
 
 The addresses are those of one link, and the alignment of the block is read
 from that link too: a loop whose source lost its place has no such branch
@@ -51,7 +60,9 @@ fails it in every link that leaves the boundary off a multiple of 256.
 
 --loops N         the program must contain N functions with a timed loop
                   (default 20): fewer would be checked than are meant to be
---structure-only  points 4 and 5 are listed, not judged
+--structure-only  points 4 to 6 are listed, not judged
+--behind-the-call N  point 6: the least number of instructions behind the call
+                  of a summing loop of the standard suite
 --run             run the program first; it must exit with status 0
 --must-fail       for a negative control, a build whose loops are where the
                   compiler puts them (SHEWCHUK_BENCH_UNPLACED_LOOPS): succeed
@@ -73,6 +84,8 @@ LOOPS = 20
 # The functions that hold a timed loop, as their mangled names have them.
 TIMED = re.compile(r"\d+((?:throughput|latency|sign_sum|sign_branch|value_branch)_"
                    r"(?:orient2d|orient3d|incircle|insphere))E")
+# The summing loops of the standard suite: point 6 is about them.
+STANDARD = re.compile(r"throughput_")
 # A timed loop calls its predicate through a pointer.
 CALL = re.compile(r"blr\w*$")
 CONDITIONAL = re.compile(r"(b\.\w+|cbz|cbnz|tbz|tbnz)$")
@@ -171,9 +184,12 @@ def loop_behind(boundary, instructions):
     return set()
 
 
-def check_function(name, instructions, out, structure_only=False):
+def check_function(name, instructions, out, structure_only=False, behind_the_call=None):
     """Whether the loop of one function lies as the script's text says. Prints one line for
-    the function, and one for every reason it is refused and every thing it only lists."""
+    the function, and one for every reason it is refused and every thing it only lists.
+
+    `behind_the_call` is the N of point 6, or None if the point is not judged.
+    """
     reasons, notes = [], []
     found = markers(instructions)
     if len(found) != 1:
@@ -225,9 +241,23 @@ def check_function(name, instructions, out, structure_only=False):
             notes.append(problem + ". NOT JUDGED (--structure-only)")
         elif problem:
             reasons.append(problem)
+    # Point 6: how many instructions the loop has behind its call.
+    behind = ""
+    if STANDARD.match(name) and len(calls) == 1:
+        count = sum(1 for address in loop if address > calls[0])
+        behind = f", {count} behind the call"
+        if behind_the_call is not None and count < behind_the_call:
+            problem = (f"the loop has {count} instructions behind its call, fewer than "
+                       f"{behind_the_call}: with seven, rows of the slow stages read two values "
+                       "per process (SHEWCHUK_BENCH_BEHIND_THE_CALL of bench/placement.h keeps "
+                       "the pointer's addition behind the call)")
+            if structure_only:
+                notes.append(problem + ". NOT JUDGED (--structure-only)")
+            else:
+                reasons.append(problem)
     out(f"  {name:24s} ...{boundary % 4096:03x}  the loop at {slot(first)} to {slot(last)} of "
         f"its block, its call at {', '.join(slot(call) for call in calls) or '-'}, back at "
-        f"{', '.join(slot(address) for address in back) or '-'}"
+        f"{', '.join(slot(address) for address in back) or '-'}{behind}"
         + ("" if not reasons else "  <-- REFUSED"))
     for reason in reasons:
         out(f"      {reason}")
@@ -236,7 +266,8 @@ def check_function(name, instructions, out, structure_only=False):
     return not reasons
 
 
-def check(functions, disassemble, loops=LOOPS, out=print, structure_only=False):
+def check(functions, disassemble, loops=LOOPS, out=print, structure_only=False,
+          behind_the_call=None):
     """(whether every function with a timed loop passed, {name: whether it passed}).
 
     `disassemble(start, end)` returns the disassembly of that range (`end`
@@ -245,7 +276,7 @@ def check(functions, disassemble, loops=LOOPS, out=print, structure_only=False):
     verdicts = {}
     for address, end, name in timed_functions(functions):
         instructions = reading.parse_disassembly(disassemble(address, end))
-        verdicts[name] = check_function(name, instructions, out, structure_only)
+        verdicts[name] = check_function(name, instructions, out, structure_only, behind_the_call)
     passed = all(verdicts.values())
     if len(verdicts) < loops:
         out(f"FAILED: the program has {len(verdicts)} functions with a timed loop, expected "
@@ -262,6 +293,7 @@ def main(argv=None):
     parser.add_argument("--objdump", required=True)
     parser.add_argument("--loops", type=int, default=LOOPS)
     parser.add_argument("--structure-only", action="store_true")
+    parser.add_argument("--behind-the-call", type=int)
     parser.add_argument("--run", action="store_true")
     parser.add_argument("--must-fail", action="store_true")
     options = parser.parse_args(argv)
@@ -277,7 +309,8 @@ def main(argv=None):
         functions = reading.parse_functions(reading.run([options.nm, "-n", options.program]))
         print(f"the timed loops of {options.program}:")
         passed, verdicts = check(functions, disassemble, options.loops,
-                                 structure_only=options.structure_only)
+                                 structure_only=options.structure_only,
+                                 behind_the_call=options.behind_the_call)
     except reading.CheckError as error:
         print(f"ERROR: {error}", file=sys.stderr)
         return 2
@@ -296,6 +329,9 @@ def main(argv=None):
     judged = ("a 4 KiB boundary cannot cut it" if options.structure_only else
               "a 4 KiB boundary cannot cut it, and no branch that goes back in it is the first "
               "instruction of a 64-byte line or the last one of the block")
+    if options.behind_the_call is not None and not options.structure_only:
+        judged += (f"; the summing loops of the standard suite have at least "
+                   f"{options.behind_the_call} instructions behind their call")
     print(f"OK: each of the {len(verdicts)} timed loops lies in a block of {ALIGNMENT} bytes "
           f"of its own: {judged}")
     return 0
