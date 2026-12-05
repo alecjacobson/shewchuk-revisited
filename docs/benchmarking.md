@@ -2150,7 +2150,8 @@ padding that puts the library where A has it (load average 2.8 to 3.8):
   and that is the loop too, by exclusion: the harness before reads 62.8 to
   63.6 in 63 processes with environments of 21 lengths, and the harness now
   58.5 to 59.0 with the stack pointer at each of the 256 places of the
-  first 4 KiB and 58.7 to 59.3 with the inputs at 12 offsets, so it is
+  first 4 KiB and at ten more up to 16,320 bytes, and 58.7 to 59.3 with
+  the inputs at 12 offsets, so it is
   neither where the stack lies nor where the inputs do, and it is the same
   with the library at either place. What is left is the loop, whose
   instructions changed, and where the rest of the harness's code lies.
@@ -2180,8 +2181,11 @@ the three compilers within 0.9% of what it reads there.
 `orient2d/stage_C` (LLVM 22: 26.1 or 26.5), with the harness as it is now
 also GCC's (27.5 or 27.8), which is new. What was excluded:
 
-- **Not the stack pointer of the timed calls**: 57 processes at 19 stack
-  offsets had both values at 16 of the offsets.
+- **Not the stack pointer of the timed calls**, and so not the page
+  boundary the harness puts it on: with LLVM 22, 57 processes at 19 stack
+  offsets had both values at 16 of the offsets; with GCC 16, `stage_C`
+  had both values at each of ten offsets from 64 to 16,320 bytes, six
+  processes each.
 - **Not the layout of the address space, as far as it shows.** Started
   with the randomization of the layout off (`_POSIX_SPAWN_DISABLE_ASLR`),
   the processes have their stack in one page and their code at one
