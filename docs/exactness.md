@@ -372,9 +372,10 @@ keeps the library out of link-time optimization:
   `-O3`, where the copy is then contracted ("The value-returning functions
   in a caller's function", below). So with GCC the project's build never
   compiles the library for link-time optimization: `-fno-lto` stands behind
-  every other option on its command line (`src/CMakeLists.txt`), the object
-  holds machine code and nothing a link can inline from, and every caller
-  calls.
+  the options of the build on its command line (`src/CMakeLists.txt`; which
+  options of a consumer can still come behind it is under "The remedy",
+  below), the object holds machine code and nothing a link can inline from,
+  and every caller calls.
 - clang records the permission to contract or reassociate on each
   floating-point instruction, so library code that is inlined into a
   fast-math caller keeps its strict semantics.
@@ -563,8 +564,8 @@ compiled for link-time optimization with GCC. With LLVM 22, and with GCC
 15.2 on x86-64 Linux, which is the GCC of the CI's x86 legs, the test
 passed without the attribute (for GCC 15.2: a hosted run of the mutant
 `sign.inlinable`, [mutation.md](mutation.md)). Since issue #126 the library
-of the test is built as the shipped one, with GCC's `-fno-lto` behind its
-other options, so with GCC there is nothing to inline from and the test
+of the test is given the option of the shipped one, GCC's `-fno-lto` behind
+its other options, so with GCC there is nothing to inline from and the test
 cannot tell the source with the attribute from the source without it. So
 the test holds the attribute on the legs of the CI whose compiler is a
 clang 21, and nothing holds
@@ -623,30 +624,59 @@ coordinate returned a NaN. So the first statement of this section, that the
 code calling the library may be compiled with any flags, was not true of
 the values the library returns, for a caller with no flag at all.
 
-*Which operations a copy fuses* (read in the object code of GCC 16.2 for
-arm64). The differences of coordinates and the products of two differences
-are the library's in every copy that was read: each such product is used by
-the estimate and by the bound, and no product with two uses was fused. Fused
-into the addition behind them are
+*Which operations a copy fuses* (GCC 16.2 for arm64, the callers of the
+scan compiled with `-O3`; read in the last tree dump of the link-time unit,
+`-fdump-tree-optimized`, where a fused operation is written `.FMA`, and in
+the assembly beside it, and counted in the object code). The differences of
+coordinates and the products of two differences are the library's in every
+copy that was read: each such product is used by the estimate and by the
+bound, and no product with two uses was fused. Where the source adds three
+products, the copy has two of them fused into the two additions and one
+rounded, and which one is rounded differs from sum to sum. In the order of
+the source:
 
-- `orient3d`: the second and the third product of a z difference with a
-  2x2 minor in the estimate, and the same two in the bound (4);
-- `incircle`: the second square of each of the three lifted coordinates,
-  and the second and the third product with a lift in the estimate and in
-  the bound (3 + 2 + 2);
-- `insphere`, whose first filter computes on pairs: the second and the
-  third square of each lift, the second and the third product of each 3x3
-  minor (one of them subtracted), and the second and the third product of
-  each sum of the bound (4 + 4 + 4 two-lane operations). With `-ffast-math`
-  the last three additions of the estimate and of the bound are also made
-  in another order (`((a - b) + c) - d` where the source has
-  `(a - b) + (c - d)`), with one product more fused into them.
+- `orient3d`: the estimate is `fma(cdz, m3, fma(adz, m1, fl(bdz * m2)))`,
+  with `m1`, `m2`, `m3` the three 2x2 minors: the first and the third
+  product of a z difference with a minor are fused and the second is the
+  rounded one. The bound has the same form (2 + 2);
+- `incircle`: each lifted coordinate is `fma(x, x, fl(y * y))`, the first
+  square fused; the estimate is
+  `fma(clift, m3, fma(alift, m1, fl(blift * m2)))`, the first and the third
+  product with a lift fused, and the bound has the same form (3 + 2 + 2);
+- `insphere`, whose first filter computes on pairs: each lift is
+  `fma(z, z, fma(x, x, fl(y * y)))`, the first and the third square fused.
+  Of the two pairs of 3x3 minors, the pair `(abc, bcd)` has its first
+  product rounded and the second and the third fused, and the pair
+  `(cda, dab)` its second rounded and the first and the third fused. Each
+  of the two sums of the bound has its first and its third product fused
+  (4 + 4 + 4 two-lane operations). The four products of a lift with a
+  minor, the four of a lift with a sum of the bound, and the last three
+  additions of the estimate and of the bound are as the source has them.
 
-With `-ffast-math` the arrangement also depends on the function the copy is
-in: in the callers of the scan the copies of `orient3d` and `incircle` were
-those of `-O3`, and in the callers of the search below (four pointers as
-arguments, a count of the calls in a double) their estimates were other
-doubles on the same inputs.
+So the earlier text of this page, which named the second and the third
+product in every place, was wrong in which product stays rounded (found by
+the review of the pull request of issue #126); the counts were right. The
+arrangement was the same in the four shapes of caller of the scan at `-O3`
+(the statements of the copies compared; a caller that counts its calls has
+the count beside them), and in a function marked `flatten` at `-O2` and at
+`-Os`. It is what one compiler made of these callers, and nothing fixes it:
+a derivation for a fused filter would have to hold for every choice of the
+rounded product.
+
+With `-ffast-math` on the caller (a function marked `flatten`) the copy of
+`insphere` differs from that in three places. The pair `(abc, bcd)` is
+added in another order, the third product, rounded, first, then the second
+and the first, both fused (the source adds the first and the second, then
+the third). The last three operations of the estimate are
+`((a - b) + c) - d` where the source has `(a - b) + (c - d)`. And the four
+terms of the bound are added as `(d + b) + (a + c)` where the source has
+`((a + b) + c) + d`, with the products of `d` and of `a` fused into the
+first of those additions: one two-lane operation more, 13. In the callers
+of the scan the copies of `orient3d` and `incircle` were those of `-O3`
+under these flags too (the same statements). The arrangement also depends
+on the function the copy is in: in the callers of the search below (four
+pointers as arguments, a count of the calls in a double) the estimates of
+`orient3d` and `incircle` were other doubles on the same inputs.
 
 *What no proof covers.* The bound of a first filter is the 1996 bound for
 the operations as they are written, each rounded once ([Stages](#stages));
@@ -717,15 +747,42 @@ what a search reached in the time it had, and no proof: the shares are
 lower limits, as they are for the library's own filters.
 
 *The remedy.* With GCC the project's build never compiles the library for
-link-time optimization: `src/CMakeLists.txt` puts `-fno-lto` last on the
-library's command line (the INTERFACE library
-`shewchuk_kept_out_of_callers`), behind a consumer's `-flto` and behind what
-`CMAKE_INTERPROCEDURAL_OPTIMIZATION` adds. The object then holds machine
-code and nothing a link can inline from, in every row of the table above,
-and with it every row is a call and returns the library's values (the same
-scan: "as the project builds it"). Like the floating-point flags it is a
-property of the project's build: a build that compiles `src/predicates.cpp`
-some other way does not have it, and the source cannot tell.
+link-time optimization: `src/CMakeLists.txt` gives the library `-fno-lto`
+(the INTERFACE library `shewchuk_kept_out_of_callers`), and CMake puts it
+behind a consumer's `-flto` in `CMAKE_CXX_FLAGS`, behind what
+`CMAKE_INTERPROCEDURAL_OPTIMIZATION` or the target's property of that name
+adds, and behind an option that a consumer gives the target itself
+(`target_compile_options(shewchuk_predicates PRIVATE -flto)`). The object
+then holds machine code and nothing a link can inline from, in every row of
+the table above, and with it every row is a call and returns the library's
+values (the same scan: "as the project builds it", which there means
+compiled by the scan with the option that it reads in
+`src/CMakeLists.txt`). Like the floating-point flags it is a property of
+the project's build: a build that compiles `src/predicates.cpp` some other
+way does not have it, and the source cannot tell.
+
+It does not stand behind everything. An `-flto` that a consumer brings to
+the target through an INTERFACE library of its own, linked to
+`shewchuk_predicates` after `add_subdirectory()`, or as a `COMPILE_OPTIONS`
+property of the source file, comes behind it (`... -fno-lto -flto`, read on
+the command lines that CMake 4.0 writes for GCC 16.2), and the library is
+compiled for link-time optimization again, without a message. An option
+in those two places stands behind the strict floating-point flags as well:
+that is the class of
+[Options behind the project's own](building.md#options-behind-the-projects-own)
+and of issue #125. The source refuses some floating-point options there;
+an `-flto` there it cannot see.
+
+That the target a consumer links gets the option is tested where it
+matters: `library.consumer_lto` builds a consumer project that takes the
+library with `add_subdirectory()` and asks for link-time optimization, once
+with `CMAKE_INTERPROCEDURAL_OPTIMIZATION` and once with `-flto` in the
+flags, and requires that no object of `shewchuk_predicates` holds GCC's
+link-time representation and that the consumer's own object does. (Until
+the review of the pull request of this issue nothing asked the shipped
+target: with the line that links it to the INTERFACE library deleted, every
+test passed, because the test below gives the option to a library of its
+own and the unit test of the scan reads the other line.)
 
 It is not the attribute that keeps the sign-returning functions out of
 their callers, because for the value-returning functions both forms of the
@@ -738,15 +795,15 @@ pull request of the issue):
 |---|---|---|
 | noinline on the four value-returning functions | at `-O0` and `-O2` byte for byte the one of `main`; at `-O3` the four sign-returning functions, into which GCC had inlined the predicates, are a call and a conversion | `shewchuk_orient2d_sign()` 4.26 → 6.01 (1.41x), `shewchuk_orient3d_sign()` 11.33 → 12.04 (1.06x); `incircle` 13.20 → 13.14 and `insphere` 25.34 → 24.86, no difference by the rule; 17 rows of the standard suite slower |
 | the code of each predicate in an internal function that both exported forms inline | at `-O0` the one of `main`; at `-O2` and `-O3` the four predicates have other instructions (88 → 92 for `orient3d`), and at `-O2` the sign-returning functions hold the code where they called | the value-returning `orient3d` 11.04 → 11.29 (1.023x), `incircle` 12.08 → 12.32 (1.020x), `insphere` 24.80 → 25.13 (1.013x), `orient2d` unchanged; 12 rows of the standard suite slower; the sign-returning functions unchanged |
-| `-fno-lto` in the build | byte for byte the one of `main` at `-O0`, `-O2` and `-O3`, in the shipped build and the three test-only ones (the source is not touched, and the option changes no byte of an object that is not compiled for link-time optimization) | nothing |
+| `-fno-lto` in the build | byte for byte the one of `main` at `-O0`, `-O2` and `-O3`, in the shipped build and the three test-only ones (the source is not touched, and the option changes no byte of an object that is compiled without link-time optimization and without debug information). With `-g`, GCC writes its options into the debug information (`DW_AT_producer`), and the object has the 9 characters of ` -fno-lto` more there: in a Debug build of GCC 16.2 `__debug_info` is 9 bytes longer and the file 8, and the sections of code and data (`__text`, `__const`, `__literal8`, `__cstring`, `__eh_frame`) are the same bytes | nothing |
 
 *What it costs.* A program built with GCC and link-time optimization calls
 the predicates where a link could have inlined their first filters. Measured
 with the timed loops of the benchmark harness calling a predicate directly
 (not through a pointer, as the harness does), compiled for link-time
-optimization with the library's own flags, GCC 16.2, `uniform` input, 12
-rounds, cycles per call; before: the library compiled for link-time
-optimization too, as on `main`; after: as the project builds it now:
+optimization with the library's own flags, GCC 16.2, 12 rounds, cycles per
+call; before: the library compiled for link-time optimization too, as on
+`main`; after: as the project builds it now. On `uniform` input:
 
 | | `orient2d` | `orient3d` | `incircle` | `insphere` |
 |---|--:|--:|--:|--:|
@@ -755,10 +812,47 @@ optimization too, as on `main`; after: as the project builds it now:
 | the loop in a function marked `flatten`, before | 3.68 (in the loop) | 11.29 (in the loop) | 12.06 (in the loop) | 24.94 (in the loop) |
 | the same, after | 4.21 (1.145x) | 11.03 (0.978x) | 12.00 | 24.81 |
 
-So the price is half a cycle per call of `orient2d` (14%) in a loop that
-GCC inlined it into; the other three cost such a loop nothing, and
-`orient3d` was slower inlined than called. With clang and with MSVC nothing
-changes: their link-time-optimized callers get what they got.
+So on `uniform` input the price is half a cycle per call of `orient2d`
+(14%) in a loop that GCC inlined it into; the other three cost such a loop
+nothing there, and `orient3d` was slower inlined than called.
+
+That table is one workload, and this page first gave it as the whole price.
+The standard suite through the same loops (50 rows; three runs of the same
+two programs: the plain loops by the review of the pull request and again
+by the round that answered it, and that round's run of the loops in
+functions marked `flatten`; verdicts by
+[the acceptance rule](benchmarking.md#the-acceptance-rule), cycles per call
+from the second run):
+
+| rows | before → after | ratio in the three runs |
+|---|--:|---|
+| `orient2d` on `uniform`, `stage_A0`, `stage_A` | 3.68 → 4.21 | 1.144 to 1.147, slower |
+| `orient2d/mix_easy` | 5.13 → 5.56 | 1.084 to 1.086, slower |
+| `orient2d/wide_exponents` | 9.24 → 9.42 | 1.018 to 1.020, slower |
+| `orient3d/mix_surface` | 98.3 → 99.8 | 1.015 to 1.017, slower |
+| `incircle` on `near_degenerate`, `degenerate_lattice`, `degenerate_53bit`, `stage_B`, `stage_Bx`, `stage_C`, `mix_surface` | 85.7 to 103.2 → 86.4 to 104.2 | 1.003 to 1.012; six, six and five of the seven slower by the rule, `degenerate_53bit`, `stage_B`, `stage_Bx` and `mix_surface` in every run |
+| `orient2d/degenerate_lattice` | 24.8 → 25.0 | 1.014 slower in the first run; 1.007, and 0.964 with an interval from 0.963 to 1.007, no difference in the others |
+| `orient3d/uniform` | 11.29 → 11.04 | 0.977 to 0.978, faster |
+| `orient2d/degenerate_53bit`, `orient2d/stage_D` | 60.5 → 59.2, 114.7 → 112.4 | 0.978 to 0.981, at the line of "faster": `degenerate_53bit` faster by the rule in two runs, `stage_D` in one, no difference in the others |
+| the other 32 rows, all twelve of `insphere` among them (0.995 to 1.004 in the last two runs), also where its first filter had been in the loop | | no difference in every run |
+
+The five rows of `orient2d` are the one call of the first table: half a
+cycle or less per call (0.53, 0.43 to 0.45 and 0.17 to 0.19 cycles), on
+workloads whose calls cost more on average. The rows of about 1% were not
+separated from link placement. They are 1.5 cycles on 98 for
+`orient3d/mix_surface` and 0.3 to 1.1 cycles on 86 to 104 for `incircle`;
+"before" and "after" are different links; a row of the slow stages moves by
+1% to 2% with the place of the library
+([benchmarking.md](benchmarking.md#when-a-beforeafter-measurement-needs-a-scan):
+2.0% for `incircle/stage_B` and 1.7% for `incircle/stage_Bx` with GCC 16);
+the three runs compare the same two links, so that their agreement says
+nothing about another link; and no scan of placements was made (in the
+program of "before" the library is a part of the link-time unit and has no
+place of its own that a scan could move). A call that leaves the first
+filter open makes no call more than it made: the predicate reaches its slow
+path by a jump. So those rows are in the table as measured, not as the
+price of a call. With clang and with MSVC nothing changes: their
+link-time-optimized callers get what they got.
 
 *Only GCC.* clang 18.1 and 21.1 on Linux, Apple clang 21, LLVM 22 and
 clang-cl 20.1 inline the predicates as well (with `-flto=thin`
@@ -770,16 +864,20 @@ first paragraph of this section, measured. MSVC is described there. So the
 option is given to GCC alone, and the others keep what a link-time
 optimizer gains them.
 
-Tested by `library.lto_fast_math_caller`, which gives its
-link-time-optimized library the option as the shipped one gets it and asks
-four functions of each of two callers for the value: the fast-math caller,
-and one compiled with `-O3` and nothing else. Without the option it fails
-on every GCC leg of the CI (85,543 of 920,000 values from the second caller
-are not the library's with GCC 15.2 for x86-64, 85,481 with GCC 13.3 for
-arm64, where the first caller's are not either, 96,528) and with GCC 16.2
-here. The workflow `LTO caller scan` runs the scan of the table with the
-compilers of the CI and fails if the library as the project builds it
-returns another double through any caller of it.
+Tested by two tests, each of which holds one half. What the option is for:
+`library.lto_fast_math_caller` gives a link-time-optimized library of its
+own the option of the INTERFACE library and asks four functions of each of
+two callers for the value: the fast-math caller, and one compiled with
+`-O3` and nothing else. Without the option it fails on every GCC leg of the
+CI (85,543 of 920,000 values from the second caller are not the library's
+with GCC 15.2 for x86-64, 85,481 with GCC 13.3 for arm64, where the first
+caller's are not either, 96,528) and with GCC 16.2 here. That the shipped
+target has the option: `library.consumer_lto`, above, which fails with GCC
+when the target is no longer linked to the INTERFACE library and when the
+INTERFACE library no longer has the option. The workflow `LTO caller scan`
+runs the scan of the table with the compilers of the CI and fails if the
+library, compiled by the scan with the project's options, returns another
+double through any caller of it, or if such a row could not be built.
 
 Which builds are tested, which are refused at configure or compile time, and
 which are neither is listed in

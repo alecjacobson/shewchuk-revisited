@@ -23,9 +23,17 @@ link-time-optimized program is in
 GCC a link-time optimizer compiled the copy of a predicate that it inlined
 into a caller with the caller's options (issue #126), so with GCC the
 project's build never compiles the library for link-time optimization:
-`-fno-lto` stands behind every other option on its command line
-(`src/CMakeLists.txt`), also behind a consumer's `-flto` and behind
-`CMAKE_INTERPROCEDURAL_OPTIMIZATION`.
+`-fno-lto` stands behind the options of the build on its command line
+(`src/CMakeLists.txt`), behind a consumer's `-flto` in `CMAKE_CXX_FLAGS`,
+behind what `CMAKE_INTERPROCEDURAL_OPTIMIZATION` adds and behind an option
+that a consumer gives the target itself (the test `library.consumer_lto`
+builds such a consumer and reads the library's objects). It does not stand
+behind an option that a consumer brings to the target through an INTERFACE
+library of its own or as a `COMPILE_OPTIONS` property of the source file:
+those come behind every option of the project, the strict floating-point
+ones too. Which floating-point options the source refuses in that place is
+under [Options behind the project's own](#options-behind-the-projects-own);
+an `-flto` there is refused by nothing.
 
 ## Supported, refused and unsupported build configurations
 
