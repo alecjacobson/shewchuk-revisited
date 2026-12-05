@@ -122,8 +122,9 @@ Tests of the library (`src/predicates.cpp`):
 | `negative_control.no_fma_call` | the half of `library.no_fma` that looks for a call to the C library's `fma()` (an undefined symbol, listed with `nm` or `dumpbin /symbols`) finds one in an object that makes that call |
 | `ci.all_legs` | the aggregate job of the CI workflow, `all-legs`, needs every other job of `.github/workflows/ci.yml` (`tools/check_ci_all_legs.sh`, which is also the first step of that job). Registered where there is a POSIX shell, not on Windows |
 | `negative_control.ci_all_legs` | that check rejects copies of the workflow with a job `all-legs` does not need: a new job in front of it, behind it, with a comment behind its key, with a quoted key; a job removed from `needs`; a name in `needs` that is no job; `needs` written as a block list. It accepts a new job that is needed |
-| `ci.scripts` | the scripts that the legs of the CI run, on input whose answer is known (`tools/test_ci_scripts.sh`). `tools/ci_show_tests.sh`, with which a leg shows what some of its tests printed in its one `ctest` run instead of running them a second time, on a made-up run of five tests with LF and with CRLF line ends: it prints the output of the tests it is asked for and of no other, also where a test's output has lines that look like the first line of another test's block; each under the verdict of `ctest`'s console output (a test that reported itself as skipped by its exit status is "Test Passed." in `ctest`'s own log, and must be shown as skipped); it shows the first 2,000 lines of a test that printed 300,000 and counts the rest, without collecting them (the first version of the script did, and did not come to an end on the megabytes that failing tests printed in two legs); and it fails for a test that failed or ran into its time limit, where no test matches, where the two files it reads are not of one run, and where the log ends inside a block. `tools/ci_test_counts.sh`, with which a leg for a target the suite was not written on requires that the tests it is there for ran and passed: it counts the verdicts, names a skipped test with the line that says why, fails for a named test that was skipped or did not run, and, for a leg that runs one part of the tests, requires the named tests of that part and that every name is a test of the build. `tools/ci_target.sh`, on the compiler of the build where it has a GCC-style command line: of `fma` and `no-fma` it accepts exactly one, it accepts the size of a pointer and the byte order that the compiler states, and refuses another size, the other byte order, a macro that is defined where the leg says it is not and one that is not defined where the leg says it is. Registered where there is a POSIX shell, not on Windows. See [Other targets](#other-targets) |
-| `negative_control.no_fma_vector` | the other half counts exactly six fused multiply-adds in an object written to contain six, all in vector forms (`tests/fma_vector.c`: `fmla` and `fmls` on two lanes, by element and scalar by element on arm64; `vfmadd..pd`, `vfmsub..pd`, `vfnmadd..pd`, `vfnmsub..pd` on x86). These are the forms a contracted build of the library's two-lane code would have, a disassembler does not write them the way it writes the scalar ones (`fmla.2d` for a Mach-O object), and `negative_control.no_fma` is caught by its scalar ones alone. With MSVC it is the only control that reads `dumpbin`'s disassembly, and so it is for clang-cl. Skipped for 32-bit Arm and for s390x, for which no such object is written: what the check reads of their fused multiply-adds is shown by `negative_control.no_fma`, on the contracted 1996 file (in the armv7 leg: 2,101 of them, `vfma`, `vfms`, `vfnma` and `vfnms`, next to 422 multiplications) |
+| `ci.scripts` | the scripts that the legs of the CI run, on input whose answer is known (`tools/test_ci_scripts.sh`). `tools/ci_show_tests.sh`, with which a leg shows what some of its tests printed in its one `ctest` run instead of running them a second time, on a made-up run of five tests with LF and with CRLF line ends: it prints the output of the tests it is asked for and of no other, also where a test's output has lines that look like the first line of another test's block; each under the verdict of `ctest`'s console output (a test that reported itself as skipped by its exit status is "Test Passed." in `ctest`'s own log, and must be shown as skipped); it shows the first 2,000 lines of a test that printed 300,000 and counts the rest, without collecting them (the first version of the script did, and did not come to an end on the megabytes that failing tests printed in two legs); and it fails for a test that failed or ran into its time limit, where no test matches, where the two files it reads are not of one run, and where the log ends inside a block, also the block of a test that it is not asked to show. Both scripts take the verdicts from `ctest`'s console output, which also has what the failed tests printed: a line there is a verdict only if it is the next of the run's sequence (`ctest` numbers them as the tests end, "1/163", "2/163", ...), and lines of a test's output that look like verdicts (of another run; with the run's total and a number that is not the next; with the next number and another total) change no verdict and no count. `tools/ci_test_counts.sh`, with which a leg for a target the suite was not written on requires that the tests it is there for ran and passed: it counts the verdicts, names a skipped test with the line that says why, fails for a named test that was skipped or did not run, fails for a run whose console output names no test (also where the leg names none), and, for a leg that runs one part of the tests, requires the named tests of that part and that every name is a test of the build. `tools/ci_target.sh`, on the compiler of the build where it has a GCC-style command line: of `fma` and `no-fma` it accepts exactly one, it accepts the size of a pointer and the byte order that the compiler states, and refuses another size, the other byte order, a macro that is defined where the leg says it is not and one that is not defined where the leg says it is. Registered where there is a POSIX shell, not on Windows. See [Other targets](#other-targets) |
+| `negative_control.no_fma_vector` | the other half counts exactly six fused multiply-adds in an object written to contain six, all in vector forms (`tests/fma_vector.c`: `fmla` and `fmls` on two lanes, by element and scalar by element on arm64; `vfmadd..pd`, `vfmsub..pd`, `vfnmadd..pd`, `vfnmsub..pd` on x86). These are the forms a contracted build of the library's two-lane code would have, a disassembler does not write them the way it writes the scalar ones (`fmla.2d` for a Mach-O object), and `negative_control.no_fma` is caught by its scalar ones alone. With MSVC it is the only control that reads `dumpbin`'s disassembly, and so it is for clang-cl. Skipped for 32-bit Arm and for s390x, for which no such object is written: what the check reads of their fused multiply-adds is shown by `negative_control.no_fma`, on the contracted 1996 file (in the armv7 leg: 2,101 of them, `vfma`, `vfms`, `vfnma` and `vfnms`, next to 422 multiplications), and for 32-bit Arm by the next row |
+| `negative_control.no_fma_conditional` | 32-bit Arm, where the build's flags give the compiler a fused multiply-add: the same check counts exactly the 18 fused multiply-adds and the 16 other multiplications of an object in which every one of them is executed under a condition (`tests/fma_conditional.c`). On that architecture an instruction can carry a condition, which a disassembler writes between the mnemonic and the size, `vfmane.f64` for `vfma.f64`: in Arm state every instruction, in Thumb state those of an IT block. The object has one fused multiply-add and one other multiplication under each of the 14 conditions in Arm state, and an IT block of each in Thumb state; the instructions are written out, so that it does not depend on what a compiler chooses. `negative_control.no_fma` cannot show that these forms are read: the contracted file is caught by its unconditional ones. (Until this control was written the check did not read them, and passed an object with four conditional fused multiply-adds.) Two of the conditions have two names, and GNU `objdump` and `llvm-objdump` print different ones: both are known |
 | `mutation.table` | the published mutation table ([mutation.md](mutation.md)) is what `tools/mutation.py report` makes of the committed results, both name exactly the mutants of `tools/mutants.json`, and each mutant has the edits it was run with. It does not run the mutants, and it does not check that they still apply to the source (the next test does): see [What the suite notices](#what-the-suite-notices-and-what-it-cannot) |
 | `mutation.harness` | the mutation harness itself (`tools/test_mutation.py`; not registered on Windows or without git): it refuses a work directory that it did not make, the repository and everything that contains it; a test run that one of its caps cut off is an error and never "killed"; a test that ctest stopped at its time limit is not counted as failed; of the lines a failing test prints, the ones that say that a predicate returned a wrong result are told from the others, for each test whose output the harness reads (a disagreement with the oracle; a violated relation of the metamorphic tests, but not one about another entry point or about coordinates that are not finite; a seed of the fuzz corpus with a wrong sign or a value that is not finite, but not a filter beyond its bound, a route or a missing seed), and each of those lines is still in the source of its test; `merge` and `report` refuse results that are no verdict and results of mutants whose edits changed; SIGTERM also stops the build it waits for, and so does a signal that arrives while that build is being started; a signal that arrives inside the wait for the build does not leave the harness waiting for good. And every mutant of `tools/mutants.json` applies to the source as it is (`tools/mutation.py verify`): a line that a mutant edits cannot be rewritten without the mutant. It builds nothing of the project |
 | `fuzz.seed_corpus` | every checked-in seed of the fuzz target (`tests/fuzz/corpus`, 202 calls) holds the property of the fuzz target, in this build and without a fuzzing engine: the exact sign from both forms of the predicate, the same double from the test-only and the portable build, a route the proofs allow, every trusted filter evaluation within its error bound, NaN and `SHEWCHUK_SIGN_NOT_FINITE` for a coordinate that is not finite. The seeds are bit patterns (no generator and no C library call lies between the file and the call), no two are the same call, and together they take every route of every predicate: the first test, the recheck, stages B, Bx, C and D, each fast integer tier inside and outside the floating-point domain, and the wide tier with its smallest and its largest number of limbs, 6 and 33. Of the 26 numbers of limbs between those two, every second one (7, 9, ..., 31) must have a seed of some predicate; the other 13 need none, and eight of them have none. For every predicate there are calls that the guard of the first test stopped, among them calls on which that test had passed a wrong sign; for every recorded filter a seed needs at least a fixed share of the error bound; and the corpus has at most 256 files and 100 KB. Prints the route table and how much of that limit is used. See [Fuzzing](#fuzzing) |
@@ -2384,7 +2385,7 @@ with the others): each is there for a property that no leg had.
 |---|---|---|---|
 | `linux gcc s390x`, two legs with half of the tests each | GCC's cross compiler of the distribution, on the arm64 runner | `qemu-user`, an emulator, which the kernel starts for every s390x program | a **big-endian** target (64-bit, with a 128-bit integer and a fused multiply-add) |
 | `linux gcc armv7 vfpv4` | GCC's cross compiler of the distribution, on the arm64 runner, `-march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard` | the processor of that runner, in its 32-bit state: no emulator | **32-bit Arm**, and a 32-bit target that has a **fused multiply-add**: as in the two i386 legs, the compiler has no 128-bit integer and the shipped library's integer stage is its portable code; unlike there, the compiler could contract |
-| `wasm32 emscripten` | Emscripten of the distribution (clang for `wasm32`) | Node.js of the runner image | **WebAssembly**: 32-bit pointers, a 128-bit integer by library calls, one fixed floating-point environment, no address of a function |
+| `wasm32 emscripten` | Emscripten of the distribution (clang for `wasm32`) | the Node.js of the runner image, `/usr/local/bin/node`: the leg names it to CMake, prints its version, runs the probe with it, and fails unless `ctest` started every test program with it | **WebAssembly**: 32-bit pointers, a 128-bit integer by library calls, one fixed floating-point environment, no address of a function |
 | `windows clang-cl /arch:AVX2` | the ClangCL toolset of the image's Visual Studio | the runner | **clang with MSVC's command line**: the project's options behind `/clang:`, and the lines of the guard of `src/predicates.cpp` that only a clang for a Windows target reaches |
 
 ### What such a leg shows before it builds
@@ -2428,23 +2429,34 @@ values, bit for bit), the routes (`library.stages`, `library.input_domain`,
 `fuzz.seed_corpus`), the integer stage with both forms of its arithmetic,
 each with and without run-time verification, the filters and their bounds,
 the relations that need no oracle, the public interface, the threads, and
-the negative controls that the target has. The legs differ in the rest:
+the negative controls that the target has. Named too, where they run, are
+the tests that were changed or written for these legs, so that one of them
+which came to report itself as skipped would fail its leg and not pass
+unseen: `library.entry_alignment` and `library.entry_alignment_lto` (s390x,
+armv7, clang-cl), `library.sign_entry_alignment` (clang-cl, the only one of
+these compilers that the test is for), `library.budgets` (s390x, armv7,
+clang-cl), and on armv7 the two tests of flush-to-zero, which set and take
+back `FPSCR.FZ` (`library.fp_environment.flush_to_zero_and_denormals_are_zero`
+and its twin of `library.fp_environment_function`), and
+`negative_control.no_fma_conditional`. That is 59 names for the s390x legs,
+63 for armv7, 43 for wasm32 and 47 for clang-cl. The legs differ in the
+rest:
 
 | | s390x | armv7 | wasm32 | clang-cl |
 |---|---|---|---|---|
 | tests of the build; passed, skipped | 120, 60 in each leg; 102 and 18 | 121; 107 and 14 | 120; 80 and 40 | 149; 137 and 12 |
-| what the leg takes | 8 to 12 minutes each | 4 minutes | 8 minutes | 3 to 4 minutes |
+| what the leg takes | 8 to 12 minutes each | 4 minutes | 6 to 8 minutes | 3 to 4 minutes |
 | `oracle.gmp_crosscheck` | skipped: the leg installs no GMP for the target (not tried). The oracle is cross-checked there by `oracle.python_crosscheck`, which starts the s390x `differential` under the emulator and compares with Python's fractions on the runner | **runs**, with the distribution's 32-bit Arm GMP | skipped: no GMP | skipped: no GMP (as in the MSVC legs) |
 | the shipped library's integer stage | `unsigned __int128` | **the portable code** (no 128-bit integer; so it is in the i386 legs) | `unsigned __int128` (clang calls a routine of its run-time library for the product) | `unsigned __int128` |
 | contraction: `negative_control.fp_contract`, `.default_flags` (GCC), `negative_control.lto_fast_math_caller` | run: the contracted 1996 file returns wrong signs, and a contracted library other values | run, the same | skipped: WebAssembly has no fused multiply-add | skipped: not built for this compiler. Without the project's options the source does not compile at all there (`library.refuses_clang_cl`) |
-| `library.no_fma`, `negative_control.no_fma` | run: `objdump` of the cross toolchain | run | skipped: nothing to look for | `library.no_fma` runs with MSVC's `dumpbin`, which the leg names; its control for this compiler is `negative_control.no_fma_vector` |
+| `library.no_fma`, `negative_control.no_fma` | run: `objdump` of the cross toolchain | run, and with them `negative_control.no_fma_conditional`, for the instructions of this architecture that are executed under a condition | skipped: nothing to look for | `library.no_fma` runs with MSVC's `dumpbin`, which the leg names; its control for this compiler is `negative_control.no_fma_vector` |
 | reassociation: `negative_control.fast_math` | runs | runs | runs | skipped: not built for this compiler |
-| the refusals | `library.refuses_fast_math`, `_finite_math`, `_reassociation`: all required rows | the same | `library.refuses_fast_math`, `_finite_math`; `library.refuses_reassociation` passes with every row **reported and none required**: clang ignores the pragma that shows reassociation for this target ([building.md](building.md#options-behind-the-projects-own)) | `library.refuses_fast_math`, and `library.refuses_clang_cl`, which requires the rows of the other two for this compiler |
+| the refusals | `library.refuses_fast_math`, `_finite_math`, `_reassociation`: all required rows | the same | `library.refuses_finite_math` as with every clang. **Reassociation is not refused on this target**: `library.refuses_reassociation` passes with every row reported and none required, and 14 of them compile, nine of which every other clang leg requires to be refused (clang ignores the pragma that shows reassociation for this target); and of the rows that `library.refuses_fast_math` only reports, the source without the project's options compiles under `-funsafe-math-optimizations`, under the three options of reassociation and under `-freciprocal-math`, which the other clang legs report as refused. Its required rows hold (`-ffast-math`, `-Ofast`). [building.md](building.md#supported-what-ci-builds-and-tests) has the rows and what that means for a build | `library.refuses_fast_math`, and `library.refuses_clang_cl`, which requires the rows of the other two for this compiler |
 | rounding modes (`library.fp_environment.round_*`, `library.fp_environment_function.round_*`, `.threads`) | set with `fesetround()`: run | run | skipped: there is no other rounding mode | run (not required to show: `must_show()`) |
 | flush-to-zero | skipped: the processor has no such mode | both halves together run (`FPSCR.FZ`); each half alone is skipped, as on arm64 | skipped: no such mode | as in the MSVC legs |
 | traps | skipped: the test does not write the register | skipped | skipped: nothing traps | as in the MSVC legs |
 | link-time optimization (`library.lto_fast_math_caller`, `library.entry_alignment_lto`, `library.fp_environment_function.lto_*`) | runs | runs | skipped: the distribution's Emscripten has no system libraries for it | runs |
-| `library.entry_alignment` | runs | runs: the lowest bit of a pointer to a Thumb function is not part of its address | skipped: a function has no address | runs |
+| `library.entry_alignment` | runs | runs: the lowest bit of a pointer to a Thumb function is not part of its address | skipped: a function has no address | runs, and so do `library.entry_alignment_lto` and `library.sign_entry_alignment`: this compiler has the attribute that aligns a function, MSVC has none and skips the three |
 | `library.budgets` | the size of the code and the symbols; no frames (the tool reads the assembly of x86 and arm64) | the same | skipped: the tool does not read WebAssembly objects | the size of the code and the symbols; no frames (no way to read them for this compiler) |
 | the benchmark harness | not built: a timing of an emulator is of no use | not built | not built | built: its smoke tests run |
 
@@ -2481,12 +2493,31 @@ The target has no exception flags.
   "CPU op-mode(s): 32-bit, 64-bit") and a kernel that starts them. The
   arithmetic is that processor's VFP unit: hardware, and the hardware of an
   Armv8 core in its 32-bit state, not of an Armv7 core. The leg costs what
-  an arm64 leg costs.
+  an arm64 leg costs. It depends on that property of the hosted fleet,
+  which an arm64 processor need not have (the 32-bit state is optional in
+  the 64-bit architecture, and some newer cores leave it out): on a runner
+  without it the probe does not start, the step "The target" fails, and
+  with the leg the required check `all legs`. That is loud, and it is what
+  the leg should do; it would then need an emulator, as the s390x legs
+  have.
 - **wasm32: an engine on the runner's processor.** Node.js runs the module
   with its WebAssembly engine, which compiles it for the processor it runs
   on: the floating-point operations are that processor's, the x86-64
   runner's. (That is what the engine is documented to do; the leg does not
-  look at the code it generates.) What WebAssembly adds is its
+  look at the code it generates.) Which Node.js: the runner has two. The
+  image has its own (`/usr/local/bin/node`, 24.22 when this was written),
+  and the package of Emscripten brings the distribution's `nodejs`
+  (`/usr/bin/node`, 22.22) for Emscripten's own tools, which is also what
+  `emcmake` hands to CMake as the program that runs the tests unless it is
+  told otherwise. The leg uses one for everything it runs: the first
+  `node` of the `PATH`, the image's. It prints which one that is and its
+  version, runs the probe with it, names it to CMake
+  (`-DCMAKE_CROSSCOMPILING_EMULATOR`), writes it into the first line of
+  the one program that a test starts by name, and, behind the tests, fails
+  unless `ctest`'s log says that every test program was started with it.
+  (Until that step was there, the leg printed the version of the image's
+  Node.js and ran the probe with it, and `ctest` ran every test with the
+  other.) What WebAssembly adds is its
   specification: every operation is the IEEE 754 operation, rounded to
   nearest, and an engine may not contract two of them. The legs are much
   faster than the emulated ones for it: the quick tier takes three minutes
@@ -2534,16 +2565,26 @@ with what the compiler says of itself and refuse with another size of a
 pointer, the other byte order, and a macro that is defined where the leg
 says that it is not.
 
-`tools/ci_show_tests.sh` is also what every leg of the CI now uses to show
-the stage tables, the hashes, the smoke runs of the benchmarks and the
-budgets. A leg runs each test once; the script prints, from `ctest`'s own
+`tools/ci_show_tests.sh` is also what every leg of the CI but one now
+uses to show the stage tables, the hashes, the smoke runs of the benchmarks
+and the budgets. (The one is `linux clang coverage`, whose tests are run by
+`tools/coverage_gate.py`: its last step runs the four budget tests a second
+time with `--verbose`, in under a second.) A leg runs each test once;
+the script prints, from `ctest`'s own
 log of that run (`Testing/Temporary/LastTest.log`), what the tests it is
 asked for printed, each under the verdict that `ctest` printed for it (its
 option `-O` keeps that: the log says "Test Passed." for a test that
 reported itself as skipped by its exit status). Of a test that printed
 more than 2,000 lines it shows the first 2,000 and says how many more
 there are; the whole output stays in `ctest`'s log, and that of a failed
-test is in the step "Test". The legs used to run those
+test is in the step "Test". That output is in the console output too, the
+file the verdicts are read from, and a test can print lines of the form of
+a verdict (`ci.scripts` does when it fails: it shows made-up runs). Both
+scripts therefore take a line for a verdict only if it is the next of the
+run's sequence, "1/163", "2/163", ..., with the total of the first; they
+say how many lines of that form they passed over. A line of output with
+the next number and the run's total would still be taken for one: nothing
+in the console output tells it from a verdict. The legs used to run those
 tests a second time with `--verbose`; in the two Debug legs of the
 baseline that was more than half of the leg.
 
@@ -2560,7 +2601,9 @@ cmake -S . -B build-s390x -DCMAKE_SYSTEM_NAME=Linux -DCMAKE_SYSTEM_PROCESSOR=s39
 cmake --build build-s390x -j 4
 QEMU_LD_PREFIX=/usr/s390x-linux-gnu ctest --test-dir build-s390x -j 4
 
-# WebAssembly, with Emscripten and Node.js
+# WebAssembly, with Emscripten and Node.js. The test programs run under the
+# node that Emscripten is configured with (em-config NODE_JS), unless
+# -DCMAKE_CROSSCOMPILING_EMULATOR=<node> names another, as the leg does
 emcmake cmake -S . -B build-wasm -DEMSCRIPTEN_SYSTEM_PROCESSOR=wasm32 -DSHEWCHUK_BUILD_BENCH=OFF \
   "-DCMAKE_C_FLAGS=-pthread -fexceptions" "-DCMAKE_CXX_FLAGS=-pthread -fexceptions" \
   "-DCMAKE_EXE_LINKER_FLAGS=-pthread -fexceptions -sPROXY_TO_PTHREAD=1 -sEXIT_RUNTIME=1 -sNODERAWFS=1 -sSTACK_SIZE=8MB -sDEFAULT_PTHREAD_STACK_SIZE=8MB -sALLOW_MEMORY_GROWTH=1"
@@ -2576,8 +2619,10 @@ instrumented copy of the 1996 file), and `ctest` every test. One test
 starts a program of the build by its name (`oracle.python_crosscheck`):
 for that the kernel has to start the emulator itself (`qemu-user-binfmt`,
 with `QEMU_LD_PREFIX` naming the libraries of the target), and for
-WebAssembly the program needs a first line that names `node`, which the
-leg writes.
+WebAssembly the program needs a first line that names the `node` that runs
+the other tests, which the leg writes. The stack of the WebAssembly
+programs is named as well: Emscripten's default, 64 KB, does not hold a
+call of `insphere` ([building.md](building.md#supported-what-ci-builds-and-tests)).
 
 ## Sanitizers
 

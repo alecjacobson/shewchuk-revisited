@@ -1,10 +1,12 @@
 // What a program built for the target of a CI leg says about itself when it
 // runs there, and whether what runs it (a processor, or an emulator) does
 // IEEE 754 binary64 arithmetic the way the predicates need it. Compiled and
-// run by the legs of .github/workflows/ci.yml that build for a target no
-// hosted runner is (s390x, 32-bit Arm, WebAssembly) and by the clang-cl leg,
-// before the build: a leg whose programs are not what its name says, or
-// whose arithmetic is not IEEE arithmetic, stops here.
+// run, before the build, by the legs of .github/workflows/ci.yml that build
+// for a target no hosted runner is (s390x, 32-bit Arm, WebAssembly): a leg
+// whose programs are not what its name says, or whose arithmetic is not IEEE
+// arithmetic, stops here. (Not by the clang-cl leg: its programs are
+// programs for the runner, which runs them as it runs those of the MSVC
+// legs.)
 //
 //   ci_target_probe [big-endian|little-endian] [<bytes of a pointer>]
 //

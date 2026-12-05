@@ -23,7 +23,10 @@
 # every named test once; and a name that is no test of the build fails all
 # of them.
 #
-# What is read, as tools/ci_show_tests.sh reads it:
+# What is read, as tools/ci_show_tests.sh reads it (a line of the console
+# output is a verdict only if it is the next of the run's sequence, "1/163",
+# "2/163", ...: a failed test's output is in that file too, and may have
+# lines of the same form):
 #   <build directory>/ctest-console.log            the verdicts (ctest's -O)
 #   <build directory>/Testing/Temporary/LastTest.log   what the tests printed
 # and with --part:
@@ -96,8 +99,18 @@ REQUIRED_TESTS="$*" PART=$part PARTS=$parts awk '
   # --- the console output: " 12/163 Test  #14: name .....   Passed    1.23 sec"
   FILENAME == ARGV[2] {
     if ($0 !~ /^ *[0-9]+\/[0-9]+ Test +#[0-9]+: /) next
+    # The next verdict of the run, or a line of a test that looks like one.
     line = $0
-    sub(/^ *[0-9]+\/[0-9]+ Test +#[0-9]+: /, "", line)
+    sub(/^ */, "", line)
+    position = line
+    sub(/\/.*$/, "", position)
+    total = line
+    sub(/^[0-9]+\//, "", total)
+    sub(/ .*$/, "", total)
+    if (verdicts == 0) run_total = total + 0
+    if (position + 0 != verdicts + 1 || total + 0 != run_total) { not_verdicts++; next }
+    verdicts++
+    sub(/^[0-9]+\/[0-9]+ Test +#[0-9]+: /, "", line)
     name = line
     sub(/ .*$/, "", name)
     rest = substr(line, length(name) + 1)
@@ -141,6 +154,10 @@ REQUIRED_TESTS="$*" PART=$part PARTS=$parts awk '
     }
     printf "%d tests ran: %d passed, %d reported themselves as skipped, %d have another verdict\n", \
       tests, passed, skipped, other
+    if (not_verdicts > 0) {
+      printf "%d lines of the console output look like a verdict and are not the next of the %d of this run: they are output of a test, and no verdict was taken from them\n", \
+        not_verdicts, run_total
+    }
     failed = 0
     if (tests == 0) {
       print "ci_test_counts.sh: the console output of the run names no test"

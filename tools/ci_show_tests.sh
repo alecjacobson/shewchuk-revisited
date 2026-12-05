@@ -20,6 +20,12 @@
 #   <build directory>/ctest-console.log
 #       what ctest printed in that run (its option -O): one line per test
 #       with the verdict, "Passed", "***Skipped", "***Failed", ...
+#       That file also has what the failed tests printed
+#       (--output-on-failure), and a test can print lines of that form (one
+#       that runs ctest itself, or shows such a log). ctest numbers its
+#       verdicts as the tests end, "1/163", "2/163", ...: a line is taken
+#       for a verdict only if it is the next of that sequence, with the
+#       total of the first one. Any other is counted and said to be output.
 #
 # The tests are shown in the order of the log, which is the order in which
 # they ended, and every line is printed as it is read: nothing is kept in
@@ -62,8 +68,18 @@ SHOWN_TESTS=$wanted awk '
   # --- the console output: " 12/163 Test  #14: name .....   Passed    1.23 sec"
   FILENAME == ARGV[1] {
     if ($0 !~ /^ *[0-9]+\/[0-9]+ Test +#[0-9]+: /) next
+    # The next verdict of the run, or a line of a test that looks like one.
     line = $0
-    sub(/^ *[0-9]+\/[0-9]+ Test +#[0-9]+: /, "", line)
+    sub(/^ */, "", line)
+    position = line
+    sub(/\/.*$/, "", position)
+    total = line
+    sub(/^[0-9]+\//, "", total)
+    sub(/ .*$/, "", total)
+    if (verdicts == 0) run_total = total + 0
+    if (position + 0 != verdicts + 1 || total + 0 != run_total) { not_verdicts++; next }
+    verdicts++
+    sub(/^[0-9]+\/[0-9]+ Test +#[0-9]+: /, "", line)
     name = line
     sub(/ .*$/, "", name)
     if (name !~ wanted) next
@@ -138,6 +154,10 @@ SHOWN_TESTS=$wanted awk '
     if (state != "none") {
       print "ci_show_tests.sh: the log ends inside the block of " current
       failed = 1
+    }
+    if (not_verdicts > 0) {
+      printf "ci_show_tests.sh: %d lines of the console output look like a verdict and are not the next of the %d of this run: they are output of a test, and no verdict was taken from them\n", \
+        not_verdicts, run_total
     }
     printf "shown: %d tests matching %s: %d passed, %d skipped, %d with another verdict\n", \
       tests, wanted, passed, skipped, other

@@ -154,6 +154,23 @@ EOF
   fi
 }
 
+# renumber <console output>: its verdicts numbered as ctest numbers the
+# tests of one run as they end, 1/n, 2/n, ..., in the order in which they
+# stand. For the runs below that are made by taking tests away from the run
+# of five: the scripts take a line for a verdict only if it is the next of
+# that sequence.
+renumber() {
+  verdicts_kept=$(grep -c -E '^ *[0-9]+/[0-9]+ Test +#[0-9]+: ' "$1")
+  awk -v total="$verdicts_kept" '
+    /^ *[0-9]+\/[0-9]+ Test +#[0-9]+: / {
+      sub(/^ *[0-9]+\/[0-9]+ /, "")
+      printf " %d/%d %s\n", ++position, total, $0
+      next
+    }
+    { print }
+  ' "$1" > "$1.renumbered" && mv "$1.renumbered" "$1"
+}
+
 # check <name> <expected status> <directory> <expression>: runs the script,
 # leaves its output in $work/out.
 check() {
@@ -223,6 +240,7 @@ done
 run=$work/other_console
 write_run "$run"
 grep -v 'a[.]one' "$run/ctest-console.log" > "$run/console" && mv "$run/console" "$run/ctest-console.log"
+renumber "$run/ctest-console.log"
 check "a block without a verdict (the console output of another run) fails the step" 1 "$run" '^a[.](one|two)$'
 has "ci_show_tests.sh: a.one has a block in the log and no verdict in the console output"
 
@@ -239,6 +257,15 @@ awk '/^the last line of c[.]four$/ { exit } { print }' \
   "$run/Testing/Temporary/LastTest.log" > "$run/log" && mv "$run/log" "$run/Testing/Temporary/LastTest.log"
 check "a log that ends inside a block fails the step" 1 "$run" '^c[.]'
 has "ci_show_tests.sh: the log ends inside the block of c.four"
+# Also where the block is that of a test that is not shown: the log is not
+# that of a run that ended, whatever the step was asked to show of it. (The
+# tests that are shown have their blocks in front of the cut, and nothing
+# else fails this.)
+check "a log that ends inside the block of a test that is not shown fails the step too" 1 "$run" '^a[.](one|two)$'
+has "==== a.one: PASSED (1.50 sec)"
+has "==== a.two: SKIPPED (0.01 sec)"
+has "ci_show_tests.sh: the log ends inside the block of c.four"
+has_not "ci_show_tests.sh: a.one has a verdict in the console output and no block in the log"
 
 # A test that printed a line per case, 300,000 of them: its first 2,000
 # lines are shown and the rest counted, and the script comes to an end (the
@@ -260,6 +287,32 @@ has_not "WRONG SIGN in case 2000 of b.three"
 has "... and 298001 more lines: the whole output is in Testing/Temporary/LastTest.log"
 check "and a test behind it in the log is shown whole" 0 "$run" '^c[.]'
 has "the last line of c.four"
+
+# The console output has what a failed test printed, behind its verdict
+# (--output-on-failure). Here b.three printed lines that look like verdicts:
+# one of another run (another number and another total), one with the total
+# of this run and a number that is not the next, indented as a test that
+# shows a log would print it, and one with the next number and another
+# total. None of them is a verdict: a.two was skipped and a.one passed.
+run=$work/output_like_verdicts
+write_run "$run"
+awk '
+  { print }
+  /^the output of b[.]three, as --output-on-failure prints it$/ {
+    print " 2/9 Test  #2: a.two ............................   Passed    0.01 sec"
+    print "    1/5 Test  #2: a.two ............................   Passed    0.01 sec"
+    print " 4/9 Test  #1: a.one ............................***Failed    0.00 sec"
+  }
+' "$run/ctest-console.log" > "$run/console" && mv "$run/console" "$run/ctest-console.log"
+check "lines of a failed test's output that look like verdicts are not taken for verdicts" 0 "$run" '^a[.](one|two)$'
+has "==== a.one: PASSED (1.50 sec)"
+has "==== a.two: SKIPPED (0.01 sec)"
+has_not "==== a.two: PASSED (0.01 sec)"
+has_not "==== a.one: FAILED (0.00 sec)"
+has "ci_show_tests.sh: 3 lines of the console output look like a verdict and are not the next of the 5 of this run: they are output of a test, and no verdict was taken from them"
+has "shown: 2 tests matching ^a[.](one|two)\$: 1 passed, 1 skipped, 0 with another verdict"
+check "and the tests behind them in the run still have their verdicts" 0 "$run" '^c[.]'
+has "==== c.four: PASSED (0.02 sec)"
 
 run=$work/no_log
 write_run "$run"
@@ -290,6 +343,7 @@ has "  a.very_long_name_that_leaves_ctest_no_room_for_its_dots: Timeout"
 run=$work/green
 write_run "$run"
 grep -v -E 'b[.]three|very_long' "$run/ctest-console.log" > "$run/console" && mv "$run/console" "$run/ctest-console.log"
+renumber "$run/ctest-console.log"
 check "counts: every test passed or was skipped, and the test the leg names passed" 0 "$run" a.one
 has "3 tests ran: 2 passed, 1 reported themselves as skipped, 0 have another verdict"
 has "  a.two"
@@ -321,11 +375,48 @@ if [ $? -ne 1 ] || ! grep -q -x -F "REQUIRED of this leg and NOT RUN: nosuch (no
 else
   echo "as it must be (status 1): counts: a test that the leg names and that is not in the run fails the step"
 fi
+# Lines that look like verdicts in what a test printed (as above, in a run
+# whose tests all passed or were skipped, so that nothing else fails the
+# step): the named test that was skipped is still a skipped one.
+run=$work/green_output_like_verdicts
+write_run "$run"
+grep -v -E 'b[.]three|very_long' "$run/ctest-console.log" > "$run/console" && mv "$run/console" "$run/ctest-console.log"
+renumber "$run/ctest-console.log"
+awk '
+  { print }
+  /Test +#1: a[.]one / {
+    print " 2/9 Test  #2: a.two ............................   Passed    0.01 sec"
+    print "    1/3 Test  #2: a.two ............................   Passed    0.01 sec"
+    print " 3/9 Test  #7: a.six ............................***Failed    0.00 sec"
+  }
+' "$run/ctest-console.log" > "$run/console" && mv "$run/console" "$run/ctest-console.log"
+check "counts: lines of a test's output that look like verdicts are not counted" 0 "$run" a.one
+has "3 tests ran: 2 passed, 1 reported themselves as skipped, 0 have another verdict"
+has "3 lines of the console output look like a verdict and are not the next of the 3 of this run: they are output of a test, and no verdict was taken from them"
+has "the 1 tests that this leg is there for all ran and passed"
+sh "$script" "$run" a.one a.two > "$work/out" 2>&1
+if [ $? -ne 1 ] || ! grep -q -x -F "REQUIRED of this leg and NOT PASSED: a.two: Skipped" "$work/out"; then
+  echo "WRONG: a named test that was skipped must fail the step, also where a line of a test's output says that it passed"
+  sed 's/^/    /' "$work/out"
+  failures=$((failures + 1))
+else
+  echo "as it must be (status 1): counts: a named test that was skipped is not passed because a line of a test's output says so"
+fi
+
 run=$work/empty
 write_run "$run"
 : > "$run/ctest-console.log"
 check "counts: a console output that names no test fails the step" 1 "$run" a.one
 has "ci_test_counts.sh: the console output of the run names no test"
+# Also for a leg that names no test: nothing ran, and that is no pass.
+sh "$script" "$run" > "$work/out" 2>&1
+if [ $? -ne 1 ] || ! grep -q -x -F "ci_test_counts.sh: the console output of the run names no test" "$work/out"; then
+  echo "WRONG: a console output that names no test must fail the step, also where the leg names no test"
+  sed 's/^/    /' "$work/out"
+  failures=$((failures + 1))
+else
+  echo "as it must be (status 1): counts: a console output that names no test fails the step, also where the leg names no test"
+fi
 sh "$script" > "$work/out" 2>&1
 if [ $? -ne 2 ]; then
   echo "WRONG STATUS: no argument must be a usage error"
@@ -352,6 +443,7 @@ count_part() {
 run=$work/part
 write_run "$run"
 grep -E 'a[.]one|c[.]four' "$run/ctest-console.log" > "$run/console" && mv "$run/console" "$run/ctest-console.log"
+renumber "$run/ctest-console.log"
 cat > "$run/ctest-list.log" <<'LIST'
 Test project /somewhere/build
   Test #1: a.one

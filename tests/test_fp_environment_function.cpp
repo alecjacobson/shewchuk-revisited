@@ -1162,6 +1162,17 @@ int main(int argc, char** argv) {
     CHECK(environments_checked >= 3);
 #endif
   }
+  // What a pass says depends on the form of the function. The fallback code
+  // (the subject "portable" everywhere; the shipped library's function on
+  // the targets of fp_environment_target.h) cannot see the environment: under
+  // flush-to-zero, where the test can set it, it returned
+  // SHEWCHUK_FP_UNKNOWN alone, and that is what was required of it.
+  if (subject->portable) {
+    return finish("shewchuk_fp_environment(), which is its fallback code here, says that it "
+                  "cannot tell (SHEWCHUK_FP_UNKNOWN) in every environment it is called in, with "
+                  "the rounding bit where the C library reports another rounding mode, and "
+                  "never 0");
+  }
   return finish("shewchuk_fp_environment() returns exactly the bits of the environment it is "
                 "called in");
 }

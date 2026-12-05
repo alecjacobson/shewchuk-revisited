@@ -49,9 +49,12 @@ says so instead of reporting frames of other code.
 the tool reads the assembly of x86 and of arm64. For another architecture
 (the legs for 32-bit Arm and for s390x) the build makes no second
 compilation, no frame is measured, and the entry of the configuration has
-the sizes of the code and the symbols only: those are compared, and the
-table says "not measured" for the rest. The same holds for clang-cl, for
-which no way to read frames is implemented. Of a WebAssembly build the tool
+the sizes of the code and the symbols only. Compared there: the sizes, the
+exported functions and the external objects of the archive. The symbols
+outside the library that the code refers to are recorded, and shown in the
+table, and not compared: the gate holds that list where it has the call
+graph it belongs to. The table says "not measured" for the rest. The same
+holds for clang-cl, for which no way to read frames is implemented. Of a WebAssembly build the tool
 measures nothing (it reads ELF, Mach-O and COFF objects): the gate and its
 control are registered there and report themselves as skipped.
 

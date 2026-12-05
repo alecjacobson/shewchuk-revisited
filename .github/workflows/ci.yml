@@ -492,9 +492,15 @@ jobs:
   # The step behind the tests fails unless the tests that the leg is there
   # for ran and passed: on a target the suite was not written on, a test that
   # cannot run reports itself as skipped, and ctest is content with that.
+  # `own_tests` are the tests that one of the two targets is there for and
+  # the other cannot run.
+  # A job of these legs ends in 4 to 12 minutes. The time limit is for a run
+  # that does not: without one such a job holds the check `all legs` for six
+  # hours.
   linux-cross:
     name: linux ${{ matrix.target.name }}
     runs-on: ubuntu-24.04-arm
+    timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
@@ -512,7 +518,7 @@ jobs:
             emulator: "qemu-s390x-static;-L;/usr/s390x-linux-gnu"
             sysroot: /usr/s390x-linux-gnu
             cmake: ""
-            gmp: ""
+            own_tests: ""
             part: 1
             parts: 2
           - name: gcc s390x (big-endian, qemu-user), tests 2/2
@@ -528,7 +534,7 @@ jobs:
             emulator: "qemu-s390x-static;-L;/usr/s390x-linux-gnu"
             sysroot: /usr/s390x-linux-gnu
             cmake: ""
-            gmp: ""
+            own_tests: ""
             part: 2
             parts: 2
           - name: gcc armv7 vfpv4 (32-bit, no emulator)
@@ -545,7 +551,16 @@ jobs:
             emulator: env
             sysroot: ""
             cmake: -DSHEWCHUK_REQUIRE_GMP=ON -DGMP_LIBRARY=/usr/lib/arm-linux-gnueabihf/libgmp.so -DGMP_INCLUDE_DIR=/usr/include/arm-linux-gnueabihf
-            gmp: oracle.gmp_crosscheck
+            # The GMP cross-check of the oracle (the leg installs GMP for the
+            # target); flush-to-zero, which the tests set and take back
+            # through FPSCR.FZ and which s390x does not have; the control of
+            # library.no_fma for an instruction that is executed under a
+            # condition, which only this architecture has.
+            own_tests: >-
+              oracle.gmp_crosscheck
+              library.fp_environment.flush_to_zero_and_denormals_are_zero
+              library.fp_environment_function.flush_to_zero_and_denormals_are_zero
+              negative_control.no_fma_conditional
     env:
       # Where qemu-user finds the dynamic loader and the libraries of the
       # target, for a program that something other than ctest starts.
@@ -619,12 +634,16 @@ jobs:
       # among them: both change signs on this target too) and the refusals.
       # A leg that runs a part of the tests requires the named tests of its
       # part, and that every name is a test of the build.
+      # Among them the tests that were changed for these targets: the entry
+      # alignment (on 32-bit Arm the lowest bit of a pointer to a function is
+      # not part of its address) and the budget gate, which has entries for
+      # both and must not come to report itself as skipped.
       - name: How many tests ran, what was skipped, and the tests this leg is there for
         if: always()
         run: >
           sh tools/ci_test_counts.sh build
           ${{ matrix.target.part && format('--part {0}/{1}', matrix.target.part, matrix.target.parts) || '' }}
-          oracle.unit oracle.python_crosscheck ${{ matrix.target.gmp }} stages.coverage
+          oracle.unit oracle.python_crosscheck ${{ matrix.target.own_tests }} stages.coverage
           differential.reference differential.reference_staged differential.library
           differential.library_hooked differential.library_portable
           differential.library_expansion_only
@@ -646,9 +665,10 @@ jobs:
           negative_control.fp_environment_function negative_control.no_fma
           library.no_fma library.lto_fast_math_caller library.refuses_fast_math
           library.refuses_finite_math library.refuses_reassociation ci.scripts
+          library.entry_alignment library.entry_alignment_lto library.budgets
       - name: Stage tables, hashes, constants and negative controls
         if: always()
-        run: sh tools/ci_show_tests.sh build "^(stages.coverage|oracle.gmp_crosscheck|oracle.python_crosscheck|differential.reference|negative_control.fp_contract|negative_control.default_flags|negative_control.fast_math|negative_control.fast_math_without_fma|differential.library|differential.library_expansion_only|differential.library_portable|integer_stage.checked|integer_stage.checked_portable|integer_stage.widths|library.lto_fast_math_caller|negative_control.lto_fast_math_caller|library.stages|library.no_fma|negative_control.no_fma|negative_control.no_fma_call|negative_control.no_fma_vector|library.constants|library.api|library.refuses_x87|library.refuses_fast_math|library.refuses_finite_math|library.refuses_reassociation|ci.all_legs|negative_control.ci_all_legs|ci.scripts|library.entry_alignment|library.fp_environment[.a-z_]*)$"
+        run: sh tools/ci_show_tests.sh build "^(stages.coverage|oracle.gmp_crosscheck|oracle.python_crosscheck|differential.reference|negative_control.fp_contract|negative_control.default_flags|negative_control.fast_math|negative_control.fast_math_without_fma|differential.library|differential.library_expansion_only|differential.library_portable|integer_stage.checked|integer_stage.checked_portable|integer_stage.widths|library.lto_fast_math_caller|negative_control.lto_fast_math_caller|library.stages|library.no_fma|negative_control.no_fma|negative_control.no_fma_call|negative_control.no_fma_vector|negative_control.no_fma_conditional|library.constants|library.api|library.refuses_x87|library.refuses_fast_math|library.refuses_finite_math|library.refuses_reassociation|ci.all_legs|negative_control.ci_all_legs|ci.scripts|library.entry_alignment|library.entry_alignment_lto|library.fp_environment[.a-z_]*)$"
       # The budget gate with what it measured in this leg (docs/budgets.md):
       # the size of the code and the symbols. The frames are not measured for
       # this architecture, and the test says so.
@@ -664,8 +684,20 @@ jobs:
           if-no-files-found: ignore
 
   # WebAssembly, 32-bit: Emscripten from the distribution (its clang, for
-  # wasm32) and the Node.js of the runner image, which ctest starts for every
-  # test program. No register and no flag: WebAssembly has one floating-point
+  # wasm32) and ONE Node.js for everything that runs a program of the leg:
+  # the first `node` of the PATH, which on the hosted image is the image's
+  # own (/usr/local/bin/node) and not the distribution's nodejs, which the
+  # package of Emscripten installs for Emscripten's own tools
+  # (/usr/bin/node). The step "The target" prints which one it is and its
+  # version and runs the probe with it; the configuration names it as the
+  # emulator, which is what ctest puts in front of every test program
+  # (without the option, emcmake names the node of Emscripten's own
+  # configuration, the distribution's: the tests then ran on another engine
+  # than the one that the leg had printed and probed); the one program that
+  # a test starts by its name gets it as its first line; and the step behind
+  # the tests fails unless ctest's log says that every program it started
+  # with a node was started with that one.
+  # No register and no flag: WebAssembly has one floating-point
   # environment (round to nearest, subnormal numbers kept, no trap, no
   # exception flag) and no fused multiply-add instruction, so the tests of
   # the rounding modes report themselves as skipped and nothing can be
@@ -675,13 +707,17 @@ jobs:
   # The test programs are linked with threads (two tests start some), with
   # C++ exceptions, with the file system of the machine (the seeds of the
   # fuzz target, the instrumented copy of the 1996 file) and with a stack of
-  # 8 MB: the default of 64 KB is less than a third of what insphere needs.
+  # 8 MB: the default of 64 KB is less than a third of what insphere needs
+  # (docs/building.md says what a consumer has to link with).
   # Without the benchmark harness, without GMP and without link-time
   # optimization (the distribution's Emscripten has no system libraries for
   # it): the tests that need them report themselves as skipped.
+  # The job ends in 6 to 8 minutes; the time limit is for a run that does
+  # not.
   wasm32:
     name: wasm32 emscripten (node)
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
       - name: Install Emscripten
@@ -689,16 +725,23 @@ jobs:
       - name: The target
         run: |
           em++ --version | head -n 1
-          node --version
+          node=$(command -v node)
+          echo "what runs the programs of this leg: $node"
+          "$node" --version
+          echo "SHEWCHUK_NODE=$node" >> "$GITHUB_ENV"
+          echo "every node of the PATH (Emscripten's own tools run on the one that its configuration names):"
+          which -a node
+          em-config NODE_JS || true
           sh tools/ci_target.sh no-fma --expect __BYTE_ORDER__=__ORDER_LITTLE_ENDIAN__ --expect __SIZEOF_POINTER__=4 --expect __SIZEOF_INT128__=16 --expect __wasm32__=1 em++
           em++ -O2 tools/ci_target_probe.cpp -o ci_target_probe.js
           file ci_target_probe.wasm
           file ci_target_probe.wasm | grep -q "WebAssembly"
-          node ci_target_probe.js little-endian 4
+          "$node" ci_target_probe.js little-endian 4
       - name: Configure
         run: >
           emcmake cmake -S . -B build
           -DEMSCRIPTEN_SYSTEM_PROCESSOR=wasm32
+          -DCMAKE_CROSSCOMPILING_EMULATOR=$SHEWCHUK_NODE
           -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
           -DSHEWCHUK_BUILD_BENCH=OFF
@@ -710,18 +753,32 @@ jobs:
           grep -o '"command": "[^"]* -o [^" ]*CMakeFiles/shewchuk_predicates.dir/predicates.cpp.o [^"]*"' build/compile_commands.json
       - name: Build
         run: cmake --build build -j 4
-      # ctest starts a test program with node. The Python cross-check of the
-      # oracle starts `differential` itself, by its name: a first line that
-      # names node, and the permission to execute, let it.
+      # ctest starts a test program with the node of the step "The target".
+      # The Python cross-check of the oracle starts `differential` itself, by
+      # its name: a first line that names that same node, and the permission
+      # to execute, let it.
       - name: The test programs are WebAssembly modules, and one of them can be started by name
         run: |
           file build/tests/differential.wasm build/tests/test_input_domain.wasm
           file build/tests/differential.wasm | grep -q "WebAssembly"
-          sed -i '1s|^|#!/usr/bin/env node\n|' build/tests/differential.js
+          sed -i "1s|^|#!$SHEWCHUK_NODE\n|" build/tests/differential.js
           chmod +x build/tests/differential.js
           head -n 1 build/tests/differential.js
       - name: Test
         run: ctest --test-dir build --output-on-failure -j 4 -O ${{ github.workspace }}/build/ctest-console.log
+      # What ctest's log of that run says it started: every command whose
+      # program is a node must be the node that the step "The target" printed
+      # and ran the probe with, and there must be such commands. (The other
+      # tests are scripts: cmake -P, python3, sh.)
+      - name: The engine that ran the test programs is the one that ran the probe
+        if: always()
+        run: |
+          log=build/Testing/Temporary/LastTest.log
+          grep '^Command: ' "$log" | sed 's/^Command: "\([^"]*\)".*/\1/' | sort | uniq -c
+          with_node=$(grep -c "^Command: \"$SHEWCHUK_NODE\" " "$log" || true)
+          with_another=$(grep '^Command: "[^"]*node[^"/]*" ' "$log" | grep -c -v "^Command: \"$SHEWCHUK_NODE\" " || true)
+          echo "$with_node test programs were started with $SHEWCHUK_NODE ($("$SHEWCHUK_NODE" --version)), $with_another with another node"
+          [ "$with_node" -ge 1 ] && [ "$with_another" -eq 0 ]
       - name: How many tests ran, what was skipped, and the tests this leg is there for
         if: always()
         run: >
@@ -757,20 +814,28 @@ jobs:
   # the lines of the guard of src/predicates.cpp that only this compiler
   # reaches. The frames are not measured for this compiler (docs/budgets.md);
   # the size of the code and the symbols are.
+  # The job ends in 3 to 4 minutes; the time limit is for a run that does
+  # not.
   windows-clang-cl:
     name: windows clang-cl /arch:AVX2 Release
     runs-on: windows-latest
+    timeout-minutes: 30
     env:
       CFLAGS: /arch:AVX2
       CXXFLAGS: /arch:AVX2
     steps:
       - uses: actions/checkout@v4
       # dumpbin stands next to MSVC's linker, not next to lld-link, where the
-      # build looks for it: it is named.
+      # build looks for it: it is named. The image has several MSVC toolsets
+      # (the search lists them): the dumpbin of the newest is taken, by the
+      # version in its path.
       - name: Configure
         run: |
-          $dumpbin = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -find "VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1
+          $found = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -find "VC\Tools\MSVC\**\bin\Hostx64\x64\dumpbin.exe"
+          Write-Output "dumpbin, every one found:" $found
+          $dumpbin = $found | Sort-Object { [version]([regex]::Match($_, '\\MSVC\\([0-9.]+)\\').Groups[1].Value) } | Select-Object -Last 1
           Write-Output "dumpbin: $dumpbin"
+          if (-not $dumpbin) { exit 1 }
           cmake -S . -B build -T ClangCL "-DSHEWCHUK_DUMPBIN=$dumpbin"
       # The compiler that CMake found, the options the project gives the
       # library, and the macros by which the compiler says what it builds
@@ -799,6 +864,12 @@ jobs:
         run: cmake --build build --config Release -j 4
       - name: Test
         run: ctest --test-dir build -C Release --output-on-failure -j 4 -O ${{ github.workspace }}/build/ctest-console.log
+      # The tests named include three that MSVC cannot run and this compiler
+      # can (it has the attribute that aligns a function): the entry
+      # alignment of the shipped library, of its link-time-optimized copies
+      # and of the sign-returning functions; and the budget gate, which has
+      # an entry for this compiler and must not come to report itself as
+      # skipped.
       - name: How many tests ran, what was skipped, and the tests this leg is there for
         if: always()
         shell: bash
@@ -821,6 +892,8 @@ jobs:
           negative_control.metamorphic negative_control.filter_soundness
           negative_control.fuzz_property negative_control.no_fma_vector
           library.no_fma library.refuses_fast_math library.refuses_clang_cl
+          library.entry_alignment library.entry_alignment_lto
+          library.sign_entry_alignment library.budgets
       - name: Stage tables, hashes, constants and negative controls
         if: always()
         shell: bash

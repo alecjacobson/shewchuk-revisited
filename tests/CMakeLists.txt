@@ -1358,8 +1358,10 @@ shewchuk_add_test(negative_control.filter_guard test_filter_guard --expect-viola
 add_subdirectory(coverage)
 
 # --- The scripts of the CI legs, and the legs for other targets (issue 7;
-# docs/testing.md, "Other targets"). A block of its own: it builds nothing
-# and depends on nothing above but shewchuk_add_test().
+# docs/testing.md, "Other targets"). A block of its own: it depends on
+# nothing above but shewchuk_add_test() and, for its last test, on the
+# disassembler that library.no_fma found (disassembler_args, target_arch,
+# SHEWCHUK_TARGET_HAS_FMA), and it builds one object, for 32-bit Arm.
 #   ci.scripts                 the scripts that the legs of
 #                              .github/workflows/ci.yml run, on input whose
 #                              answer is known (tools/test_ci_scripts.sh):
@@ -1384,6 +1386,22 @@ add_subdirectory(coverage)
 #                              or to reorder, behind the project's options;
 #                              and the project's options compile, alone and
 #                              behind a consumer's /fp:fast
+#   negative_control.no_fma_conditional
+#                              32-bit Arm only, where the build's flags give
+#                              the compiler a fused multiply-add: the check
+#                              of library.no_fma counts the 18 fused
+#                              multiply-adds and the 16 other
+#                              multiplications of an object in which every
+#                              one of them is executed under a condition
+#                              (fma_conditional.c: "vfmane.f64" for
+#                              "vfma.f64"; in Arm state under each of the 14
+#                              conditions, in Thumb state in an IT block).
+#                              The contracted 1996 file of
+#                              negative_control.no_fma is caught by its
+#                              unconditional ones whether or not these forms
+#                              are read. Not for an older 32-bit Arm: a
+#                              disassembler reads an object for it with its
+#                              instruction set, which has no IT block
 find_program(SHEWCHUK_SH sh)
 if(SHEWCHUK_SH AND NOT WIN32)
   set(ci_scripts_compiler "")
@@ -1402,4 +1420,14 @@ if(SHEWCHUK_FP_COMPILER_KIND STREQUAL "clang-cl")
     "${CMAKE_COMMAND}" "-DCXX=${CMAKE_CXX_COMPILER}" "-DFLAGS=${CMAKE_CXX_FLAGS}"
     "-DROOT=${PROJECT_SOURCE_DIR}" -P "${PROJECT_SOURCE_DIR}/cmake/CheckRefusesClangCl.cmake")
   set_tests_properties(library.refuses_clang_cl PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
+endif()
+if(target_arch MATCHES "^(arm|armv[0-9][a-z0-9]*)$" AND SHEWCHUK_TARGET_HAS_FMA)
+  add_library(shewchuk_fma_conditional OBJECT fma_conditional.c)
+  shewchuk_add_test(negative_control.no_fma_conditional
+    "${CMAKE_COMMAND}" "-DOBJECT=$<TARGET_OBJECTS:shewchuk_fma_conditional>"
+    "-DARCH=${target_arch}" ${disassembler_args}
+    -DEXPECT_FMA_COUNT=18 -DEXPECT_MULTIPLY_COUNT=16
+    -P "${PROJECT_SOURCE_DIR}/cmake/CheckNoFma.cmake")
+  set_tests_properties(negative_control.no_fma_conditional PROPERTIES
+    SKIP_REGULAR_EXPRESSION "SKIPPED:")
 endif()
