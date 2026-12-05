@@ -42,9 +42,12 @@
 // none, because the error bounds of the first filters are derived for
 // operations that are each rounded once. With GCC the project's build
 // therefore never compiles the library for link-time optimization (-fno-lto
-// behind every other option: shewchuk_kept_out_of_callers in
-// src/CMakeLists.txt, which the library of this test is given as the
-// shipped one is), and all eight functions call the predicates. The
+// behind the options of the build: shewchuk_kept_out_of_callers in
+// src/CMakeLists.txt), and all eight functions call the predicates. The
+// library of this test is given that option by a line of
+// tests/CMakeLists.txt, so this test says what the option does for a
+// caller and not whether the shipped library has it: the test
+// library.consumer_lto asks the shipped target (tests/lto_consumer/). The
 // function of the first shape, which the first check uses, does not see any
 // of this: with fast-math flags GCC calls the predicates from it either way.
 // clang and MSVC pass this check with their library compiled for link-time

@@ -148,8 +148,8 @@ SHEWCHUK_LTO_NAME(_insphere_is_not_finite_flat)(const double* c, double* calls) 
 // The error bound of a first filter is derived for operations that are each
 // rounded once; no proof of the project covers a filter with fused
 // operations. With GCC the project's build therefore never compiles the
-// library for link-time optimization (-fno-lto behind every other option,
-// src/CMakeLists.txt): there is then nothing to inline, the functions below
+// library for link-time optimization (-fno-lto behind the options of the
+// build, src/CMakeLists.txt): there is then nothing to inline, the functions below
 // call the predicates, and every double is the library's.
 //
 // For a coordinate that is not finite the double is a NaN, and this file's

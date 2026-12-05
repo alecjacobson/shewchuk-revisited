@@ -3369,7 +3369,8 @@ double shewchuk_insphere(const double *pa, const double *pb, const double *pc,
 // options: for the value-returning predicates that meant fused
 // multiply-adds in a first filter, in a caller compiled with nothing but
 // -O3 (issue #126; docs/exactness.md). So with GCC the build gives this
-// file -fno-lto behind every other option (src/CMakeLists.txt), and a link
+// file -fno-lto behind the options of the build (src/CMakeLists.txt, which
+// says which options a consumer can still put behind it), and a link
 // has nothing of it to inline. The attribute stays for the other compilers,
 // and for a build with GCC that is not the project's.
 // ---------------------------------------------------------------------------
