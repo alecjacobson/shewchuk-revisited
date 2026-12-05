@@ -185,14 +185,26 @@ them belong on this page:
   returning 42,584 wrong signs on a quarter of the quick corpus in that
   leg.
 - **The stack on WebAssembly.** A call of `insphere` that its first filter
-  does not decide needs more than 200 KB of stack for the library
-  ([below](#what-the-library-costs-a-program): about 234 KB on the other
-  targets of clang; for WebAssembly nothing is measured), and Emscripten
-  gives a program 64 KB unless it is told otherwise (`-sSTACK_SIZE`, and
-  `-sDEFAULT_PTHREAD_STACK_SIZE` for the stack of a thread it starts).
-  The test programs of the leg are linked with 8 MB for both. A program
-  that calls the library has to be linked with a stack that holds it;
-  with the default the call overruns the stack.
+  does not decide needs about 234 KB of stack for the library
+  ([below](#what-the-library-costs-a-program): that is the bound on the
+  other targets of clang; the budget gate measures nothing for
+  WebAssembly), and Emscripten gives a program 64 KB unless it is told
+  otherwise (`-sSTACK_SIZE`, and `-sDEFAULT_PTHREAD_STACK_SIZE` for the
+  stack of a thread it starts). With the default such a call does not
+  return. Measured once, with the Emscripten and the Node.js of the leg,
+  in a step that is not in the tree (run 47491057211): a program that
+  calls `insphere` on five points of the unit sphere ended in
+  "RuntimeError: memory access out of bounds", and with Emscripten's check
+  of the stack pointer (`-sSTACK_OVERFLOW_CHECK=2`) in "stack overflow
+  (Attempt to set SP to 0xfffdd5b0, with stack limits [0x00001830 -
+  0x00011830])", which is 213,632 bytes below the top of the stack; the
+  call before it, which the first filter decides, returned. The same with
+  the library compiled without threads. Three calls (one that the first
+  filter decides, the five points of the sphere, and coordinates from
+  2^-400 to 2^400 with a repeated point) all returned under that check
+  with a stack of 240 KB, and not with 224 KB. That is one program and no
+  bound: a program that calls the library is linked with room to spare.
+  The test programs of the leg have 8 MB, for both settings.
 
 Also run by hand on the development machine, an arm64 Mac, but not in CI:
 GCC 16 and LLVM clang 22.

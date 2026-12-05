@@ -479,22 +479,32 @@ jobs:
   #     into two legs by their number: `ctest -I 1,,2` and `-I 2,,2`.
   #   armv7: 32-bit Arm with hardware floating point, VFPv4 (so a fused
   #     multiply-add is available to the compiler) and no 128-bit integer (so
-  #     the integer stage is its portable code). No emulator: the processor
-  #     of the runner executes 32-bit Arm programs itself, and its kernel
-  #     starts them. The step "The target" fails if it does not.
+  #     the integer stage is its portable code). Under qemu-user too, in two
+  #     legs, with the libraries of the distribution's armhf architecture
+  #     (GMP among them). Not on the processor of the runner: the hosted
+  #     arm64 runners are of two kinds, and one of them executes no 32-bit
+  #     Arm program (Neoverse N2: "CPU op-mode(s): 32-bit, 64-bit"; Neoverse
+  #     V3: "64-bit"). The leg used to run its programs on the processor, and
+  #     failed in its step "The target" on a runner of the second kind
+  #     ("Exec format error", run 47491057211), which is one job in five of
+  #     those seen. So the kernel is told to start every 32-bit Arm program
+  #     with the emulator, also where the processor could run it (the
+  #     packages register no emulator for it on an arm64 machine; the step
+  #     does), and the step fails unless a program that is started by its
+  #     name is started that way.
   # On the arm64 runner, not on the x86-64 one: with four tests at a time the
-  # emulator got through the quick tier in 16 minutes there, and needed 26 on
-  # the other for three heavy tests fewer.
-  # Without the benchmark harness: nothing reads a timing of an emulator, or
-  # of 32-bit code on a 64-bit core. On s390x without GMP: the leg installs
-  # none for the target, and oracle.gmp_crosscheck reports itself as skipped
-  # there (oracle.python_crosscheck, with Python's fractions, runs).
+  # emulator got through the quick tier of s390x in 16 minutes there, and
+  # needed 26 on the other for three heavy tests fewer.
+  # Without the benchmark harness: nothing reads a timing of an emulator. On
+  # s390x without GMP: the leg installs none for the target, and
+  # oracle.gmp_crosscheck reports itself as skipped there
+  # (oracle.python_crosscheck, with Python's fractions, runs).
   # The step behind the tests fails unless the tests that the leg is there
   # for ran and passed: on a target the suite was not written on, a test that
   # cannot run reports itself as skipped, and ctest is content with that.
   # `own_tests` are the tests that one of the two targets is there for and
   # the other cannot run.
-  # A job of these legs ends in 4 to 12 minutes. The time limit is for a run
+  # A job of these legs ends in 8 to 12 minutes. The time limit is for a run
   # that does not: without one such a job holds the check `all legs` for six
   # hours.
   linux-cross:
@@ -515,6 +525,7 @@ jobs:
             file: "ELF 64-bit MSB .*IBM S/390"
             packages: g++-s390x-linux-gnu qemu-user-static binfmt-support
             qemu: qemu-s390x-static
+            binfmt: qemu-s390x
             emulator: "qemu-s390x-static;-L;/usr/s390x-linux-gnu"
             sysroot: /usr/s390x-linux-gnu
             cmake: ""
@@ -531,13 +542,14 @@ jobs:
             file: "ELF 64-bit MSB .*IBM S/390"
             packages: g++-s390x-linux-gnu qemu-user-static binfmt-support
             qemu: qemu-s390x-static
+            binfmt: qemu-s390x
             emulator: "qemu-s390x-static;-L;/usr/s390x-linux-gnu"
             sysroot: /usr/s390x-linux-gnu
             cmake: ""
             own_tests: ""
             part: 2
             parts: 2
-          - name: gcc armv7 vfpv4 (32-bit, no emulator)
+          - name: gcc armv7 vfpv4 (32-bit, qemu-user), tests 1/2
             triple: arm-linux-gnueabihf
             processor: armv7l
             flags: "-march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard"
@@ -546,9 +558,17 @@ jobs:
             probe: little-endian 4
             file: "ELF 32-bit LSB .*ARM, EABI5"
             foreign: armhf
-            packages: g++-arm-linux-gnueabihf libc6:armhf libstdc++6:armhf libgmp-dev:armhf
-            qemu: ""
-            emulator: env
+            packages: g++-arm-linux-gnueabihf libc6:armhf libstdc++6:armhf libgmp-dev:armhf qemu-user-static binfmt-support
+            qemu: qemu-arm-static
+            binfmt: qemu-arm
+            # What the kernel is told where the packages have registered
+            # nothing: the first 20 bytes of a little-endian 32-bit ELF
+            # program for Arm, and which of their bits count.
+            binfmt_magic: '\x7fELF\x01\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x28\x00'
+            binfmt_mask: '\xff\xff\xff\xff\xff\xff\xff\x00\xff\xff\xff\xff\xff\xff\xff\xff\xfe\xff\xff\xff'
+            # No prefix: the loader and the libraries of the target are those
+            # of the armhf architecture, where the program looks for them.
+            emulator: qemu-arm-static
             sysroot: ""
             cmake: -DSHEWCHUK_REQUIRE_GMP=ON -DGMP_LIBRARY=/usr/lib/arm-linux-gnueabihf/libgmp.so -DGMP_INCLUDE_DIR=/usr/include/arm-linux-gnueabihf
             # The GMP cross-check of the oracle (the leg installs GMP for the
@@ -561,6 +581,42 @@ jobs:
               library.fp_environment.flush_to_zero_and_denormals_are_zero
               library.fp_environment_function.flush_to_zero_and_denormals_are_zero
               negative_control.no_fma_conditional
+            part: 1
+            parts: 2
+          - name: gcc armv7 vfpv4 (32-bit, qemu-user), tests 2/2
+            triple: arm-linux-gnueabihf
+            processor: armv7l
+            flags: "-march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard"
+            fma: fma
+            expect: --expect __BYTE_ORDER__=__ORDER_LITTLE_ENDIAN__ --expect __SIZEOF_POINTER__=4 --expect-undefined __SIZEOF_INT128__ --expect __ARM_ARCH=7 --expect __ARM_PCS_VFP=1
+            probe: little-endian 4
+            file: "ELF 32-bit LSB .*ARM, EABI5"
+            foreign: armhf
+            packages: g++-arm-linux-gnueabihf libc6:armhf libstdc++6:armhf libgmp-dev:armhf qemu-user-static binfmt-support
+            qemu: qemu-arm-static
+            binfmt: qemu-arm
+            # What the kernel is told where the packages have registered
+            # nothing: the first 20 bytes of a little-endian 32-bit ELF
+            # program for Arm, and which of their bits count.
+            binfmt_magic: '\x7fELF\x01\x01\x01\x00\x00\x00\x00\x00\x00\x00\x00\x00\x02\x00\x28\x00'
+            binfmt_mask: '\xff\xff\xff\xff\xff\xff\xff\x00\xff\xff\xff\xff\xff\xff\xff\xff\xfe\xff\xff\xff'
+            # No prefix: the loader and the libraries of the target are those
+            # of the armhf architecture, where the program looks for them.
+            emulator: qemu-arm-static
+            sysroot: ""
+            cmake: -DSHEWCHUK_REQUIRE_GMP=ON -DGMP_LIBRARY=/usr/lib/arm-linux-gnueabihf/libgmp.so -DGMP_INCLUDE_DIR=/usr/include/arm-linux-gnueabihf
+            # The GMP cross-check of the oracle (the leg installs GMP for the
+            # target); flush-to-zero, which the tests set and take back
+            # through FPSCR.FZ and which s390x does not have; the control of
+            # library.no_fma for an instruction that is executed under a
+            # condition, which only this architecture has.
+            own_tests: >-
+              oracle.gmp_crosscheck
+              library.fp_environment.flush_to_zero_and_denormals_are_zero
+              library.fp_environment_function.flush_to_zero_and_denormals_are_zero
+              negative_control.no_fma_conditional
+            part: 2
+            parts: 2
     env:
       # Where qemu-user finds the dynamic loader and the libraries of the
       # target, for a program that something other than ctest starts.
@@ -577,6 +633,11 @@ jobs:
       # program built for it (file(1) must say so), and what runs that
       # program: it prints its byte order and does a few operations whose
       # results IEEE 754 fixes, and the step fails if one is not as expected.
+      # What runs it is the emulator, for every program of the target: ctest
+      # names it in each command, and the kernel starts it for a program that
+      # is started by its name (binfmt_misc). The step fails unless the
+      # kernel does: qemu-user, asked through the environment for its
+      # version, answers in the place of the program.
       - name: The target
         run: |
           ${{ matrix.target.triple }}-g++ --version | head -n 1
@@ -587,12 +648,16 @@ jobs:
           echo "what runs it:"
           uname -m
           lscpu | grep -E 'Model name|op-mode' || true
-          if [ -n "${{ matrix.target.qemu }}" ]; then
-            ${{ matrix.target.qemu }} --version | head -n 1
-            cat /proc/sys/fs/binfmt_misc/qemu-${{ matrix.target.processor }}
-          else
-            echo "no emulator: the kernel starts the program on this processor"
+          ${{ matrix.target.qemu }} --version | head -n 1
+          registered=/proc/sys/fs/binfmt_misc/${{ matrix.target.binfmt }}
+          if [ ! -e "$registered" ]; then
+            echo "the packages have registered no emulator for these programs with the kernel: registering $(command -v ${{ matrix.target.qemu }})"
+            printf '%s\n' ':${{ matrix.target.binfmt }}:M::${{ matrix.target.binfmt_magic }}:${{ matrix.target.binfmt_mask }}:'"$(command -v ${{ matrix.target.qemu }})"':F' | sudo tee /proc/sys/fs/binfmt_misc/register > /dev/null
           fi
+          cat "$registered"
+          echo "started by its name, the program is handed to:"
+          QEMU_VERSION=1 ./ci_target_probe | head -n 1
+          QEMU_VERSION=1 ./ci_target_probe | head -n 1 | grep -q "^${{ matrix.target.binfmt }} version "
           ./ci_target_probe ${{ matrix.target.probe }}
       - name: Configure
         run: >
