@@ -194,7 +194,7 @@ double through_memory(double value) {
 struct FlatValues {
   const char* flags;           // the flags the caller is compiled with
   const ValueFlat* functions;  // one per predicate, or null: not a part of the run
-  Hash64 hash;
+  Hash64 hash{};
   long other_values[NUM_PREDS] = {};
   long other_values_total = 0, wrong_signs = 0, not_nan = 0;
   double calls = 0.0;
