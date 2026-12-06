@@ -1514,3 +1514,65 @@ if(target_arch MATCHES "^(arm|armv[0-9][a-z0-9]*)$" AND SHEWCHUK_TARGET_HAS_FMA)
   set_tests_properties(negative_control.no_fma_conditional PROPERTIES
     SKIP_REGULAR_EXPRESSION "SKIPPED:")
 endif()
+
+# --- A consumer's flags do not reach the library (issue 125; docs/building.md,
+# "A consumer's flags in front of the project's options"). A block of its
+# own: it depends on nothing above but shewchuk_add_test(), target_arch,
+# SHEWCHUK_TARGET_HAS_FMA and lto_supported.
+#   library.consumer_flags   configures and builds a consumer project
+#                            (consumer_flags/CMakeLists.txt: the library by
+#                            add_subdirectory()) once without a flag and once
+#                            per way in which a flag of the consumer got to
+#                            the library's translation units. An option of
+#                            the project given by the consumer too and then
+#                            its opposite, which made CMake drop the
+#                            project's own as a repetition
+#                            (add_compile_options(-ffp-contract=off) and
+#                            then -ffp-contract=fast; the same for
+#                            -fno-fast-math, for the -fno-lto of GCC, for
+#                            MSVC's /fp:precise and for the forms of
+#                            clang-cl). And, with a clang, each contraction
+#                            mode asked of the compiler proper
+#                            (-Xclang -ffp-contract=fast, =on,
+#                            =fast-honor-pragmas), by CMAKE_CXX_FLAGS,
+#                            CMAKE_CXX_FLAGS_RELEASE, the environment
+#                            variable CXXFLAGS, a toolchain file and
+#                            add_compile_options(). Requires that every
+#                            object of shewchuk_predicates is, byte for
+#                            byte, the one of the consumer project without
+#                            the flag, and that the consumer's own object is
+#                            not; and that a consumer which gives the
+#                            project's own group of options is refused at
+#                            configure time (consumer_flags/Check.cmake).
+#                            With the compiler, the generator and the flags
+#                            of this tree, two consumer projects at a time
+set(consumer_flags_has_fma OFF)
+if(target_arch MATCHES "^(aarch64|arm64|ARM64)$" OR SHEWCHUK_TARGET_HAS_FMA)
+  set(consumer_flags_has_fma ON)
+endif()
+set(consumer_flags_target "")
+if(CMAKE_TOOLCHAIN_FILE)
+  list(APPEND consumer_flags_target "-DTOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}")
+elseif(CMAKE_CROSSCOMPILING)
+  list(APPEND consumer_flags_target "-DSYSTEM_NAME=${CMAKE_SYSTEM_NAME}"
+    "-DSYSTEM_PROCESSOR=${CMAKE_SYSTEM_PROCESSOR}")
+endif()
+if(CMAKE_OSX_ARCHITECTURES)
+  list(APPEND consumer_flags_target "-DOSX_ARCHITECTURES=${CMAKE_OSX_ARCHITECTURES}")
+endif()
+string(REPLACE ";" " " consumer_flags_strict "${SHEWCHUK_STRICT_FP_OPTIONS}")
+shewchuk_add_test(library.consumer_flags
+  "${CMAKE_COMMAND}" "-DROOT=${PROJECT_SOURCE_DIR}"
+  "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/consumer_flags"
+  "-DGENERATOR=${CMAKE_GENERATOR}" "-DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
+  "-DGENERATOR_TOOLSET=${CMAKE_GENERATOR_TOOLSET}"
+  "-DGENERATOR_PLATFORM=${CMAKE_GENERATOR_PLATFORM}"
+  "-DC_COMPILER=${CMAKE_C_COMPILER}" "-DCXX_COMPILER=${CMAKE_CXX_COMPILER}"
+  "-DC_FLAGS=${CMAKE_C_FLAGS}" "-DCXX_FLAGS=${CMAKE_CXX_FLAGS}"
+  "-DKIND=${SHEWCHUK_FP_COMPILER_KIND}" "-DCOMPILER_ID=${CMAKE_CXX_COMPILER_ID}"
+  "-DSTRICT=${consumer_flags_strict}" "-DTARGET_ARCH=${target_arch}"
+  "-DHAS_FMA=${consumer_flags_has_fma}" "-DLTO_SUPPORTED=${lto_supported}"
+  ${consumer_flags_target}
+  -P "${PROJECT_SOURCE_DIR}/tests/consumer_flags/Check.cmake")
+set_tests_properties(library.consumer_flags PROPERTIES
+  SKIP_REGULAR_EXPRESSION "SKIPPED:" PROCESSORS 2)
