@@ -109,14 +109,17 @@ it.
    compiled code. The loop's own cost (argument loads, call, return, sign
    accumulation) is about 3 cycles per call and is included in every number;
    `--impl overhead` measures it. Do not build the harness with link-time
-   optimization. What the harness adds must not depend on where the harness
-   lies: every timed loop has a place of its own in the program, every
-   timed call is made with the stack pointer at one offset in its page, and
-   the inputs start at one offset in theirs
+   optimization. What the harness adds should not depend on where the
+   harness lies: every timed loop has a place of its own in the program,
+   every timed call is made with the stack pointer at one offset in its
+   page, and the inputs start at one offset in theirs
    ([The harness's own placement](#the-harnesss-own-placement)). Without
    that, a 4 KiB boundary through the loop made a row of the first test a
    cycle slower, and the length of the program's path moved rows of the
-   slow stages by 1%.
+   slow stages by 1%. One dependence is left: how far a loop lies from the
+   code it calls within a 4 KiB period, which any change of the harness
+   can move, and with which two rows of LLVM 22 read up to 2% more
+   ([What is not fixed](#what-is-not-fixed)).
 8. **The checksum.** Every run sums the signs it gets and compares the sum
    with the reference's on the same inputs. A mismatch is an error (exit
    status 1): a benchmark of a wrong implementation is not a result. The one
@@ -375,8 +378,13 @@ its verdict, and it prints one when only one of the two sides places its
 stack (an old harness against a new one). It reads that in the result of
 every process of the comparison: a side places its stack if each of its
 processes says `"stack_placed": true`, and a side of which some did not
-is named with their number. With two revisions it builds both itself, at
-paths of one length.
+is named with their number. It reads the same way where the loops of
+each process were handed their inputs: a side of which a process says
+that its inputs did not start at the offset asked for
+(`"input_placed": false`; likewise the table of places of a latency
+loop and the two lists of a branching loop) is named under the verdict,
+with the number of such processes. With two revisions it builds both
+itself, at paths of one length.
 
 ## The acceptance rule
 
@@ -411,37 +419,53 @@ runs although its two sides are one program. What the check can show,
 from the comparisons of a build of the harness with itself or with a copy
 of itself that were made for pull request #129
 ([What the harness reads now](#what-the-harness-reads-now)) and in its
-review (the standard suite, 12 rounds):
+two reviews (the standard suite, 12 rounds):
 
 | | comparisons | "no difference" on all 50 rows | 1 to 3 rows "inconclusive" | a row "faster" or "slower" |
 |---|--:|--:|--:|--:|
-| Apple clang 21 | 6 | 4 | 2 | none |
-| LLVM 22 | 7 (one of them across three sleeps of the machine) | 2 | 5 | none |
-| GCC 16, with the loop it has now | 5 | 5 | 0 | none |
+| Apple clang 21, with the loop of seven it had in the first two versions | 7 | 5 | 2 | none |
+| LLVM 22, with that loop | 8 (one of them across three sleeps of the machine) | 2 | 6 | none |
+| Apple clang 21, with the loop it has now | 3 | 1 | 2 | none |
+| LLVM 22, with the loop it has now | 3, and one that was disturbed and made again | 2 | 1 | none |
+| GCC 16, with the loop it has now | 7 | 7 | 0 | none |
 
 - **Never faster or slower**, and no relation to the path or the
   arguments of the second program. That is what the check holds.
-- **The rows that come out undecided are of two kinds.** Rows with two
-  values per process: `orient2d/mix_grid`, `mix_surface` and `stage_C`
-  with the two clangs
-  ([What is not fixed](#what-is-not-fixed)). And rows that scatter by 1%
-  to 2% from process to process with any harness: `insphere/stage_B` and
-  `orient3d/stage_B` (twelve processes each in the
-  review: GCC's `insphere/stage_B` 256.9 to 260.0 and one 268.4 with the
-  harness of the revision before, 255.4 to 258.6 with the first version
-  of this one; LLVM 22's 213.6 to 220.5 and 214.2 to 219.0). A comparison
-  that leaves one of these undecided and every other row at "no
-  difference" has passed the check; one that leaves another row undecided
-  has not, and is run again.
-- **More rounds decide a row of the second kind, not one of the first.**
-  The rule is one-sided: an interval that reaches 1.01 is "inconclusive",
-  one that reaches 0.99 is not. In the review, a file compared with
-  itself over 24 rounds (Apple clang, the rows of `orient2d`) was "no
-  difference" on all 14 rows with `mix_grid` at 0.9986 [0.9827, 1.0000]
-  and 14 of its 24 rounds more than 0.8% off 1: it passed because its
-  interval reached down and not up. For a row with two values per
-  process the number of rounds changes how often that happens, not
-  whether.
+- **The rows that come out undecided are of three kinds.** Rows of a
+  slow stage with few calls, which scatter by 1% to 2% from process to
+  process with any harness: `insphere/stage_B` and `orient3d/stage_B`
+  (twelve processes each in the first review: GCC's `insphere/stage_B`
+  256.9 to 260.0 and one 268.4 with the harness of the revision before,
+  255.4 to 258.6 with the first version of this one; LLVM 22's 213.6 to
+  220.5 and 214.2 to 219.0), and likewise `incircle/stage_B`,
+  `incircle/stage_C` and `orient3d/stage_C`, each of which was the
+  undecided row of one comparison. `orient2d/stage_A0`, in which single
+  processes of the whole suite read a third of a cycle more
+  ([What is not fixed](#what-is-not-fixed)): once. And, with a loop of
+  seven instructions behind its call, the rows with two values per
+  process, `orient2d/mix_grid`, `mix_surface` and `stage_C` with the two
+  clangs: with that loop eight of the clangs' fifteen comparisons left
+  a row undecided, and these three were among the undecided rows of
+  each of the five whose rows this page has; with the loop the harness
+  has now they were undecided in none of six, although a process still
+  differs from the next by 2% on the first two
+  ([The timed loops](#the-timed-loops)). A comparison that leaves rows
+  of these kinds undecided and every other row at "no difference" has
+  passed the check; one that leaves another row undecided has not, and
+  is run again.
+- **More rounds decide a row of the first two kinds, not one of the
+  third.** The rule is one-sided: an interval that reaches 1.01 is
+  "inconclusive", one that reaches 0.99 is not. In the first review, a
+  file compared with itself over 24 rounds (Apple clang with the loop of
+  seven, the rows of `orient2d`) was "no difference" on all 14 rows with
+  `mix_grid` at 0.9986 [0.9827, 1.0000] and 14 of its 24 rounds more
+  than 0.8% off 1: it passed because its interval reached down and not
+  up. For a row with two values per process the number of rounds changes
+  how often that happens, not whether.
+- **A disturbed comparison is discarded, not counted.** One of LLVM 22's
+  left six rows undecided while another compiler ran on the machine:
+  single rounds with ratios of 0.51 and 1.64 on rows of the slow stages,
+  and rows with 10 or 11 valid rounds of 12. Made again, it left one.
 
 ## What limits the first filters
 
@@ -802,16 +826,24 @@ library keeps its place in a 4 KiB period (the tool checks that it did).
 With `--where all --pads 0:64:4` the rest of the harness moves by one
 instruction per placement. The loops and the library move only where a
 padding does not fit into the gap that the linker leaves in front of the
-first aligned code behind it, and then by a whole block, 256 bytes; which
-it is depends on the build. With the two clangs, and in the GCC build of
-this revision, neither moves at any of the 16 paddings (GCC 16: three
-placements, with `throughput_orient2d()`, `run_kernel()` and
-`shewchuk_orient2d()` at one address each at the paddings 0, 4 and 36,
-read with `nm`); in the GCC build of the revision before it, the review of
-pull request #129 read that every padding from 4 to 60 moved the 20 loops
-and the library by 256 bytes. The tool says which: how many placements
+first aligned code behind it, and then by a whole block, 256 bytes. Which
+it is depends on the build, and every change of the harness can change
+it. In the programs of this revision (read with `nm` in the 16
+placements of each): with the two clangs neither the loops nor the
+library move at any padding; with GCC 16 the 20 loops, `run_kernel()` and
+the library all lie 256 bytes further on at every padding from 4 to 60
+(three placements). In the programs of the second version of pull
+request #129 it was the other way round: GCC's loops and library did not
+move, and the clangs' 20 loops and `run_kernel()` lay 256 bytes further
+on at 14 of the 16 paddings with LLVM 22 (8 to 60) and at 10 with Apple
+clang 21 (24 to 60), with the library where it was (the second review of
+that pull request read this; the page said then that neither moved). And
+in GCC's program of the first version every padding from 4 to 60 moved
+the loops and the library together. The tool says how many placements
 the scan has, and at how many addresses the library lies when that is
-fewer. Before the loops had a place of their own this was the scan that
+fewer; it does not say where the loops lie: read
+`throughput_orient2d()` with `nm` in the placements, which stay in the
+work directory. Before the loops had a place of their own this was the scan that
 told where the timed loop lay
 ([below](#when-a-beforeafter-measurement-needs-a-scan)), and it is how the
 numbers of [What was found](#what-was-found) about the loop were made.
@@ -1631,8 +1663,26 @@ such pairs in four products, which is why the test is skipped there).
   two builds lay at a bad place. Since every timed loop starts at a fixed
   place in a block of 256 bytes of its own
   ([The harness's own placement](#the-harnesss-own-placement)), such a
-  change moves a loop by whole blocks or not at all, and no place a link
-  can give it is a bad one. The test `bench.loop_placement` reads that in
+  change moves a loop by whole blocks or not at all, and at none of the
+  16 places a link can give it does a 4 KiB boundary cut it or its
+  closing branch stand where it costs a tenth: the rows of the first
+  test, and `uniform` of the other three predicates, read the same at
+  all 16 with the three compilers. That is what was measured to be flat,
+  and it is not every row. **With LLVM 22, `orient3d/mix_grid` and
+  `orient3d/mix_surface` read up to 2% more at some of the 16 places**:
+  they follow how far the loop lies from the library in a 4 KiB period
+  ([What is not fixed](#what-is-not-fixed)). A change that makes the
+  harness's code in front of `bench/kernel.cpp` 256 bytes or more longer
+  or shorter, or that moves the library by 512 bytes, changes that
+  distance, and with it these two rows by up to 2%, which is a verdict
+  by the rule. So when those two rows
+  of LLVM 22 move in a comparison and the change is not in the code they
+  run, scan both builds: `tools/placement_scan.py --build-dir BUILD
+  --where harness --pads 0:4096:256 --pred orient3d --workload
+  mix_grid,mix_surface`. If the two builds read the same range over
+  their 16 places and differ in which place the link gave them, the
+  difference is the place's. The test `bench.loop_placement` reads where
+  the loops lie in
   the built harness, and it judges all of it only in an optimized build on
   macOS for arm64: in CI those are the two legs with Apple clang, the two
   Linux legs for arm64 judge where the loops lie and list the rest, and
@@ -1845,14 +1895,17 @@ constant or a branch to the block of the loop that runs first (the
 latency and the branching loops start up to two instructions later than
 the source asks for, the same in every link). The source of the loops
 changed with that, and with it their instructions: GCC's summing loop of
-`orient2d` is 12 instructions where it was 13, and the branching loops of
-the clangs keep the two lists in registers.
+`orient2d` is 12 instructions where it was 13, the clangs' is 12 where it
+was 11 (one of them does nothing: the next paragraph), and the branching
+loops of the clangs keep the two lists in registers.
 
 **How many instructions the summing loop has behind its call** is part of
-what it reads, and the source fixes it for GCC
+what it reads, and the source fixes it at eight for the three compilers
 (`SHEWCHUK_BENCH_BEHIND_THE_CALL`: the pointer to the inputs is advanced
 behind the call and not in front of it, which is where GCC 16 puts the
-addition by itself). Six loops around GCC's library, in nine programs:
+addition by itself; for the two clangs, which advance it behind the call
+anyway and have seven, the statement is one instruction that does
+nothing). Six loops around GCC's library, in nine programs:
 fresh processes of the programs in turn, 24 of each per hold of the
 machine, in three holds (the first, the fifth and the seventh row were in
 all three: 72 processes each; load average 2.1 to 4.2), CPU cycles per
@@ -1881,48 +1934,81 @@ call to the branch that closes the loop, that branch included:
   number and not where the pointer is advanced: the loop with the
   pointer in front of the call and a `nop` behind it has one value, and
   the loop with the pointer behind the call and a shorter sum has two.
-  It is not the placement of the stack or of the inputs, which the review
-  of pull request #129 had excluded by building the harness without
+  It is not the placement of the stack or of the inputs, which the first
+  review of pull request #129 had excluded by building the harness without
   them, and not the rest of the new harness: the old loop has one value
   in the new harness, and the new loop has two with the buffer zeroed as
   the old harness zeroed it.
 - **The same number decides a tenth of a cycle on the rows of the first
   test**: 4.11 with seven behind the call, 4.21 with eight or nine. So
   the loop that reads one value per process reads the first test of
-  `orient2d` a tenth higher. That is the choice made for GCC: one value
-  per row, as the harness of the revision before had, and 4.21 on
-  `uniform` where that harness had 4.31.
+  `orient2d` a tenth higher. That is the choice that was made, for GCC
+  first: one value per row, as the harness of the revision before had
+  with that compiler, and 4.21 on `uniform` where that harness had 4.31.
 - **`degenerate_53bit` follows something else in the loop**: 58.5 to 59.6
   in the four programs whose loop counts down and adds the sign as GCC
   does by itself, 62.6 to 63.8 in the five others. What it is was not
   found (issue #132).
-- **The two clangs advance the pointer behind the call by themselves**,
-  emit the same program with and without the statement (the same SHA-256
-  of `bench_predicates`), and have seven instructions behind the call:
-  they read 4.11 on the first test, and their rows have the two values,
-  with the harness of the revision before as with this one. With one
-  `nop` behind the call (eight), 24 processes of each program in the
-  third of the holds above: `uniform` reads 4.21 to 4.23 with both, as
-  with GCC; `stage_C` has one value (LLVM 22: 26.45 to 26.61 in 24 of 24
-  processes, where the loop as it is reads 26.09 to 26.32 in 9 and 26.48
-  to 26.56 in 15; Apple clang 21: 26.46 to 26.59, against 26.31 to
-  26.55); `mix_grid` is one cluster 1.5% and 1.7% wide in place of two
-  values 2% apart (8.36 to 8.46 and 8.54 to 8.66); Apple clang's
-  `mix_surface` keeps two (38.94 to 39.13 in 7 processes, 39.35 to 39.70
-  in 17). So the rows with two values per process are, for the most
-  part, this property of the timed loop with the clangs too. Their loop
-  was not changed: the rows of the first test would read a tenth of a
-  cycle higher with it, and that is a decision about the published
-  numbers, not a repair of this pull request (issue #132).
+- **The two clangs advance the pointer behind the call by themselves and
+  have seven instructions behind it**, in the harness of the revision
+  before and, with an empty statement, in this one: the loop that the
+  first two versions of pull request #129 had. A second review of that
+  pull request found that this was not the loop the clangs had before:
+  with LLVM 22 the new loop of seven gives `orient2d/stage_C` a value
+  that the harness of the revision before never reads. Fresh processes
+  of the programs in turn, five rows of `orient2d` per process, CPU
+  cycles per call: the review's 80 processes of each program (48 of the
+  loop of eight; load average 4.6 to 5.7), and 40 of each made again for
+  this section, with the loop of eight in the same turns (load average
+  4.6 and 3.5):
+
+  | the summing loop | behind the call | LLVM 22, `stage_C`: the review, 80 processes | LLVM 22, `stage_C`: 40 processes | Apple clang 21, `stage_C`: 40 processes | `uniform`, LLVM 22 and Apple clang 21: 40 processes |
+  |---|--:|---|---|---|---|
+  | the harness of the revision before | 7 | 26.32 to 26.40 in 47, 26.45 to 26.53 in 32, 26.61 in 1 | 26.32 to 26.43 in 23, 26.46 to 26.65 in 17 | 26.33 to 26.67 | 4.11 to 4.15; 4.11 to 4.18 |
+  | this harness with an empty statement: the first two versions of the pull request | 7 | **26.10 to 26.26 in 23**, 26.30 to 26.42 in 24, 26.44 to 26.51 in 32, 26.61 in 1 | **26.10 to 26.19 in 10**, 26.27 to 26.38 in 15, 26.47 to 26.51 in 9, 26.58 to 26.69 in 6 | 26.32 to 26.68 | 4.11 to 4.14, and 5.02 in one process; 4.11 to 4.16 |
+  | this harness: **the loop as it is now** | 8 | 26.45 to 26.54 in 47, 26.25 in 1 (48 processes) | 26.47 to 26.74 in 39, 26.84 in 1 | 26.45 to 26.74 | 4.21 to 4.27; 4.21 to 4.26, and 4.36 in one process |
+
+  So the loop of seven in this harness widened what two processes of
+  LLVM 22 differ by on `stage_C`: in the review 26.10 to 26.51 against
+  26.32 to 26.53 (and one process at 26.61 each), 1.6% against 0.8%.
+  With eight, one of the 176 processes of the two clangs in the two
+  measurements read below 26.45 (26.25, LLVM 22, in the review), and the
+  row is as wide as with the harness before, at the upper of its values
+  (Apple clang 21 in the review: 26.31 to 26.38 in 30 processes and 26.43
+  to 26.53 in 50 with the harness before, 26.46 to 26.56 in 48 of 48
+  with eight). `orient2d/mix_grid`, in the 40 processes: two groups with
+  both loops of seven (LLVM 22: 8.37 to 8.45 in 10 and 8.53 to 8.65 in
+  30 with the harness before, 8.38 to 8.50 in 13 and 8.55 to 8.72 in 27
+  with this one; Apple clang 21: 8.37 to 8.49 in 24 and 8.52 to 8.62 in
+  16, 8.37 to 8.48 in 19 and 8.51 to 8.62 in 21), and one with eight
+  (8.42 to 8.55 in 38 and 8.59, 8.60; 8.42 to 8.57 in 40).
+  `orient2d/mix_surface` reads 38.8 to 39.9 with each of the six
+  programs, without groups that 40 processes could tell apart. The loop
+  of eight is what the harness has. The three compilers then read the
+  first test alike, **4.21 cycles, where the clangs read 4.11 with the
+  harness of the revision before**: that tenth is the loop's own, and it
+  is in the rows that are mostly the first test of `orient2d`
+  (`uniform`, `stage_A0`, `stage_A`, and by less `mix_easy`, `mix_grid`
+  and `wide_exponents`). The first filters of the other predicates read
+  what they read (`orient3d/uniform`, 40 processes of each of the six
+  programs: 11.03 to 11.22, the medians 11.05 to 11.07). That it is the
+  instruction and nothing else of the program was measured with the two
+  loops in one layout (this harness built with an empty statement; 16
+  processes of each in turn): LLVM 22's `stage_C` reads 26.12 to 26.28
+  in 12 of 16 processes with seven and 26.46 to 26.56 in 16 of 16 with
+  eight. The same measurement shows what else the instruction does: it
+  moves rows of the slow stages by up to 1.4%, some up and some down
+  ([What the harness reads now](#what-the-harness-reads-now) has the
+  table).
 
 The check is `tools/check_loop_placement.py`, which reads the built
 harness (the test `bench.loop_placement`): each of the 20 functions has
 exactly one such branch to a multiple of 256; behind it lies a loop with
 one call; the loop lies inside its block; no branch that goes back in it
 is the first instruction of a 64-byte line or the last instruction of the
-block; and, in a build with GCC, the summing loop of the standard suite
-has at least eight instructions behind its call (the number is listed for
-every compiler). On macOS all of that is judged; on other systems for
+block; and the summing loop of the standard suite has at least eight
+instructions behind its call, with every compiler. On macOS all of that
+is judged; on other systems for
 arm64 the place of the branches and the number behind the call are listed
 and only the rest judged, because nothing was measured on their
 processors; for other targets and for MSVC the test
@@ -2077,7 +2163,10 @@ front of the loop so that the stack pointer stands at a chosen offset from
 a multiple of 16,384 bytes, and every call of the loop is made with the
 stack pointer there (GCC and clang for arm64 and x86-64 read the stack
 pointer; with other compilers the block that `alloca()` returned stands
-for it). The place is fixed next to the loop and not at the start of
+for it; for Windows on x86-64 a caller keeps room for the arguments of
+the callee below its stack pointer, so the predicates are called 32
+bytes below the place, 48 with a fifth argument, the same in every
+process). The place is fixed next to the loop and not at the start of
 `main()`, so that it does not depend on the frames of the harness in
 between: a local variable more in the driver does not move it. The whole
 triangulations of `--end-to-end` start their triangulator the same way.
@@ -2129,17 +2218,25 @@ bytes behind a multiple of 16,384 against 0 and 16): `orient2d/uniform`
 multiple of 16 bytes, which a 2D point of two doubles does in an array
 that does; a caller whose points start 8 bytes behind one gets the other
 numbers. The two lists of the branching loops and the table of places of
-latency mode are placed the same way. Every result says where the inputs
-of the timed loops lay (`"input_at"` and `"input_placed"` under
-`"placement"`): the address the harness handed to the loop, not the
-offset it asked its buffer for. With a Delaunay stream, whose chunks are
+latency mode are placed the same way, on a multiple of 16,384. Every
+result says where the inputs of the timed loops lay (`"input_at"` and
+`"input_placed"` under `"placement"`), and the same of the table that a
+latency loop got and of the lists that a branching loop got
+(`"table_at"`, `"table_placed"`, `"lists_at"`, `"lists_placed"`; `null`
+where no such loop ran): the address the harness handed to the loop, not
+the offset it asked its buffer for. With a Delaunay stream, whose chunks are
 produced several at a time and lie one behind the other, it is the first
 chunk of each batch that starts at the offset.
 
 **The scan over paths, arguments and environments, with the harness as it
 is now.** The same scan as above, the same day, three processes per
 configuration: the path 1 to 64 characters longer (17 lengths), the
-environment 1 to 4,096 (9), the arguments 1 to 16 (5).
+environment 1 to 4,096 (9), the arguments 1 to 16 (5). (Measured with the
+first version of pull request #129. Nothing of the placement of the
+stack and of the inputs has changed since; the clangs' summing loop has
+one instruction more, and with that loop the tool's comparisons of a
+program with a copy at a longer path, started with longer arguments,
+are in [What the harness reads now](#what-the-harness-reads-now).)
 
 | compiler, harness | `degenerate_lattice`: the medians of the 32 configurations | its three processes of one configuration differ by: median, at most | `stage_Bx`: the medians | its processes differ by |
 |---|--:|--:|--:|--:|
@@ -2167,39 +2264,92 @@ still hold, and the note of the first tool stays for such a program.
 harness --pads 0:4096:256`: 256 bytes more in front of everything per
 placement, and behind the harness as many as keep the library at its
 place in a 4 KiB period, so that the loops take each of the 16 places a
-link can give them and nothing else that is timed moves (three processes
-per placement, a quarter of the calls; load average 3 to 8). The loop of
-the standard suite, on `uniform` unless a workload is named:
+link can give them and nothing else that is timed moves. The harness as
+it is now, with eight instructions behind the call of its summing loop
+for each of the three compilers; three processes per placement, all of
+the calls of a row; the lowest and the highest of the 16 medians (load
+average 3.0 to 3.7). The rows that the first test of `orient2d` or a
+first filter decides:
 
-| compiler | `orient2d` | `orient2d/stage_A0` | `orient2d/stage_A` | `orient3d` | `incircle` | `insphere` |
+| compiler | `orient2d/uniform` | `orient2d/stage_A0` | `orient2d/stage_A` | `orient3d/uniform` | `incircle/uniform` | `insphere/uniform` |
 |---|--:|--:|--:|--:|--:|--:|
-| Apple clang 21 | 4.12 to 4.14 | 4.13 to 4.14 | 4.13 to 4.16 | 11.05 to 11.06 | 11.86 to 11.88 | 24.53 to 24.57 |
-| LLVM 22 | 4.13 to 4.14 | 4.13 to 4.14 | 4.13 to 4.15 | 11.04 to 11.08 | 11.86 to 11.88 | 24.51 to 24.55 |
-| GCC 16 | 4.23 to 4.24 | 4.23 to 4.25 | 4.23 to 4.24 | 11.05 to 11.07 | 12.02 to 12.03 | 24.77 to 24.81 |
+| Apple clang 21 | 4.21 to 4.23 | 4.21 to 4.23 | 4.21 to 4.23 | 11.03 to 11.06 | 11.84 to 11.90 | 24.54 to 24.59 |
+| LLVM 22 | 4.21 to 4.22 | 4.21 to 4.23 | 4.21 to 4.24 | 11.03 to 11.06 | 11.85 to 11.91 | 24.53 to 24.60 |
+| GCC 16 | 4.21 to 4.22 | 4.21 to 4.22 | 4.22 | 11.07 to 11.12 | 12.02 to 12.08 | 24.86 to 25.01 |
 
-(GCC's row is of the loop as it is now, measured after the review of
-pull request #129, load average 4.2 to 4.7; in the same scan
-`orient2d/stage_C` reads 27.69 to 27.77 and `mix_grid` 9.14 to 9.22 over
-the 16 places. The rows of the clangs, whose loops and library have not
-changed, are of the first version.)
+(GCC's three rows of `orient2d` are of a second scan, of those rows
+alone, at a load average of 3.4. In the first, which had the eighteen
+rows of this table and the next, they read 4.21 to 4.24, 4.22 to 4.28
+and 4.22 to 4.26: the 4.28 at a placement two of whose three processes
+had kept 60 and 49 of their 64 chunks, and the fastest process of each
+placement 4.21 to 4.24 on the three rows.)
 
-The three first-test rows are within 0.04 cycles over the 16 places with
-each compiler. **GCC reads a tenth of a cycle more than the clangs on
-them**: 4.21 cycles per call at full scale where the clangs read 4.11 and
-where GCC read 4.31 with the harness before. That tenth is the loop's
-and is the same for the three compilers: a loop with eight instructions
-behind its call reads 4.21 around each of the three libraries, one with
-seven 4.11 ([The timed loops](#the-timed-loops)), and GCC's has eight so
-that its rows of the slow stages have one value per process. (The first
-version of the pull request gave GCC a loop of seven, which read the
-clangs' 4.11, and two values on those rows.) The tenth that GCC's
-committed results contain for another reason, the place of the old
-loop's closing branch, is gone: 4.31 then, 4.23 for that loop at a good
-place.
+The three first-test rows are within 0.03 cycles over the 16 places with
+each compiler, and **the three compilers read them alike: 4.21 cycles**
+in an undisturbed process, where the harness of the revision before read
+4.11 with the clangs and 4.31 with GCC. Both differences are the
+harness's own. The summing loop has eight instructions behind its call
+with each compiler now, and a loop of eight reads the first test a tenth
+of a cycle higher than one of seven, which is what the clangs had
+([The timed loops](#the-timed-loops) says what the eighth is for). GCC's
+loop had eight before, and its closing branch stood at a place that cost
+a tenth more: that tenth is gone.
 
-The loops of the sign-returning functions in the same scan, on `uniform`
-(all of the first version: these twelve loops have the same instructions
-in the program as it is now, with each of the three compilers):
+**The rows that reach the slow stages, in the same scans**: the lowest
+and the highest of the 16 medians, and how far apart they are.
+
+| row | Apple clang 21 | LLVM 22 | GCC 16 |
+|---|--:|--:|--:|
+| `orient2d/stage_C` | 26.46 to 26.55 (0.3%) | 26.50 to 26.65 (0.6%) | 27.52 to 27.72 (0.7%) |
+| `orient2d/mix_grid` | 8.42 to 8.51 (1.1%) | 8.38 to 8.53 (1.9%) | 8.91 to 8.99 (0.9%) |
+| `orient2d/mix_surface` | 39.20 to 39.60 (1.0%) | 38.99 to 39.54 (1.4%) | 38.83 to 39.10 (0.7%) |
+| `orient3d/stage_C` | 90.48 to 91.28 (0.9%) | 88.01 to 89.13 (1.3%) | 122.2 to 123.4 (0.9%) |
+| `orient3d/mix_grid` | 21.21 to 21.31 (0.5%) | **21.43 to 21.93 (2.3%)** | 21.46 to 21.59 (0.6%) |
+| `orient3d/mix_surface` | 80.58 to 81.62 (1.3%) | **81.23 to 82.79 (1.9%)** | 99.37 to 100.3 (1.0%) |
+| `incircle/stage_C` | 72.24 to 73.05 (1.1%) | 72.34 to 73.75 (2.0%) | 102.5 to 103.8 at fifteen places, **106.1** at one (3.5%) |
+| `incircle/mix_grid` | 20.60 to 20.71 (0.5%) | 20.46 to 20.64 (0.9%) | 21.35 to 21.57 (1.0%) |
+| `incircle/mix_surface` | 70.11 to 70.73 (0.9%) | 70.08 to 70.90 (1.2%) | 85.81 to 86.73 (1.1%) |
+| `insphere/stage_C` | 208.3 to 209.8 (0.7%) | 212.6 to 214.0 (0.7%) | 253.7 to 258.2 (1.8%) |
+| `insphere/mix_grid` | 42.44 to 42.70 (0.6%) | 42.73 to 43.06 (0.8%) | 45.16 to 45.59 (1.0%) |
+| `insphere/mix_surface` | 161.2 to 162.6 (0.9%) | 162.9 to 164.1 (0.8%) | 190.4 to 192.8 (1.2%) |
+
+- **With LLVM 22, `orient3d/mix_grid` and `orient3d/mix_surface` are not
+  flat.** The three processes of a placement agree within 0.7% on
+  `mix_grid` at fifteen of the sixteen, and the placements differ by
+  2.3%: 21.92 and 21.93 at two
+  neighbouring places, 21.75 to 21.78 at three more, 21.43 to 21.70 at
+  the other eleven. It is a place, it was there before the loops had
+  theirs, and this harness does not remove it:
+  [What is not fixed](#what-is-not-fixed) has the scans and what the
+  place is. With Apple clang 21 and GCC 16 the two rows are flat.
+- **The other rows that are more than 1.4% wide scatter from process to
+  process, at one place as between places.** LLVM 22's `incircle/stage_C`
+  (32,768 calls): the three processes of one placement read 72.2 to
+  73.9, 72.5 to 74.6 or 72.8 to 74.0. `orient2d/mix_grid` with LLVM 22 is
+  as wide as it is in one program ([The timed loops](#the-timed-loops)).
+  GCC's `insphere/stage_C` (8,192 calls): single processes read 257 to
+  265 at six of the sixteen placements, two of the three at two of
+  them, where the others read 253 to 256; the fastest process of each
+  placement reads 252.8 to 254.6.
+- **GCC's `incircle/stage_C` reads more at one place.** At 2,560 bytes
+  of padding its three processes read 104.5 to 106.4, where the other
+  fifteen placements read 102.5 to 103.8. A second scan of this row
+  alone (load average 3.4) read 104.0 to 104.5 there and 102.7 to 103.8
+  at the fifteen others: the same place, by 1.5% this time. So this row
+  of GCC (32,768 calls, all of which reach the integer stage) is not
+  flat over the places of the loop either. What that place is was not
+  looked for (issue #132).
+
+The loops of the sign-returning functions at their 16 places, on
+`uniform`: the scan of the first version of pull request #129 (three
+processes per placement, a quarter of the calls, load average 3 to 8).
+They were not measured again. These twelve loops have the same
+instructions in the program as it is now, with each of the three
+compilers. They lie elsewhere (the clangs' blocks 768 bytes further on
+than in the first two versions, GCC's 2,048 bytes further on than in
+the second), which for a loop is another of the 16 places of this scan;
+and the library lies elsewhere too (512 bytes further on with the
+clangs, 2,048 with GCC), which this scan does not move:
 
 | compiler | loop | `orient2d` | `orient3d` | `incircle` | `insphere` |
 |---|---|--:|--:|--:|--:|
@@ -2229,8 +2379,10 @@ in the program as it is now, with each of the three compilers):
   different distances from the functions they call in a 4 KiB period
   (1,488, 2,992 and 2,256 bytes), so it is neither where a loop lies in
   its page or its block nor that distance, and the library kept its place.
-  What it is was not found (issue #132). The loops of the standard suite
-  do not show it.
+  What it is was not found (issue #132). The rows of the first test and
+  of the first filters do not show it in the loop of the standard suite;
+  whether it is what two mixtures of `orient3d` show there
+  ([What is not fixed](#what-is-not-fixed)) was not examined.
 - **The branching loops read less than they did** (Apple clang, on the
   int: 23.1 where the 16 slots of the loop before read 23.45 to 23.84; on
   the double 21.7 against 22.06 to 22.36): their source changed with their
@@ -2242,113 +2394,158 @@ in the program as it is now, with each of the three compilers):
 
 **The tool against itself.** `tools/compare_revs.py --binary-a
 --binary-b` on the standard suite, 12 rounds, the harness as it is now
-with the library of the revision before: against the same file; against a copy
-at a path 8 characters longer and one 13 characters longer (two of the
-lengths at which the harness before read the `insphere` rows higher); and
-against itself started with 21 characters of arguments more. How many of
-the 50 rows the [rule](#the-acceptance-rule) calls "no difference", the
-lowest and the highest ratio, and every row with another verdict, with its
-ratio and interval (load average 1.3 to 5.4 for the clangs, whose rows
-are of the first version of the pull request, with the loops and the
-library their programs still have; 2.8 to 4.8 for GCC, whose row is
-of the loop as it is now):
+with the library of the revision before: against the same file; against
+a copy at a path 8 characters longer; and against a copy at a path 13
+characters longer that is started with 21 characters of arguments more
+(8 and 13 are two of the lengths at which the harness before read the
+`insphere` rows higher). How many of the 50 rows the
+[rule](#the-acceptance-rule) calls "no difference", the lowest and the
+highest ratio, and every row with another verdict, with its ratio and
+interval. The clangs' rows are of the loop of eight (load average 3.5 to
+5.5, with other work on the machine). GCC's are of the program of the
+second version of pull request #129 (load average 2.8 to 4.8): its
+loops and its library have the same instructions in the program as it is
+now and lie 2,048 bytes further on there, and the path and the arguments
+were compared one at a time:
 
-| compiler | the same file | a copy at a path 8 characters longer | 13 characters longer | 21 characters of arguments more |
-|---|---|---|---|---|
-| Apple clang 21 | 50 (0.9962 to 1.0042) | 50 (0.9942 to 1.0027) | 48 (0.9977 to 1.0049); `orient2d/mix_grid` inconclusive: 1.0001 [0.9926, 1.0172]; `orient2d/mix_surface` inconclusive: 1.0017 [0.9981, 1.0105] | 50 (0.9977 to 1.0063) |
-| LLVM 22 | 50 (0.9954 to 1.0035) | 49 (0.9974 to 1.0032); `orient2d/stage_C` inconclusive: 1.0011 [0.9931, 1.0111] | 47 (0.9972 to 1.0025); `orient2d/mix_grid` inconclusive: 0.9999 [0.9900, 1.0144]; `orient2d/mix_surface` inconclusive: 1.0011 [0.9928, 1.0122]; `insphere/stage_B` inconclusive: 1.0016 [0.9986, 1.0101] | 49 (0.9951 to 1.0036); `orient2d/stage_C` inconclusive: 1.0016 [0.9930, 1.0116] |
-| GCC 16 | 50 (0.9978 to 1.0024) | 50 (0.9978 to 1.0011) | 50 (0.9976 to 1.0017) | 50 (0.9983 to 1.0031) |
+| compiler | the same file | a copy at a path 8 characters longer | a copy 13 characters longer, with 21 characters of arguments more |
+|---|---|---|---|
+| Apple clang 21 | 49 (0.9969 to 1.0059); `orient3d/stage_C` inconclusive: 0.9986 [0.9934, 1.0100] | 50 (0.9944 to 1.0025) | 48 (0.9950 to 1.0051); `orient2d/stage_A0` inconclusive: 1.0044 [0.9957, 1.0116]; `incircle/stage_C` inconclusive: 1.0013 [0.9991, 1.0114] |
+| LLVM 22 | 50 (0.9962 to 1.0056) | 50 (0.9960 to 1.0031) | 49 (0.9979 to 1.0077); `incircle/stage_B` inconclusive: 1.0077 [0.9987, 1.0106] |
+| GCC 16 | 50 (0.9978 to 1.0024) | 50 (0.9978 to 1.0011) | the path: 50 (0.9976 to 1.0017); the arguments: 50 (0.9983 to 1.0031) |
 
 - **No row is "faster" or "slower" in any of these comparisons**, and
-  the six `insphere` rows of issue #124 are "no difference" in each, but
-  for `stage_B` once (LLVM 22).
+  the six `insphere` rows of issue #124 are "no difference" in each.
+- **The three rows that had two values per process with the loop of
+  seven are "no difference" in every one of the clangs' six**:
+  `orient2d/stage_C` has no round more than 0.8% off 1 in any of them
+  (its intervals: [0.9986, 1.0009], [0.9977, 1.0007], [0.9989, 1.0018],
+  [0.9995, 1.0018], [0.9987, 1.0016], [0.9986, 1.0014]), and
+  `orient2d/mix_grid` has 1 to 5 of its 12 rounds there, with intervals
+  between [0.9936, 1.0014] and [0.9965, 1.0077]. With the loop of
+  seven, which the clangs had in the first two versions of the pull
+  request, four of their eight comparisons left one to three rows
+  undecided, six of the seven those rows (`orient2d/mix_grid` 1.0001
+  [0.9926, 1.0172] and 0.9999 [0.9900, 1.0144], `mix_surface` twice,
+  `stage_C` twice), and 3 to 9 of the 12 rounds of `mix_grid` were more
+  than 0.8% off 1 in each of the eight. Run again with 24 rounds those
+  rows were "no difference", which was the one-sided rule and not a
+  decision ([The acceptance rule](#the-acceptance-rule)).
+- **Three of the clangs' six comparisons leave one or two rows
+  undecided**, four in all, each with a median within 0.8% of 1 and an
+  upper end of 1.0100 to 1.0116. Three are rows of a slow stage with
+  few calls that scatter by 1% to 2% from process to process with any
+  harness (`orient3d/stage_C`, `incircle/stage_C`, `incircle/stage_B`:
+  [The acceptance rule](#the-acceptance-rule)), and the fourth is
+  `orient2d/stage_A0`, the row with single processes that read a third
+  of a cycle more ([What is not fixed](#what-is-not-fixed)): 5 of its 12
+  rounds were more than 0.8% off 1, one of them 3.7% and one 2.6%. None
+  of the four came out undecided in another of the six.
+- **One comparison was discarded and made again**: LLVM 22 against the
+  copy at the longer path with the longer arguments. In its second half
+  single rounds read ratios of 0.51, 0.77, 1.18 and 1.64 on rows of the
+  slow stages, and several rows had 10 or 11 valid rounds; another
+  compiler was running on the machine. It left six rows undecided, the three
+  with two values per process not among them. The table has its
+  repetition.
 - **GCC: "no difference" on every row of every comparison.** In none of
   them has `orient2d/mix_grid` a round more than 0.8% off 1, and its
   intervals are [0.9980, 1.0022], [0.9979, 1.0019], [0.9971, 1.0021] and
   [0.9998, 1.0037]. With the loop of the first version, which had
   seven instructions behind its call, three of GCC's five comparisons
   left `orient2d/mix_grid` undecided (1.0081 [0.9919, 1.0129], 1.0044
-  [0.9939, 1.0166], 1.0061 [0.9966, 1.0114]), and so did the review's
-  comparison with a copy at a path 45 characters longer (1.0028 [0.9898,
-  1.0120], with 8 of its 12 rounds more than 0.8% off 1, and
-  `insphere/stage_B` 0.9991 [0.9970, 1.0118]). The same comparison with
-  the loop as it is: 50 of 50 (0.9969 to 1.0028), `mix_grid` 0.9992
-  [0.9977, 1.0016] with none of its 12 rounds more than 0.8% off 1, and
-  `insphere/stage_B` 1.0003 [0.9961, 1.0068] with four.
-- **The clangs: four of their eight comparisons have "no difference" on
-  every row, the other four one to three rows "inconclusive"**, seven in
-  all: a median within 0.2% of 1 and an interval whose upper end is
-  1.0101 to 1.0172. Six of the seven are the rows with two values per
-  process (`orient2d/mix_grid` and `mix_surface`, and by less `stage_C`:
-  [What is not fixed](#what-is-not-fixed)), and the verdict comes from
-  that, not from the path. In each of the eight, that of a file with
-  itself included, 3 to 9 of the 12 rounds of `orient2d/mix_grid` have a
-  ratio more than 0.8% off 1, one way or the other, and the interval of
-  their median is as wide for the same file as for a copy: [0.9830,
-  1.0027] and [0.9863, 0.9996] with the two clangs for the file with
-  itself, [0.9926, 1.0172] and [0.9900, 1.0144] for the copy 13
-  characters further on. The rule is one-sided: an interval that reaches
-  1.01 is "inconclusive", one that reaches 0.99 is not. Which side it
-  reaches is chance. The seventh is `insphere/stage_B`, which scatters
-  from process to process with any harness
-  ([The acceptance rule](#the-acceptance-rule)).
-- **Run again with 24 rounds, each of the clangs' seven was "no
-  difference"** (the rows in question alone: `--pred orient2d
-  --workload stage_C,mix_grid,mix_surface`, and `--pred insphere --workload
-  stage_B`; load average 2.9 to 4.0; 7 to 12 of the 24 rounds of
-  `mix_grid` are off 1 by more than 0.8% here too):
-
-  | compiler | the second program | `orient2d/stage_C` | `orient2d/mix_grid` | `orient2d/mix_surface` | `insphere/stage_B` |
-  |---|---|--:|--:|--:|--:|
-  | Apple clang 21 | the path 13 longer | 1.0005 [0.9998, 1.0047] | 0.9998 [0.9994, 1.0005] | 0.9984 [0.9962, 1.0014] | |
-  | LLVM 22 | the path 8 longer | 0.9997 [0.9965, 1.0008] | 0.9997 [0.9969, 1.0038] | 1.0016 [0.9993, 1.0075] | |
-  | LLVM 22 | the path 13 longer | 0.9987 [0.9925, 1.0003] | 1.0007 [0.9999, 1.0015] | 0.9989 [0.9965, 1.0043] | 1.0016 [1.0000, 1.0042] |
-  | LLVM 22 | the arguments longer | 1.0005 [0.9997, 1.0032] | 1.0003 [0.9989, 1.0014] | 0.9992 [0.9966, 1.0015] | |
-
-  That is not a decision that 24 rounds make. A row with two values per
-  process is as wide over 24 rounds as over 12, and whether its interval
-  reaches up, which the rule calls undecided, or down, which it does not,
-  is chance at any number of rounds: in the review a file compared with
-  itself over 24 rounds passed with `mix_grid` at [0.9827, 1.0000]. So for
-  the clangs the tool's own check holds in this sense and no other: no
-  row is called faster or slower, and the rows it can leave undecided
-  are the ones named in [The acceptance rule](#the-acceptance-rule).
+  [0.9939, 1.0166], 1.0061 [0.9966, 1.0114]), and so did the first
+  review's comparison with a copy at a path 45 characters longer
+  (1.0028 [0.9898, 1.0120], with 8 of its 12 rounds more than 0.8% off
+  1, and `insphere/stage_B` 0.9991 [0.9970, 1.0118]). The same
+  comparison with the loop of eight: 50 of 50 (0.9969 to 1.0028),
+  `mix_grid` 0.9992 [0.9977, 1.0016] with none of its 12 rounds more
+  than 0.8% off 1, and `insphere/stage_B` 1.0003 [0.9961, 1.0068] with
+  four. The second review compared that program with itself and with a
+  copy at a path 37 characters longer: 50 of 50 both times (0.9966 to
+  1.0025, 0.9977 to 1.0026).
 
 **The harness before against the harness now, on one library.** A is the
-harness of the revision before and B the harness as it is now, both with
-the library of the revision before: the objects of the library are the
-same bytes in the two programs of a compiler. `tools/compare_revs.py
---binary-a --binary-b`, the standard suite, 12 rounds (load average 1.3 to
-1.9 for the clangs, 2.2 to 4.5 for GCC). The linker puts the library's
-code elsewhere in its 4 KiB period behind the new harness than behind the
-old one (512 bytes with the clangs, 1,856 with GCC), which by itself
-moves rows of the slow stages ([Link placement](#link-placement)), so
-GCC's B was also linked with padding that puts the library where A has it:
+harness of the revision before and B the harness as it is now. The
+objects of the library are the same bytes in the two programs of a
+compiler (B has the library of a later revision of `main`, whose two
+objects are byte for byte those of the revision before with each of the
+three compilers). `tools/compare_revs.py --binary-a --binary-b`, the
+standard suite, 12 rounds (load average 3.6 to 5.4):
 
 | compiler | "no difference", of 50 | the other rows | lowest and highest ratio |
 |---|--:|---|---|
-| Apple clang 21 | 47 | inconclusive: `orient2d/mix_grid` 1.0028 [0.9932, 1.0151], `orient2d/mix_surface` 1.0014 [0.9906, 1.0133], `incircle/stage_B` 1.0030 [0.9988, 1.0106] | 0.9949 to 1.0049 |
-| LLVM 22 | 50 | | 0.9942 to 1.0077 |
-| GCC 16 | 46 | faster: `orient2d/uniform` 0.9769, `stage_A0` 0.9777, `stage_A` 0.9773, `degenerate_53bit` 0.9385 | 0.9385 to 1.0048 |
-| GCC 16, the library where A has it | 44 | faster: the same four (0.9773, 0.9774, 0.9766, 0.9390); slower: `insphere/degenerate_53bit` 1.0076 [1.0041, 1.0120], `insphere/mix_surface` 1.0089 [1.0054, 1.0119] | 0.9390 to 1.0089 |
+| Apple clang 21 | 41 | slower: `orient2d/uniform` 4.13 → 4.24 (1.0244), `stage_A0` 1.0250, `stage_A` 1.0222; `orient3d/degenerate_53bit` 125.1 → 126.7 (1.0127 [1.0089, 1.0170]); `orient3d/stage_D` 1.0095 [1.0017, 1.0140]; `incircle/mix_grid` 1.0062 [1.0048, 1.0101]; `insphere/mix_surface` 1.0068 [1.0050, 1.0101]. Inconclusive: `orient2d/mix_surface` 1.0033 [0.9914, 1.0108], `orient3d/stage_B` 1.0050 [0.9957, 1.0132] | 0.9910 to 1.0250 |
+| LLVM 22 | 46 | slower: `orient2d/uniform` 4.12 → 4.23 (1.0243), `stage_A0` 1.0241, `stage_A` 1.0247. Inconclusive: `incircle/mix_surface` 1.0008 [0.9967, 1.0112] | 0.9913 to 1.0247 |
+| GCC 16 | 47 | faster: `orient2d/degenerate_53bit` 63.42 → 59.45 (0.9375), `stage_A0` 0.9790, `stage_A` 0.9782 (`uniform`: 4.33 → 4.25, 0.9802 [0.9736, 0.9833], which the rule calls "no difference" by 0.0002) | 0.9375 to 1.0059 |
 
-(The rows of the two clangs were measured with the first version of pull
-request #129. Their programs have not changed since in anything that is
-timed: the 20 loops, the three functions that hand them out and the
-eight exported functions of the library have the same instructions at
-the same addresses, read with `nm` and `objdump`. GCC's rows are of the
-loop as it is now.)
+The tool printed its note under each of the three (A does not place the
+stack of its timed calls), and under none of the self-comparisons.
 
-- **With the two clangs no row reads differently by the rule.** The
-  largest difference is 0.8% (`orient3d/mix_grid` with LLVM 22, 21.51
-  against 21.68), every other 0.6% or less.
+- **With the two clangs the rows of the first test of `orient2d` read a
+  tenth of a cycle more**, 2.4%, which the rule calls slower; `mix_easy`
+  reads 0.5% and 0.7% more. That is the eighth instruction behind the
+  call of the loop ([The timed loops](#the-timed-loops)) and nothing
+  else: the program of this harness built with an empty statement in its
+  place has every loop and the library at the same addresses, and reads
+  4.11 (below).
+- **The eighth instruction moves rows of the slow stages too, by up to
+  1.4% either way.** Fresh processes in turn, 16 of each: the harness of
+  the revision before; the second version of pull request #129 (the
+  loop of seven; stack, inputs and loops placed); this harness with an
+  empty statement in place of the instruction (seven; the 20 blocks and
+  the library where this harness has them, read with `nm`); and this
+  harness. The medians, and for the two programs that differ in the
+  instruction alone how much more the loop of eight reads (load average
+  4.4 to 5.1):
+
+  | row | Apple clang 21: the harness before | the second version | this harness with seven | this harness | eight against seven | LLVM 22: this harness with seven | this harness | eight against seven |
+  |---|--:|--:|--:|--:|--:|--:|--:|--:|
+  | `orient2d/uniform` | 4.11 | 4.11 | 4.11 | 4.21 | +2.5% | 4.11 | 4.22 | +2.5% |
+  | `orient2d/stage_C` | 26.34 | 26.38 | 26.35 | 26.52 | +0.6% | 26.17 | 26.52 | +1.3% |
+  | `orient2d/mix_grid` | 8.55 | 8.54 | 8.55 | 8.50 | -0.6% | 8.57 | 8.49 | -0.9% |
+  | `orient3d/mix_grid` | 21.40 | 21.41 | 21.43 | 21.24 | -0.9% | 21.72 | 21.51 | -0.9% |
+  | `orient3d/degenerate_53bit` | 125.2 | 125.3 | 125.5 | 127.3 | **+1.4%** | 125.4 | 125.2 | -0.1% |
+  | `orient3d/stage_D` | 195.0 | 194.6 | 195.0 | 196.3 | +0.6% | 201.5 | 201.1 | -0.2% |
+  | `incircle/mix_grid` | 20.49 | 20.47 | 20.51 | 20.64 | +0.6% | 20.36 | 20.52 | +0.8% |
+  | `incircle/degenerate_lattice` | 72.87 | 72.79 | 72.90 | 72.39 | -0.7% | 73.47 | 72.72 | -1.0% |
+  | `insphere/mix_surface` | 160.5 | 160.4 | 160.6 | 162.2 | **+1.0%** | 164.2 | 163.8 | -0.2% |
+
+  So the four rows of the slow stages that the comparison calls slower
+  with Apple clang are the instruction's (and not the place of the stack
+  in its 64-byte line: with the stack pointer of the calls 0, 16, 32
+  and 48 bytes above a multiple of 64 the medians of twelve processes
+  each are 127.2 to 127.5, 196.2 to 196.8, 20.64 to 20.68 and 161.3 to
+  161.6), and so is what reads lower: `orient3d/mix_grid` by
+  0.9% with both clangs, and the six `incircle` rows of the integer
+  stage by 0.6% to 0.9% in both comparisons (0.9910 to 0.9941). **With
+  Apple clang nothing else of this harness moved these rows**: the
+  second version, with everything placed and a loop of seven, reads the
+  nine within 0.3% of the harness before (in the comparison of that
+  version 47 of 50 rows were "no difference", with every ratio between
+  0.9949 and 1.0049). With LLVM 22 the second version read
+  `orient3d/mix_grid` 1% above the harness before, "slower" in the
+  second review's comparison (21.49 against 21.70, 1.0096 [1.0082,
+  1.0116]; 40 processes of each in turn for this section: the medians
+  21.58 and 21.78). That was its loop of seven, at a fast place of both
+  programs, and not the distance of
+  [What is not fixed](#what-is-not-fixed): this harness reads 21.72 with
+  seven and 21.51 with eight in one layout, and with eight what the
+  harness before reads (21.52 against 21.52, 1.0008 [0.9957, 1.0025]).
+  What a loop reads on a row of the slow stages depends, by a percent,
+  on how many instructions it has behind its call, and on more of the
+  loop than that; why was not looked for. The loop of eight was taken
+  for what it does not do: with seven, single processes of one program
+  differ by up to 2% on three rows of `orient2d`
+  ([The timed loops](#the-timed-loops)).
 - **GCC's rows of the first test of `orient2d` read a tenth of a cycle
-  less**: `uniform`, `stage_A0` and `stage_A` 4.31 against 4.21, and below
-  the rule's threshold `mix_easy` 5.62 against 5.56. That is the place of
-  the old loop's closing branch, the first instruction of a 64-byte line
+  less**: `uniform`, `stage_A0` and `stage_A` 4.31 against 4.21 on a quiet
+  machine, and below the rule's threshold `mix_easy` 5.63 against 5.57.
+  That is the place of the old loop's closing branch, the first
+  instruction of a 64-byte line
   ([The timed loops](#the-timed-loops)): the loop before, at a good
   place, read 4.23.
-- **GCC's `orient2d/degenerate_53bit` reads 6% less** (63.2 against 59.3),
+- **GCC's `orient2d/degenerate_53bit` reads 6% less** (63.4 against 59.4),
   and that is the loop too: it reads 58.5 to 59.6 in four of the nine
   programs of the table in [The timed loops](#the-timed-loops) and 62.6 to
   63.8 in the other five, with the stack and the inputs at one place in
@@ -2360,62 +2557,138 @@ loop as it is now.)
   four cycles in a row of 60 was not found. The row's calls end in three
   different stages (A0 11%, Bx 9%, D 80%).
 - **Every other row of GCC is "no difference"**, and but for `mix_easy`
-  within 0.65%: `incircle/uniform` 12.08 against 12.01 (0.9947), three
-  `insphere` rows of the integer stage 0.5% to 0.6% lower,
-  `orient2d/stage_D` 0.5% higher. `orient2d/stage_C` reads 1.0000
-  [0.9993, 1.0002], where
-  the first version's loop made it "slower" (1.0077 [1.0009, 1.0104] and,
-  with the library at A's place, 1.0096 [1.0054, 1.0104]), and
-  `orient2d/mix_grid` 0.9960 [0.9943, 0.9994].
-- **Linked with the library at A's place in its 4 KiB period, B reads two
-  `insphere` rows 0.8% and 0.9% higher, "slower" by the rule**, which as
-  linked are within 0.3% of A: `degenerate_53bit` 237.96 against 239.66
-  and `mix_surface` 191.29 against 192.90. That is this link and not the
-  harness. It is not where the stack lies: with the stack pointer at each
-  of the four places of a 64-byte line, five processes each, the program
-  linked that way reads 239.0 to 239.9 and 191.9 to 192.4, and the
-  program as linked 238.0 to 238.5 and 190.5 to 191.3, which is what A
-  reads. So one harness with its library 2,240 bytes further on differs
-  from itself by what the rule calls slower, on two rows of the slow
-  stages; and the same place in a 4 KiB period does not make two links
-  alike. That is the kind of difference
-  [Link placement](#link-placement) describes, and it was not explained
-  further. (With the first version it went the other way: two rows that
-  were "slower" and undecided as linked were "no difference" with the
-  library at A's place.)
+  (1.1% lower) within 0.6%: `orient2d/near_degenerate` 0.6% higher
+  (1.0059 [1.0017, 1.0098]), `insphere/stage_B` and `incircle/uniform`
+  0.6% and 0.5% lower (12.11 against 12.04). `orient2d/stage_C` reads
+  1.0005 [1.0002, 1.0024], where the first version's loop made it
+  "slower" (1.0077 [1.0009, 1.0104]). The same comparison with the
+  program of the second version, whose code lies 2,048 bytes further
+  back, read the same (load average 2.2 to 4.5): 46 "no difference";
+  `uniform` (0.9769), `stage_A0`, `stage_A` and `degenerate_53bit`
+  (0.9385) faster; but for `mix_easy` every other row within 0.65%, and
+  in the second review's run of it within 0.7% (`orient2d/stage_D`
+  1.0069 [1.0028, 1.0089], `insphere/degenerate_53bit` 1.0066 [0.9996,
+  1.0091]).
+- **Linked with the library at A's place in its 4 KiB period, that
+  program of GCC read two `insphere` rows 0.8% and 0.9% higher, "slower"
+  by the rule**, which as linked were within 0.3% of A:
+  `degenerate_53bit` 237.96 against 239.66 and `mix_surface` 191.29
+  against 192.90. That was that link and not the harness. It was not
+  where the stack lies: with the stack pointer at each of the four
+  places of a 64-byte line, five processes each, the program linked that
+  way read 239.0 to 239.9 and 191.9 to 192.4, and the program as linked
+  238.0 to 238.5 and 190.5 to 191.3, which is what A reads. So one
+  harness with its library 2,240 bytes further on differs from itself by
+  what the rule calls slower, on two rows of the slow stages; and the
+  same place in a 4 KiB period does not make two links alike. That is
+  the kind of difference [Link placement](#link-placement) describes,
+  and it was not explained further.
 
-The committed results are those of the harness before. Measured again,
-GCC's three rows of the first test of `orient2d` will read 2.3% lower and
-its `degenerate_53bit` 6% lower, `orient2d/mix_easy` 1.1% lower, and
-every other row of the three compilers within 0.8% of what it reads
-there, by these comparisons.
+The committed results are those of the harness before. Measured again:
+with the two clangs the three rows of the first test of `orient2d` will
+read 2.4% higher (4.21 for 4.11) and `mix_easy` 0.5% to 0.7% higher, the
+six `incircle` rows of the integer stage 0.6% to 0.9% lower, and with
+Apple clang `orient3d/degenerate_53bit` 1.3%, `orient3d/stage_D` 0.9%,
+`insphere/mix_surface` 0.7% and `incircle/mix_grid` 0.6% higher and
+`orient3d/mix_grid` 0.8% lower; with GCC the three first-test rows will
+read 2.2% lower, `orient2d/degenerate_53bit` 6% lower and `mix_easy` 1.1%
+lower. Every other row of the three compilers is within 0.8% of what it
+reads there, by these comparisons. With LLVM 22, `orient3d/mix_grid` and
+`orient3d/mix_surface` read what the link of that day gives them, within
+2% ([What is not fixed](#what-is-not-fixed)).
 
 ### What is not fixed
 
-**Rows with two values per process, with the two clangs.**
-`orient2d/mix_grid` and `mix_surface` take one of two values per process
-with the two clangs (LLVM 22: 8.36 to 8.47 or 8.53 to 8.59 on
-`mix_grid`), and so does `orient2d/stage_C` (LLVM 22: 26.1 or 26.5; in
-the review of pull request #129 three values, 26.10 to 26.28, 26.33 to
-26.39 and 26.47 to 26.52, in 13, 9 and 20 of 48 processes), with the
-harness of the revision before as with this one. GCC's rows have one
-value, as they had: the first version of that pull request gave GCC a
-loop with which `stage_C`, `mix_grid` and `degenerate_lattice` had two,
-and the loop it has now has one
-([The timed loops](#the-timed-loops)).
+**Two rows of LLVM 22 follow the distance between the loop and the
+library.** `orient3d/mix_grid` and `orient3d/mix_surface` read up to 2.3%
+and 2.2% more at some of the 16 places of the loops than at others, with
+the library where it is. A second review of pull request #129 found it:
+the scans that were made for the loops had the rows of the first test and
+`uniform` alone. The harness of the second version of that pull request
+(the loop of seven; `tools/placement_scan.py --where harness --pads
+0:4096:256 --pred orient3d`, three processes per placement, all of the
+calls), by the padding, 0 to 3,840 bytes, and the same scan of the harness
+as it is now, whose loops lie 768 bytes and whose library lies 512 bytes
+further on:
 
-**What decides it is the timed loop**: how many instructions it has
-behind its call. That is measured for GCC, where six loops separate the
-number from everything else that changed, and it holds for the clangs'
-`stage_C` and `mix_grid`, which have one value with one `nop` more
-behind the call; Apple clang's `mix_surface` keeps two values with it
-(the table and the points under it, in
-[The timed loops](#the-timed-loops)). The clangs' loop has seven and was
-left as it is: with eight, their rows of the first test read a tenth of a
-cycle more. What the processor does with a loop of seven that it does
-not do with one of eight was not found, and why a process falls one way
-or the other was not either. What was excluded before the loop was
-looked at stays true, and is the description of that second question:
+| LLVM 22 | `orient3d/mix_grid` at the 16 places | `orient3d/mix_surface` |
+|---|---|---|
+| the second version: the review, first scan | 21.70, 21.72, 21.67, 21.71, 21.73, 21.90, 21.94, **22.09**, **22.13**, 21.72, 21.76, 21.81, 21.77, 21.86, 21.67, 21.68 | 80.96 to 81.64 at fifteen places, 82.64 at 2,048 |
+| the review, second scan | 21.69 to 21.80 at ten places; 21.85, 21.90, 22.14, 22.17 at 1,280 to 2,048; 21.89 at 2,816; 21.95 at 3,328 | |
+| the same scan made again (load average 2.5) | 21.79, 21.76, 21.78, 21.72, 21.78, 22.00, 21.89, **22.15**, **22.15**, 21.70, 21.81, 21.92, 21.82, 21.98, 21.82, 21.74 | 81.07 to 81.88 at fifteen places, 82.88 at 2,048 |
+| the harness as it is now (load average 3.0 to 3.4) | 21.58, 21.49, 21.49, 21.75, 21.65, 21.77, **21.93**, **21.92**, 21.43, 21.62, 21.70, 21.58, 21.78, 21.49, 21.51, 21.50 | 81.23 to 81.84 at fourteen places, 82.79 at 1,792, 82.29 at 3,072 |
+
+- **It is a place, not a disturbed run.** In the review, 16 fresh
+  processes of each of six of those programs in turn read 21.69 to 21.81
+  at padding 0, 21.84 to 22.04 at 1,280, 22.08 to 22.15 at 1,792, 22.08 to
+  22.30 at 2,048, 21.61 to 21.92 at 2,304 and 21.70 to 21.90 at 3,584: the
+  processes at 0 and at 2,048 do not overlap. `orient3d/uniform` reads
+  11.05 to 11.08 at all six.
+- **It goes with the distance between the loop and the library in a
+  4 KiB period.** The review kept the harness and moved the library (24
+  processes each): 21.70 as linked and with 512 or 3,072 bytes in front
+  of the library, 21.79 with 1,024, 22.20 with 2,048. Counted as a
+  distance, the slow places of the three experiments are one: at the two
+  slowest places of each harness, and in the program with the library
+  2,048 bytes further on, the entry of `shewchuk_orient3d()` lies 1,360
+  or 1,616 bytes behind the start of the block of the loop, modulo 4,096
+  (the addresses read with `nm`: the paddings 2,048 and 1,792 of the one
+  harness, 1,792 and 1,536 of the other). **Measured:** the cycles at
+  those places. **Inferred:** that the distance is what counts. Which two
+  addresses they are (the library moves as a whole, and the loop only by
+  its block) and what the processor does there was not looked for; nor
+  whether the branching loops of `orient3d`, which read 2% more at one of
+  their 16 places ([above](#what-the-harness-reads-now)), are the same
+  thing.
+- **The other compilers do not show it on these rows, and LLVM 22's
+  other rows do not.** The twelve rows that reach the slow stages in
+  [the scans above](#what-the-harness-reads-now): within 1.3% with Apple
+  clang 21; within 1.2% with GCC 16 but for `insphere/stage_C`, which
+  scatters from process to process, and `incircle/stage_C`, which reads
+  1.5% to 3.5% more at one of the 16 places (a place of its own, found
+  in these scans and described there); within 1.4% with LLVM 22 but for
+  these two, `orient2d/mix_grid` (1.9%, which is how wide that row is in
+  one program) and `incircle/stage_C` (2.0%, which scatters).
+- **It is older than the placing of the loops.** The harness of the
+  revision before, scanned the same way in the review, reads
+  `orient3d/mix_grid` 21.51 to 21.90 (21.84 at 1,792, 21.90 at 2,048,
+  21.84 at 3,072), and issue #106 names the row. Nothing in this harness
+  removes it: a loop moves by whole blocks of 256 bytes and the library
+  of the clangs by 512, and every such step is another distance.
+- **What it does to a comparison** is in
+  [When a before/after measurement needs a scan](#when-a-beforeafter-measurement-needs-a-scan):
+  a change of the harness that makes the code in front of
+  `bench/kernel.cpp` 256 bytes longer, or one that moves the library by
+  512, can move these two rows by up to 2%, which is a verdict by the
+  rule. (The 1% by which the second version of this harness read
+  `orient3d/mix_grid` above the harness of the revision before, "slower"
+  in the review's comparison, was not that: it was its loop of seven,
+  at a fast place of both programs.
+  [The comparison above](#what-the-harness-reads-now) has it.)
+- **A harness that held the distance** (its loops and the library each
+  at one place in a 4 KiB period) would take it out of a comparison of two
+  harnesses, by the review's measurement with the library moved. None was
+  built: which distance to hold is a choice like that of the stack's
+  offset, and a caller of the library gets whatever its own link gives
+  (issue #132).
+
+**Rows that scatter from process to process, with the two clangs.**
+`orient2d/mix_surface` reads 38.9 to 39.8 cycles in single processes of
+one program (2.4%), and `orient2d/mix_grid` 8.42 to 8.60 (2.1%; 8.42 to
+8.55 in 38 of 40 processes with LLVM 22). Until the second review of
+pull request #129 the clangs' loop had seven instructions behind its
+call, and then `mix_grid` had two values per process (8.37 to 8.50 or
+8.51 to 8.65), `stage_C` two with the harness before (26.3 or 26.5) and
+with LLVM 22 a third with the first two versions of this one (26.1), and
+with GCC's loop of seven `stage_C`, `mix_grid` and `degenerate_lattice`
+had two. **What decided that is the timed loop: how many instructions it
+has behind its call**, measured for GCC, where six loops separate the
+number from everything else, and for the clangs with and without their
+eighth instruction ([The timed loops](#the-timed-loops)). All three
+compilers have eight now. What the processor does with a loop of seven
+that it does not do with one of eight was not found, and why a process
+fell one way or the other was not either. What was excluded for that
+second question, with the loops of seven, stays true:
 
 - **Not the stack pointer of the timed calls**, and so not the page
   boundary the harness puts it on: with LLVM 22, 57 processes at 19 stack
@@ -2441,35 +2714,51 @@ looked at stays true, and is the description of that second question:
   vector at one of two places 8 bytes apart, with both values at each,
   and a block from the allocator at 31 or 32 different addresses, with no
   relation to the value to be seen in 32 processes.
-- **One thing per process decides several rows.** With LLVM 22 and the
+- **One thing per process decided several rows.** With LLVM 22 and the
   layout fixed, 24 of the 32 processes read the higher `stage_C` and the
   lower `mix_grid`, 4 the reverse, 4 both lower, none both higher.
-- **How often a process falls either way depends on the program.** In
-  the review of pull request #129 (LLVM 22, 12 processes each), the
+- **How often a process fell either way depended on the program.** In
+  the first review of pull request #129 (LLVM 22, 12 processes each), the
   harness built without the placement of its stack and of its buffers
-  read `mix_grid` 8.56 to 8.58 in 12 of 12, where the harness as it is,
+  read `mix_grid` 8.56 to 8.58 in 12 of 12, where the harness as it was,
   the two builds without one of the two placements, and the harness of
   the revision before had both values.
 
-So the randomization moves how often a process falls either way, the
-program does, and it is neither the address of the code nor that of the
-stack that decides it. What does remains open (issue #132;
-[What the library does](#what-the-library-does)). Until then a
-comparison with a clang can leave one of these rows undecided, whatever
-the number of rounds ([The acceptance rule](#the-acceptance-rule)).
+So the randomization moved how often a process fell either way, the
+program did, and it was neither the address of the code nor that of the
+stack that decided it. What did remains open (issue #132;
+[What the library does](#what-the-library-does)). With the loop of eight
+a comparison of a clang's harness with itself can still leave
+`orient2d/mix_grid` or `mix_surface` undecided, because single processes
+differ by 2%, and it does so less often
+([The acceptance rule](#the-acceptance-rule)).
 
 **The outliers of one row.** `orient2d/stage_A0` reads a third of a cycle
 to three cycles more in single processes of the whole suite at full
 scale, with every chunk of the process kept: 7.01 where it reads 4.11, in
-one of ten processes of a scan of the suite with the harness as it is
-now; 4.47 and 5.92 in two of 24 processes of the harness of the revision
-before, in the comparison of the two paths. In 96 processes that ran
-four rows of `orient2d` alone it read 4.11 or 4.12 in every one; in the
-24 processes of LLVM 22's harness that ran seven rows of `orient2d` for
-the table of the loops above, `uniform` read 5.01 in one and 4.11 to
-4.12 in the others. It is
-older than this section and was not looked into; a comparison of 12
-rounds takes the median over the rounds and is not moved by it.
+one of ten processes of a scan of the suite with the first version of
+this harness; 4.47 and 5.92 in two of 24 processes of the harness of the
+revision before, in the comparison of the two paths. In 96 processes that
+ran four rows of `orient2d` alone it read 4.11 or 4.12 in every one.
+`orient2d/uniform` has them too, a whole cycle, in processes that ran
+five or seven rows of `orient2d`: 5.01 or 5.02 where the row reads 4.11
+or 4.21, in 4 of 256 processes of LLVM 22's harnesses with a placed loop
+(1 of 48 between the two reviews of pull request #129, 2 of 128 in the
+second review and 1 of 80 for this section; three of them with the loop
+of seven and one with eight), and in none of 132 processes of the
+harness of the revision before (92 in that review, 40 here); and in the
+second review one process of the twelve of a comparison read `uniform`,
+`stage_A0` and `stage_A` all 22% higher. Five of 268 against none of 132
+is not a difference that these counts can show: five such processes all
+fall into the larger group by chance in one case of seven. It is older
+than this section and was not looked into; a comparison of 12 rounds
+takes the median over the rounds and is not moved by it. (A disturbed
+process is another matter. GCC 16's `orient2d/stage_C` read 27.80 to
+28.03 in 3 of 192 processes of the second review, each of which had
+kept 45 or 61 of its 64 chunks or ran in a round in which other rows
+read high too, and 27.88 in 1 of 24 here, a process with four kept
+chunks at 31 to 35 cycles and its median chunk at 27.56. That is no
+second value of the row.)
 
 **The branching loops of LLVM 22 at two of their 16 places, and what in
 the loop moves GCC's `orient2d/degenerate_53bit`** (both above; issue
@@ -3706,7 +3995,12 @@ lower than in the first versions of this table:
   (issue #106), and where the linker put them was part of what they read.
   They have one now, and no link can put a 4 KiB boundary into one of
   them ([The harness's own placement](#the-harnesss-own-placement), which
-  has the scans of the loops before and after). What follows is the
+  has the scans of the loops before and after). The column of the value
+  form is of the loop of the standard suite as it was, too: that loop
+  has one instruction more behind its call now, with which the first
+  test of `orient2d` reads 4.21 with the three compilers where the table
+  has 4.11 and 4.31, and rows of the slow stages up to 1.4% more or
+  less. What follows is the
   account of the loops as they were. In the Apple clang build of the table
   the branch that closes the summing loop of `orient3d` is the last
   instruction in front of a 4 KiB boundary. Moved together with the
@@ -4527,17 +4821,18 @@ For [the harness's own placement](#the-harnesss-own-placement):
 harness (each of the 20 timed loops has one branch to a multiple of 256
 bytes in front of it and lies in the block behind that boundary, with one
 call through a pointer, and no branch that goes back in it is the first
-instruction of a 64-byte line or the last of the block; with GCC, the
-summing loop of the standard suite has at least eight instructions behind
-its call). It judges all of
+instruction of a 64-byte line or the last of the block; the summing loop
+of the standard suite has at least eight instructions behind its call,
+with every compiler). It judges all of
 that on macOS for arm64, where the rule was measured; on other systems
 for arm64 it judges where the loops lie and lists where their branches
 do and how many instructions stand behind the call; for other targets,
 with MSVC, in an unoptimized or a sanitizer build
 it reports itself as skipped, with the reason. In CI it is judged in full
-in the two legs with Apple clang on macOS and in part in the two Linux
-legs for arm64; the builds of GCC 16 and LLVM 22 on macOS, which are
-measured, have it only where `ctest` runs in their tree.
+in the two legs with Apple clang on macOS, the count behind the call
+included, and in part in the two Linux legs for arm64; the builds of
+GCC 16 and LLVM 22 on macOS, which are measured, have it only where
+`ctest` runs in their tree.
 `negative_control.loop_placement` builds the same loops without their
 place (`SHEWCHUK_BENCH_UNPLACED_LOOPS`) into a program that first runs the
 contract test of the loops, and requires the check to refuse all 20: a
@@ -4554,15 +4849,19 @@ block or starts in front of its boundary, a function without the branch
 or with two, a boundary that is no multiple of 256, a loop without a call
 or with two or with a direct one, and a program with fewer than 20 such
 functions fail; the block behind a call that does not return is not read
-as the code behind it; GCC's summing loop passes with eight instructions
-behind its call and fails with seven when eight are asked for, in the
-four loops of the standard suite and in no other. `bench.stack_placement` and
+as the code behind it; a summing loop passes with eight instructions
+behind its call (GCC's, and the clangs' with their instruction that does
+nothing) and fails with seven when eight are asked for, in the four
+loops of the standard suite and in no other. `bench.stack_placement` and
 `bench.buffer_placement` (`bench/test_placement.cpp`) call each of the 20
 loops from stacks of nine depths with a predicate that notes where its
 stack pointer stands: it must stand at one place modulo 16,384 for every
 depth, and at the offset asked for, for five offsets (the offset itself
-is judged where the loops read the stack pointer, GCC and clang for arm64
-and x86-64; elsewhere the test prints how far from it the place is), and
+is judged where the loops read the stack pointer and call with it where
+they read it: GCC and clang for arm64 and x86-64, but not for Windows,
+where a caller keeps room for the callee's arguments below it and the
+predicates are called 32 or 48 bytes below the place; elsewhere the test
+prints how far from the offset the place is), and
 a loop of the test's own that does not place its stack must find nine
 places for nine depths, without which the test could not see a loop that
 lost its placement (skipped under AddressSanitizer, whose `alloca()`
@@ -4578,9 +4877,13 @@ the built harness: every result says where the stack and the inputs
 were; the two options are taken and recorded, also by the latency and
 the branching loops; the inputs lay where the option says, by the
 address the harness handed to its loops (`"input_at"`), for four offsets
-and for the three kinds of loop; a whole triangulation of `--end-to-end
---impl recorded`, which runs no timed loop, reports its stack as placed
-and no inputs; offsets that cannot be given are refused (exit
+and for the three kinds of loop; the table of places that a latency loop
+was handed and the two lists that a branching loop was handed lay on a
+multiple of 16,384, by their addresses (`"table_at"`, `"lists_at"`), and
+a run without such a loop reports neither; a whole triangulation of
+`--end-to-end --impl recorded`, which runs no timed loop, reports its
+stack as placed and no inputs, table or lists; offsets that cannot be
+given are refused (exit
 status 2); a copy at a path 13 characters longer, a larger environment
 and longer arguments report the same placement; `tools/stack_scan.py`
 scans the build over all five of its axes; and `tools/compare_revs.py`
@@ -4593,7 +4896,10 @@ comes first and has the scan's environment variable empty, so that
 longer names in one directory and do not stay) and the notes of
 `tools/compare_revs.py` on made-up results: a side counts as placing its
 stack only if every one of its processes says `"stack_placed": true`,
-and a side of which some processes did not is named with their number
+and a side of which some processes did not is named with their number;
+a side of which a process says that its inputs, its table or its lists
+did not lie where they were asked for (`"input_placed": false`) is named
+with the number of those processes and with where they lay
 (on Windows, where the made-up program cannot be started,
 those cases are skipped). `bench.placement_scan_unit` and
 `bench.placement_scan_smoke` also cover `--where harness` of
