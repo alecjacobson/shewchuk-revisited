@@ -476,13 +476,22 @@ the tested ones compute.
   options of reassociation, `/clang:-fno-signed-zeros`,
   `/clang:-freciprocal-math`, `/clang:-ffinite-math-only`,
   `/clang:-fno-honor-nans` and `/clang:-fno-honor-infinities` each stop it
-  at an `#error` before it reaches the pragma, and so do
-  `/clang:-ffp-contract=fast` and `=on`: for a Windows target clang defines
-  `_M_FP_FAST` under each of the first seven and `_M_FP_CONTRACT` under the
-  last two. (`/clang:-ffinite-math-only` stops at the `#error` for
-  `__FINITE_MATH_ONLY__`, which the guard tests first.) With `/fp:fast`,
-  `/fp:precise`, `/fp:strict` or `/fp:except` among the user's flags, in
-  front of the options of the table, the source compiles.
+  at an `#error` before it reaches the pragma: for a Windows target clang
+  defines `_M_FP_FAST` under each of them. (`/clang:-ffinite-math-only`
+  stops at the `#error` for `__FINITE_MATH_ONLY__`, which the guard tests
+  first.) Contraction there depends on whom it is asked of. Asked of the
+  compiler proper, `-Xclang -ffp-contract=fast`, `=on` and
+  `=fast-honor-pragmas` behind the options of the table stop the source at
+  the `#error` for `_M_FP_CONTRACT`: for this compiler, and for no other
+  of the CI, the one request that the project's options do not take back
+  behind them is refused. Asked of the driver, `/clang:-ffp-contract=fast`
+  and `=on` there compile, with contraction off: the compiler proper reads
+  the project's `-Xclang -ffp-contract=off` behind every option of the
+  driver (until issue #125 the project had no such option, and the two
+  were refused). With `/fp:fast`, `/fp:precise`, `/fp:strict` or
+  `/fp:except` among the user's flags, in front of the options of the
+  table, the source compiles, and so it does with any of the three
+  `-Xclang` contraction modes there.
   `library.refuses_clang_cl` requires all of this in the leg, of the whole
   source.
 - Clang with a GCC-style command line for a Windows target with the MSVC

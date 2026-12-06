@@ -289,6 +289,14 @@ class TheFloatingPointOptionsOfTheBuild(unittest.TestCase):
         self.assertEqual(
             self.module().count("    set(options " + " ".join(scan.CLANG_CL_STRICT) + ")\n"), 1)
 
+    def test_the_rows_for_clang_cl_have_them_too(self):
+        # cmake/CheckRefusesClangCl.cmake compiles the source with the
+        # project's options, which it restates.
+        path = os.path.join(ROOT, "cmake", "CheckRefusesClangCl.cmake")
+        with open(path, encoding="utf-8") as source:
+            self.assertEqual(
+                source.read().count("\nset(strict " + " ".join(scan.CLANG_CL_STRICT) + ")\n"), 1)
+
     def test_msvc(self):
         self.assertEqual(
             self.module().count("      set(options " + " ".join(scan.MSVC_STRICT) + ")\n"), 1)

@@ -1464,11 +1464,13 @@ endif()
 #                              Windows target (cmake/CheckRefusesClangCl.cmake):
 #                              the source without the project's options, also
 #                              with no option at all (clang-cl's default
-#                              contracts), and a request to contract, to
-#                              assume that no value is a NaN or an infinity,
-#                              or to reorder, behind the project's options;
-#                              and the project's options compile, alone and
-#                              behind a consumer's /fp:fast
+#                              contracts), and a request to the compiler
+#                              proper to contract, or a request to assume
+#                              that no value is a NaN or an infinity or to
+#                              reorder, behind the project's options; and
+#                              the project's options compile, alone, behind
+#                              a consumer's /fp:fast or request to contract,
+#                              and in front of such a request to the driver
 #   negative_control.no_fma_conditional
 #                              32-bit Arm only, where the build's flags give
 #                              the compiler a fused multiply-add: the check
