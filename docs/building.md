@@ -268,7 +268,7 @@ did not arrive, or that does nothing for the target, would show nothing).
 | Row | Compilers | The flag, and how it comes |
 |---|---|---|
 | `pair-ffp-contract`, `pair-fno-fast-math` | GCC, clang, clang-cl (as `/clang:` options) | `add_compile_options()` with the project's option, then with its opposite |
-| `pair-fno-lto` | GCC | `add_compile_options(-fno-lto)`, then `add_compile_options(-flto)` |
+| `pair-fno-lto` | GCC | `add_compile_options(-fno-lto)`, then `add_compile_options(-flto)` (also the third request of `library.consumer_lto`, which reads the library's objects for GCC's link-time representation) |
 | `pair-fp-model` | MSVC | `add_compile_options()` with the project's `/fp:precise` or `/fp:strict`, then with `/fp:fast` |
 | `pair-xclang-ffp-contract` | clang, clang-cl | `add_compile_options(-Xclang -ffp-contract=off)`, then `-Xclang -ffp-contract=fast` |
 | `xclang-fast-in-flags` | clang, clang-cl | `-Xclang -ffp-contract=fast` in `CMAKE_CXX_FLAGS` |
@@ -299,12 +299,14 @@ given in the usual spacing.
   target, a `COMPILE_OPTIONS` or `COMPILE_FLAGS` property of the source
   file. [Options behind the project's own](#options-behind-the-projects-own)
   says what the source refuses there and what it cannot see;
-  `-Xclang -ffp-contract=fast` there still contracts.
+  `-Xclang -ffp-contract=fast` there still contracts (with clang-cl it is
+  refused: for a Windows target clang names contraction with a macro).
 - The text of the project's group in a generator expression among a
   consumer's options (above).
 - The options of the compiler proper of the table above that give another
-  object: they change code generation and not floating-point semantics,
-  and nothing was run with them.
+  object and are not one of the four of its third row: they change code
+  generation and not floating-point semantics, and nothing was run with
+  them.
 - A consumer that changes the library's target itself (its properties,
   its sources, the libraries it links).
 - Pragma state from a forced include: kind (C), open.
