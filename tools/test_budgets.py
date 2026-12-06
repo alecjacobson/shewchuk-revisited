@@ -488,6 +488,31 @@ class Relocations(unittest.TestCase):
                                          "g": {"__imp_puts": "call"}, "h": {"f": "call"}})
 
 
+class UndefinedSymbols(unittest.TestCase):
+    def test_coff_symbols_without_a_section(self):
+        # What an object of clang-cl has besides its code: a constant
+        # (@feat.00, section number -1) and the record of its source file
+        # (.file, -2). Neither is a reference to something outside.
+        parsed = budgets.parse_object(coff_object(
+            bytes.fromhex("e800000000c3"), [(1, 1)],
+            [("f", 0, 1, True), ("memset", 0, 0, True), ("@feat.00", 0, -1, False),
+             (".file", 0, -2, False), ("_fltused", 0, 0, False)]))
+        members = {"predicates": parsed}
+        defined = [s for s in parsed["symbols"] if s["defined"] and s["external"]]
+        self.assertEqual([s["name"] for s in defined], ["f"])
+        self.assertEqual(budgets.undefined_symbols(members, defined), ["_fltused", "memset"])
+
+    def test_elf_symbols(self):
+        # (An ELF symbol has no such key: every one without a section is a
+        # reference.)
+        members = {"predicates": {"symbols": [
+            {"name": "shewchuk_f", "defined": True, "external": True},
+            {"name": "memcpy", "defined": False, "external": True},
+            {"name": "shewchuk_f", "defined": False, "external": True}]}}
+        defined = [s for s in members["predicates"]["symbols"] if s["defined"]]
+        self.assertEqual(budgets.undefined_symbols(members, defined), ["memcpy"])
+
+
 class Header(unittest.TestCase):
     def test_c(self):
         text = """
@@ -559,19 +584,21 @@ def archive(members, style):
     return data
 
 
-def elf_object(sections):
-    """A relocatable object for x86-64 with the given sections, [(name, flags, size)], and
-    nothing in them (flags: 2 allocated, 1 writable, 4 executable)."""
+def elf_object(sections, machine=62, order="<"):
+    """A relocatable object with the given sections, [(name, flags, size)], and nothing in
+    them (flags: 2 allocated, 1 writable, 4 executable). For x86-64 unless another machine
+    is named (the number of the ELF header); order ">" writes it big-endian."""
     names, headers = b"\0", [bytes(64)]
     for name, flags, size in sections:
-        headers.append(struct.pack("<IIQQQQIIQQ", len(names), 1, flags, 0, 0, size, 0, 0, 1, 0))
+        headers.append(struct.pack(order + "IIQQQQIIQQ", len(names), 1, flags, 0, 0, size,
+                                   0, 0, 1, 0))
         names += name.encode() + b"\0"
-    headers.append(struct.pack("<IIQQQQIIQQ", len(names), 3, 0, 0, 64, len(names) + 10,
+    headers.append(struct.pack(order + "IIQQQQIIQQ", len(names), 3, 0, 0, 64, len(names) + 10,
                                0, 0, 1, 0))
     names += b".shstrtab\0"
-    return b"\x7fELF\x02\x01\x01" + bytes(9) + struct.pack(
-        "<HHIQQQIHHHHHH", 1, 62, 1, 0, 0, 64 + len(names), 0, 64, 0, 0, 64, len(headers),
-        len(headers) - 1) + names + b"".join(headers)
+    return b"\x7fELF\x02" + (b"\x01" if order == "<" else b"\x02") + b"\x01" + bytes(9) + \
+        struct.pack(order + "HHIQQQIHHHHHH", 1, machine, 1, 0, 0, 64 + len(names), 0, 64, 0, 0,
+                    64, len(headers), len(headers) - 1) + names + b"".join(headers)
 
 
 # The sections of an object as it ships, and of one that clang compiled with
@@ -593,6 +620,20 @@ class Objects(unittest.TestCase):
                           ("__llvm_covfun", "read_only", 400), ("__llvm_covmap", "read_only", 100)])
         self.assertEqual(parsed["sections"][-1]["name"], ".shstrtab")
         self.assertEqual(budgets.section_sizes(parsed)["code"], 1000)
+
+    def test_an_object_of_another_architecture(self):
+        # The legs of the CI for s390x (big-endian) and for 32-bit Arm: the
+        # sizes are read whatever the byte order, and the configuration is
+        # named after the machine. A machine the tool has no name for keeps
+        # its number.
+        for machine, order, arch in ((22, ">", "s390x"), (40, "<", "arm32"), (62, ">", "x86-64"),
+                                     (243, "<", "other-243")):
+            parsed = budgets.parse_object(elf_object(SHIPPED, machine, order))
+            self.assertEqual(parsed["arch"], arch)
+            self.assertEqual([(section["name"], section["kind"], section["size"])
+                              for section in parsed["sections"][1:-1]],
+                             [(".text", "code", 1000), (".rodata", "read_only", 64)])
+            self.assertEqual(budgets.section_sizes(parsed)["code"], 1000)
 
     def test_archive_members(self):
         members = [("predicates.cpp.o", b"abc"), ("fp_environment.cpp.o", b"defg")]

@@ -8,7 +8,8 @@
 // Modes: the seven of the enumeration below (the default, the three directed
 // rounding modes, the two halves of flush-to-zero and both together), set
 // with fesetround() and the control register of the target (MXCSR on x86,
-// FPCR on arm64; _controlfp_s() with MSVC). Traps: one floating-point
+// FPCR on arm64; _controlfp_s() with MSVC; on 32-bit Arm with a
+// floating-point unit only flush-to-zero, FPSCR.FZ). Traps: one floating-point
 // exception at a time made to trap, through the same registers. Exception
 // flags: all raised or all cleared, by a store to the status register.
 //
@@ -95,6 +96,23 @@ inline const std::uint64_t FPCR_FZ = std::uint64_t{1} << 24;
 #if !defined(_MSC_VER) && (defined(__x86_64__) || defined(__i386__)) && defined(__SSE2__)
 inline const unsigned MXCSR_DAZ = 0x0040, MXCSR_FTZ = 0x8000;
 #endif
+#if !defined(_MSC_VER) && defined(__arm__) && defined(__VFP_FP__) && !defined(__SOFTFP__)
+// 32-bit Arm with a floating-point unit. FPSCR holds the control bits and
+// the exception flags in one register. This file writes one bit of it, FZ:
+// flush-to-zero, which the start-up code of a program linked with
+// -ffast-math enables on Linux, so that a test of such a program has to be
+// able to switch it off. The rounding mode goes through fesetround(), as on
+// every target; the traps and the flags of this register are not written
+// here (the library does not read it: fp_environment_target.h).
+#define SHEWCHUK_TEST_HAVE_FPSCR 1
+inline std::uint32_t read_fpscr() {
+  std::uint32_t value;
+  __asm__ volatile("vmrs %0, fpscr" : "=r"(value));
+  return value;
+}
+inline void write_fpscr(std::uint32_t value) { __asm__ volatile("vmsr fpscr, %0" : : "r"(value)); }
+inline const std::uint32_t FPSCR_FZ = std::uint32_t{1} << 24;
+#endif
 
 // How the mode is set on this target, or null if there is no way to set it
 // here. enter() and leave() below must agree with it.
@@ -132,6 +150,10 @@ inline const char* mechanism(Mode mode) {
     // separately only with FEAT_AFP, which these modes do not use.
     case MODE_FLUSH_AND_DENORMALS_ARE_ZERO:
       return "FPCR.FZ";
+#elif defined(SHEWCHUK_TEST_HAVE_FPSCR)
+    // As on arm64: one bit for results and operands.
+    case MODE_FLUSH_AND_DENORMALS_ARE_ZERO:
+      return "FPSCR.FZ";
 #endif
 #endif
     default:
@@ -197,6 +219,8 @@ NOINLINE inline void enter(Mode mode) {
       break;
 #elif defined(__aarch64__)
     case MODE_FLUSH_AND_DENORMALS_ARE_ZERO: write_fpcr(read_fpcr() | FPCR_FZ); break;
+#elif defined(SHEWCHUK_TEST_HAVE_FPSCR)
+    case MODE_FLUSH_AND_DENORMALS_ARE_ZERO: write_fpscr(read_fpscr() | FPSCR_FZ); break;
 #endif
     default: break;
   }
@@ -216,6 +240,8 @@ NOINLINE inline void leave() {
   _mm_setcsr(_mm_getcsr() & ~(MXCSR_FTZ | MXCSR_DAZ));
 #elif defined(__aarch64__)
   write_fpcr(read_fpcr() & ~FPCR_FZ);
+#elif defined(SHEWCHUK_TEST_HAVE_FPSCR)
+  write_fpscr(read_fpscr() & ~FPSCR_FZ);
 #endif
 #endif
 }

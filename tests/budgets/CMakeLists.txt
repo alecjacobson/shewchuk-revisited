@@ -39,9 +39,13 @@
 # tool reads who calls whom. The gate requires the objects of the first
 # compilation to be the members of the shipped archive byte for byte. MSVC
 # has no such option; there the tool reads the unwind information and the
-# relocations of the shipped objects. In a sanitizer build, with clang-cl and
-# with a compiler that lacks the options there is no second compilation and
-# the frames are not measured.
+# relocations of the shipped objects. In a sanitizer build, with clang-cl,
+# with a compiler that lacks the options and for an architecture whose
+# assembly the tool does not read (it reads that of x86 and of arm64: not of
+# 32-bit Arm, not of s390x) there is no second compilation and the frames are
+# not measured; the sizes of the code and the symbols are. For WebAssembly
+# nothing is measured (the tool reads ELF, Mach-O and COFF objects): the gate
+# and its control are registered and report themselves as skipped.
 #
 # In a coverage tree (SHEWCHUK_COVERAGE, ../coverage/CMakeLists.txt) the two
 # objects of the library carry the counters of clang's source-based coverage:
@@ -69,6 +73,20 @@ add_library(shewchuk_budget_control STATIC control.cpp)
 target_compile_features(shewchuk_budget_control PRIVATE cxx_std_20)
 target_link_libraries(shewchuk_budget_control PRIVATE shewchuk_strict_fp shewchuk_sanitize)
 
+# Is the target one whose assembly tools/budgets.py reads? Asked of the
+# compiler with the build's flags: what CMake calls the processor is the
+# host's in a build that names its target by a flag (-m32), and whatever the
+# toolchain file says in a cross build.
+include(CheckCXXSourceCompiles)
+check_cxx_source_compiles("
+#if defined(__x86_64__) || defined(__i386__) || defined(__aarch64__)
+#elif defined(_M_X64) || defined(_M_IX86) || defined(_M_ARM64)
+#else
+#error neither x86 nor arm64
+#endif
+int main() { return 0; }
+" SHEWCHUK_BUDGET_TOOL_READS_THE_ASSEMBLY)
+
 set(budget_frames_unavailable "")
 if(SHEWCHUK_FP_COMPILER_KIND STREQUAL "msvc")
   # No second compilation: the tool reads the shipped objects.
@@ -77,6 +95,9 @@ elseif(NOT SHEWCHUK_FP_COMPILER_KIND STREQUAL "gnu")
     "no way to read frames is implemented for this compiler (${CMAKE_CXX_COMPILER_ID})")
 elseif(SHEWCHUK_SANITIZE)
   set(budget_frames_unavailable "a sanitizer build is not measured")
+elseif(NOT SHEWCHUK_BUDGET_TOOL_READS_THE_ASSEMBLY)
+  set(budget_frames_unavailable
+    "the tool reads the assembly of x86 and of arm64 only, and this build is for another architecture (${CMAKE_SYSTEM_PROCESSOR})")
 else()
   include(CheckCXXCompilerFlag)
   check_cxx_compiler_flag(-fstack-usage SHEWCHUK_HAVE_STACK_USAGE)
@@ -180,12 +201,23 @@ string(JOIN "\n" budget_manifest_text
   ${budget_twin_lines})
 file(GENERATE OUTPUT "${budget_manifest}" CONTENT "${budget_manifest_text}\n")
 
-shewchuk_add_test(library.budgets
-  "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/budgets.py" check
-  --manifest "${budget_manifest}")
-shewchuk_add_test(negative_control.budgets
-  "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/test_budgets.py"
-  --control "${budget_manifest}")
+if(CMAKE_SYSTEM_NAME MATCHES "^(Emscripten|WASI)$")
+  # WebAssembly objects: the tool does not read them, so it has no size, no
+  # symbol and no frame to compare. (The header is the one that every other
+  # leg compares.)
+  foreach(name library.budgets negative_control.budgets)
+    add_test(NAME ${name} COMMAND "${CMAKE_COMMAND}" -E echo
+      "SKIPPED: tools/budgets.py reads ELF, Mach-O and COFF objects, and the objects of this build are WebAssembly modules: nothing is measured")
+    set_tests_properties(${name} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
+  endforeach()
+else()
+  shewchuk_add_test(library.budgets
+    "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/budgets.py" check
+    --manifest "${budget_manifest}")
+  shewchuk_add_test(negative_control.budgets
+    "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/test_budgets.py"
+    --control "${budget_manifest}")
+endif()
 shewchuk_add_test(budgets.report
   "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/budgets.py" report --check)
 shewchuk_add_test(budgets.tool

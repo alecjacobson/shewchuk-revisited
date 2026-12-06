@@ -550,12 +550,22 @@ void full_range(const Subjects& subjects, Totals& totals, Rng& r, long per_predi
 // No underflow or overflow inside the floating-point domain
 // ---------------------------------------------------------------------------
 
+// The underflow and the overflow flag of the target, or 0 where it has no
+// such flags: WebAssembly has no floating-point exception flags, and its
+// <cfenv> has no name for them. There no call can raise one, the check
+// below cannot fail, and the test says that it was not made.
+#if defined(FE_UNDERFLOW) && defined(FE_OVERFLOW)
+const int RANGE_FLAGS = FE_UNDERFLOW | FE_OVERFLOW;
+#else
+const int RANGE_FLAGS = 0;
+#endif
+
 // Calls the test-only build and reports whether the underflow or the
 // overflow exception flag was raised during the call.
 bool raises_flags(Pred pred, const double* c, int* stage) {
-  std::feclearexcept(FE_UNDERFLOW | FE_OVERFLOW);
+  std::feclearexcept(RANGE_FLAGS);
   staged_library_call(pred, c, stage);
-  return std::fetestexcept(FE_UNDERFLOW | FE_OVERFLOW) != 0;
+  return std::fetestexcept(RANGE_FLAGS) != 0;
 }
 
 // The slice rescaled to the four corners of the floating-point domain: the
@@ -596,9 +606,9 @@ long flags_outside(const Subjects& subjects, const std::vector<Case>& cases) {
     for (const int k : {1000 - one.max_exponent, -1000 - one.low_exponent}) {
       double scaled[MAX_COORDS];
       if (!rescale(one, k, scaled)) continue;
-      std::feclearexcept(FE_UNDERFLOW | FE_OVERFLOW);
+      std::feclearexcept(RANGE_FLAGS);
       subjects.unguarded->call(one.pred, scaled);
-      if (std::fetestexcept(FE_UNDERFLOW | FE_OVERFLOW) != 0) raised++;
+      if (std::fetestexcept(RANGE_FLAGS) != 0) raised++;
     }
   }
   return raised;
@@ -936,7 +946,14 @@ int main(int argc, char** argv) {
   CHECK(totals.flags_raised == 0);
   const long outside = flags_outside(subjects, cases);
   std::printf("far outside it, the unguarded stages raised a flag in %ld calls\n", outside);
-  CHECK(outside > 1000);
+  if (RANGE_FLAGS != 0) {
+    CHECK(outside > 1000);
+  } else {
+    // Nothing above was a check: the counts are those of calls made.
+    std::printf("NOT CHECKED on this target: it has no underflow and no overflow flag, so no "
+                "call can raise one, inside the domain or outside it\n");
+    CHECK(outside == 0);
+  }
 
   reproducer(subjects);
   non_finite(subjects, cases);
