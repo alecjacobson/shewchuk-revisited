@@ -171,10 +171,11 @@ inline void note_lists(const void* first) {
 // compilers of docs/benchmarking.md. With seven, rows of orient2d whose
 // calls reach the slow stages read one of several values, differently from
 // process to process (GCC 16: stage_C 27.5 or 27.8 cycles, and mix_grid and
-// degenerate_lattice; LLVM 22: stage_C 26.1 to 26.3 in a third of the
-// processes, where the loop of the harness before never read below 26.3);
-// with eight or nine they read one, and the rows of the first test a tenth
-// of a cycle more (4.21 for 4.11). Measured on the Apple M4, with six loops
+// degenerate_lattice; LLVM 22: stage_C 26.1 to 26.3 in a quarter of the
+// processes, which the loop of the harness before never read, and two
+// groups of mix_grid with both clangs); with eight or nine they read one,
+// and the rows of the first test a tenth of a cycle more (4.21 for 4.11).
+// Measured on the Apple M4, with six loops
 // around GCC's library and with the clangs' loop with and without the
 // instruction: it is the number that decides, not where the pointer is
 // advanced (docs/benchmarking.md, "The harness's own placement").
@@ -209,22 +210,36 @@ inline void note_lists(const void* first) {
 // GCC and clang for arm64 and x86-64 the stack pointer is read; elsewhere
 // the block itself stands for it, which is where the stack pointer is when a
 // compiler keeps nothing below what alloca() returns.
+//
+// SHEWCHUK_BENCH_STACK_OFFSET_IS_EXACT says whether a call of the loop is
+// made with the stack pointer at the place that is stored here. It is where
+// the stack pointer is read, but for Windows on x86-64: a caller there keeps
+// room for the arguments of the callee below its stack pointer (32 bytes, 48
+// with a fifth argument), so a predicate is called that much below the
+// place. That is the same distance in every process, so the path, the
+// arguments and the environment still move nothing; the offset itself is
+// then not what a predicate finds, and bench.stack_placement does not judge
+// it (it prints the distance).
 #if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
-#define SHEWCHUK_BENCH_STACK_POINTER_IS_READ 1
+#define SHEWCHUK_BENCH_STACK_OFFSET_IS_EXACT 1
 #define SHEWCHUK_BENCH_TAKE_STACK(where, size)                                               \
   do {                                                                                       \
     *static_cast<volatile char*>(SHEWCHUK_BENCH_STACK_BLOCK(size)) = 0;                      \
     __asm__ volatile("mov %0, sp" : "=r"(where));                                            \
   } while (false)
 #elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
-#define SHEWCHUK_BENCH_STACK_POINTER_IS_READ 1
+#if defined(_WIN32)
+#define SHEWCHUK_BENCH_STACK_OFFSET_IS_EXACT 0
+#else
+#define SHEWCHUK_BENCH_STACK_OFFSET_IS_EXACT 1
+#endif
 #define SHEWCHUK_BENCH_TAKE_STACK(where, size)                                               \
   do {                                                                                       \
     *static_cast<volatile char*>(SHEWCHUK_BENCH_STACK_BLOCK(size)) = 0;                      \
     __asm__ volatile("mov %%rsp, %0" : "=r"(where));                                         \
   } while (false)
 #else
-#define SHEWCHUK_BENCH_STACK_POINTER_IS_READ 0
+#define SHEWCHUK_BENCH_STACK_OFFSET_IS_EXACT 0
 #define SHEWCHUK_BENCH_TAKE_STACK(where, size)                                               \
   do {                                                                                       \
     (where) = reinterpret_cast<std::uintptr_t>(SHEWCHUK_BENCH_STACK_BLOCK(size));            \

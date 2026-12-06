@@ -69,9 +69,10 @@ void fail(const std::string& what) {
 #define TEST_NOINLINE __attribute__((noinline))
 #endif
 
-// The loops read their stack pointer (placement.h), and the constant above
-// is known.
-const bool OFFSET_IS_JUDGED = SHEWCHUK_BENCH_STACK_POINTER_IS_READ;
+// The loops read their stack pointer and call with it where they read it
+// (placement.h; not for Windows on x86-64, where a caller keeps room for the
+// callee's arguments below it), and the constant above is known.
+const bool OFFSET_IS_JUDGED = SHEWCHUK_BENCH_STACK_OFFSET_IS_EXACT;
 
 #if defined(__SANITIZE_ADDRESS__)
 #define TEST_ADDRESS_SANITIZER 1
