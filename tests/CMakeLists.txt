@@ -1628,3 +1628,12 @@ shewchuk_add_test(library.forced_include
   "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/forced_include"
   -P "${PROJECT_SOURCE_DIR}/cmake/CheckForcedInclude.cmake")
 set_tests_properties(library.forced_include PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
+# The negative control of library.lto_fast_math_caller is a copy of the
+# library built with -ffp-contract=fast and without the project's options.
+# With a clang the line of src/pragma_state.h that takes contraction back
+# has the last word over that option too, and the copy would not contract:
+# it is compiled without those lines.
+if(TARGET shewchuk_predicates_lto_contracted)
+  target_compile_definitions(shewchuk_predicates_lto_contracted PRIVATE
+    SHEWCHUK_PRAGMA_STATE_AS_FOUND)
+endif()

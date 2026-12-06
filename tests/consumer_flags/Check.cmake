@@ -25,6 +25,15 @@
 #       (=on, =fast-honor-pragmas), which the driver puts behind every option
 #       of its own, the project's -ffp-contract=off among them.
 #
+#   (C) a file that a flag includes in front of every source (-include;
+#       /FI with MSVC and clang-cl), with a pragma that sets the state the
+#       source is then compiled in: "#pragma clang fp contract(fast)",
+#       "#pragma GCC optimize(...)". No option takes a pragma back; the
+#       sources of the library put that state back themselves, or refuse it
+#       (src/pragma_state.h). library.forced_include has every pragma, on the
+#       sources alone; the rows named "include-..." here have some of them in
+#       a consumer project, by two of the ways.
+#
 # This script asks the target that a consumer links, in the place where that
 # matters. It configures a consumer project (CMakeLists.txt in this
 # directory: the library by add_subdirectory()) once without such a flag and
@@ -61,6 +70,26 @@
 #   toolchain  CMAKE_CXX_FLAGS_INIT in a toolchain file;
 #   options    add_compile_options() in the directory that adds the library:
 #              the calls separated by ",", the arguments of one call by "|".
+#   include-flags, include-options
+#              a file that this script writes, included in front of every
+#              source by a flag in CMAKE_CXX_FLAGS or given with
+#              add_compile_options(). The argument of the row is what the
+#              file has: its pragmas, separated by "|". The file also
+#              defines a macro that the consumer's own source asks for, so
+#              that the consumer's own object changes wherever the file was
+#              read in front of it, whatever its pragmas do there;
+#   unity      CMAKE_UNITY_BUILD=ON for every target: no flag. The library's
+#              target is never a unity build (src/CMakeLists.txt), so its
+#              objects are those of the reference, and the consumer's own
+#              object is the one of a unity file.
+#
+# Two more requirements than "same", for the rows of kind (C):
+#   build-refused:<text>          the build stops, and its log has the text
+#                                 that names what was found;
+#   same-or-build-refused:<text>  one or the other (a pragma that GCC 16
+#                                 shows by a macro and GCC 13 to 15 do not:
+#                                 the guard of the source refuses it where
+#                                 it sees it).
 #
 # How the consumer projects are built. With the compiler, the generator and
 # the flags of the tree this test is run from, so for the same target, and
@@ -216,6 +245,23 @@ if(DEFINED ROW_NAME)
     set(flags_on_the_command_line OFF)
   elseif(ROW_ROUTE STREQUAL "options")
     list(APPEND arguments "-DSHEWCHUK_CONSUMER_OPTIONS=${ROW_ARGUMENT}")
+  elseif(ROW_ROUTE MATCHES "^include-(flags|options)$")
+    # The file with the pragmas of the row, and the flag that includes it in
+    # front of every source.
+    set(forced "${row_dir}/forced_include.h")
+    string(REPLACE "|" "\n#pragma " contents "#pragma ${ROW_ARGUMENT}\n")
+    file(WRITE "${forced}" "${contents}#define SHEWCHUK_FLAGS_CONSUMER_FORCED_INCLUDE 1\n")
+    if(KIND STREQUAL "gnu" AND ROW_ROUTE STREQUAL "include-flags")
+      string(APPEND consumer_cxx_flags " -include \"${forced}\"")
+    elseif(KIND STREQUAL "gnu")
+      list(APPEND arguments "-DSHEWCHUK_CONSUMER_OPTIONS=-include|${forced}")
+    elseif(ROW_ROUTE STREQUAL "include-flags")
+      string(APPEND consumer_cxx_flags " /FI\"${forced}\"")
+    else()
+      list(APPEND arguments "-DSHEWCHUK_CONSUMER_OPTIONS=/FI${forced}")
+    endif()
+  elseif(ROW_ROUTE STREQUAL "unity")
+    list(APPEND arguments -DCMAKE_UNITY_BUILD=ON)
   elseif(NOT ROW_ROUTE STREQUAL "none")
     message(FATAL_ERROR "row ${ROW_NAME}: no route '${ROW_ROUTE}'")
   endif()
@@ -296,6 +342,10 @@ if(KIND STREQUAL "gnu")
       "xclang-on-in-toolchain-file@toolchain@-Xclang -ffp-contract=on@same@contraction"
       "xclang-fast-in-options@options@-Xclang|-ffp-contract=fast@same@contraction")
     list(APPEND rows "group-as-typed@options@SHELL:${STRICT},-ffast-math@same@")
+    list(APPEND rows
+      "include-contract-fast-in-flags@include-flags@clang fp contract(fast)@same@contraction"
+      "include-optimize-off-in-options@include-options@clang optimize off@same@"
+      "include-fenv-round-downward-in-flags@include-flags@STDC FENV_ROUND FE_DOWNWARD@build-refused:shewchuk_refuses_stdc_fenv_round@")
   elseif(DEFINED LTO_SUPPORTED AND NOT LTO_SUPPORTED)
     list(APPEND rows "group-as-typed@options@SHELL:${STRICT},-ffast-math@same@")
   else()
@@ -303,6 +353,11 @@ if(KIND STREQUAL "gnu")
       "pair-fno-lto@options@-fno-lto,-flto@same@lto"
       "group-as-typed@options@SHELL:${STRICT}|SHELL:-fno-lto,-ffast-math|-flto@same@lto"
       "group-fno-lto-copied@options@SHELL: -fno-lto,-flto@refused@")
+  endif()
+  if(NOT is_clang)
+    list(APPEND rows
+      "include-fp-contract-fast-in-flags@include-flags@GCC optimize(\"fp-contract=fast\")@same@contraction"
+      "include-fast-math-in-options@include-options@GCC optimize(\"fast-math\")@same-or-build-refused:the predicates are not exact under fast-math style floating-point flags@")
   endif()
   set(opposite "-ffast-math")
 elseif(KIND STREQUAL "clang-cl")
@@ -315,7 +370,10 @@ elseif(KIND STREQUAL "clang-cl")
     "xclang-fast-honor-pragmas-in-env@env@-Xclang -ffp-contract=fast-honor-pragmas@same@contraction"
     "xclang-on-in-toolchain-file@toolchain@-Xclang -ffp-contract=on@same@contraction"
     "xclang-fast-in-options@options@-Xclang|-ffp-contract=fast@same@contraction"
-    "group-as-typed@options@SHELL:${STRICT},/clang:-ffast-math@same@")
+    "group-as-typed@options@SHELL:${STRICT},/clang:-ffast-math@same@"
+    "include-contract-fast-in-flags@include-flags@clang fp contract(fast)@same@contraction"
+    "include-microsoft-optimize-off-in-options@include-options@optimize(\"\", off)@same@"
+    "include-fenv-round-downward-in-flags@include-flags@STDC FENV_ROUND FE_DOWNWARD@build-refused:shewchuk_refuses_stdc_fenv_round@")
   set(opposite "/clang:-ffast-math")
 else()
   list(APPEND rows
@@ -323,6 +381,8 @@ else()
     "group-as-typed@options@SHELL:${STRICT},/fp:fast@same@")
   set(opposite "/fp:fast")
 endif()
+# Every compiler: the consumer asks for unity builds.
+list(APPEND rows "unity-build@unity@@same@")
 # The text of the project's own group, as the target has it (where it has
 # one for both languages): copied by a consumer, it is refused.
 if(STRICT_GROUP)
@@ -444,6 +504,7 @@ endforeach()
 set(failures 0)
 set(rows_same 0)
 set(rows_refused 0)
+set(rows_refused_at_build 0)
 foreach(row IN LISTS run_rows)
   string(REGEX MATCH "^([^@]*)@([^@]*)@([^@]*)@([^@]*)@([^@]*)$" matched "${row}")
   set(name "${CMAKE_MATCH_1}")
@@ -463,13 +524,42 @@ foreach(row IN LISTS run_rows)
     set(shown "'${argument}' in CMAKE_CXX_FLAGS_RELEASE")
   elseif(route STREQUAL "env")
     set(shown "'${argument}' in the environment variable CXXFLAGS")
+  elseif(route MATCHES "^include-(flags|options)$")
+    string(REPLACE "|" "; #pragma " shown "#pragma ${argument}")
+    if(route STREQUAL "include-flags")
+      set(shown "a file with '${shown}', included in front of every source by CMAKE_CXX_FLAGS")
+    else()
+      set(shown "a file with '${shown}', included in front of every source by add_compile_options()")
+    endif()
+  elseif(route STREQUAL "unity")
+    set(shown "CMAKE_UNITY_BUILD=ON")
   else()
     set(shown "'${argument}' in CMAKE_CXX_FLAGS_INIT of a toolchain file")
   endif()
   include("${WORK_DIR}/${name}/result.cmake")
   set(wrong "")
+  set(refusal_text "")
+  if(required MATCHES "^(build-refused|same-or-build-refused):(.*)$")
+    set(required "${CMAKE_MATCH_1}")
+    set(refusal_text "${CMAKE_MATCH_2}")
+  endif()
+  set(refused_at_build OFF)
+  if(refusal_text AND row_status STREQUAL "build-failed")
+    row_log(${name} build)
+    string(FIND "${row_log_text}" "${refusal_text}" refusal_position)
+    if(NOT refusal_position EQUAL -1)
+      set(refused_at_build ON)
+    endif()
+  endif()
 
-  if(required STREQUAL "refused")
+  if(refused_at_build)
+    message(STATUS "${name}: ok: refused when the library is built, with what was found named "
+      "(\"${refusal_text}\"): ${shown}")
+    math(EXPR rows_refused_at_build "${rows_refused_at_build} + 1")
+  elseif(required STREQUAL "build-refused" AND row_status STREQUAL "built")
+    set(wrong "NOT REFUSED. The library was built under this pragma")
+    row_commands(${name})
+  elseif(required STREQUAL "refused")
     row_log(${name} configure)
     string(FIND "${row_log_text}" "character for character" message_position)
     # The entry, as the message shows it on a line of its own.
@@ -548,7 +638,8 @@ if(failures EQUAL 0)
   message(STATUS "a consumer's flags do not reach the library: in ${rows_same} consumer "
     "projects its objects are those of the project without the flag, byte for byte, while "
     "the consumer's own object changed; ${rows_refused} that copy the text of a group of the "
-    "project's are refused at configure time")
+    "project's are refused at configure time; ${rows_refused_at_build} with a pragma in a file "
+    "included in front of the sources are refused when the library is built")
 else()
   message(STATUS "${failures} rows are not as they must be")
 endif()

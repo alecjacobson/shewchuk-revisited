@@ -20,18 +20,22 @@ both.
    shewchuk_predicates_portable, and the 1996 file, shewchuk_ref), and every
    object of those targets is compared by its SHA-256. Fails if one differs,
    or if nothing was built. One difference is read further and does not
-   fail it: an object in Microsoft's format (COFF) that differs in its
-   sections of debug information and in no other. clang-cl records its
-   command line there, and a change of the project's options is a change
-   of the command line; the sections of code and of data, with their
-   relocations, are compared one by one.
+   fail it: an object in Microsoft's format (COFF) or in ELF that differs
+   in its sections of debug information and in no other. clang-cl records
+   its command line there, and a change of the project's options is a
+   change of the command line; MSVC and clang 21 for Linux record a
+   checksum of every source file there, and a change of a comment is a
+   change of the file. The sections of code and of data, with their
+   relocations, are compared one by one (MSVC's .chks64, which holds a
+   checksum of every other section, counts as one of debug information).
 
 2. THE TEST OF THE REMEDY FAILS ON THE TREE WITHOUT IT (the negative control
    of library.consumer_flags, tests/consumer_flags/Check.cmake). The head is
    configured, the command of that test is read from ctest, and it is run
    twice: as it is, which must succeed, and with the tree it consumes
-   replaced by the base, where every row of the two kinds of flag (the rows
-   named "pair-..." and "xclang-...") must be reported as WRONG. Fails
+   replaced by the base, where every row of the three kinds of flag and
+   the row of a unity build (the rows named "pair-...", "xclang-...",
+   "include-..." and "unity-...") must be reported as WRONG. Fails
    otherwise. (The rows named "group-..." are about the remedy itself: a
    consumer's own group of the project's options never made a tree without
    the remedy drop anything, and that row passes there.)
@@ -136,20 +140,70 @@ def coff_sections(data):
     return sections
 
 
-def only_debug_sections_differ(base, head):
-    """Whether two objects in Microsoft's format have the same sections in
-    the same order and differ in none but those of debug information."""
+def elf_sections(data):
+    """[(name, SHA-256 of the contents, "")] of an ELF object, or None if the
+    file is not one. The relocations of a section are a section of their
+    own there (.rela.text), and are compared as one."""
+    if len(data) < 52 or data[:4] != b"\x7fELF" or data[4] not in (1, 2) or data[5] not in (1, 2):
+        return None
+    order = "<" if data[5] == 1 else ">"
+    if data[4] == 2:
+        offset, = struct.unpack_from(order + "Q", data, 40)
+        entry_size, count, names_index = struct.unpack_from(order + "HHH", data, 58)
+    else:
+        offset, = struct.unpack_from(order + "I", data, 32)
+        entry_size, count, names_index = struct.unpack_from(order + "HHH", data, 46)
+    if offset == 0 or count == 0 or offset + entry_size * count > len(data):
+        return None
+
+    def header(index):
+        at = offset + entry_size * index
+        if data[4] == 2:
+            name, kind, _, _, start, size = struct.unpack_from(order + "IIQQQQ", data, at)
+        else:
+            name, kind, _, _, start, size = struct.unpack_from(order + "IIIIII", data, at)
+        return name, kind, start, size
+
+    _, _, names_start, names_size = header(names_index)
+    names = data[names_start:names_start + names_size]
+    sections = []
+    for index in range(count):
+        name, kind, start, size = header(index)
+        text = names[name:names.index(b"\0", name)].decode("latin-1")
+        contents = b"" if kind == 8 else data[start:start + size]   # 8: no bits in the file
+        sections.append((text, hashlib.sha256(contents).hexdigest(), ""))
+    return sections
+
+
+# Sections that hold debug information, or (MSVC's .chks64) a checksum of
+# every other section of the object.
+DEBUG_SECTION = re.compile(r"^[.](debug|rela?[.]debug|chks64$)")
+
+
+def sections_that_differ(base, head):
+    """The names of the sections in which two objects differ, or None if
+    they cannot be compared section by section (another format than COFF
+    and ELF, or not the same sections in the same order)."""
     one, other = coff_sections(base), coff_sections(head)
+    if one is None or other is None:
+        one, other = elf_sections(base), elf_sections(head)
     if one is None or other is None or len(one) != len(other):
-        return False
+        return None
+    differing = []
     for (name, contents, relocated), (other_name, other_contents, other_relocated) in zip(
             one, other):
         if name != other_name:
-            return False
-        if (contents, relocated) != (other_contents, other_relocated) \
-                and not name.startswith(".debug"):
-            return False
-    return True
+            return None
+        if (contents, relocated) != (other_contents, other_relocated):
+            differing.append(name)
+    return differing
+
+
+def only_debug_sections_differ(base, head):
+    """Whether two objects have the same sections in the same order and
+    differ in none but those of debug information."""
+    differing = sections_that_differ(base, head)
+    return differing is not None and all(DEBUG_SECTION.match(name) for name in differing)
 
 
 def library_command(build):
@@ -205,10 +259,13 @@ def compare_objects(args, lines):
             verdict = "**NOTHING WAS BUILT**"
             same = False
         elif differing and len(debug_only) == len(differing):
-            verdict = ("no: %d of them differ, in their sections of debug information "
-                       "(`.debug$S`, `.debug$T`), which record the command line, and in no "
-                       "other: the sections of code and of data and their relocations are the "
-                       "same" % len(differing))
+            names = sorted({name for path in differing for name in sections_that_differ(
+                contents["base"][path], contents["head"][path])})
+            verdict = ("no: %d of them differ, in their sections of debug information (%s), "
+                       "which record the command line or a checksum of each source file, and "
+                       "in no other: the sections of code and of data and their relocations "
+                       "are the same" % (len(differing), ", ".join("`%s`" % name
+                                                                   for name in names)))
         elif differing:
             verdict = "**NO**: " + ", ".join("`%s`" % path for path in differing)
             same = False
@@ -242,8 +299,8 @@ def run_rows(args, lines):
     copy_tree(args.base, base)
     holds = True
     lines.append("| the tree whose library the consumer projects take | exit status | rows of "
-                 "the two kinds of flag | of them as they must be | of them WRONG | other rows "
-                 "as they must be | refused at configure time |")
+                 "the three kinds of flag and of a unity build | of them as they must be | of "
+                 "them WRONG | other rows as they must be | refused at configure time |")
     lines.append("|---|--:|--:|--:|--:|--:|--:|")
     for name, root in (("head", None), ("base (the negative control)", base)):
         this = list(command)
@@ -254,11 +311,13 @@ def run_rows(args, lines):
         text = done.stdout
         print(text)
         wrong = set(re.findall(r"^-- ([^:\n]+): WRONG: ", text, re.M))
-        right = set(re.findall(
+        right = (set(re.findall(
             r"^-- ([^:\n]+):   ok: every object of the library is the one without the flag",
-            text, re.M)) - wrong
+            text, re.M)) | set(re.findall(
+                r"^-- ([^:\n]+): ok: refused when the library is built", text, re.M))) - wrong
         refused = len(re.findall(r"ok: refused at configure time", text))
-        of_a_kind = {row for row in wrong | right if row.startswith(("pair-", "xclang-"))}
+        of_a_kind = {row for row in wrong | right
+                     if row.startswith(("pair-", "xclang-", "include-", "unity-"))}
         lines.append("| %s | %d | %d | %d | %d | %d | %d |" % (
             name, done.returncode, len(of_a_kind), len(of_a_kind & right),
             len(of_a_kind & wrong), len(right - of_a_kind), refused))

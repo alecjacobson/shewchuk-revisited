@@ -72,7 +72,15 @@
 // declaration of a function). The lines below put back the state that a
 // pragma leaves and that a source can put back; they are no defence against
 // a file that is written to break the library.
-#if defined(__clang__)
+//
+// SHEWCHUK_PRAGMA_STATE_AS_FOUND (test only) leaves all of this out. With a
+// clang the line that takes contraction back is a pragma of the source, and
+// such a pragma has the last word, also over -ffp-contract=fast behind every
+// other option: a clang no longer contracts this source for any option. The
+// negative controls that build it with contraction on purpose are compiled
+// with this macro (tests/CMakeLists.txt).
+#if defined(SHEWCHUK_PRAGMA_STATE_AS_FOUND)
+#elif defined(__clang__)
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunknown-pragmas"
 #pragma clang diagnostic ignored "-Wignored-pragmas"

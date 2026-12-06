@@ -12,6 +12,14 @@ add_library(shewchuk::predicates ALIAS shewchuk_predicates)
 target_include_directories(shewchuk_predicates PUBLIC "${PROJECT_SOURCE_DIR}/include")
 target_compile_features(shewchuk_predicates PRIVATE cxx_std_20)
 target_link_libraries(shewchuk_predicates PRIVATE shewchuk_strict_fp shewchuk_sanitize)
+# Never a unity build, whatever CMAKE_UNITY_BUILD says in a consuming
+# project: the library is the two translation units that every test and
+# every measurement of the project is made on. (A unity file of the two
+# compiles today, to other object code; the lines of pragma_state.h, which
+# hold to the end of a translation unit, would then hold for whatever such a
+# file has behind predicates.cpp. library.consumer_flags builds a consumer
+# that asks for unity builds.)
+set_target_properties(shewchuk_predicates PROPERTIES UNITY_BUILD OFF)
 
 # With GCC the library is never compiled for link-time optimization, whatever
 # the consuming project asks for in its flags or of CMake: -fno-lto stands

@@ -107,17 +107,17 @@ if(KIND STREQUAL "gnu" AND is_clang)
   endif()
   set(rows
     "contract-fast@same@contraction@clang fp contract(fast)"
-    "contract-on@same@contraction@clang fp contract(on)"
     "stdc-fp-contract-on@same@contraction@STDC FP_CONTRACT ON"
     "float-control-precise-on@same@contraction@float_control(precise, on)"
     "optimize-off@same@@clang optimize off"
     "fenv-round-upward@refused:${fenv_round}@@STDC FENV_ROUND FE_UPWARD"
     "fenv-round-downward@refused:${fenv_round}@@STDC FENV_ROUND FE_DOWNWARD"
     "fenv-round-towardzero@refused:${fenv_round}@@STDC FENV_ROUND FE_TOWARDZERO"
-    "exceptions-strict@left@@clang fp exceptions(strict)"
     "fenv-access-on@left@@STDC FENV_ACCESS ON")
   if(EXTENDED)
     list(APPEND rows
+      "x-contract-on@same@contraction@clang fp contract(on)"
+      "x-exceptions-strict@left@@clang fp exceptions(strict)"
       "x-fenv-round-tonearestfromzero@refused:${fenv_round}@@STDC FENV_ROUND FE_TONEARESTFROMZERO"
       "x-fenv-round-tonearest@same-if-shown@@STDC FENV_ROUND FE_TONEAREST"
       "x-fenv-round-dynamic@left@@STDC FENV_ROUND FE_DYNAMIC"
@@ -143,15 +143,16 @@ elseif(KIND STREQUAL "gnu")
   set(rows
     "fp-contract-fast@same@contraction@${target_fma}GCC optimize(\"fp-contract=fast\")"
     "fast-math@same-or-refused:${fast_math}@@GCC optimize(\"fast-math\")"
-    "unsafe-math-optimizations@same-or-refused:${fast_math}@@GCC optimize(\"unsafe-math-optimizations\")"
     "reassociation@same-or-refused:${fast_math}@@GCC optimize(\"associative-math\", \"no-signed-zeros\", \"no-trapping-math\")"
     "finite-math-only@same-or-refused:${finite_math}@@GCC optimize(\"finite-math-only\")"
-    "no-signed-zeros@same@@GCC optimize(\"no-signed-zeros\")"
-    "optimize-O0@same@@GCC optimize(\"O0\")"
-    "pushed-fast-math@same-or-refused:${fast_math}@@GCC push_options|GCC optimize(\"fast-math\")"
     "target-fpmath-387@same@x86@GCC target(\"fpmath=387\")")
   if(EXTENDED)
     list(APPEND rows
+      "x-unsafe-math-optimizations@same-or-refused:${fast_math}@@GCC optimize(\"unsafe-math-optimizations\")"
+      "x-no-signed-zeros@same@@GCC optimize(\"no-signed-zeros\")"
+      "x-pushed-fast-math@same-or-refused:${fast_math}@@GCC push_options|GCC optimize(\"fast-math\")"
+      "x-optimize-O0@left@@GCC optimize(\"O0\")"
+      "x-optimize-O1@left@@GCC optimize(\"O1\")"
       "x-fp-contract-on@same-if-shown@contraction@${target_fma}GCC optimize(\"fp-contract=on\")"
       "x-optimize-Ofast@same-if-shown@@GCC optimize(\"Ofast\")"
       "x-optimize-O3@same-if-shown@@GCC optimize(\"O3\")"

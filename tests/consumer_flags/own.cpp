@@ -12,7 +12,9 @@
 //   a fast-math model   the compiler says so with a macro, and the object
 //                       has one more symbol;
 //   link-time           the object holds the compiler's intermediate
-//   optimization        representation, whatever the code is.
+//   optimization        representation, whatever the code is;
+//   a file included     the file of such a row defines a macro, and the
+//   in front            object has one more symbol.
 //
 // It includes nothing, the library's header neither: it is compiled with the
 // language standard that the compiler has when it is told none, and the
@@ -21,4 +23,8 @@ double shewchuk_flags_consumer_own(double a, double b, double c) { return a * b 
 
 #if defined(__FAST_MATH__) || defined(_M_FP_FAST)
 int shewchuk_flags_consumer_own_fast_math = 1;
+#endif
+
+#if defined(SHEWCHUK_FLAGS_CONSUMER_FORCED_INCLUDE)
+int shewchuk_flags_consumer_own_forced_include = 1;
 #endif
