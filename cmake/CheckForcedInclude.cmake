@@ -4,6 +4,7 @@
 #       -DWORK_DIR=<scratch directory> [-DROOT=<a tree of the project; default: this one>]
 #       [-DSYSROOT=<macOS SDK>] [-DTARGET_ARCH=<processor>] [-DHAS_FMA=ON|OFF]
 #       [-DLEVEL=<optimization options>] [-DONLY=<regular expression on row names>]
+#       [-DEXTENDED=ON]
 #       -P cmake/CheckForcedInclude.cmake
 #
 # The pragma state that a file in front of a source of the library leaves
@@ -32,6 +33,13 @@
 #   left      nothing: printed, never a failure. The pragmas that ask for
 #             stricter exception semantics, which the project leaves as it
 #             leaves the options of that meaning.
+#   same-if-shown
+#             as "same", but a control that did not change is printed and
+#             is no failure. Only among the rows of -DEXTENDED=ON, which are
+#             more pragmas of the same kinds, for the measurement on the
+#             hosted compilers (tools/forced_include_evidence.py): there a
+#             pragma is asked of compilers and targets for which it may do
+#             nothing.
 #
 # The control. A third file, tests/forced_include/control.cpp, is compiled
 # with every command line: code without the lines of src/pragma_state.h.
@@ -108,6 +116,21 @@ if(KIND STREQUAL "gnu" AND is_clang)
     "fenv-round-towardzero@refused:${fenv_round}@@STDC FENV_ROUND FE_TOWARDZERO"
     "exceptions-strict@left@@clang fp exceptions(strict)"
     "fenv-access-on@left@@STDC FENV_ACCESS ON")
+  if(EXTENDED)
+    list(APPEND rows
+      "x-fenv-round-tonearestfromzero@refused:${fenv_round}@@STDC FENV_ROUND FE_TONEARESTFROMZERO"
+      "x-fenv-round-tonearest@same-if-shown@@STDC FENV_ROUND FE_TONEAREST"
+      "x-fenv-round-dynamic@left@@STDC FENV_ROUND FE_DYNAMIC"
+      "x-reassociate-on@left@@clang fp reassociate(on)"
+      "x-reciprocal-on@left@@clang fp reciprocal(on)"
+      "x-float-control-precise-off@left@@float_control(precise, off)"
+      "x-exceptions-maytrap@left@@clang fp exceptions(maytrap)"
+      "x-float-control-except-on@left@@float_control(except, on)"
+      "x-eval-method-extended@left@@clang fp eval_method(extended)"
+      "x-eval-method-double@left@@clang fp eval_method(double)"
+      "x-optimize-off-and-contract-fast@same@contraction@clang optimize off|clang fp contract(fast)"
+      "x-microsoft-optimize-off@same-if-shown@@optimize(\"\", off)")
+  endif()
 elseif(KIND STREQUAL "gnu")
   set(default_level -O2 -DNDEBUG)
   set(target_fma "")
@@ -127,6 +150,20 @@ elseif(KIND STREQUAL "gnu")
     "optimize-O0@same@@GCC optimize(\"O0\")"
     "pushed-fast-math@same-or-refused:${fast_math}@@GCC push_options|GCC optimize(\"fast-math\")"
     "target-fpmath-387@same@x86@GCC target(\"fpmath=387\")")
+  if(EXTENDED)
+    list(APPEND rows
+      "x-fp-contract-on@same-if-shown@contraction@${target_fma}GCC optimize(\"fp-contract=on\")"
+      "x-optimize-Ofast@same-if-shown@@GCC optimize(\"Ofast\")"
+      "x-optimize-O3@same-if-shown@@GCC optimize(\"O3\")"
+      "x-rounding-math@same-if-shown@@GCC optimize(\"rounding-math\")"
+      "x-no-trapping-math@same-if-shown@@GCC optimize(\"no-trapping-math\")"
+      "x-target-fma@same-if-shown@x86@GCC target(\"fma\")"
+      "x-target-avx2@same-if-shown@x86@GCC target(\"avx2\")"
+      "x-target-x86-64-v3@same-if-shown@x86@GCC target(\"arch=x86-64-v3\")"
+      "x-target-fma-and-fast-math@same-or-refused:${fast_math}@x86@GCC target(\"fma\")|GCC optimize(\"fast-math\")"
+      "x-stdc-fp-contract-on@same-if-shown@@STDC FP_CONTRACT ON"
+      "x-stdc-fenv-round-upward@same-if-shown@@STDC FENV_ROUND FE_UPWARD")
+  endif()
 elseif(KIND STREQUAL "clang-cl")
   set(default_level /clang:-O1 /DNDEBUG)
   set(extra_flags /arch:AVX2 /Brepro)
@@ -341,6 +378,8 @@ foreach(row IN LISTS rows)
     # same, or same-or-refused and not refused: the control, then the bytes.
     if(NOT control_result EQUAL 0)
       set(wrong "the control does not compile with this file in front of it:\n${control_output}")
+    elseif(control_digest STREQUAL reference_control AND kind STREQUAL "same-if-shown")
+      message(STATUS "${name}:   not shown: the control's object did not change with the pragma")
     elseif(control_digest STREQUAL reference_control)
       set(wrong "THE CONTROL FAILED. The object of tests/forced_include/control.cpp is the one "
         "without the pragma: the pragma did not reach the compiler, or it changes nothing for "

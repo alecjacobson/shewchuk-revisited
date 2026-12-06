@@ -12,6 +12,11 @@ name: Consumer flags
 #   2. library.consumer_flags passes on the pull request's tree and fails
 #      on the other, in every row that builds a consumer project: the
 #      negative control of that test, with the compiler of the job.
+#   3. The pragma state of a file included in front of the library's
+#      sources (src/pragma_state.h; tools/forced_include_evidence.py):
+#      library.forced_include with its long list of rows, on both trees,
+#      at its own optimization level and at the one of a Release build.
+#      It passes on the pull request's tree and fails on the other.
 #   * started by hand (it then compares with origin/main);
 #   * on a pull request that changes the options, the test or this file.
 # The report of each job is its summary and its artifact.
@@ -21,7 +26,10 @@ on:
       - "cmake/StrictFloatingPoint.cmake"
       - "src/**"
       - "tests/consumer_flags/**"
+      - "tests/forced_include/**"
+      - "cmake/CheckForcedInclude.cmake"
       - "tools/consumer_flags_evidence.py"
+      - "tools/forced_include_evidence.py"
       - "tools/cc1_option_scan.py"
       - ".github/workflows/consumer-flags.yml"
   workflow_dispatch:
@@ -77,6 +85,16 @@ jobs:
           --cmake-arg=-DCMAKE_CXX_COMPILER=${{ matrix.target.cxx }}
           "--cmake-arg=-DCMAKE_C_FLAGS=${{ matrix.target.flags }}"
           "--cmake-arg=-DCMAKE_CXX_FLAGS=${{ matrix.target.flags }}"
+      - name: Pragma state of a file included in front of the sources, on both trees
+        if: always()
+        run: >
+          python3 head/tools/forced_include_evidence.py
+          --base base --head head --work "$RUNNER_TEMP/forced-include"
+          --markdown forced-include.md "--level=-O3 -DNDEBUG"
+          --cmake-arg=-DCMAKE_C_COMPILER=${{ matrix.target.cc }}
+          --cmake-arg=-DCMAKE_CXX_COMPILER=${{ matrix.target.cxx }}
+          "--cmake-arg=-DCMAKE_C_FLAGS=${{ matrix.target.flags }}"
+          "--cmake-arg=-DCMAKE_CXX_FLAGS=${{ matrix.target.flags }}"
       # A clang only: every option of its compiler proper that the scan
       # knows, in front of the project's options (tools/cc1_option_scan.py).
       # A measurement, but for the three contraction modes, which the
@@ -94,6 +112,7 @@ jobs:
             echo "### ${{ matrix.target.name }}: $(${{ matrix.target.cxx }} --version | head -1), ${{ matrix.target.flags }}"
             echo
             cat report.md
+            if [ -f forced-include.md ]; then echo; cat forced-include.md; fi
             if [ -f cc1.md ]; then echo; cat cc1.md; fi
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the report
@@ -103,6 +122,7 @@ jobs:
           name: consumer-flags-${{ matrix.target.id }}
           path: |
             report.md
+            forced-include.md
             cc1.md
           if-no-files-found: warn
 
@@ -117,9 +137,9 @@ jobs:
       fail-fast: false
       matrix:
         target:
-          - {name: "msvc /fp:precise /arch:AVX2", id: msvc-avx2, flags: "/fp:precise /arch:AVX2 /Brepro", toolset: ""}
-          - {name: "msvc /fp:strict", id: msvc-fp-strict, flags: "/fp:strict /Brepro", toolset: ""}
-          - {name: "clang-cl /arch:AVX2", id: clang-cl, flags: "/arch:AVX2 /Brepro", toolset: "-T ClangCL"}
+          - {name: "msvc /fp:precise /arch:AVX2", id: msvc-avx2, flags: "/fp:precise /arch:AVX2 /Brepro", toolset: "", candidates: "--candidate \"A=#pragma optimize('', on)\" --candidate \"B=#pragma fp_contract(off)\" --candidate \"C=#pragma float_control(precise, on)\" --candidate \"D=#pragma float_control(precise, on)|#pragma fp_contract(off)|#pragma optimize('', on)\" --candidate \"E=#pragma float_control(except, off)|#pragma fenv_access(off)|#pragma float_control(precise, on)|#pragma fp_contract(off)|#pragma optimize('', on)\""}
+          - {name: "msvc /fp:strict", id: msvc-fp-strict, flags: "/fp:strict /Brepro", toolset: "", candidates: "--candidate \"D=#pragma float_control(precise, on)|#pragma fp_contract(off)|#pragma optimize('', on)\" --candidate \"E=#pragma float_control(except, off)|#pragma fenv_access(off)|#pragma float_control(precise, on)|#pragma fp_contract(off)|#pragma optimize('', on)\""}
+          - {name: "clang-cl /arch:AVX2", id: clang-cl, flags: "/arch:AVX2 /Brepro", toolset: "-T ClangCL", candidates: ""}
     env:
       CFLAGS: ${{ matrix.target.flags }}
       CXXFLAGS: ${{ matrix.target.flags }}
@@ -143,6 +163,17 @@ jobs:
           --base base --head head --work "$RUNNER_TEMP/consumer-flags"
           --markdown report.md
           ${{ matrix.target.toolset && format('--cmake-arg=-T --cmake-arg=ClangCL') || '' }}
+      # Inside the developer environment: the script compiles the sources
+      # itself, and the compiler finds the headers of the standard library
+      # through INCLUDE. The candidates are remedies for MSVC that are being
+      # worked out; they decide nothing.
+      - name: Pragma state of a file included in front of the sources, on both trees
+        if: always()
+        shell: cmd
+        run: |
+          for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"
+          call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
+          python head\tools\forced_include_evidence.py --base base --head head --work "%RUNNER_TEMP%\forced-include" --markdown forced-include.md ${{ matrix.target.toolset && '--cmake-arg=-T --cmake-arg=ClangCL' || '' }} ${{ matrix.target.candidates }}
       - name: The report
         if: always()
         shell: bash
@@ -151,11 +182,14 @@ jobs:
             echo "### ${{ matrix.target.name }}"
             echo
             cat report.md
+            if [ -f forced-include.md ]; then echo; cat forced-include.md; fi
           } >> "$GITHUB_STEP_SUMMARY"
       - name: Keep the report
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: consumer-flags-${{ matrix.target.id }}
-          path: report.md
+          path: |
+            report.md
+            forced-include.md
           if-no-files-found: warn
