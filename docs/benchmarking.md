@@ -453,8 +453,10 @@ two reviews (the standard suite, 12 rounds):
   of these kinds undecided and every other row at "no difference" has
   passed the check; one that leaves another row undecided has not, and
   is run again.
-- **More rounds decide a row of the first two kinds, not one of the
-  third.** The rule is one-sided: an interval that reaches 1.01 is
+- **More rounds decide a row that scatters, not one with two values per
+  process.** `insphere/stage_B`, undecided in a comparison of the first
+  version, read 1.0016 [1.0000, 1.0042] over 24 rounds. The rule is
+  one-sided: an interval that reaches 1.01 is
   "inconclusive", one that reaches 0.99 is not. In the first review, a
   file compared with itself over 24 rounds (Apple clang with the loop of
   seven, the rows of `orient2d`) was "no difference" on all 14 rows with
@@ -2591,8 +2593,8 @@ six `incircle` rows of the integer stage 0.6% to 0.9% lower, and with
 Apple clang `orient3d/degenerate_53bit` 1.3%, `orient3d/stage_D` 0.9%,
 `insphere/mix_surface` 0.7% and `incircle/mix_grid` 0.6% higher and
 `orient3d/mix_grid` 0.8% lower; with GCC the three first-test rows will
-read 2.2% lower, `orient2d/degenerate_53bit` 6% lower and `mix_easy` 1.1%
-lower. Every other row of the three compilers is within 0.8% of what it
+read 2.0% to 2.3% lower, `orient2d/degenerate_53bit` 6% lower and
+`mix_easy` 1.1% lower. Every other row of the three compilers is within 0.8% of what it
 reads there, by these comparisons. With LLVM 22, `orient3d/mix_grid` and
 `orient3d/mix_surface` read what the link of that day gives them, within
 2% ([What is not fixed](#what-is-not-fixed)).
