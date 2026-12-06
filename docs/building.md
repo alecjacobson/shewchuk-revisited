@@ -150,8 +150,8 @@ clang-cl.) A compiler lets the last of two contradicting options win, so
 the project's options take back what stands in front of them. That is the
 argument, and until issue #125 nothing but the argument held it. Three
 kinds of flag got past it. The first two are closed, and
-`library.consumer_flags` builds a consumer for each of them and by each of
-the five ways; the third is open.
+`library.consumer_flags` builds a consumer for each of them, for the
+second by each of the five ways; the third is open.
 
 **(A) An option of the project that the consumer gives too, and then
 contradicts.** CMake removes repetitions from the options of a target and
@@ -231,7 +231,8 @@ floating-point semantics, of what the code generator may assume and of
 optimization as a whole, and options of the code generator given with
 `-mllvm`; the list is not shown to be complete), with clang 18.1 for
 arm64, clang 21.1 for baseline x86-64 and for x86-64-v3 and Apple clang 21
-for arm64, at `-O3` (the workflow `Consumer flags`). None of them puts a
+for arm64, at `-O3` (the workflow `Consumer flags`,
+`.github/workflows/consumer-flags.yml`). None of them puts a
 fused multiply-add into the library. By what they do:
 
 | Option of the compiler proper, in front of the project's options | The library |
@@ -584,6 +585,13 @@ the tested ones compute.
   documentation of `/fp`; not tried here).
 - A C compiler and a C++ compiler of different kinds (for example `cl` with
   `clang-cl`).
+- A consuming project that has given, with `add_compile_options()` in
+  front of `add_subdirectory()`, the very text of the group that the
+  project gives its own targets (`SHELL: -fno-fast-math  -ffp-contract=off`
+  in the project's spacing; with GCC also `SHELL: -fno-lto`). CMake would
+  drop the project's group as a repetition, and what the consumer gave
+  behind its copy would have the last word. The message names the entry
+  ([A consumer's flags in front of the project's options](#a-consumers-flags-in-front-of-the-projects-options)).
 
 **At compile time**, by `#error`, by an error and a diagnostic of clang's
 own and by `static_assert` in `src/predicates.cpp`. The first six rows are
@@ -708,7 +716,7 @@ bit patterns.
 | `-funsafe-math-optimizations`; `-ffp-model=fast` of clang 21 and newer; `-ffast-math` with a part of it taken back (`-ffast-math -fno-finite-math-only`) | GCC: `__ASSOCIATIVE_MATH__`, `__RECIPROCAL_MATH__`; clang for arm64: `__ARM_FP_FAST`; clang for x86-64: none (`-ffp-model=fast` and the third there: only `__NO_MATH_ERRNO__`, as under `-fno-math-errno`) | **refused**: GCC and clang for arm64 by a macro, clang for x86-64 by its error | **wrong signs**: 66,345 (clang 21.1, baseline x86-64) to 67,194 |
 | clang's `-Xclang -mreassociate`: reassociation alone, which its driver switches on for `-fassociative-math` only together with the other two options | none | **refused**, by clang's error, also in front of the project's options | 284 of the 920,000 values are not the shipped library's (Apple clang 21, LLVM clang 22) or 545 (clang 18.1 and 21.1); no wrong sign |
 | `-ffp-contract=fast` | none | **compiles** | GCC, with FMA: **wrong signs** for 34,293 of the 920,000 corpus cases (13.3, 14.2, 15.2, 16.2); without FMA the same object code. A clang: **the same object code** since issue #125, because its compiler proper reads the project's `-Xclang -ffp-contract=off` behind every option of the driver, this one too (clang 18.1 and 21.1, Apple clang 21). Until then: **wrong signs** for 502 with clang 21.1 for x86-64-v3, and 92,574 to 93,338 other values for arm64 |
-| clang's `-Xclang -ffp-contract=fast`: contraction asked of the compiler proper, behind the project's options (in front of them the project's own `-Xclang -ffp-contract=off` takes it back: [A consumer's flags in front of the project's options](#a-consumers-flags-in-front-of-the-projects-options)) | none | **compiles** | with FMA: **wrong signs** for 502 of the 920,000 corpus cases with clang 21.1 for x86-64-v3, and 87,430 other values; for arm64 92,574 (Apple clang 21) and 93,053 (clang 18.1) other values and no wrong sign. Without FMA: the same object code |
+| clang's `-Xclang -ffp-contract=fast`, `=on` and `=fast-honor-pragmas`: contraction asked of the compiler proper, behind the project's options (in front of them the project's own `-Xclang -ffp-contract=off` takes it back: [A consumer's flags in front of the project's options](#a-consumers-flags-in-front-of-the-projects-options)) | none | **compiles** | with FMA, `fast`: **wrong signs** for 502 of the 920,000 corpus cases with clang 21.1 for x86-64-v3, and 87,430 other values; for arm64 92,574 (Apple clang 21) and 93,053 (clang 18.1) other values and no wrong sign. `fast-honor-pragmas`: **wrong signs** for 502 with clang 21.1 for x86-64-v3, and 41,387 other values; for arm64 the counts of `fast`. `on`: 94,416 other values and no wrong sign (clang 18.1 and 21.1, Apple clang 21). Without FMA: no result differs (`on` gives other object code, the other two the same) |
 | `-ffp-contract=on`; clang's `-ffp-model=precise`, which means it | none | compiles | GCC, with FMA: 71,397 other values (14.2, 15.2, 16.2), no wrong sign; GCC 13.3 reads `on` as `off`. A clang: the same object code since issue #125, as in the row of `-ffp-contract=fast` (until then 94,416 other values) |
 | `-fno-signed-zeros` | GCC: `__NO_SIGNED_ZEROS__`; clang: none | GCC: compiles; clang: **refused**, by its error, which cannot tell the option from reassociation | 31 of the 920,000 values are a zero of the other sign; no sign changes (every compiler) |
 | `-freciprocal-math`; clang's `-fapprox-func` | GCC: `__RECIPROCAL_MATH__`; clang: none | **refused**: GCC by the macro, clang by its error | no result differs (the source has no division); clang: the same object code |
@@ -824,8 +832,8 @@ three modes are taken back, by every way a consumer has of putting them
 there
 ([A consumer's flags in front of the project's options](#a-consumers-flags-in-front-of-the-projects-options),
 which also has what 86 options of the compiler proper do in that place).
-Behind the project's options `-Xclang -ffp-contract=fast` still contracts:
-the row of the table above, which is the scan's.
+Behind the project's options the three still contract: the row of the
+table above, which is the scan's.
 
 Seen and not refused: `-fno-signed-zeros` with GCC, which defines
 `__NO_SIGNED_ZEROS__` for it. A returned zero can have the other sign, and
