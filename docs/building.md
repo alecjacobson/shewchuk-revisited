@@ -19,8 +19,25 @@ although the project's options come last (`-Xclang <option>` or
 [Options behind the project's own](#options-behind-the-projects-own)). What
 the flags of a caller can and cannot do to the library's code in a
 link-time-optimized program is in
-[exactness.md](exactness.md#callers-flags-and-link-time-optimization); one
-shape of caller is open there too (issue #126).
+[exactness.md](exactness.md#callers-flags-and-link-time-optimization). With
+GCC a link-time optimizer compiled the copy of a predicate that it inlined
+into a caller with the caller's options (issue #126), so with GCC the
+project's build never compiles the library for link-time optimization:
+`-fno-lto` stands behind the options of the build on its command line
+(`src/CMakeLists.txt`), behind a consumer's `-flto` in `CMAKE_CXX_FLAGS`,
+behind what `CMAKE_INTERPROCEDURAL_OPTIMIZATION` adds and behind an option
+that a consumer gives the target itself (the test `library.consumer_lto`
+builds a consumer of each of the first two kinds and reads the library's
+objects; the third was read on the command line that CMake writes, and no
+test asks it). It does not stand
+behind an option that a consumer brings to the target through an INTERFACE
+library of its own or as a `COMPILE_OPTIONS` or `COMPILE_FLAGS` property of
+the source file: those come behind every option of the project, the strict
+floating-point ones too. Which floating-point options the source refuses in
+that place is under
+[Options behind the project's own](#options-behind-the-projects-own); an
+`-flto` there is refused by nothing, and such a build is in the list of
+[what nothing detects](#unsupported-and-nothing-detects-it).
 
 ## Supported, refused and unsupported build configurations
 
@@ -694,8 +711,9 @@ compiler says so. Only the test suite, run on that build, would.
   and link-time optimization, with those flags on the link line too, is
   supported and tested
   ([exactness.md](exactness.md#callers-flags-and-link-time-optimization),
-  which also says what is not covered: with GCC, a function of the caller
-  that is marked `flatten`, issue #126);
+  which also says what keeps the library's arithmetic out of a caller's
+  functions with GCC: the library is not compiled for link-time
+  optimization there, issue #126);
   back-end options are not tested. One was tried once, on macOS only:
   `-fp-contract=fast` to the LLVM back end through the system linker
   (`-Wl,-mllvm,-fp-contract=fast`, Apple clang 21 and LLVM clang 22, the
@@ -719,6 +737,32 @@ compiler says so. Only the test suite, run on that build, would.
   returns 0). It does report that start-up code
   (`library.fp_environment_function.fast_math_start_up`). See issue #4 and
   [exactness.md](exactness.md#the-check-shewchuk_fp_environment).
+- **With GCC, the library compiled for link-time optimization**
+  (issue #126). All that keeps a link from putting a copy of a predicate
+  into a function of the caller, where GCC compiles it with the caller's
+  floating-point options (contraction among them, which is GCC's default),
+  is the `-fno-lto` that the project's build gives the library behind its
+  other options. Two kinds of build do not have it there, and nothing says
+  so: one that compiles `src/predicates.cpp` with `-flto` outside the
+  project's CMake files; and a consumer of the project's CMake files that
+  brings an `-flto` to the target behind the project's option, through an
+  INTERFACE library of its own that it links to `shewchuk_predicates`, or
+  as a `COMPILE_OPTIONS` or `COMPILE_FLAGS` property of the source file
+  (`... -fno-lto -flto` for each of the three on the command lines that
+  CMake 4.0 writes for GCC 16.2). What a program then gets was measured
+  with the library compiled that way: at plain `-O3` the first filters of
+  `orient3d`, `incircle` and `insphere` as parts of its own functions,
+  with 4, 7 and 12 fused multiply-adds, and another double than the
+  library's for a sixth to a third of the calls of those three. No wrong
+  sign was found through such copies, and no proof of the project covers
+  them
+  ([exactness.md](exactness.md#callers-flags-and-link-time-optimization)).
+  No test of the suite sees such a build: `library.consumer_lto` builds
+  the two consumers that ask in the usual ways
+  (`CMAKE_INTERPROCEDURAL_OPTIMIZATION`; `-flto` in the flags), and
+  `library.lto_fast_math_caller` a library of its own. What tells is the
+  values a caller gets, which `tools/lto_caller_scan.py` measures for a
+  library that it compiles itself.
 
 ## What the library costs a program
 

@@ -431,10 +431,16 @@ endforeach()
 #       the exception flags of the thread, and by one that raises them;
 #   for test_fp_environment_function_fast_math, with -O3 -ffast-math (MSVC:
 #     /fp:fast) and link-time optimization, against a copy of
-#     src/fp_environment.cpp built the way a consumer with those flags and
-#     interprocedural optimization gets it (the consumer's flags first, the
-#     project's last), and against such a copy of the portable code, in a
-#     program linked with the fast-math flags. With
+#     src/fp_environment.cpp built with those flags and for link-time
+#     optimization (the consumer's flags first, the project's strict ones
+#     last), and against such a copy of the portable code, in a program
+#     linked with the fast-math flags. With clang and MSVC that is what a
+#     consumer with those flags and interprocedural optimization gets. With
+#     GCC it is more than such a consumer gets since issue #126: the shipped
+#     library, this file of it too, is not compiled for link-time
+#     optimization there (shewchuk_kept_out_of_callers, src/CMakeLists.txt),
+#     and these copies, which are not given that option, are. The function
+#     is asked where a link can inline it, which is the stricter test. With
 #     GCC and clang on Linux that link also brings start-up code that enables
 #     flush-to-zero for the whole process (crtfastmath.o), which the function
 #     has to report: library.fp_environment_function.fast_math_start_up.
@@ -1356,6 +1362,83 @@ shewchuk_add_test(negative_control.filter_guard test_filter_guard --expect-viola
 # of the script (tests/coverage/CMakeLists.txt). A block of its own, in a file
 # of its own.
 add_subdirectory(coverage)
+
+# --- library.lto_fast_math_caller and issue #126: the library of the "exact"
+# test given the option of the shipped one, and one more caller. A block of
+# its own.
+#
+# With GCC the project never compiles the library for link-time optimization
+# (shewchuk_kept_out_of_callers, src/CMakeLists.txt). The link-time-optimized
+# library of the "exact" test stands for what a consumer with fast-math flags
+# and interprocedural optimization gets, so it is given that option too,
+# behind its other options: with GCC it is then an ordinary object, and with
+# every other compiler what it was. It is given here, by a line of this
+# file: this test says what the option does to a caller's values, and
+# nothing about whether the shipped target has it (library.consumer_lto, at
+# the end of this file, asks that). (The library of the negative control is
+# left as it is: built for link-time optimization, with contraction.)
+#
+# The caller: -O3 and the compiler's own floating-point options
+# (lto_caller_default_flags.cpp), four functions that call the
+# value-returning predicates and that the test requires the library's values
+# from. With GCC that is the caller into which the first filters are copied,
+# with fused multiply-adds, from a library that is compiled for link-time
+# optimization: GCC's own option for contraction is "fast", and it is the
+# caller's options that a copy is compiled with. Not with MSVC, whose own
+# options do not contract and which has no `flatten` for a function.
+if(lto_supported)
+  target_link_libraries(shewchuk_predicates_lto_exact PRIVATE shewchuk_kept_out_of_callers)
+endif()
+if(lto_supported AND NOT MSVC)
+  add_library(shewchuk_lto_caller_default_flags OBJECT lto_caller_default_flags.cpp)
+  target_compile_definitions(shewchuk_lto_caller_default_flags PRIVATE
+    SHEWCHUK_LTO_CALLER=shewchuk_lto_caller_default_flags)
+  target_compile_options(shewchuk_lto_caller_default_flags PRIVATE -O3 ${lto_target_flags})
+  foreach(predicate orient2d orient3d incircle insphere)
+    target_compile_definitions(shewchuk_lto_caller_default_flags PRIVATE
+      shewchuk_${predicate}=shewchuk_lto_exact_${predicate}
+      shewchuk_${predicate}_sign=shewchuk_lto_exact_${predicate}_sign)
+  endforeach()
+  target_include_directories(shewchuk_lto_caller_default_flags PRIVATE
+    "${PROJECT_SOURCE_DIR}/include")
+  set_target_properties(shewchuk_lto_caller_default_flags PROPERTIES
+    INTERPROCEDURAL_OPTIMIZATION ON)
+  target_sources(test_lto_caller PRIVATE $<TARGET_OBJECTS:shewchuk_lto_caller_default_flags>)
+  target_compile_definitions(test_lto_caller PRIVATE SHEWCHUK_HAVE_LTO_CALLER_DEFAULT_FLAGS=1)
+endif()
+
+# The parts of the scan of link-time-optimized callers that need no compiler
+# (tools/lto_caller_scan.py, which the workflow "LTO caller scan" runs): what
+# it reads in a disassembly, what a cell of its table says, and that the
+# option it gives the library is the one src/CMakeLists.txt has.
+if(Python3_FOUND)
+  shewchuk_add_test(build.lto_caller_scan_unit
+    "${Python3_EXECUTABLE}" "${PROJECT_SOURCE_DIR}/tools/test_lto_caller_scan.py")
+endif()
+
+# What the SHIPPED target is made of where a consumer asks for link-time
+# optimization (lto_consumer/Check.cmake). The test above reads the text of
+# src/CMakeLists.txt, and library.lto_fast_math_caller a library of its own
+# that the block above gives the option by a line of its own: neither asks
+# CMake what the target shewchuk_predicates gets. This one does. It
+# configures and builds a consumer project (lto_consumer/CMakeLists.txt:
+# the library by add_subdirectory(), once with
+# CMAKE_INTERPROCEDURAL_OPTIMIZATION and once with -flto in the flags) and
+# requires that no object of shewchuk_predicates is compiled for link-time
+# optimization there, and that the consumer's own object is. With GCC, the
+# one compiler the project gives such an option; the script reads GCC's
+# objects.
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  shewchuk_add_test(library.consumer_lto
+    "${CMAKE_COMMAND}" "-DROOT=${PROJECT_SOURCE_DIR}"
+    "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/lto_consumer"
+    "-DGENERATOR=${CMAKE_GENERATOR}" "-DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
+    "-DC_COMPILER=${CMAKE_C_COMPILER}" "-DCXX_COMPILER=${CMAKE_CXX_COMPILER}"
+    "-DC_FLAGS=${CMAKE_C_FLAGS}" "-DCXX_FLAGS=${CMAKE_CXX_FLAGS}"
+    "-DLTO_SUPPORTED=${lto_supported}"
+    -P "${PROJECT_SOURCE_DIR}/tests/lto_consumer/Check.cmake")
+  set_tests_properties(library.consumer_lto PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
+endif()
 
 # --- The scripts of the CI legs, and the legs for other targets (issue 7;
 # docs/testing.md, "Other targets"). A block of its own: it depends on
