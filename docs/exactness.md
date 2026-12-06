@@ -624,6 +624,21 @@ coordinate returned a NaN. So the first statement of this section, that the
 code calling the library may be compiled with any flags, was not true of
 the values the library returns, for a caller with no flag at all.
 
+The rows are of a program that calls each predicate from a function of its
+own, and what GCC copies depends on the caller beyond what the table has.
+Into one function that switches over the four predicates, GCC 16.2 at `-O3`
+copied `orient2d` alone, which has no fused operation, and called the other
+three: every double was the library's (200,000 uniform inputs per
+predicate). The same function marked `flatten` got all four, with the 23
+fused multiply-adds (4, 7 and 12) of the first row, and returned on those
+inputs what four functions with one predicate each return: other doubles
+than the library's for `orient3d`, `incircle` and `insphere`.
+(Found by the second review of the pull request, in whose callers of this
+kind the copies with other values came in the `flatten` shapes only, and
+reproduced with another caller.) So the table says what a link can do to a
+caller, not what it does to every program. What GCC makes of a program that
+calls a predicate from many places was not measured.
+
 *Which operations a copy fuses* (GCC 16.2 for arm64, the callers of the
 scan compiled with `-O3`; read in the last tree dump of the link-time unit,
 `-fdump-tree-optimized`, where a fused operation is written `.FMA`, and in
@@ -764,10 +779,13 @@ way does not have it, and the source cannot tell.
 It does not stand behind everything. An `-flto` that a consumer brings to
 the target through an INTERFACE library of its own, linked to
 `shewchuk_predicates` after `add_subdirectory()`, or as a `COMPILE_OPTIONS`
-property of the source file, comes behind it (`... -fno-lto -flto`, read on
-the command lines that CMake 4.0 writes for GCC 16.2), and the library is
-compiled for link-time optimization again, without a message. An option
-in those two places stands behind the strict floating-point flags as well:
+or `COMPILE_FLAGS` property of the source file, comes behind it
+(`... -fno-lto -flto`, read on the command lines that CMake 4.0 writes for
+GCC 16.2), and the library is compiled for link-time optimization again,
+without a message
+([building.md](building.md#unsupported-and-nothing-detects-it) lists such
+a build among those that nothing detects). An option in those places
+stands behind the strict floating-point flags as well:
 that is the class of
 [Options behind the project's own](building.md#options-behind-the-projects-own)
 and of issue #125. The source refuses some floating-point options there;
@@ -836,24 +854,115 @@ from the second run):
 | `orient2d/degenerate_53bit`, `orient2d/stage_D` | 60.5 → 59.2, 114.7 → 112.4 | 0.978 to 0.981, at the line of "faster": `degenerate_53bit` faster by the rule in two runs, `stage_D` in one, no difference in the others |
 | the other 33 rows, all twelve of `insphere` among them (0.995 to 1.004 in the last two runs), also where its first filter had been in the loop | | no difference in every run |
 
+A fourth run, by the second review of the pull request (the plain loops,
+on a third build of the two programs), agrees: 11 rows slower and 2 faster.
+Its `orient2d/mix_easy` (1.083) and `orient3d/mix_surface` (1.013) lie just
+outside the ranges of the table, `orient2d/degenerate_lattice` is slower
+again (1.010), and four of the seven rows of `incircle` are slower by the
+rule.
+
 The five rows of `orient2d` are the one call of the first table: half a
 cycle or less per call (0.53, 0.43 to 0.45 and 0.17 to 0.19 cycles), on
-workloads whose calls cost more on average. The rows of about 1% were not
-separated from link placement. They are 1.5 cycles on 98 for
-`orient3d/mix_surface` and 0.3 to 1.1 cycles on 86 to 104 for `incircle`;
-"before" and "after" are different links; a row of the slow stages moves by
-1% to 2% with the place of the library
-([benchmarking.md](benchmarking.md#when-a-beforeafter-measurement-needs-a-scan):
-2.0% for `incircle/stage_B` and 1.7% for `incircle/stage_Bx` with GCC 16);
-the three runs are of two builds of the same sources with the same
-compiler and the same patch of the harness, which are in all likelihood
-the same two links (that was not checked), so that their agreement says
-nothing about another link; and no scan of placements was made (in the
-program of "before" the library is a part of the link-time unit and has no
-place of its own that a scan could move). A call that leaves the first
-filter open makes no call more than it made: the predicate reaches its slow
-path by a jump. So those rows are in the table as measured, not as the
-price of a call. With clang and with MSVC nothing changes: their
+workloads whose calls cost more on average.
+
+**The rows of about 1% are a part of the price too.** This page first said
+that they had not been separated from link placement, that the runs said
+nothing about another link, and that no scan of placements could be made
+of a program whose library is a part of the link-time unit. The second
+review of the pull request made that scan
+(`tools/placement_scan.py --where all` moves the whole program, the library
+with it) and measured a third program, and found that the rows are the
+remedy's. Both measurements were made again, on twice the placements and
+with the other rows of the table (GCC 16.2, the M4, the plain loops; the
+two programs are the ones the review built, by their SHA-256):
+
+- *Sixteen placements of each program*, 64 bytes apart over 1 KiB (the
+  loops and the copy of the library move together, in both programs), each
+  placement in three fresh processes, the placements in turn. Cycles per
+  call: the lowest and the highest median of a program's sixteen placements,
+  and the difference of the medians over them. "Pairs": of the 256 pairs of
+  a placement of "before" and one of "after", those in which "after" reads
+  higher. "Instructions": what a call retires more in "after", by the
+  harness's count.
+
+  | row | before | after | after - before | pairs | instructions |
+  |---|--:|--:|--:|--:|--:|
+  | `orient3d/mix_surface` | 97.52 to 98.45 | 99.14 to 99.86 | +1.44 (1.5%) | 256 | +8.6 |
+  | `incircle/stage_B` | 102.68 to 103.34 | 103.89 to 104.58 | +1.17 (1.1%) | 256 | +5.0 |
+  | `incircle/stage_Bx` | 102.57 to 103.12 | 103.74 to 104.27 | +1.19 (1.2%) | 256 | +5.0 |
+  | `incircle/stage_C` | 102.65 to 103.35 | 103.55 to 104.46 | +0.96 (0.9%) | 256 | +5.0 |
+  | `incircle/degenerate_lattice` | 85.62 to 85.99 | 86.43 to 86.69 | +0.83 (1.0%) | 256 | +5.0 |
+  | `incircle/degenerate_53bit` | 85.89 to 86.37 | 86.65 to 87.08 | +0.88 (1.0%) | 256 | +4.9 |
+  | `incircle/near_degenerate` | 99.47 to 100.17 | 100.01 to 100.87 | +0.59 (0.6%) | 254 | +5.3 |
+  | `incircle/mix_surface` | 85.08 to 86.01 | 85.94 to 86.67 | +0.74 (0.9%) | 255 | +6.8 |
+  | `orient2d/degenerate_lattice` | 24.60 to 24.85 | 24.97 to 25.03 | +0.33 (1.3%) | 256 | -2.6 |
+  | `orient2d/wide_exponents` | 9.20 to 9.41 | 9.41 to 9.43 | +0.18 (1.9%) | 254 | +10.5 |
+  | `orient3d` on `near_degenerate`, `degenerate_lattice`, `stage_B`, `stage_Bx`, `stage_C` | 101.48 to 124.06 | 101.09 to 123.32 | -0.28 to -0.57 (0.2% to 0.5% lower) | 8 to 53 | +7.0 |
+  | `orient3d/degenerate_53bit` | 127.52 to 128.16 | 126.80 to 127.15 | -0.94 (0.7% lower) | 0 | +7.0 |
+  | `orient2d/degenerate_53bit` | 60.46 to 60.78 | 59.03 to 59.39 | -1.43 (2.4% lower) | 0 | -2.7 |
+  | `orient2d/stage_D` | 114.46 to 115.40 | 112.14 to 112.60 | -2.32 (2.0% lower) | 0 | -4.0 |
+
+  On six of the eight rows of about 1% the two ranges do not meet, and on
+  `incircle/near_degenerate` and `incircle/mix_surface` they overlap at
+  their ends, in two pairs and in one pair of the 256. Within a program
+  the medians of such a row lie 0.3 to 0.9 cycles apart over its
+  placements, which is placement and the scatter of three processes
+  together. The scan does see placement where there is some: one of the
+  sixteen placements of "before" reads about two cycles lower than the
+  other fifteen on four rows of `orient3d` (120.8 to 121.3 against 122.5
+  to 124.1), and the one next to it the highest of the sixteen on each.
+- *A third program*: the copy of the library compiled for link-time
+  optimization, as in "before", and the timed loops not, so that every loop
+  calls, as in "after". Against "after", on the standard suite: no
+  difference on any of the 50 rows (ratios 0.991 to 1.006). "Before"
+  against it: the rows of the table above once more. Slower by the rule:
+  the five rows of `orient2d` (1.146, 1.145, 1.145, 1.086, 1.021),
+  `orient2d/degenerate_lattice` (1.010), `orient3d/mix_surface` (1.012,
+  with an interval from 1.010 to 1.014) and `incircle` on
+  `degenerate_53bit`, `stage_B` and `stage_Bx` (1.009 to 1.011); its other
+  four rows of the seven read 0.4% to 0.8% higher and are no difference by
+  the rule; `orient3d/uniform` is faster (0.977). So the rows follow
+  whether the first filter is in the loop or the loop calls, in a third
+  link too, and not what the link-time optimizer makes of the slow stages,
+  which are other instructions in the three programs (`incircleadapt` has
+  2,624 instructions in "before", 2,576 in "after" and 2,560 in the third).
+
+So this is what a loop of a program built with GCC and link-time
+optimization pays, besides the half cycle of `orient2d`: **about one cycle
+(0.6 to 1.2, which is 0.6% to 1.2%) for a call of `incircle` that leaves
+the first filter, about 1.5 cycles (1.5%) per call of `orient3d` on
+`mix_surface`**, the mixture of calls that the filter decides and calls
+that leave it, and a third of a cycle (1.3%) on
+`orient2d/degenerate_lattice`. It gains on `orient3d/uniform` (a quarter
+of a cycle, 2.2%), on `orient2d/degenerate_53bit` and `orient2d/stage_D`
+(1.4 and 2.3 cycles, 2.4% and 2.0%, at every placement) and, by less than
+the rule counts, on the rows of `orient3d` that leave the first filter;
+every row of `insphere` is unchanged. These slowdowns are accepted as the
+price of the remedy: no first filter is compiled with a caller's options
+any more, and a build without link-time optimization, clang and MSVC pay
+nothing.
+
+What a call does more in "after" was read and counted; how it becomes
+these cycles is not established. Read in the object code: in "before" the
+loop holds the first filter and calls the slow path of the predicate where
+the filter leaves a call open; in "after" the loop calls the predicate,
+which reaches that slow path by a jump. Such a call makes one call and one
+return in both, and one jump more in "after". Counted by the harness: it
+retires 5 instructions more for `incircle` and 7 more for `orient3d`, and
+6.8 and 8.6 more on their `mix_surface`, where a call that the filter
+decides is a call that the loop did not make before. The rows of
+`orient3d` that leave the first filter pay those 7 instructions and read
+no higher, so the count alone is not the cost; why `incircle` pays a cycle
+there and `orient3d` does not, and why `orient3d` pays 1.5 cycles on the
+mixture, was not examined (the review's guess is the one jump more).
+
+The limits of the scan: one compiler and one machine; one range of 1 KiB
+in steps of 64 bytes, in which the loops and the library move together, so
+neither the place of the code inside a 64-byte line nor the distance
+between a loop and the library was varied; three processes per placement.
+It was timed on the loops of the benchmark harness, which link the
+library's object; a program whose calls are spread over many functions was
+not measured. With clang and with MSVC nothing changes: their
 link-time-optimized callers get what they got.
 
 *Only GCC.* clang 18.1 and 21.1 on Linux, Apple clang 21, LLVM 22 and

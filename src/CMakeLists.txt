@@ -24,12 +24,12 @@ target_link_libraries(shewchuk_predicates PRIVATE shewchuk_strict_fp shewchuk_sa
 #
 # Not behind everything. An option that a consumer brings to this target
 # through an INTERFACE library of its own that it links to the target, or
-# as a COMPILE_OPTIONS property of the source file, comes behind every
-# option given here (read on the command lines that CMake writes for GCC
-# 16). An -flto in such a place puts the library back into link-time
-# optimization, as a floating-point option in such a place stands behind the
-# strict ones: the class of issue #125 (docs/building.md, "Options behind
-# the project's own").
+# as a COMPILE_OPTIONS or COMPILE_FLAGS property of the source file, comes
+# behind every option given here (read on the command lines that CMake
+# writes for GCC 16). An -flto in such a place puts the library back into
+# link-time optimization, as a floating-point option in such a place stands
+# behind the strict ones: the class of issue #125 (docs/building.md,
+# "Options behind the project's own").
 #
 # Why (issue #126; docs/exactness.md, "Callers' flags and link-time
 # optimization"). GCC compiles a function with one set of floating-point
