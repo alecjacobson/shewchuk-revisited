@@ -43,8 +43,8 @@ project's `-fno-lto` there as a repetition of the consumer's, and both
 objects of the library were compiled for link-time optimization again
 (GCC 16.2; `... -fno-lto -flto -Wall -Wextra -fno-fast-math
 -ffp-contract=off` on the command line). The option is now given as a
-group that CMake does not take apart, and `library.consumer_flags` builds
-that consumer. It does not stand
+group that CMake does not take apart, and `library.consumer_lto` and
+`library.consumer_flags` each build that consumer. It does not stand
 behind an option that a consumer brings to the target through an INTERFACE
 library of its own or as a `COMPILE_OPTIONS` or `COMPILE_FLAGS` property of
 the source file: those come behind every option of the project, the strict
@@ -987,8 +987,9 @@ compiler says so. Only the test suite, run on that build, would.
   them
   ([exactness.md](exactness.md#callers-flags-and-link-time-optimization)).
   No test of the suite sees such a build: `library.consumer_lto` builds
-  the two consumers that ask in the usual ways
-  (`CMAKE_INTERPROCEDURAL_OPTIMIZATION`; `-flto` in the flags), and
+  the consumers that ask in the usual ways
+  (`CMAKE_INTERPROCEDURAL_OPTIMIZATION`; `-flto` in the flags or in
+  `add_compile_options()`), and
   `library.lto_fast_math_caller` a library of its own. What tells is the
   values a caller gets, which `tools/lto_caller_scan.py` measures for a
   library that it compiles itself.

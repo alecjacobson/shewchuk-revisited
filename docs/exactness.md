@@ -818,8 +818,11 @@ an `-flto` there it cannot see.
 That the target a consumer links gets the option is tested where it
 matters: `library.consumer_lto` builds a consumer project that takes the
 library with `add_subdirectory()` and asks for link-time optimization, once
-with `CMAKE_INTERPROCEDURAL_OPTIMIZATION` and once with `-flto` in the
-flags, and requires that no object of `shewchuk_predicates` holds GCC's
+with `CMAKE_INTERPROCEDURAL_OPTIMIZATION`, once with `-flto` in the
+flags and once with `add_compile_options(-fno-lto)` followed by
+`add_compile_options(-flto)` (the project's own option, given by the
+consumer first, which made CMake drop the project's as a repetition until
+issue #125), and requires that no object of `shewchuk_predicates` holds GCC's
 link-time representation and that the consumer's own object does. (Until
 the review of the pull request of this issue nothing asked the shipped
 target: with the line that links it to the INTERFACE library deleted, every

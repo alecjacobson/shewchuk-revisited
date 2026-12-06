@@ -1423,8 +1423,9 @@ endif()
 # CMake what the target shewchuk_predicates gets. This one does. It
 # configures and builds a consumer project (lto_consumer/CMakeLists.txt:
 # the library by add_subdirectory(), once with
-# CMAKE_INTERPROCEDURAL_OPTIMIZATION and once with -flto in the flags) and
-# requires that no object of shewchuk_predicates is compiled for link-time
+# CMAKE_INTERPROCEDURAL_OPTIMIZATION, once with -flto in the flags and once
+# with add_compile_options(-fno-lto) followed by add_compile_options(-flto))
+# and requires that no object of shewchuk_predicates is compiled for link-time
 # optimization there, and that the consumer's own object is. With GCC, the
 # one compiler the project gives such an option; the script reads GCC's
 # objects.

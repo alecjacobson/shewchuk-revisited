@@ -62,8 +62,8 @@ target_link_libraries(shewchuk_predicates PRIVATE shewchuk_strict_fp shewchuk_sa
 # A consumer with add_compile_options(-fno-lto) and, later,
 # add_compile_options(-flto) got "-fno-lto -flto" for the library, without
 # the project's -fno-lto behind them, and both objects compiled for
-# link-time optimization again (issue #125; library.consumer_flags builds
-# that consumer).
+# link-time optimization again (issue #125; library.consumer_lto and
+# library.consumer_flags each build that consumer).
 #
 # Only GCC: a copy that clang or MSVC inlines keeps the library's arithmetic
 # (the same scan). An INTERFACE library, so that the tests can give the
