@@ -1,0 +1,161 @@
+name: Consumer flags
+
+# The project's compile options against a consumer's (issue #125;
+# docs/building.md, "A consumer's flags in front of the project's options"),
+# asked of two trees with every compiler of the CI
+# (tools/consumer_flags_evidence.py): the pull request's and the one it
+# starts from.
+#   1. A build that has no flag of the kind gets the objects it got before:
+#      the shipped library, its test-only builds and the 1996 file, built
+#      from both trees in Release, RelWithDebInfo and Debug and compared
+#      byte for byte. (The budget gate of the CI holds sizes, not bytes.)
+#   2. library.consumer_flags passes on the pull request's tree and fails
+#      on the other, in every row that builds a consumer project: the
+#      negative control of that test, with the compiler of the job.
+#   * started by hand (it then compares with origin/main);
+#   * on a pull request that changes the options, the test or this file.
+# The report of each job is its summary and its artifact.
+on:
+  pull_request:
+    paths:
+      - "cmake/StrictFloatingPoint.cmake"
+      - "src/CMakeLists.txt"
+      - "tests/consumer_flags/**"
+      - "tools/consumer_flags_evidence.py"
+      - "tools/cc1_option_scan.py"
+      - ".github/workflows/consumer-flags.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# The jobs read the repository and upload artifacts; nothing is written back.
+permissions:
+  contents: read
+
+jobs:
+  # The compilers of the legs of ci.yml (docs/building.md), and GCC 14, which
+  # no leg has. No GMP: nothing of the test suite is run but the one test.
+  unix:
+    name: consumer flags, ${{ matrix.target.name }}
+    runs-on: ${{ matrix.target.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - {name: gcc x86-64, id: gcc-x86-64, os: ubuntu-latest, cc: gcc, cxx: g++, flags: "-march=x86-64"}
+          - {name: gcc x86-64-v3, id: gcc-x86-64-v3, os: ubuntu-latest, cc: gcc, cxx: g++, flags: "-march=x86-64-v3"}
+          - {name: clang x86-64, id: clang-x86-64, os: ubuntu-latest, cc: clang, cxx: clang++, flags: "-march=x86-64", cc1: true}
+          - {name: clang x86-64-v3, id: clang-x86-64-v3, os: ubuntu-latest, cc: clang, cxx: clang++, flags: "-march=x86-64-v3", cc1: true}
+          - {name: gcc 14 x86-64-v3, id: gcc-14-x86-64-v3, os: ubuntu-24.04, cc: gcc-14, cxx: g++-14, flags: "-march=x86-64-v3"}
+          - {name: gcc 13 x86-64-v3, id: gcc-13-x86-64-v3, os: ubuntu-24.04, cc: gcc-13, cxx: g++-13, flags: "-march=x86-64-v3"}
+          - {name: gcc arm64, id: gcc-arm64, os: ubuntu-24.04-arm, cc: gcc, cxx: g++, flags: ""}
+          - {name: clang arm64, id: clang-arm64, os: ubuntu-24.04-arm, cc: clang, cxx: clang++, flags: "", cc1: true}
+          - {name: apple-clang arm64, id: apple-clang-arm64, os: macos-latest, cc: clang, cxx: clang++, flags: "", cc1: true}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: head
+          fetch-depth: 0
+      - name: The tree to compare with
+        run: |
+          base="${{ github.event.pull_request.base.sha }}"
+          if [ -z "$base" ]; then base=$(git -C head rev-parse origin/main); fi
+          echo "base: $base"
+          git -C head worktree add --detach ../base "$base"
+          git -C head log -1 --format='head: %H %s'
+      - name: Compiler
+        run: ${{ matrix.target.cxx }} --version
+      - name: The objects without a flag, and the test on both trees
+        run: >
+          python3 head/tools/consumer_flags_evidence.py
+          --base base --head head --work "$RUNNER_TEMP/consumer-flags"
+          --markdown report.md
+          --cmake-arg=-DCMAKE_C_COMPILER=${{ matrix.target.cc }}
+          --cmake-arg=-DCMAKE_CXX_COMPILER=${{ matrix.target.cxx }}
+          "--cmake-arg=-DCMAKE_C_FLAGS=${{ matrix.target.flags }}"
+          "--cmake-arg=-DCMAKE_CXX_FLAGS=${{ matrix.target.flags }}"
+      # A clang only: every option of its compiler proper that the scan
+      # knows, in front of the project's options (tools/cc1_option_scan.py).
+      # A measurement, but for the three contraction modes, which the
+      # project's own -Xclang -ffp-contract=off must take back.
+      - name: Options of clang's compiler proper in front of the project's options
+        if: ${{ matrix.target.cc1 }}
+        run: >
+          python3 head/tools/cc1_option_scan.py --cxx ${{ matrix.target.cxx }}
+          --work "$RUNNER_TEMP/cc1" --jobs 4 "--flags=${{ matrix.target.flags }}"
+          --markdown cc1.md --require-contraction-taken-back
+      - name: The report
+        if: always()
+        run: |
+          {
+            echo "### ${{ matrix.target.name }}: $(${{ matrix.target.cxx }} --version | head -1), ${{ matrix.target.flags }}"
+            echo
+            cat report.md
+            if [ -f cc1.md ]; then echo; cat cc1.md; fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: consumer-flags-${{ matrix.target.id }}
+          path: |
+            report.md
+            cc1.md
+          if-no-files-found: warn
+
+  # MSVC and clang-cl, with the generator of the legs (Visual Studio). MSVC
+  # writes the time of the compilation into an object unless it is told
+  # /Brepro: both trees are built with it.
+  windows:
+    name: consumer flags, ${{ matrix.target.name }}
+    runs-on: windows-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - {name: "msvc /fp:precise /arch:AVX2", id: msvc-avx2, flags: "/fp:precise /arch:AVX2 /Brepro", toolset: ""}
+          - {name: "msvc /fp:strict", id: msvc-fp-strict, flags: "/fp:strict /Brepro", toolset: ""}
+          - {name: "clang-cl /arch:AVX2", id: clang-cl, flags: "/arch:AVX2", toolset: "-T ClangCL"}
+    env:
+      CFLAGS: ${{ matrix.target.flags }}
+      CXXFLAGS: ${{ matrix.target.flags }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: head
+          fetch-depth: 0
+      - name: The tree to compare with
+        shell: bash
+        run: |
+          base="${{ github.event.pull_request.base.sha }}"
+          if [ -z "$base" ]; then base=$(git -C head rev-parse origin/main); fi
+          echo "base: $base"
+          git -C head worktree add --detach ../base "$base"
+          git -C head log -1 --format='head: %H %s'
+      - name: The objects without a flag, and the test on both trees
+        shell: bash
+        run: >
+          python head/tools/consumer_flags_evidence.py
+          --base base --head head --work "$RUNNER_TEMP/consumer-flags"
+          --markdown report.md
+          ${{ matrix.target.toolset && format('--cmake-arg=-T --cmake-arg=ClangCL') || '' }}
+      - name: The report
+        if: always()
+        shell: bash
+        run: |
+          {
+            echo "### ${{ matrix.target.name }}"
+            echo
+            cat report.md
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Keep the report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: consumer-flags-${{ matrix.target.id }}
+          path: report.md
+          if-no-files-found: warn

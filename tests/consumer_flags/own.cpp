@@ -13,8 +13,10 @@
 //                       has one more symbol;
 //   link-time           the object holds the compiler's intermediate
 //   optimization        representation, whatever the code is.
-#include <shewchuk/predicates.h>
-
+//
+// It includes nothing, the library's header neither: it is compiled with the
+// language standard that the compiler has when it is told none, and the
+// header wants C++17.
 double shewchuk_flags_consumer_own(double a, double b, double c) { return a * b + c; }
 
 #if defined(__FAST_MATH__) || defined(_M_FP_FAST)

@@ -1,0 +1,242 @@
+#!/usr/bin/env python3
+"""Two questions about a change of the project's compile options, asked of
+two trees of the project with the compiler at hand (issue #125).
+
+    tools/consumer_flags_evidence.py --base DIR --head DIR --work DIR
+                                     [--cmake-arg ARG]... [--build-types A,B,...]
+                                     [--skip-objects] [--skip-rows] [--markdown FILE]
+
+--base is a tree of the project from before the change (main), --head one
+with it. Both are copied, one after the other, to the same directory under
+--work and built in the same build directory, so that an object file that
+names the place of its source or of its compilation names the same place in
+both.
+
+1. THE OBJECTS OF A BUILD THAT HAS NO SUCH FLAG ARE WHAT THEY WERE. For each
+   build type (Release, RelWithDebInfo, Debug unless told otherwise) the
+   project is configured from each tree with the same arguments, the shipped
+   library and its test-only builds are built (shewchuk_predicates,
+   shewchuk_predicates_hooked, shewchuk_predicates_expansion_only,
+   shewchuk_predicates_portable, and the 1996 file, shewchuk_ref), and every
+   object of those targets is compared by its SHA-256. Fails if one differs,
+   or if nothing was built.
+
+2. THE TEST OF THE REMEDY FAILS ON THE TREE WITHOUT IT (the negative control
+   of library.consumer_flags, tests/consumer_flags/Check.cmake). The head is
+   configured, the command of that test is read from ctest, and it is run
+   twice: as it is, which must succeed, and with the tree it consumes
+   replaced by the base, where every row that builds a consumer project must
+   be reported as WRONG. Fails otherwise.
+
+Prints what it found as Markdown (also to --markdown). Exit status 0 if both
+hold, 1 if not, 2 if a step could not be run.
+
+Every process it starts is a configuration or a build with four jobs.
+"""
+import argparse
+import hashlib
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+
+TARGETS = ["shewchuk_predicates", "shewchuk_predicates_hooked",
+           "shewchuk_predicates_expansion_only", "shewchuk_predicates_portable",
+           "shewchuk_ref"]
+OBJECT_DIRECTORY = re.compile(r"(shewchuk_predicates[a-z_]*|shewchuk_ref)\.dir")
+
+
+class StepFailed(Exception):
+    pass
+
+
+def run(command, cwd=None, check=True):
+    done = subprocess.run(command, cwd=cwd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                          text=True, errors="replace")
+    if check and done.returncode != 0:
+        raise StepFailed("%s\nexit status %d\n%s" % (" ".join(command), done.returncode,
+                                                     done.stdout[-4000:]))
+    return done
+
+
+def copy_tree(source, destination):
+    """The tree without what is not of it: its repository data and, at its
+    top, build directories."""
+    if os.path.exists(destination):
+        shutil.rmtree(destination)
+
+    def ignore(directory, names):
+        if os.path.abspath(directory) != os.path.abspath(source):
+            return []
+        return [name for name in names
+                if name in (".git", ".claude") or name.startswith("build")]
+
+    shutil.copytree(source, destination, symlinks=True, ignore=ignore)
+
+
+def object_hashes(build):
+    """{path below the build directory: SHA-256} of the objects of TARGETS."""
+    found = {}
+    for directory, _, files in os.walk(build):
+        relative = os.path.relpath(directory, build).replace(os.sep, "/")
+        if not OBJECT_DIRECTORY.search(relative):
+            continue
+        for name in files:
+            if name.endswith((".o", ".obj")):
+                with open(os.path.join(directory, name), "rb") as handle:
+                    found[relative + "/" + name] = hashlib.sha256(handle.read()).hexdigest()
+    return found
+
+
+def library_command(build):
+    """The command line of src/predicates.cpp in the shipped library, where
+    the generator writes one."""
+    path = os.path.join(build, "compile_commands.json")
+    if not os.path.exists(path):
+        return None
+    with open(path, encoding="utf-8") as handle:
+        for entry in json.load(handle):
+            command = entry.get("command", "")
+            if "shewchuk_predicates.dir" in command and entry["file"].endswith("predicates.cpp"):
+                return command
+    return None
+
+
+def configure(tree, build, build_type, cmake_args):
+    if os.path.exists(build):
+        shutil.rmtree(build)
+    run(["cmake", "-S", tree, "-B", build, "-DCMAKE_BUILD_TYPE=" + build_type,
+         "-DSHEWCHUK_BUILD_BENCH=OFF", "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON"] + cmake_args)
+
+
+def compare_objects(args, lines):
+    tree = os.path.join(args.work, "tree")
+    build = os.path.join(args.work, "build")
+    same = True
+    lines.append("| build type | objects | every one byte for byte the base's |")
+    lines.append("|---|--:|---|")
+    commands = []
+    for build_type in args.build_types.split(","):
+        hashes = {}
+        for name, source in (("base", args.base), ("head", args.head)):
+            copy_tree(source, tree)
+            configure(tree, build, build_type, args.cmake_arg)
+            run(["cmake", "--build", build, "--config", build_type, "-j", "4",
+                 "--target"] + TARGETS)
+            hashes[name] = object_hashes(build)
+            command = library_command(build)
+            if command:
+                commands.append("%s, %s: `%s`" % (build_type, name,
+                                                  command.replace(args.work, "WORK")))
+        differing = sorted(path for path in set(hashes["base"]) | set(hashes["head"])
+                           if hashes["base"].get(path) != hashes["head"].get(path))
+        verdict = "yes"
+        if not hashes["head"]:
+            verdict = "**NOTHING WAS BUILT**"
+            same = False
+        elif differing:
+            verdict = "**NO**: " + ", ".join("`%s`" % path for path in differing)
+            same = False
+        lines.append("| %s | %d | %s |" % (build_type, len(hashes["head"]), verdict))
+        for path in sorted(hashes["head"]):
+            print("%s  %s  %s" % (build_type, hashes["head"][path][:16], path))
+    lines.append("")
+    lines.append("The command line of `src/predicates.cpp` in the shipped library:")
+    lines.append("")
+    lines.extend("- " + command for command in commands)
+    lines.append("")
+    return same
+
+
+def test_command(build):
+    listed = run(["ctest", "--test-dir", build, "-C", "Release", "--show-only=json-v1",
+                  "-R", "^library[.]consumer_flags$"]).stdout
+    tests = json.loads(listed)["tests"]
+    if len(tests) != 1:
+        raise StepFailed("ctest lists %d tests named library.consumer_flags" % len(tests))
+    return tests[0]["command"]
+
+
+def run_rows(args, lines):
+    tree = os.path.join(args.work, "tree")
+    build = os.path.join(args.work, "build")
+    copy_tree(args.head, tree)
+    configure(tree, build, "Release", args.cmake_arg)
+    command = test_command(build)
+    base = os.path.join(args.work, "base-tree")
+    copy_tree(args.base, base)
+    holds = True
+    lines.append("| the tree whose library the consumer projects take | exit status | "
+                 "rows as they must be | rows WRONG | refused at configure time |")
+    lines.append("|---|--:|--:|--:|--:|")
+    for name, root in (("head", None), ("base (the negative control)", base)):
+        this = list(command)
+        if root:
+            this = ["-DROOT=" + root if argument.startswith("-DROOT=") else argument
+                    for argument in this]
+        done = run(this, check=False)
+        text = done.stdout
+        print(text)
+        wrong = len(re.findall(r"^-- [^:\n]+: WRONG: ", text, re.M))
+        ok = len(re.findall(r"ok: every object of the library is the one without the flag", text))
+        refused = len(re.findall(r"ok: refused at configure time", text))
+        lines.append("| %s | %d | %d | %d | %d |" % (name, done.returncode, ok, wrong, refused))
+        if root is None and (done.returncode != 0 or wrong or ok + refused == 0):
+            holds = False
+        if root is not None and (done.returncode == 0 or wrong == 0 or ok or refused):
+            holds = False
+        if root is not None:
+            lines.append("")
+            lines.append("What the test says of the base:")
+            lines.append("")
+            lines.append("```")
+            lines.extend(line.replace(args.work, "WORK") for line in text.splitlines()
+                         if re.match(r"-- [^ ]+:   WRONG|-- [^ ]+: WRONG|-- \d+ rows", line))
+            lines.append("```")
+    lines.append("")
+    return holds
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
+    parser.add_argument("--base", required=True)
+    parser.add_argument("--head", required=True)
+    parser.add_argument("--work", required=True)
+    parser.add_argument("--cmake-arg", action="append", default=[])
+    parser.add_argument("--build-types", default="Release,RelWithDebInfo,Debug")
+    parser.add_argument("--skip-objects", action="store_true")
+    parser.add_argument("--skip-rows", action="store_true")
+    parser.add_argument("--markdown")
+    args = parser.parse_args()
+    args.base, args.head, args.work = (os.path.abspath(path)
+                                       for path in (args.base, args.head, args.work))
+    os.makedirs(args.work, exist_ok=True)
+    lines = []
+    holds = True
+    try:
+        if not args.skip_objects:
+            lines.append("**The objects of a build without such a flag** (the shipped library, "
+                         "its test-only builds and the 1996 file), base against head:")
+            lines.append("")
+            holds = compare_objects(args, lines) and holds
+        if not args.skip_rows:
+            lines.append("**`library.consumer_flags`**, on the head and on the base:")
+            lines.append("")
+            holds = run_rows(args, lines) and holds
+    except StepFailed as failure:
+        print("\n".join(lines))
+        print("A STEP FAILED:\n%s" % failure)
+        return 2
+    lines.append("Both hold." if holds else "**NOT AS IT MUST BE.**")
+    text = "\n".join(lines) + "\n"
+    print(text)
+    if args.markdown:
+        with open(args.markdown, "w", encoding="utf-8") as handle:
+            handle.write(text)
+    return 0 if holds else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
