@@ -1,0 +1,86 @@
+// The pragma state that a file in front of a source of the library left:
+// put back, or refused. Included by predicates.cpp and by fp_environment.cpp
+// in front of every other file they include, and by nothing else.
+//
+// Not a header in the usual sense. It has no include guard, because it must
+// act each time it is read (in a unity file both sources read it); it
+// declares one name for a type and nothing else; and what it does is meant
+// to outlast it: a compiler keeps the state that a pragma sets when the file
+// that has the pragma ends. That is the hazard this file is for, and the
+// means it uses.
+//
+// THE HAZARD (issue 125; docs/building.md, "Pragma state from a forced
+// include"). A flag can make the compiler read a file in front of the source
+// (-include <file>; /FI<file> with MSVC and clang-cl), and the flags of a
+// consuming project are on the command line of the library's sources too
+// (CMAKE_CXX_FLAGS, add_compile_options() in a directory above, a toolchain
+// file). A pragma of such a file sets the state in which the source is then
+// compiled. It is no option: the project's options, which stand behind the
+// consumer's flags and take them back, do not take it back, wherever the
+// flag stands. Measured on the source without the lines below:
+//   "#pragma clang fp contract(fast)"            fused multiply-adds, and a
+//   "#pragma GCC optimize("fp-contract=fast")"   wrong sign for a finite
+//                                                input (clang for
+//                                                x86-64-v3, GCC);
+//   "#pragma STDC FP_CONTRACT ON",               fused multiply-adds, other
+//   "#pragma clang fp contract(on)",             values;
+//   "#pragma float_control(precise, on)"
+//   "#pragma clang optimize off"                 the same: clang gives every
+//                                                function of such a region
+//                                                the attribute optnone, and
+//                                                in a function with that
+//                                                attribute its front end
+//                                                contracts within an
+//                                                expression (llvm.fmuladd)
+//                                                whatever the options and
+//                                                the pragmas at file scope
+//                                                say. 641 fused
+//                                                multiply-adds in
+//                                                predicates.cpp;
+//   "#pragma GCC optimize("fast-math")" and      GCC 13 to 15 compile them
+//   its relatives                                and show them by no macro:
+//                                                wrong signs. GCC 16 changes
+//                                                the macros, and the guard
+//                                                of predicates.cpp, which is
+//                                                read first, refuses;
+//   "#pragma STDC FENV_ROUND FE_DOWNWARD",       clang says that it does not
+//   FE_TOWARDZERO, FE_UPWARD                     support the pragma, and
+//                                                rounds the constants of the
+//                                                source in that direction.
+//
+// PUT BACK, by the lines marked so below. Each undoes what such a file may
+// have set and changes nothing where there was no such file: the objects of
+// a build without one are, byte for byte, what they are without these lines.
+// They hold to the end of the translation unit. In the project's own build
+// nothing stands behind a source of the library there (its target is never
+// a unity build); in an amalgamation of another build, a file behind this
+// one is compiled without contraction and with the options of the command
+// line.
+//
+// REFUSED, by the typedef below: a rounding direction other than to nearest.
+//
+// LEFT AS THEY ARE: pragmas that ask for stricter exception semantics
+// ("#pragma clang fp exceptions(strict)" and "(maytrap)", "#pragma STDC
+// FENV_ACCESS ON", "#pragma float_control(except, on)"; MSVC's "#pragma
+// fenv_access(on)"). They give the object of the option of that meaning,
+// which the project does not undo either, and under which no result differs.
+//
+// NOT DEFENDED: what a file in front can do with macros and declarations. It
+// can define a macro that the guard of predicates.cpp tests, or one over a
+// name that the library uses, or declare a function of the library under
+// the state it sets (GCC keeps the optimization options of the first
+// declaration of a function). The lines below put back the state that a
+// pragma leaves and that a source can put back; they are no defence against
+// a file that is written to break the library.
+#if defined(__clang__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wunknown-pragmas"
+#pragma clang diagnostic ignored "-Wignored-pragmas"
+#pragma optimize("", on)  // put back: ends a region of "#pragma optimize("", off)", Microsoft's spelling of the next line, which clang reads where it has Microsoft's extensions. Elsewhere clang ignores this line, with a warning that is switched off above
+#pragma clang diagnostic pop
+#pragma clang optimize on  // put back: ends a region of "#pragma clang optimize off"
+#pragma clang fp contract(off)  // put back: no contraction, whatever a pragma said ("clang fp contract(fast)" or "(on)", "STDC FP_CONTRACT ON", "float_control(precise, on)")
+typedef char shewchuk_refuses_stdc_fenv_round[(1.0 + 0x1p-53 == 1.0 && 1.0 + 0x1.8p-53 > 1.0) ? 1 : -1];  // refused: a rounding direction other than to nearest is in force ("#pragma STDC FENV_ROUND FE_UPWARD", FE_DOWNWARD or FE_TOWARDZERO in a file included in front of this one). Clang rounds the constants of the library in that direction, and its error bounds are then not the proven ones. Take the pragma away
+#elif defined(__GNUC__)
+#pragma GCC reset_options  // put back: the options of the command line, whatever "#pragma GCC optimize" or "#pragma GCC target" said
+#endif

@@ -166,23 +166,23 @@
 //   of the line of this file that has them.
 //   NOT seen: no macro, no error and no diagnostic. Only the test suite, run
 //   on that build, notices (the value hashes, library.no_fma).
-//     Contraction: -ffp-contract=fast and =on, and clang's
-//     -ffp-model=precise, which is -ffp-contract=on; in a file in front of
-//     this one, the pragmas "GCC optimize("fp-contract=fast")", "clang fp
-//     contract(fast)" and "STDC FP_CONTRACT ON"; and clang's
-//     -Xclang -ffp-contract=fast, which like every option of its compiler
-//     proper is not undone in front of the project's options either. Where
-//     the target has a fused multiply-add: other values for 41,387 to
-//     140,490 of the 920,000 cases, and wrong signs with GCC (34,293) and
-//     with clang for x86-64 (502).
-//     With GCC 13.3, 14.2 and 15.2: the pragma "GCC optimize" in a file in
-//     front of this one, with "fast-math", "unsafe-math-optimizations", the
-//     three options of reassociation or "finite-math-only". The guard that
-//     stops the option of the same name does not stop the pragma there
-//     (GCC 16.2 does stop). Wrong signs, and under the first and the last
-//     the contract for coordinates that are not finite is lost.
+//     Contraction asked behind the project's options: with GCC,
+//     -ffp-contract=fast and =on (a clang reads the project's own -Xclang
+//     -ffp-contract=off behind them, and behind its -ffp-model=precise);
+//     with clang, -Xclang -ffp-contract=fast, =on and =fast-honor-pragmas
+//     there. Where the target has a fused multiply-add: other values for
+//     41,387 to 140,490 of the 920,000 cases, and wrong signs with GCC
+//     (34,293) and with clang for x86-64 (502).
 //     Reassociation with clang for a target where it ignores the
 //     float_control pragma.
+//   NOT an option, and so not taken back by one: the state that a pragma of
+//   a file in front of this one leaves (a file that a flag includes first,
+//   -include or /FI, among a consumer's flags; a file earlier in a unity
+//   build). Contraction, "clang optimize off", "GCC optimize" with
+//   "fast-math" and its relatives, which GCC 13.3 to 15.2 show by no macro,
+//   a rounding direction: wrong signs and other values, as under the option
+//   of that meaning. pragma_state.h, included behind the guard, puts that
+//   state back or refuses it, and says what it leaves.
 //   Seen and NOT refused: GCC's -fno-signed-zeros (__NO_SIGNED_ZEROS__),
 //   which changes no sign.
 //   The options that ask for stricter semantics or for nothing this file
@@ -224,7 +224,7 @@ typedef char shewchuk_refuses_fno_honor_infinities[SHEWCHUK_REFUSES_FNO_HONOR_IN
 #if defined(_M_FP_CONTRACT)
 #error "the predicates are not exact when the compiler may contract a*b+c: /fp:contract, or with clang for a Windows target every contraction mode but -ffp-contract=off, its default among them (_M_FP_CONTRACT is defined). Compile this file without /fp:contract; with clang, with -ffp-contract=off"
 #endif
-
+#include "pragma_state.h"
 #include <cfloat>
 #if FLT_RADIX != 2 || DBL_MANT_DIG != 53
 #error "the predicates are only validated for IEEE 754 binary64 doubles"

@@ -1588,3 +1588,43 @@ shewchuk_add_test(library.consumer_flags
   -P "${PROJECT_SOURCE_DIR}/tests/consumer_flags/Check.cmake")
 set_tests_properties(library.consumer_flags PROPERTIES
   SKIP_REGULAR_EXPRESSION "SKIPPED:" PROCESSORS 2)
+
+# --- The pragma state of a file in front of the library's sources does not
+# reach the library (issue 125, kind C; docs/building.md, "Pragma state from
+# a forced include"; src/pragma_state.h). A block of its own: it depends on
+# nothing above but shewchuk_add_test(), target_arch and
+# SHEWCHUK_TARGET_HAS_FMA.
+#   library.forced_include   compiles the two sources of the library with
+#                            the build's flags and the project's options,
+#                            and with a file included in front of them by a
+#                            flag that stands where a consumer's flags
+#                            stand (-include; /FI): once empty and once per
+#                            pragma that such a file can leave in force.
+#                            Requires, by the pragma: both objects are,
+#                            byte for byte, those of the empty file, while
+#                            the object of a control without the lines of
+#                            src/pragma_state.h is not (contraction in every
+#                            spelling, "clang optimize off", "GCC optimize"
+#                            and "GCC target"); or the source is refused,
+#                            with what was found named (a rounding
+#                            direction, with clang). Pragmas that ask for
+#                            stricter exception semantics are printed and
+#                            not required (cmake/CheckForcedInclude.cmake).
+#                            One compilation at a time, in one directory.
+#                            library.consumer_flags has rows with such a
+#                            flag among a consumer's flags, built through
+#                            the generator.
+set(forced_include_has_fma OFF)
+if(target_arch MATCHES "^(aarch64|arm64|ARM64)$" OR SHEWCHUK_TARGET_HAS_FMA)
+  set(forced_include_has_fma ON)
+endif()
+string(REPLACE ";" " " forced_include_strict "${SHEWCHUK_STRICT_FP_OPTIONS}")
+shewchuk_add_test(library.forced_include
+  "${CMAKE_COMMAND}" "-DCXX=${CMAKE_CXX_COMPILER}" "-DFLAGS=${CMAKE_CXX_FLAGS}"
+  "-DSTRICT=${forced_include_strict}" "-DKIND=${SHEWCHUK_FP_COMPILER_KIND}"
+  "-DCOMPILER_ID=${CMAKE_CXX_COMPILER_ID}" "-DROOT=${PROJECT_SOURCE_DIR}"
+  "-DSYSROOT=${CMAKE_OSX_SYSROOT}" "-DTARGET_ARCH=${target_arch}"
+  "-DHAS_FMA=${forced_include_has_fma}"
+  "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/forced_include"
+  -P "${PROJECT_SOURCE_DIR}/cmake/CheckForcedInclude.cmake")
+set_tests_properties(library.forced_include PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")

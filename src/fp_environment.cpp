@@ -81,8 +81,8 @@
 // SHEWCHUK_FP_ENVIRONMENT_PORTABLE (test only) selects the last row of the
 // table on every target, so that the fallback is compiled and tested
 // everywhere.
+#include "pragma_state.h"
 #include "shewchuk/predicates.h"
-
 #include <cstdint>
 
 #include "fp_environment_bits.h"

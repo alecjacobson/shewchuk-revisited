@@ -19,7 +19,7 @@ on:
   pull_request:
     paths:
       - "cmake/StrictFloatingPoint.cmake"
-      - "src/CMakeLists.txt"
+      - "src/**"
       - "tests/consumer_flags/**"
       - "tools/consumer_flags_evidence.py"
       - "tools/cc1_option_scan.py"

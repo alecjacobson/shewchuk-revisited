@@ -150,6 +150,24 @@ if(error_count LESS 5 OR NOT float_control_count EQUAL 1 OR NOT pragma_count EQU
     "diagnostic an error; the scan expects at least 5, exactly 1 and exactly 1, each on one "
     "line, and takes them out")
 endif()
+# A fourth kind (issue 125): the line that includes src/pragma_state.h,
+# which puts back, or refuses, the pragma state that a file in front of the
+# source left (docs/building.md, "Pragma state from a forced include"). The
+# rows "pragma:..." are such files, and with that line in the source a row
+# would measure the remedy and not the pragma. It is made a comment, and it
+# must be there exactly once, at the start of a line.
+string(LENGTH "${unguarded_source}" length_before)
+string(REPLACE "\n#include \"pragma_state.h\"" "\n// (not in the scan) \"pragma_state.h\""
+  unguarded_source "${unguarded_source}")
+string(LENGTH "${unguarded_source}" length_after)
+math(EXPR pragma_state_growth "${length_after} - ${length_before}")
+if(NOT pragma_state_growth EQUAL 12)
+  message(FATAL_ERROR "SHEWCHUK_FLAG_SCAN: src/predicates.cpp does not have the line '#include "
+    "\"pragma_state.h\"' exactly once (the text of the source grew by ${pragma_state_growth} "
+    "characters where the scan takes that line out, and one such line is 12): the scan takes "
+    "out what puts back the pragma state of a file in front of the source, so that its rows "
+    "with a pragma measure the pragma")
+endif()
 # No directive may be left in: one that is indented, or written as "# error".
 # The check is on the text, so it also stops at a comment that has the word
 # with its "#" inside a line; such a comment has to be worded otherwise.

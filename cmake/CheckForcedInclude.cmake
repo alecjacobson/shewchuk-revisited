@@ -1,0 +1,395 @@
+# cmake -DCXX=<C++ compiler> -DFLAGS=<the build's C++ flags>
+#       -DSTRICT=<the project's options for that compiler>
+#       -DKIND=gnu|clang-cl|msvc -DCOMPILER_ID=<CMake's id of the C++ compiler>
+#       -DWORK_DIR=<scratch directory> [-DROOT=<a tree of the project; default: this one>]
+#       [-DSYSROOT=<macOS SDK>] [-DTARGET_ARCH=<processor>] [-DHAS_FMA=ON|OFF]
+#       [-DLEVEL=<optimization options>] [-DONLY=<regular expression on row names>]
+#       -P cmake/CheckForcedInclude.cmake
+#
+# The pragma state that a file in front of a source of the library leaves
+# must not reach the library (issue #125, kind C; docs/building.md, "Pragma
+# state from a forced include"; src/pragma_state.h). A flag can include such
+# a file (-include <file>; /FI<file> with MSVC and clang-cl), a consumer's
+# flags are on the command line of the library's sources, and a pragma is no
+# option: the project's options behind it do not take it back.
+#
+# This script compiles the two sources of the library as the project does
+# (the build's flags, an optimization level of its own, the project's
+# options last), with a file included in front of them by a flag that stands
+# where a consumer's flags stand, in front of the project's options. Once
+# with an empty file, which gives the reference objects, and once per row
+# with a file that has the pragmas of the row. Required of a row, by its
+# kind:
+#
+#   same      each object is, byte for byte (SHA-256), the reference object;
+#   refused   src/predicates.cpp does not compile, and the compiler's output
+#             has the text that names what was found;
+#   same-or-refused
+#             one or the other. For the pragmas that GCC 16 shows by the
+#             macros of the fast-math family, and GCC 13 to 15 do not: the
+#             guard of the source, which is read in front of
+#             src/pragma_state.h, refuses them where it sees them;
+#   left      nothing: printed, never a failure. The pragmas that ask for
+#             stricter exception semantics, which the project leaves as it
+#             leaves the options of that meaning.
+#
+# The control. A third file, tests/forced_include/control.cpp, is compiled
+# with every command line: code without the lines of src/pragma_state.h.
+# Required of a row "same": the control's object is NOT the one of the
+# reference. A pragma that did not reach the compiler, or that does nothing
+# for this target with these flags, would leave the library's objects alone
+# and show nothing.
+#
+# How it is compiled. Every compilation has the same command line, the same
+# file names and the same working directory, one after the other; a row
+# differs from the reference in the contents of the included file and in
+# nothing else. So an object that names its source, the directory of its
+# compilation or its command line (debug information; MSVC's objects) names
+# the same in every row. The optimization level is the lowest at which
+# contraction shows: -O1 for a clang, -O2 for GCC, /O2 for MSVC (LEVEL
+# overrides it). For x86 a clang is given -mfma (clang-cl and MSVC:
+# /arch:AVX2), so that there is a fused multiply-add to contract to where
+# the build's flags have none; nothing that is built here is run. GCC is not:
+# its rows that ask for contraction ask for the instruction too, with a
+# target pragma in the same file. Where the target has no fused multiply-add
+# at all (WebAssembly; 32-bit Arm without VFPv4) the rows that need one are
+# not run, and the script says so.
+#
+# A tree from before the remedy can be asked the same (-DROOT=...): that is
+# the negative control of this test. The control source is always the one of
+# the tree this script is in.
+#
+# Prints a line starting with "SKIPPED:" and exits successfully where it has
+# no rows, or where the compiler cannot compile the source outside a build
+# (MSVC without its developer environment: no INCLUDE; the rows for MSVC are
+# then those of library.consumer_flags, which builds through the generator).
+
+cmake_policy(SET CMP0054 NEW)
+cmake_policy(SET CMP0057 NEW)
+
+get_filename_component(this_tree "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
+if(NOT ROOT)
+  set(ROOT "${this_tree}")
+endif()
+set(control_source "${this_tree}/tests/forced_include/control.cpp")
+
+set(is_clang OFF)
+if(COMPILER_ID MATCHES "^(Clang|AppleClang)$")
+  set(is_clang ON)
+endif()
+set(is_x86 OFF)
+if(TARGET_ARCH MATCHES "^(x86_64|AMD64|amd64|x86|X86|i[3-6]86)$")
+  set(is_x86 ON)
+endif()
+
+set(fenv_round "'shewchuk_refuses_stdc_fenv_round' declared as an array with a negative size")
+set(fast_math "the predicates are not exact under fast-math style floating-point flags")
+set(finite_math "the predicates lose their contract for a NaN or infinite coordinate")
+
+# --- The rows: "<name>@<kind>[:<text>||<text>...]@<needs>@<pragma>[|<pragma>...]" ---
+set(extra_flags "")
+set(contraction_shows OFF)
+if(KIND STREQUAL "gnu" AND is_clang)
+  set(default_level -O1 -DNDEBUG)
+  if(is_x86)
+    set(extra_flags -mfma)
+    set(contraction_shows ON)
+  elseif(HAS_FMA)
+    set(contraction_shows ON)
+  endif()
+  set(rows
+    "contract-fast@same@contraction@clang fp contract(fast)"
+    "contract-on@same@contraction@clang fp contract(on)"
+    "stdc-fp-contract-on@same@contraction@STDC FP_CONTRACT ON"
+    "float-control-precise-on@same@contraction@float_control(precise, on)"
+    "optimize-off@same@@clang optimize off"
+    "fenv-round-upward@refused:${fenv_round}@@STDC FENV_ROUND FE_UPWARD"
+    "fenv-round-downward@refused:${fenv_round}@@STDC FENV_ROUND FE_DOWNWARD"
+    "fenv-round-towardzero@refused:${fenv_round}@@STDC FENV_ROUND FE_TOWARDZERO"
+    "exceptions-strict@left@@clang fp exceptions(strict)"
+    "fenv-access-on@left@@STDC FENV_ACCESS ON")
+elseif(KIND STREQUAL "gnu")
+  set(default_level -O2 -DNDEBUG)
+  set(target_fma "")
+  if(is_x86)
+    set(target_fma "GCC target(\"fma\")|")
+    set(contraction_shows ON)
+  elseif(HAS_FMA)
+    set(contraction_shows ON)
+  endif()
+  set(rows
+    "fp-contract-fast@same@contraction@${target_fma}GCC optimize(\"fp-contract=fast\")"
+    "fast-math@same-or-refused:${fast_math}@@GCC optimize(\"fast-math\")"
+    "unsafe-math-optimizations@same-or-refused:${fast_math}@@GCC optimize(\"unsafe-math-optimizations\")"
+    "reassociation@same-or-refused:${fast_math}@@GCC optimize(\"associative-math\", \"no-signed-zeros\", \"no-trapping-math\")"
+    "finite-math-only@same-or-refused:${finite_math}@@GCC optimize(\"finite-math-only\")"
+    "no-signed-zeros@same@@GCC optimize(\"no-signed-zeros\")"
+    "optimize-O0@same@@GCC optimize(\"O0\")"
+    "pushed-fast-math@same-or-refused:${fast_math}@@GCC push_options|GCC optimize(\"fast-math\")"
+    "target-fpmath-387@same@x86@GCC target(\"fpmath=387\")")
+elseif(KIND STREQUAL "clang-cl")
+  set(default_level /clang:-O1 /DNDEBUG)
+  set(extra_flags /arch:AVX2 /Brepro)
+  set(contraction_shows ON)
+  set(rows
+    "contract-fast@same@contraction@clang fp contract(fast)"
+    "stdc-fp-contract-on@same@contraction@STDC FP_CONTRACT ON"
+    "float-control-precise-on@same@contraction@float_control(precise, on)"
+    "optimize-off@same@@clang optimize off"
+    "microsoft-optimize-off@same@@optimize(\"\", off)"
+    "fenv-round-upward@refused:${fenv_round}@@STDC FENV_ROUND FE_UPWARD"
+    "fenv-round-downward@refused:${fenv_round}@@STDC FENV_ROUND FE_DOWNWARD"
+    "fenv-round-towardzero@refused:${fenv_round}@@STDC FENV_ROUND FE_TOWARDZERO"
+    "fenv-access-on@left@@fenv_access(on)")
+elseif(KIND STREQUAL "msvc")
+  set(default_level /O2 /DNDEBUG)
+  set(extra_flags /arch:AVX2 /Brepro)
+  set(contraction_shows ON)
+  set(rows
+    "fp-contract-on@left@contraction@fp_contract(on)"
+    "float-control-precise-off@left@@float_control(precise, off)"
+    "optimize-off@left@@optimize(\"\", off)"
+    "fenv-access-on@left@@fenv_access(on)"
+    "float-control-except-on@left@@float_control(except, on)")
+else()
+  message(STATUS "SKIPPED: no rows for a compiler of kind '${KIND}'")
+  return()
+endif()
+if(NOT STRICT)
+  message(FATAL_ERROR "no options of the project were given (-DSTRICT=...)")
+endif()
+if(NOT DEFINED LEVEL)
+  set(LEVEL "${default_level}")
+endif()
+separate_arguments(flags NATIVE_COMMAND "${FLAGS}")
+separate_arguments(level NATIVE_COMMAND "${LEVEL}")
+separate_arguments(strict NATIVE_COMMAND "${STRICT}")
+if(SYSROOT)
+  list(APPEND flags -isysroot "${SYSROOT}")
+endif()
+
+# --- One compilation ---------------------------------------------------------
+file(REMOVE_RECURSE "${WORK_DIR}")
+file(MAKE_DIRECTORY "${WORK_DIR}/objects")
+set(forced "${WORK_DIR}/forced_include.h")
+if(KIND STREQUAL "gnu")
+  set(in_front ${flags} ${extra_flags} -include forced_include.h ${level} -std=c++20)
+  set(behind ${strict} "-I${ROOT}/include" "-I${ROOT}/src" -c)
+  set(output_flag -o)
+  set(object_suffix .o)
+else()
+  set(in_front /nologo ${flags} ${extra_flags} /FIforced_include.h ${level} /std:c++20)
+  set(behind ${strict} "/I${ROOT}/include" "/I${ROOT}/src" /c)
+  set(output_flag "/Fo")
+  set(object_suffix .obj)
+endif()
+
+# compile_one(<source> <name of the object>): sets `result`, `output` and,
+# where an object was made, `digest`.
+function(compile_one source name)
+  set(object "${WORK_DIR}/${name}${object_suffix}")
+  file(REMOVE "${object}")
+  if(output_flag STREQUAL "-o")
+    set(to -o "${name}${object_suffix}")
+  else()
+    set(to "/Fo${name}${object_suffix}")
+  endif()
+  execute_process(COMMAND "${CXX}" ${in_front} ${behind} "${source}" ${to}
+    WORKING_DIRECTORY "${WORK_DIR}"
+    OUTPUT_VARIABLE standard_output ERROR_VARIABLE standard_error RESULT_VARIABLE status)
+  set(digest "")
+  if(status EQUAL 0 AND EXISTS "${object}")
+    file(SHA256 "${object}" digest)
+  elseif(status EQUAL 0)
+    set(status "no object")
+  endif()
+  set(result "${status}" PARENT_SCOPE)
+  set(output "${standard_output}${standard_error}" PARENT_SCOPE)
+  set(digest "${digest}" PARENT_SCOPE)
+endfunction()
+
+# compile_all(): the control and the two sources of the library, with the
+# included file as it is now. Sets <which>_result, <which>_output and
+# <which>_digest for control, predicates and fp_environment.
+macro(compile_all)
+  foreach(which control predicates fp_environment)
+    if(which STREQUAL "control")
+      compile_one("${control_source}" control)
+    else()
+      compile_one("${ROOT}/src/${which}.cpp" ${which})
+    endif()
+    set(${which}_result "${result}")
+    set(${which}_output "${output}")
+    set(${which}_digest "${digest}")
+  endforeach()
+endmacro()
+
+# --- The reference: an empty file in front -----------------------------------
+string(REPLACE ";" " " shown_in_front "${in_front}")
+string(REPLACE ";" " " shown_behind "${behind}")
+message(STATUS "the tree whose sources are compiled: ${ROOT}")
+message(STATUS "every compilation: ${CXX} ${shown_in_front} ${shown_behind} <source>")
+file(WRITE "${forced}" "")
+compile_all()
+if(NOT predicates_result EQUAL 0 AND KIND MATCHES "^(msvc|clang-cl)$"
+    AND predicates_output MATCHES "C1083|file not found" AND "$ENV{INCLUDE}" STREQUAL "")
+  string(REGEX MATCH "[^\r\n]*(C1083|file not found)[^\r\n]*" first "${predicates_output}")
+  message(STATUS "SKIPPED: this compiler does not find the headers of the standard library when "
+    "it is run outside a build (${first}); the environment of this test has no INCLUDE. The "
+    "rows for it are those of library.consumer_flags, which builds through the generator")
+  return()
+endif()
+foreach(which control predicates fp_environment)
+  if(NOT ${which}_result EQUAL 0)
+    message(FATAL_ERROR "with an empty file included in front of it, ${which}.cpp does not "
+      "compile (${${which}_result}):\n${${which}_output}")
+  endif()
+  set(reference_${which} "${${which}_digest}")
+  message(STATUS "reference:   ${which}${object_suffix}=${${which}_digest}")
+endforeach()
+
+# --- The rows -----------------------------------------------------------------
+set(failures 0)
+set(rows_same 0)
+set(rows_refused 0)
+set(rows_left 0)
+set(rows_not_run 0)
+foreach(row IN LISTS rows)
+  string(REGEX MATCH "^([^@]*)@([^@]*)@([^@]*)@(.*)$" matched "${row}")
+  if(NOT matched)
+    message(FATAL_ERROR "a row of the table is not of four fields: ${row}")
+  endif()
+  set(name "${CMAKE_MATCH_1}")
+  set(kind "${CMAKE_MATCH_2}")
+  set(needs "${CMAKE_MATCH_3}")
+  set(pragmas "${CMAKE_MATCH_4}")
+  set(texts "")
+  if(kind MATCHES "^([a-z-]+):(.*)$")
+    set(kind "${CMAKE_MATCH_1}")
+    string(REPLACE "||" ";" texts "${CMAKE_MATCH_2}")
+  endif()
+  string(REPLACE "|" "\n#pragma " contents "#pragma ${pragmas}\n")
+  string(REPLACE "|" "; #pragma " shown "#pragma ${pragmas}")
+  if(DEFINED ONLY AND NOT name MATCHES "${ONLY}")
+    continue()
+  endif()
+  if(needs STREQUAL "contraction" AND NOT contraction_shows)
+    message(STATUS "${name}: not run: this target has no fused multiply-add with the flags of "
+      "the build ('${FLAGS}'), so a request to contract changes no object and the row could "
+      "show nothing: ${shown}")
+    math(EXPR rows_not_run "${rows_not_run} + 1")
+    continue()
+  elseif(needs STREQUAL "x86" AND NOT is_x86)
+    message(STATUS "${name}: not run: a pragma for x86 targets: ${shown}")
+    math(EXPR rows_not_run "${rows_not_run} + 1")
+    continue()
+  endif()
+
+  file(WRITE "${forced}" "${contents}")
+  compile_all()
+  # What became of the source of the predicates: same, another, refused
+  # (stopped at one of the texts of the row) or stopped (elsewhere).
+  set(named OFF)
+  foreach(text IN LISTS texts)
+    string(FIND "${predicates_output}" "${text}" position)
+    if(NOT position EQUAL -1)
+      set(named ON)
+    endif()
+  endforeach()
+  if(predicates_result EQUAL 0 AND predicates_digest STREQUAL reference_predicates)
+    set(outcome same)
+  elseif(predicates_result EQUAL 0)
+    set(outcome another)
+    file(RENAME "${WORK_DIR}/predicates${object_suffix}"
+      "${WORK_DIR}/objects/${name}${object_suffix}")
+  elseif(named)
+    set(outcome refused)
+  else()
+    set(outcome stopped)
+  endif()
+  string(REGEX MATCH "[^\r\n]*(error|Error)[^\r\n]*" first_error "${predicates_output}")
+  string(REPLACE "${ROOT}/" "" first_error "${first_error}")
+  set(wrong "")
+
+  if(kind STREQUAL "left")
+    if(outcome STREQUAL "same")
+      message(STATUS "${name}: left: the reference object: ${shown}")
+    elseif(outcome STREQUAL "another")
+      message(STATUS "${name}: left: another object, as under the option of that meaning: ${shown}")
+    else()
+      message(STATUS "${name}: left: does not compile (${first_error}): ${shown}")
+    endif()
+    math(EXPR rows_left "${rows_left} + 1")
+    continue()
+  endif()
+
+  if(outcome STREQUAL "refused" AND kind MATCHES "^(refused|same-or-refused)$")
+    message(STATUS "${name}: ok: refused, with what was found named (${first_error}): ${shown}")
+    math(EXPR rows_refused "${rows_refused} + 1")
+    continue()
+  elseif(outcome STREQUAL "stopped")
+    set(wrong "src/predicates.cpp does not compile, and not at a message that names what was "
+      "found:\n${predicates_output}")
+  elseif(outcome STREQUAL "refused")
+    set(wrong "src/predicates.cpp is refused (${first_error}) where the pragma must be taken back")
+  elseif(kind STREQUAL "refused")
+    set(wrong "NOT REFUSED. src/predicates.cpp compiles under this pragma")
+    if(outcome STREQUAL "another")
+      string(APPEND wrong ", to another object than without it")
+    endif()
+  else()
+    # same, or same-or-refused and not refused: the control, then the bytes.
+    if(NOT control_result EQUAL 0)
+      set(wrong "the control does not compile with this file in front of it:\n${control_output}")
+    elseif(control_digest STREQUAL reference_control)
+      set(wrong "THE CONTROL FAILED. The object of tests/forced_include/control.cpp is the one "
+        "without the pragma: the pragma did not reach the compiler, or it changes nothing for "
+        "this target with these flags, and the row says nothing about the library")
+    else()
+      message(STATUS "${name}:   ok: the control's object changed with the pragma")
+    endif()
+    if(outcome STREQUAL "another")
+      message(STATUS "${name}:   WRONG: not the reference object: predicates${object_suffix}=${predicates_digest}")
+      if(wrong)
+        string(APPEND wrong ". And: ")
+      endif()
+      string(APPEND wrong "THE OBJECT OF src/predicates.cpp IS NOT THE ONE WITHOUT THE PRAGMA. "
+        "The pragma state of the file in front reached the library: its code is no longer what "
+        "the project's options make it, and the predicates may not be exact (issue #125)")
+    endif()
+    if(NOT fp_environment_result EQUAL 0)
+      if(wrong)
+        string(APPEND wrong ". And: ")
+      endif()
+      string(APPEND wrong "src/fp_environment.cpp does not compile:\n${fp_environment_output}")
+    elseif(NOT fp_environment_digest STREQUAL reference_fp_environment)
+      message(STATUS "${name}:   WRONG: not the reference object: fp_environment${object_suffix}=${fp_environment_digest}")
+      if(wrong)
+        string(APPEND wrong ". And: ")
+      endif()
+      string(APPEND wrong "the object of src/fp_environment.cpp is not the one without the pragma")
+    endif()
+    if(NOT wrong)
+      message(STATUS "${name}: ok: both objects of the library are those without the pragma, "
+        "byte for byte: ${shown}")
+      math(EXPR rows_same "${rows_same} + 1")
+    endif()
+  endif()
+
+  if(wrong)
+    string(REPLACE ";" "" wrong "${wrong}")
+    message(STATUS "${name}: WRONG: ${shown}")
+    message(SEND_ERROR "${name} (${shown} in a file included in front of the source): ${wrong}")
+    math(EXPR failures "${failures} + 1")
+  endif()
+endforeach()
+
+if(failures EQUAL 0)
+  message(STATUS "the pragma state of a file included in front of the library's sources does not "
+    "reach the library: under ${rows_same} such files both objects are those without the file, "
+    "byte for byte, while the control's object changed; ${rows_refused} are refused, with what "
+    "was found named; ${rows_left} that ask for stricter semantics are left as they are; "
+    "${rows_not_run} rows were not run")
+else()
+  message(STATUS "${failures} rows are not as they must be")
+endif()
