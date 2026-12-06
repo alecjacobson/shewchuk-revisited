@@ -10,13 +10,20 @@ says which builds are tested, which are refused, and which are neither.
 
 Build the library with the project's own CMake files (`add_subdirectory` or
 `FetchContent`, then link `shewchuk::predicates`). The flags are private to
-the library: code that calls it may be compiled with any flags. One thing
-was measured that this sentence does not cover, and it is open
-(issue #125): a flag that reaches the compilation of the library itself
-although the project's options come last (`-Xclang <option>` or
-`-include <file>` among flags that apply to every target, such as
-`CMAKE_CXX_FLAGS`:
-[Options behind the project's own](#options-behind-the-projects-own)). What
+the library: code that calls it may be compiled with any flags. Flags that a
+consuming project gives to every target (`CMAKE_CXX_FLAGS`,
+`add_compile_options()` in the directory that adds the library, a toolchain
+file) are another matter: they are on the library's command line too, in
+front of the project's options, which take them back. Three kinds of flag
+got past that, each with a wrong sign for a finite input or with fused
+multiply-adds in the library (issue #125). Two are closed, and a test
+builds a consumer with each
+([A consumer's flags in front of the project's options](#a-consumers-flags-in-front-of-the-projects-options)):
+an option of the project that the consumer gives too and then contradicts,
+which made CMake drop the project's own as a repetition; and contraction
+asked of clang's compiler proper, `-Xclang -ffp-contract=fast`. The third
+is open: a pragma in a file that a flag includes in front of the source
+(`-include <file>`). What
 the flags of a caller can and cannot do to the library's code in a
 link-time-optimized program is in
 [exactness.md](exactness.md#callers-flags-and-link-time-optimization). With
@@ -29,7 +36,15 @@ behind what `CMAKE_INTERPROCEDURAL_OPTIMIZATION` adds and behind an option
 that a consumer gives the target itself (the test `library.consumer_lto`
 builds a consumer of each of the first two kinds and reads the library's
 objects; the third was read on the command line that CMake writes, and no
-test asks it). It does not stand
+test asks it). Also where the consumer gives `-fno-lto` itself and then
+`-flto` (`add_compile_options(-fno-lto)`, later
+`add_compile_options(-flto)`): until issue #125 CMake dropped the
+project's `-fno-lto` there as a repetition of the consumer's, and both
+objects of the library were compiled for link-time optimization again
+(GCC 16.2; `... -fno-lto -flto -Wall -Wextra -fno-fast-math
+-ffp-contract=off` on the command line). The option is now given as a
+group that CMake does not take apart, and `library.consumer_flags` builds
+that consumer. It does not stand
 behind an option that a consumer brings to the target through an INTERFACE
 library of its own or as a `COMPILE_OPTIONS` or `COMPILE_FLAGS` property of
 the source file: those come behind every option of the project, the strict
@@ -49,20 +64,20 @@ code):
 
 | Compiler, by CMake's compiler id | Options | What they do |
 |---|---|---|
-| `GNU`, `Clang`, `AppleClang` with a GCC-style command line | `-fno-fast-math -ffp-contract=off` | undo `-ffast-math`, `-Ofast` and the rest of that family; no contraction into fused multiply-add |
+| `GNU` | `-fno-fast-math -ffp-contract=off` | undo `-ffast-math`, `-Ofast` and the rest of that family; no contraction into fused multiply-add |
+| `Clang`, `AppleClang` with a GCC-style command line | `-Xclang -ffp-contract=off -fno-fast-math -ffp-contract=off` | as for GCC; and no contraction said to the compiler proper as well, which takes back a contraction mode that a flag in front of it asked of the compiler proper (`-Xclang -ffp-contract=fast`) |
 | `MSVC`, version 19.30 (Visual Studio 2022) or newer | `/fp:precise`, or `/fp:strict` if the user's flags contain it | the value-safe model, which since that version does not contract |
-| `Clang` with an MSVC-style command line (clang-cl) | `/clang:-fno-fast-math /clang:-ffp-contract=off` | as in the first row |
+| `Clang` with an MSVC-style command line (clang-cl) | `-Xclang -ffp-contract=off /clang:-fno-fast-math /clang:-ffp-contract=off` | as in the second row |
 
-They are target options, which CMake places behind `CMAKE_<LANG>_FLAGS` and
-`CMAKE_<LANG>_FLAGS_<CONFIG>` on the command line, so they win over flags
-from the user, the build type or a consuming project. Not over two things
-that a flag can bring with it, wherever the flag stands on the command
-line: an option that clang's driver hands on to the compiler proper as it
-is (`-Xclang <option>`), which the driver puts behind every option of its
-own; and a pragma in a file that the command line includes in front of
-the source (`-include <file>`)
-([Options behind the project's own](#options-behind-the-projects-own);
-issue #125).
+They are target options, which CMake places behind `CMAKE_<LANG>_FLAGS`,
+`CMAKE_<LANG>_FLAGS_<CONFIG>` and the options of the directories above on
+the command line, so they win over flags from the user, the build type or
+a consuming project. A target gets them as one group (one entry of its
+compile options, `SHELL: -fno-fast-math  -ffp-contract=off`), because CMake
+takes a list of single options apart
+([A consumer's flags in front of the project's options](#a-consumers-flags-in-front-of-the-projects-options)
+has the argument, what broke it, and what is still open: a pragma in a
+file that a flag includes in front of the source, issue #125).
 Checked: with
 `-ffast-math`, `-funsafe-math-optimizations`, `-fassociative-math
 -fno-signed-zeros -fno-trapping-math`, `-freciprocal-math`,
@@ -109,6 +124,189 @@ contracted file is caught by its unconditional ones whether or not those
 forms are read). And the value hashes of
 `differential.library` fail if any returned value differs from the recorded
 one.
+
+### A consumer's flags in front of the project's options
+
+A project that takes the library with `add_subdirectory()` or
+`FetchContent` has five ways of giving a flag to every target, the
+library's among them: `CMAKE_CXX_FLAGS`, set in its own files or on the
+command line of `cmake`; the environment variable `CXXFLAGS` and
+`CMAKE_CXX_FLAGS_INIT` of a toolchain file, which are what
+`CMAKE_CXX_FLAGS` starts as; `CMAKE_CXX_FLAGS_<CONFIG>`; and
+`add_compile_options()` in a directory above the library's. CMake writes
+them on the command line of `src/predicates.cpp` in this order, and the
+library's own options behind them:
+
+```
+<compiler> <CMAKE_CXX_FLAGS> <CMAKE_CXX_FLAGS_<CONFIG>> -std=c++20
+           <what add_compile_options() gave above> -Wall -Wextra
+           <the project's options> -c src/predicates.cpp
+```
+
+(Read with the Makefile generator of CMake 4.0. A Visual Studio generator
+writes the flags into a project file, where the later of two contradicting
+ones counts as well: the test below passes with it, for MSVC and for
+clang-cl.) A compiler lets the last of two contradicting options win, so
+the project's options take back what stands in front of them. That is the
+argument, and until issue #125 nothing but the argument held it. Three
+kinds of flag got past it. The first two are closed, and
+`library.consumer_flags` builds a consumer for each of them and by each of
+the five ways; the third is open.
+
+**(A) An option of the project that the consumer gives too, and then
+contradicts.** CMake removes repetitions from the options of a target and
+keeps the first. A consumer with
+
+```cmake
+add_compile_options(-ffp-contract=off)
+add_compile_options(-ffp-contract=fast)
+add_subdirectory(shewchuk-revisited)
+```
+
+got `-ffp-contract=off -ffp-contract=fast -Wall -Wextra -fno-fast-math` for
+the library: the project's own `-ffp-contract=off`, which was meant to
+stand last, was dropped as a repetition of the consumer's, and the
+consumer's second option had the last word. No message. Built that way by
+GCC 16.2 for arm64 (`main` at 87b1975), the library has 998 scalar fused
+multiply-adds, `shewchuk_orient2d` of
+(-0x1.a2362bbe6d694p-18, 0x1.2015c0e9f1682p-138),
+(-0x1.2d36fcd3190a1p-138, 0x1.efa58ec9d86a8p-20),
+(0x1.ccbed75a3fa5ap+138, 0x1.6e8d0336b9223p+128) returns
+0x1.87860af423938p+212 where the exact sign is negative, and `incircle`
+of the points of the next paragraph returns -0x1.f9e32e36e1b58p-264 where
+the determinant is zero. The same mechanism dropped any option of the
+project that a consumer had given: `-fno-fast-math` (the consumer's
+`-ffast-math` behind it then stops the source at its guard, which is a
+message, though not one that names the cause), the `-fno-lto` of GCC
+(the library is compiled for link-time optimization again), MSVC's
+`/fp:precise`, the forms for clang-cl.
+
+The remedy: a target gets the project's options as one entry, a group
+(`SHELL: -fno-fast-math  -ffp-contract=off`), which CMake compares as a
+whole and whose options it hands on as they are. A group is dropped too if
+the target has the very same entry already, and the comparison is on the
+text; so the project's is spaced as nobody types it, with a space behind
+the colon and two between the options. A consumer that gives the project's
+options as a group of its own, in the usual spacing, does not make CMake
+drop the project's (a row of the test; a generator expression that
+evaluates to such a group does not either, read once on the command line
+that CMake 4.0 writes). What is left is the very text of the project's
+group, copied from the target. Among the options that a directory
+inherits it is refused at configure time, with a message that names the
+entry (`library.refuses_unknown_compiler`, and a row of
+`library.consumer_flags`). In a generator expression it is not seen:
+CMake then drops the project's group without a word, as it did (read on
+the command line once; no test).
+
+**(B) Contraction asked of clang's compiler proper.**
+`-Xclang <option>` hands an option on to the compiler proper as it is,
+and the driver puts every such option behind those it makes of its own
+(`clang++ -###`, Apple clang 21 and LLVM clang 22: the compiler proper
+gets the driver's `-ffp-contract=off` first and the `-Xclang` options
+after it, in the order of the command line). So the project's
+`-ffp-contract=off`, an option of the driver, did not take back a
+consumer's `-Xclang -ffp-contract=fast`, wherever the two stood. Built by
+Apple clang 21 for x86-64-v3 with that flag in `CMAKE_CXX_FLAGS` (`main`
+at 87b1975, run under Rosetta), the library has 523 fused multiply-adds
+and returns -0x1.3b8ec354ec74ap-235 for `incircle` of
+(-0x1.201b3b2010556p-125, 0x1.f14ca240e8edfp+162) twice,
+(0x1.201b3b2010556p-125, -0x1.f14ca240e8edfp+162) and
+(-0x1.f14ca240e8edfp+162, 0x1.201b3b2010556p-125), whose determinant is
+zero. `=on` and `=fast-honor-pragmas` contract too.
+
+The remedy: the project gives a clang the same option with `off`,
+`-Xclang -ffp-contract=off`, in front of its two driver options. The
+compiler proper reads it behind the consumer's and behind the driver's
+own, and it has the last word on contraction: with any of the three modes
+in front of the project's options the object is the project's, byte for
+byte. It also takes back a request to contract that the driver gets
+BEHIND the project's options (`-ffp-contract=fast`, `=on`,
+`-ffp-model=precise`: [Options behind the project's own](#options-behind-the-projects-own)),
+and it does not take back `-Xclang -ffp-contract=fast` behind them.
+
+It takes back contraction and nothing else. What the other options of
+the compiler proper do in front of the project's options was asked of 86
+of them (`tools/cc1_option_scan.py`: what `clang -cc1 --help` shows of
+floating-point semantics, of what the code generator may assume and of
+optimization as a whole, and options of the code generator given with
+`-mllvm`; the list is not shown to be complete), with clang 18.1 for
+arm64, clang 21.1 for baseline x86-64 and for x86-64-v3 and Apple clang 21
+for arm64, at `-O3` (the workflow `Consumer flags`). None of them puts a
+fused multiply-add into the library. By what they do:
+
+| Option of the compiler proper, in front of the project's options | The library |
+|---|---|
+| `-ffp-contract=fast`, `=on`, `=fast-honor-pragmas` (and `=off`) | **the project's object** |
+| `-ffast-math`, `-menable-no-nans`, `-menable-no-infs`, `-fno-signed-zeros`, `-mreassociate`, `-freciprocal-math`, `-fapprox-func`, `-funsafe-math-optimizations`, `-ffp-eval-method=double` and `=extended`; the OpenCL spellings `-cl-fast-relaxed-math`, `-cl-unsafe-math-optimizations`, `-cl-no-signed-zeros`; with clang 18.1 also `-ffinite-math-only` and `-cl-finite-math-only`, which do nothing with clang 21 | **refused**, at a guard of the source ([Refused](#refused); `-menable-no-nans` and `-menable-no-infs` not with `-w` among the flags) |
+| `-ffp-exception-behavior=maytrap` and `=strict`, `-frounding-math`, `-fdenormal-fp-math=preserve-sign,preserve-sign` | another object: byte for byte the one of the driver's option of that name behind the project's options, which asks for stricter semantics or changes no result ([Options behind the project's own](#options-behind-the-projects-own), the row of `-frounding-math`) |
+| `-no-implicit-float`, `-fno-builtin` (with Apple clang also `-ffreestanding`, which stops in a header of the standard library elsewhere), `-O0`, `-O1`, `-O2`, `-Os`, `-disable-llvm-passes`, `-target-feature +fma` or `+avx2` or `+sve` where the target has not the feature already; `-mllvm -fast-isel`, `-mllvm -force-vector-width=2`, `-mllvm -enable-machine-outliner`, `-mllvm -slp-threshold=-1000`, `-mllvm -vectorize-loops=0` | another object, without a fused multiply-add: options of code generation and of the optimization level, not of floating-point semantics. Where the driver has an option of that meaning (`-mno-implicit-float`, `-fno-builtin`, `-O2`, `-Os`, `-mfma`, `-mavx2`, `-march=armv8-a+sve`), the object is byte for byte the one of that option behind the project's options, except for `-O1`, for `-O0` with the clang for x86-64, and with Apple clang for `-Os` and `-ffreestanding`, where the driver's option does more than the one of the compiler proper. **Not tested**: such a build is one of [Flags enforced, but not tested](#flags-enforced-but-not-tested), like an optimization level that no leg has |
+| `-fmath-errno`, `-ffp-exception-behavior=ignore`, `-ffp-eval-method=source`, `-fdenormal-fp-math=positive-zero,positive-zero` and `=ieee,ieee`, `-fno-strict-float-cast-overflow`, `-fprotect-parens`, `-fexperimental-strict-floating-point`, `-fcx-limited-range`, `-fcx-fortran-rules`, `-fcomplex-arithmetic=basic` (clang 18.1 does not know it), `-mlimit-float-precision 32`, `-mfloat-abi soft`, `-mrecip=all`, `-fno-math-builtin`, `-fno-builtin-fma`, `-cl-mad-enable`, `-Ofast`, `-vectorize-loops`, `-vectorize-slp`, `-disable-O0-optnone`; for x86-64 `-mfpmath sse`; `-mllvm -matrix-allow-contract` and four more `-mllvm` options that have nothing to do with floating point | the project's object |
+| `-ftrapping-math`, `-fsignaling-nans`, `-fsingle-precision-constant`, `-mfpmath 387` (and for arm64 `-mfpmath sse`); `-mllvm -fp-contract=fast` and `=on`, `-mllvm -enable-unsafe-fp-math`, `-enable-no-nans-fp-math`, `-enable-no-infs-fp-math`, `-enable-no-signed-zeros-fp-math`, `-enable-no-trapping-fp-math`, `-enable-approx-func-fp-math`, `-denormal-fp-math=preserve-sign`, `-enable-fp-mad`, `-recip=all` (options of `llc`, which the compiler does not have), and three more `-mllvm` options that these clangs do not have | not taken by the compiler: the build stops at its message |
+| `-msoft-float` for x86-64, `-mllvm -global-isel` | the compiler itself fails (for arm64, `-msoft-float` gives the project's object) |
+
+**(C) Open: a pragma in a file that a flag includes in front of the
+source** (`-include <file>`; `/FI` with MSVC and clang-cl), such as
+`#pragma clang fp contract(fast)`, `#pragma STDC FP_CONTRACT ON` or
+`#pragma GCC optimize("fp-contract=fast")`. It sets the state that the
+source is compiled in, wherever the flag stands, and no option takes it
+back: with it in front of the project's options the object is the one
+with it behind them
+([Options behind the project's own](#options-behind-the-projects-own) has
+what such builds return). Issue #125.
+
+**What `library.consumer_flags` holds.** It configures and builds a
+consumer project (`tests/consumer_flags`) that takes the library with
+`add_subdirectory()`, once without a flag and once per row, with the
+compiler, the generator and the flags of the tree it is run from, and
+compares the object files. Required of every row: each object of
+`shewchuk_predicates` is byte for byte the one of the consumer without the
+flag, and the consumer's own object, which is compiled with the same
+flags and without the project's options, is not (the control: a flag that
+did not arrive, or that does nothing for the target, would show nothing).
+
+| Row | Compilers | The flag, and how it comes |
+|---|---|---|
+| `pair-ffp-contract`, `pair-fno-fast-math` | GCC, clang, clang-cl (as `/clang:` options) | `add_compile_options()` with the project's option, then with its opposite |
+| `pair-fno-lto` | GCC | `add_compile_options(-fno-lto)`, then `add_compile_options(-flto)` |
+| `pair-fp-model` | MSVC | `add_compile_options()` with the project's `/fp:precise` or `/fp:strict`, then with `/fp:fast` |
+| `pair-xclang-ffp-contract` | clang, clang-cl | `add_compile_options(-Xclang -ffp-contract=off)`, then `-Xclang -ffp-contract=fast` |
+| `xclang-fast-in-flags` | clang, clang-cl | `-Xclang -ffp-contract=fast` in `CMAKE_CXX_FLAGS` |
+| `xclang-on-in-config-flags` | clang, clang-cl | `-Xclang -ffp-contract=on` in `CMAKE_CXX_FLAGS_RELEASE` |
+| `xclang-fast-honor-pragmas-in-env` | clang, clang-cl | `-Xclang -ffp-contract=fast-honor-pragmas` in the environment variable `CXXFLAGS` |
+| `xclang-on-in-toolchain-file` | clang, clang-cl | `-Xclang -ffp-contract=on` in `CMAKE_CXX_FLAGS_INIT` of a toolchain file |
+| `xclang-fast-in-options` | clang, clang-cl | `add_compile_options(-Xclang -ffp-contract=fast)` |
+| `group-as-typed` | all | the project's options as a group of the consumer's own, in the usual spacing (with GCC also `SHELL:-fno-lto`), then their opposite |
+| `group-copied`, `group-fno-lto-copied` | all; GCC | the text of the project's group, then the opposite: **refused** at configure time, with the entry named |
+
+Each of the three contraction modes stands in at least one row and each
+of the five ways in one; not every mode by every way. Where the target has no
+fused multiply-add (WebAssembly; 32-bit Arm without VFPv4) the rows that
+ask for contraction are not run, because no object could change, and the
+test says so. Given `main`'s tree in place of its own
+(`-DROOT=<directory>`), every row of the kinds (A) and (B) fails, with
+every compiler it was asked of (the workflow `Consumer flags`, which also
+compares the objects of a build without such a flag with `main`'s;
+[testing.md](testing.md) has the compilers and what the rows print). The
+row `group-as-typed` passes there, as it must: without the group nothing
+was dropped for a consumer's group. It fails where the project's group is
+given in the usual spacing.
+
+**Not covered**, by the remedies or by the test:
+
+- An option BEHIND the project's options: a compiler wrapper that appends
+  flags, an INTERFACE library of the consumer's linked to the library's
+  target, a `COMPILE_OPTIONS` or `COMPILE_FLAGS` property of the source
+  file. [Options behind the project's own](#options-behind-the-projects-own)
+  says what the source refuses there and what it cannot see;
+  `-Xclang -ffp-contract=fast` there still contracts.
+- The text of the project's group in a generator expression among a
+  consumer's options (above).
+- The options of the compiler proper of the table above that give another
+  object: they change code generation and not floating-point semantics,
+  and nothing was run with them.
+- A consumer that changes the library's target itself (its properties,
+  its sources, the libraries it links).
+- Pragma state from a forced include: kind (C), open.
 
 ### Supported: what CI builds and tests
 
@@ -319,6 +517,21 @@ the tested ones compute.
   target.
 - Optimization levels other than `-O0`, `-O2` and `-O3` (`-O1`, `-Os`,
   `-Og`, ...).
+- With a clang, options of the compiler proper and of the code generator
+  among the user's flags (`-Xclang <option>`, `-mllvm <option>`) that
+  change how code is generated and not what the arithmetic means: an
+  optimization level given that way, `-no-implicit-float`, `-fno-builtin`,
+  a target feature, a setting of the vectorizers or of instruction
+  selection. The project's options do not undo them, any more than they
+  undo `-O1` or `-march`. Of 86 options that were tried in that place,
+  16 to 18 give another object than the project's, by compiler and target,
+  none of them with a fused multiply-add. Four of those are the objects of
+  driver options that the scan of
+  [Options behind the project's own](#options-behind-the-projects-own)
+  has run (stricter exception or rounding semantics,
+  `-fdenormal-fp-math=preserve-sign`); nothing was run with the others
+  ([A consumer's flags in front of the project's options](#a-consumers-flags-in-front-of-the-projects-options)
+  has the list).
 - `-frounding-math`, GCC's `-ffloat-store` and clang's `-ffp-model=strict` in
   the user's flags: the project's options do not undo them and the generated
   code differs. All three ask for stricter semantics, not looser ones, and
@@ -485,9 +698,9 @@ bit patterns.
 | `-fassociative-math -fno-signed-zeros -fno-trapping-math` | GCC: `__ASSOCIATIVE_MATH__`; clang: none | **refused**: GCC by the macro, clang by its error for the `float_control` pragma | **wrong signs**: 66,345 of the 920,000 corpus cases (every clang), 67,194 (every GCC) |
 | `-funsafe-math-optimizations`; `-ffp-model=fast` of clang 21 and newer; `-ffast-math` with a part of it taken back (`-ffast-math -fno-finite-math-only`) | GCC: `__ASSOCIATIVE_MATH__`, `__RECIPROCAL_MATH__`; clang for arm64: `__ARM_FP_FAST`; clang for x86-64: none (`-ffp-model=fast` and the third there: only `__NO_MATH_ERRNO__`, as under `-fno-math-errno`) | **refused**: GCC and clang for arm64 by a macro, clang for x86-64 by its error | **wrong signs**: 66,345 (clang 21.1, baseline x86-64) to 67,194 |
 | clang's `-Xclang -mreassociate`: reassociation alone, which its driver switches on for `-fassociative-math` only together with the other two options | none | **refused**, by clang's error, also in front of the project's options | 284 of the 920,000 values are not the shipped library's (Apple clang 21, LLVM clang 22) or 545 (clang 18.1 and 21.1); no wrong sign |
-| `-ffp-contract=fast` | none | **compiles** | with FMA, GCC: **wrong signs** for 34,293 of the 920,000 corpus cases (13.3, 14.2, 15.2, 16.2); clang 21.1 for x86-64-v3: **wrong signs** for 502; clang for arm64: 92,574 to 93,338 other values and no wrong sign. Without FMA: the same object code |
-| clang's `-Xclang -ffp-contract=fast`: contraction asked of the compiler proper, behind the project's options or in front of them | none | **compiles** | the object code of `-ffp-contract=fast` behind the project's options, byte for byte (Apple clang 21 and LLVM clang 22, for arm64 and for x86-64-v3): what the row above says for clang |
-| `-ffp-contract=on`; clang's `-ffp-model=precise`, which means it | none | compiles | with FMA: 71,397 other values (GCC 14.2, 15.2, 16.2) or 94,416 (clang), no wrong sign; GCC 13.3 reads `on` as `off` |
+| `-ffp-contract=fast` | none | **compiles** | GCC, with FMA: **wrong signs** for 34,293 of the 920,000 corpus cases (13.3, 14.2, 15.2, 16.2); without FMA the same object code. A clang: **the same object code** since issue #125, because its compiler proper reads the project's `-Xclang -ffp-contract=off` behind every option of the driver, this one too (clang 18.1 and 21.1, Apple clang 21). Until then: **wrong signs** for 502 with clang 21.1 for x86-64-v3, and 92,574 to 93,338 other values for arm64 |
+| clang's `-Xclang -ffp-contract=fast`: contraction asked of the compiler proper, behind the project's options (in front of them the project's own `-Xclang -ffp-contract=off` takes it back: [A consumer's flags in front of the project's options](#a-consumers-flags-in-front-of-the-projects-options)) | none | **compiles** | with FMA: **wrong signs** for 502 of the 920,000 corpus cases with clang 21.1 for x86-64-v3, and 87,430 other values; for arm64 92,574 (Apple clang 21) and 93,053 (clang 18.1) other values and no wrong sign. Without FMA: the same object code |
+| `-ffp-contract=on`; clang's `-ffp-model=precise`, which means it | none | compiles | GCC, with FMA: 71,397 other values (14.2, 15.2, 16.2), no wrong sign; GCC 13.3 reads `on` as `off`. A clang: the same object code since issue #125, as in the row of `-ffp-contract=fast` (until then 94,416 other values) |
 | `-fno-signed-zeros` | GCC: `__NO_SIGNED_ZEROS__`; clang: none | GCC: compiles; clang: **refused**, by its error, which cannot tell the option from reassociation | 31 of the 920,000 values are a zero of the other sign; no sign changes (every compiler) |
 | `-freciprocal-math`; clang's `-fapprox-func` | GCC: `__RECIPROCAL_MATH__`; clang: none | **refused**: GCC by the macro, clang by its error | no result differs (the source has no division); clang: the same object code |
 | `-fassociative-math` alone | none | compiles | the same object code: it takes effect only with the two options of the row further up |
@@ -528,13 +741,15 @@ carries the time and the place of its compilation.)
 **What the guards cannot see**, because the compiler shows it by no macro,
 no error and no diagnostic that the source could use:
 
-- Contraction, in every spelling: `-ffp-contract=fast` and `=on` (GCC and
-  clang) and clang's `-ffp-model=precise`; in a file that stands in front
-  of the source (a forced include, a file earlier in a unity build), the
-  pragmas `GCC optimize("fp-contract=fast")`, `clang fp contract(fast)`
-  and `STDC FP_CONTRACT ON`; and clang's `-Xclang -ffp-contract=fast` and
-  `=on`, which the project's options do not undo in front of them either
-  (the next paragraph). Wrong signs with GCC, and with clang for
+- Contraction: with GCC `-ffp-contract=fast` and `=on`; with a clang the
+  same asked of the compiler proper, `-Xclang -ffp-contract=fast`, `=on`
+  and `=fast-honor-pragmas` (asked of the driver, `-ffp-contract=fast`,
+  `=on` and `-ffp-model=precise` are taken back by the project's
+  `-Xclang -ffp-contract=off` also where they stand behind it); and with
+  both, in a file that stands in front of the source (a forced include, a
+  file earlier in a unity build), the pragmas
+  `GCC optimize("fp-contract=fast")`, `clang fp contract(fast)` and
+  `STDC FP_CONTRACT ON`. Wrong signs with GCC, and with clang for
   x86-64-v3.
 - With GCC 13.3, 14.2 and 15.2, the pragma `GCC optimize` in a file in
   front of the source, with `"fast-math"`, `"unsafe-math-optimizations"`,
@@ -569,43 +784,39 @@ no error and no diagnostic that the source could use:
 
 **Options of clang's compiler proper.** `-Xclang <option>` hands an option
 on to the compiler proper as it is, and the driver puts it behind every
-option of its own, wherever it stands on the command line (`clang++ -###`
-shows the same command for both places). So the project's options undo
-none of them, behind or in front: such an option among a consumer's
-flags reaches the library like one behind the project's own. Tried with
-Apple clang 21 and LLVM clang 22, for arm64 and for x86-64-v3, behind the
-project's options and in front of them, with the same outcome in both
-places: `-mreassociate`, `-fno-signed-zeros`, `-freciprocal-math`,
-`-fapprox-func` and `-funsafe-math-optimizations` stop at clang's error
-for the `float_control` pragma or at `__ARM_FP_FAST`, `-menable-no-nans`
-and `-menable-no-infs` at clang's diagnostic (and so not with `-w` among
-the flags, [Refused](#refused)), `-ffast-math` at
-`__FAST_MATH__`. **`-ffp-contract=fast` and `=on` compile.** With
-`-Xclang -ffp-contract=fast` in front of the project's options the object
-code of the library is, byte for byte, the one of `-ffp-contract=fast`
-behind them (536 fused multiply-adds for arm64 and 523 for x86-64-v3 with
-Apple clang 21, 573 and 426 with LLVM clang 22; the project's build has
-none), so the rows of that option in the table are what such a build
-returns; the scan has it as a row of its own. A wrong sign from such a
-build: made by Apple clang 21 for x86-64-v3 with the project's command
-line and `-Xclang -ffp-contract=fast` in front of it, and run under
-Rosetta, the library returns -0x1.3b8ec354ec74ap-235 for `incircle` of
-(-0x1.201b3b2010556p-125, 0x1.f14ca240e8edfp+162) twice,
-(0x1.201b3b2010556p-125, -0x1.f14ca240e8edfp+162) and
-(-0x1.f14ca240e8edfp+162, 0x1.201b3b2010556p-125), whose determinant is
-zero; with `-ffp-contract=fast` in that place it returns zero. In the
-project's own tree, configured with `-Xclang -ffp-contract=fast` in
-`CMAKE_CXX_FLAGS` (Apple clang 21, arm64), the library builds without a
-message, and `library.no_fma` and `differential.library` fail.
-`-Xclang -ffinite-math-only` does nothing there: the object code for arm64
-is the project's. What takes the option back is the same option with
-`off`, behind it: with `-Xclang -ffp-contract=off` behind the project's
-options the object code is the project's again, and without the user's
-option it leaves the project's object code as it is (Apple clang 21, arm64
-and x86-64-v3). The project does not give that option: it would change
-the command line of every clang build, which wants the same evidence for
-each clang of the CI and for clang-cl. Nothing was tried against a pragma
-in a forced include. Both are open: issue #125.
+option that it makes of its own, wherever it stands on the command line.
+So the two driver options of the project undo none of them, behind or in
+front: such an option among a consumer's flags reaches the library like
+one behind the project's own. Tried with Apple clang 21 and LLVM clang 22,
+for arm64 and for x86-64-v3, behind the project's options and in front of
+them, with the same outcome in both places: `-mreassociate`,
+`-fno-signed-zeros`, `-freciprocal-math`, `-fapprox-func` and
+`-funsafe-math-optimizations` stop at clang's error for the
+`float_control` pragma or at `__ARM_FP_FAST`, `-menable-no-nans` and
+`-menable-no-infs` at clang's diagnostic (and so not with `-w` among the
+flags, [Refused](#refused)), `-ffast-math` at `__FAST_MATH__`.
+`-Xclang -ffinite-math-only` does nothing with these clangs: the object
+code is the project's (clang 18.1 defines `__FINITE_MATH_ONLY__` for it,
+and the source stops at that guard).
+
+**Contraction is the one that compiled**, `-ffp-contract=fast`, `=on` and
+`=fast-honor-pragmas`: until issue #125, with `-Xclang -ffp-contract=fast`
+in front of the project's options the object code of the library was,
+byte for byte, the one of `-ffp-contract=fast` behind them (536 fused
+multiply-adds for arm64 and 523 for x86-64-v3 with Apple clang 21, 573 and
+426 with LLVM clang 22; the project's build has none), with a wrong sign
+for a finite input, and in the project's own tree configured with that
+flag in `CMAKE_CXX_FLAGS` the library built without a message
+(`library.no_fma` and `differential.library` failed). The project now
+gives a clang the same option with `off`, `-Xclang -ffp-contract=off`,
+among its own, and the compiler proper reads the options it is handed in
+the order of the command line: in front of the project's options all
+three modes are taken back, by every way a consumer has of putting them
+there
+([A consumer's flags in front of the project's options](#a-consumers-flags-in-front-of-the-projects-options),
+which also has what 86 options of the compiler proper do in that place).
+Behind the project's options `-Xclang -ffp-contract=fast` still contracts:
+the row of the table above, which is the scan's.
 
 Seen and not refused: `-fno-signed-zeros` with GCC, which defines
 `__NO_SIGNED_ZEROS__` for it. A returned zero can have the other sign, and
@@ -697,10 +908,11 @@ compiler says so. Only the test suite, run on that build, would.
   `negative_control.default_flags` and `negative_control.fast_math` show
   wrong signs.
 - **Options that change code generation behind the project's options.**
-  A compiler wrapper that appends flags; a file with a pragma in front of
-  the source, or an option for clang's compiler proper (`-Xclang`), both
-  of which can also come from a consumer's flags in front of the project's
-  options (issue #125); or a back-end option on the link line of a
+  A compiler wrapper that appends flags, or an INTERFACE library of a
+  consumer's own linked to the library's target; a file with a pragma in
+  front of the source, which can also come from a consumer's flags in
+  front of the project's options (`-include <file>`: issue #125, open);
+  or a back-end option on the link line of a
   link-time-optimized program. Which appended flags
   and pragmas the source
   refuses, and what the others do to the results (wrong signs under

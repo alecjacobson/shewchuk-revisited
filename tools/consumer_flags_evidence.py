@@ -30,8 +30,11 @@ both.
    of library.consumer_flags, tests/consumer_flags/Check.cmake). The head is
    configured, the command of that test is read from ctest, and it is run
    twice: as it is, which must succeed, and with the tree it consumes
-   replaced by the base, where every row that builds a consumer project must
-   be reported as WRONG. Fails otherwise.
+   replaced by the base, where every row of the two kinds of flag (the rows
+   named "pair-..." and "xclang-...") must be reported as WRONG. Fails
+   otherwise. (The rows named "group-..." are about the remedy itself: a
+   consumer's own group of the project's options never made a tree without
+   the remedy drop anything, and that row passes there.)
 
 Prints what it found as Markdown (also to --markdown). Exit status 0 if both
 hold, 1 if not, 2 if a step could not be run.
@@ -238,9 +241,10 @@ def run_rows(args, lines):
     base = os.path.join(args.work, "base-tree")
     copy_tree(args.base, base)
     holds = True
-    lines.append("| the tree whose library the consumer projects take | exit status | "
-                 "rows as they must be | rows WRONG | refused at configure time |")
-    lines.append("|---|--:|--:|--:|--:|")
+    lines.append("| the tree whose library the consumer projects take | exit status | rows of "
+                 "the two kinds of flag | of them as they must be | of them WRONG | other rows "
+                 "as they must be | refused at configure time |")
+    lines.append("|---|--:|--:|--:|--:|--:|--:|")
     for name, root in (("head", None), ("base (the negative control)", base)):
         this = list(command)
         if root:
@@ -249,15 +253,22 @@ def run_rows(args, lines):
         done = run(this, check=False)
         text = done.stdout
         print(text)
-        wrong = len(re.findall(r"^-- [^:\n]+: WRONG: ", text, re.M))
-        ok = len(re.findall(r"ok: every object of the library is the one without the flag", text))
+        wrong = set(re.findall(r"^-- ([^:\n]+): WRONG: ", text, re.M))
+        right = set(re.findall(
+            r"^-- ([^:\n]+):   ok: every object of the library is the one without the flag",
+            text, re.M)) - wrong
         refused = len(re.findall(r"ok: refused at configure time", text))
-        lines.append("| %s | %d | %d | %d | %d |" % (name, done.returncode, ok, wrong, refused))
-        if root is None and (done.returncode != 0 or wrong or ok + refused == 0):
-            holds = False
-        if root is not None and (done.returncode == 0 or wrong == 0 or ok or refused):
-            holds = False
-        if root is not None:
+        of_a_kind = {row for row in wrong | right if row.startswith(("pair-", "xclang-"))}
+        lines.append("| %s | %d | %d | %d | %d | %d | %d |" % (
+            name, done.returncode, len(of_a_kind), len(of_a_kind & right),
+            len(of_a_kind & wrong), len(right - of_a_kind), refused))
+        if root is None:
+            rows_of_the_head = of_a_kind
+            if done.returncode != 0 or wrong or not of_a_kind:
+                holds = False
+        else:
+            if done.returncode == 0 or of_a_kind != rows_of_the_head or of_a_kind & right:
+                holds = False
             lines.append("")
             lines.append("What the test says of the base:")
             lines.append("")

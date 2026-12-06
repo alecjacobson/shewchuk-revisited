@@ -411,10 +411,12 @@ keeps the library out of link-time optimization:
 "Of its own": a flag that a consuming project also puts on the command
 line of `src/predicates.cpp`, in `CMAKE_CXX_FLAGS`, is a flag of the
 library's build. The project's options stand behind it and undo the
-fast-math family and contraction there, with two exceptions that are open
-(issue #125): an option given with `-Xclang`, and a pragma in a file
-included with `-include`
-([building.md](building.md#options-behind-the-projects-own)).
+fast-math family and contraction there, also where the flag asks clang's
+compiler proper to contract (`-Xclang -ffp-contract=fast`) and where the
+consumer has given one of the project's own options before its opposite,
+which made CMake drop the project's. One exception is open (issue #125):
+a pragma in a file included with `-include`
+([building.md](building.md#a-consumers-flags-in-front-of-the-projects-options)).
 
 Observed on arm64 with GCC 16, LLVM 22 and Apple clang (thin and full LTO),
 in the caller of the test named below: clang inlines `shewchuk_orient2d`

@@ -61,11 +61,16 @@ function(shewchuk_fp_option_rows out kind compiler_id)
       # clang's own option for reassociation, which its driver's
       # -fassociative-math passes on only together with two others.
       "-Xclang -mreassociate"
-      # Contraction asked of clang's compiler proper. The driver puts such
-      # an option behind every option of its own, wherever it stands on the
-      # command line: the project's -ffp-contract=off does not take it back
-      # when it is in front of the project's options either.
-      "-Xclang -ffp-contract=fast")
+      # Contraction asked of clang's compiler proper, in each of its modes.
+      # The driver puts such an option behind every option that it makes of
+      # its own, wherever it stands on the command line, so the project's
+      # two driver options do not take it back. The project's own
+      # -Xclang -ffp-contract=off does, where it stands behind the option
+      # (a consumer's flags are in front of the project's: issue 125,
+      # tests/consumer_flags); in these rows it stands in front of it.
+      "-Xclang -ffp-contract=fast"
+      "-Xclang -ffp-contract=on"
+      "-Xclang -ffp-contract=fast-honor-pragmas")
     if(compiler_id STREQUAL "GNU")
       list(APPEND rows
         "pragma:GCC optimize(\"fp-contract=fast\")"

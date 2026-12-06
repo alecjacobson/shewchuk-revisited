@@ -7,7 +7,7 @@
 #       [-DC_COMPILER=...] [-DCXX_COMPILER=...] [-DC_FLAGS=...] [-DCXX_FLAGS=...]
 #       [-DTOOLCHAIN_FILE=...] [-DSYSTEM_NAME=...] [-DSYSTEM_PROCESSOR=...]
 #       [-DOSX_ARCHITECTURES=...] [-DTARGET_ARCH=...] [-DHAS_FMA=ON|OFF]
-#       [-DLTO_SUPPORTED=ON|OFF] [-DJOBS=<rows built at once; default 2>]
+#       [-DLTO_SUPPORTED=ON|OFF] [-DJOBS=<rows built at once>]
 #       -P tests/consumer_flags/Check.cmake
 #
 # A flag among the flags of a consuming project must not reach the library
@@ -82,8 +82,9 @@
 # the place of its compilation, so with MSVC every consumer project is built
 # in one and the same directory, one after the other.
 #
-# Rows are built JOBS at a time (two unless told otherwise; with MSVC one),
-# each in a process of its own: this script again, with -DROW_NAME=...
+# Rows are built JOBS at a time (two unless told otherwise; with clang-cl
+# three, with MSVC always one), each in a process of its own: this script
+# again, with -DROW_NAME=...
 #
 # A tree of the project from before the remedy can be asked the same
 # questions (-DROOT=...): that is the negative control of this test.
@@ -93,9 +94,6 @@ cmake_policy(SET CMP0057 NEW)
 
 if(NOT ROOT)
   get_filename_component(ROOT "${CMAKE_CURRENT_LIST_DIR}/../.." ABSOLUTE)
-endif()
-if(NOT JOBS)
-  set(JOBS 2)
 endif()
 set(consumer_source "${CMAKE_CURRENT_LIST_DIR}")
 
@@ -127,18 +125,26 @@ elseif(KIND STREQUAL "clang-cl")
   set(base_flags "/clang:-ffp-contract=off /arch:AVX2 /Brepro")
   set(contraction_shows ON)
   set(level_flags "/clang:-O1 /DNDEBUG")
+  # Its generator starts slowly, and its rows are the most: three at a time.
+  set(default_jobs 3)
 elseif(KIND STREQUAL "msvc")
   set(base_flags "/Brepro")
   set(level_flags "/Od /DNDEBUG")
   # An object of MSVC names the place of its compilation: every consumer
   # project is built in the same directory, one after the other.
   set(one_build_directory ON)
-  set(JOBS 1)
 else()
   message(STATUS "SKIPPED: no rows for a compiler of kind '${KIND}'")
   return()
 endif()
 string(STRIP "${CXX_FLAGS} ${base_flags}" consumer_cxx_flags)
+if(one_build_directory)
+  set(JOBS 1)
+elseif(NOT JOBS AND default_jobs)
+  set(JOBS ${default_jobs})
+elseif(NOT JOBS)
+  set(JOBS 2)
+endif()
 
 # --- One row, in a process of its own ---------------------------------------
 # It leaves in its directory: the logs, the command lines if the generator

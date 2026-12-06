@@ -56,6 +56,15 @@ target_link_libraries(shewchuk_predicates PRIVATE shewchuk_strict_fp shewchuk_sa
 # What it costs: a link-time-optimized program built with GCC calls the
 # predicates where it could have had their first filters inlined.
 #
+# Given as a group and not as a single option
+# (shewchuk_target_option_group(), cmake/StrictFloatingPoint.cmake): CMake
+# drops a single option that the options of a directory above have already.
+# A consumer with add_compile_options(-fno-lto) and, later,
+# add_compile_options(-flto) got "-fno-lto -flto" for the library, without
+# the project's -fno-lto behind them, and both objects compiled for
+# link-time optimization again (issue #125; library.consumer_flags builds
+# that consumer).
+#
 # Only GCC: a copy that clang or MSVC inlines keeps the library's arithmetic
 # (the same scan). An INTERFACE library, so that the tests can give the
 # option to a link-time-optimized build of the library of their own
