@@ -65,8 +65,8 @@ it (tests/lto_consumer/Check.cmake), in every build tree made with GCC.
 The mutants that tools/mutants.json should get for it, siblings of
 `sign.inlinable` (their texts occur exactly once in src/CMakeLists.txt).
 The option taken away:
-    find     target_compile_options(shewchuk_kept_out_of_callers INTERFACE -fno-lto)
-    replace  target_compile_options(shewchuk_kept_out_of_callers INTERFACE)
+    find     shewchuk_target_option_group(shewchuk_kept_out_of_callers INTERFACE -fno-lto)
+    replace  shewchuk_target_option_group(shewchuk_kept_out_of_callers INTERFACE)
 and the library no longer given it (which this scan and its unit test do not
 see, and library.consumer_lto does):
     find     target_link_libraries(shewchuk_predicates PRIVATE shewchuk_kept_out_of_callers)
@@ -102,18 +102,27 @@ FAMILIES = ("uniform", "near", "threshold", "lattice", "scaled")
 
 # The option of the project's build that keeps the predicates out of their
 # callers, as src/CMakeLists.txt has it, and the compilers it is given to
-# there (CMAKE_CXX_COMPILER_ID STREQUAL "GNU").
+# there (CMAKE_CXX_COMPILER_ID STREQUAL "GNU"). The line is a call of
+# shewchuk_target_option_group() (cmake/StrictFloatingPoint.cmake), which
+# gives a target its options as one group that CMake does not take apart
+# (issue #125); in a tree from before that it is target_compile_options().
 REMEDY_LINE = re.compile(
-    r"target_compile_options\(shewchuk_kept_out_of_callers INTERFACE([^)]*)\)")
+    r"(?:shewchuk_target_option_group|target_compile_options)"
+    r"\(shewchuk_kept_out_of_callers INTERFACE([^)]*)\)")
 REMEDY_COMPILERS = ("gcc",)
 
-# The project's floating-point options (cmake/StrictFloatingPoint.cmake), and
-# the options of a Release build.
+# The project's floating-point options (shewchuk_strict_fp_option_list() of
+# cmake/StrictFloatingPoint.cmake, whose lines the unit test compares these
+# with), and the options of a Release build. They are those of the tree
+# this file is in: a clang gets the first two also where the scan is given
+# a tree from before issue #125, which did not have them.
 GNU_STRICT = ["-fno-fast-math", "-ffp-contract=off"]
+CLANG_STRICT = ["-Xclang", "-ffp-contract=off"] + GNU_STRICT
 GNU_RELEASE = ["-O3", "-DNDEBUG", "-std=c++20"]
 MSVC_STRICT = ["/fp:precise"]
 MSVC_RELEASE = ["/O2", "/Ob2", "/DNDEBUG", "/std:c++20", "/EHsc", "/nologo"]
-CLANG_CL_STRICT = ["/clang:-fno-fast-math", "/clang:-ffp-contract=off"]
+CLANG_CL_STRICT = ["-Xclang", "-ffp-contract=off",
+                   "/clang:-fno-fast-math", "/clang:-ffp-contract=off"]
 
 FMA = re.compile(r"\b(fmadd|fmsub|fnmadd|fnmsub|fmla|fmls|vfn?m(add|sub)\d+[ps][sd])\b")
 
@@ -296,6 +305,8 @@ class Scan:
             return MSVC_STRICT
         if self.kind.name == "clang-cl":
             return CLANG_CL_STRICT
+        if self.kind.name == "clang":
+            return CLANG_STRICT
         return GNU_STRICT
 
     def release(self):

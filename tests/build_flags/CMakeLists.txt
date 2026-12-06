@@ -38,11 +38,11 @@
 #                                 measurement: the rows never fail it, its
 #                                 control and its two negative controls do.
 
-# The project's options as the library gets them, not restated here.
-get_target_property(strict_options shewchuk_strict_fp INTERFACE_COMPILE_OPTIONS)
-if(NOT strict_options)
-  set(strict_options "")
-endif()
+# The project's options as the library gets them, not restated here: the
+# list that cmake/StrictFloatingPoint.cmake makes the target's group of
+# (library.refuses_unknown_compiler requires that the target has that list
+# and nothing else).
+set(strict_options ${SHEWCHUK_STRICT_FP_OPTIONS})
 string(REPLACE ";" " " strict_text "${strict_options}")
 
 shewchuk_add_test(library.refuses_finite_math
@@ -270,8 +270,13 @@ function(shewchuk_add_scan_row index entry)
     target_include_directories(${target} PRIVATE
       "${PROJECT_SOURCE_DIR}/include" "${PROJECT_SOURCE_DIR}/src")
     # The project's options, and the row's behind them. SHELL: keeps CMake
-    # from dropping an option of the row that the project's list has already.
-    target_compile_options(${target} PRIVATE ${strict_options})
+    # from dropping an option that stands there a second time: one of the
+    # project's that its own list repeats (a clang gets -ffp-contract=off
+    # twice, once for the compiler proper), and one of the row that the
+    # project's list has already.
+    if(strict_text)
+      target_compile_options(${target} PRIVATE "SHELL:${strict_text}")
+    endif()
     if(options_text)
       target_compile_options(${target} PRIVATE "SHELL:${options_text}")
     endif()

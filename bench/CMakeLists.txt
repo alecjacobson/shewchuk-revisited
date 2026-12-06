@@ -6,11 +6,9 @@
 
 # --- Build description compiled into the harness and written to every result
 set(build_info_dir "${CMAKE_CURRENT_BINARY_DIR}/build_info/$<CONFIG>")
-get_target_property(strict_fp_flags shewchuk_strict_fp INTERFACE_COMPILE_OPTIONS)
-if(NOT strict_fp_flags)
-  set(strict_fp_flags "")
-endif()
-string(REPLACE ";" " " strict_fp_flags "${strict_fp_flags}")
+# The project's floating-point options as cmake/StrictFloatingPoint.cmake
+# lists them for the C++ compiler (the target has them as one group).
+string(REPLACE ";" " " strict_fp_flags "${SHEWCHUK_STRICT_FP_OPTIONS}")
 set(c_flags "${CMAKE_C_FLAGS}")
 set(cxx_flags "${CMAKE_CXX_FLAGS}")
 foreach(config Debug Release RelWithDebInfo MinSizeRel)

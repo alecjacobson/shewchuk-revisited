@@ -69,7 +69,7 @@ target_link_libraries(shewchuk_predicates PRIVATE shewchuk_strict_fp shewchuk_sa
 # which without the option are not the library's.
 add_library(shewchuk_kept_out_of_callers INTERFACE)
 if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-  target_compile_options(shewchuk_kept_out_of_callers INTERFACE -fno-lto)
+  shewchuk_target_option_group(shewchuk_kept_out_of_callers INTERFACE -fno-lto)
 endif()
 target_link_libraries(shewchuk_predicates PRIVATE shewchuk_kept_out_of_callers)
 if(MSVC)
