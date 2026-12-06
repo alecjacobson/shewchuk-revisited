@@ -107,7 +107,12 @@ def cycles(kind, compiler):
     path = os.path.join(ROOT, "bench", "results", f"{kind}-{MACHINE}-{compiler}.json")
     with open(path) as file:
         data = json.load(file)
-    return {(b["predicate"], b["workload"]): b["cycles"] for b in data["benchmarks"]}
+    # A baseline file made with the documented command (`bench_suite.py
+    # --overhead`) also holds the harness's own loop, as the implementation
+    # `overhead` on `uniform`. It is no row of the chart, and without this
+    # condition it would stand in the place of the 1996 code on that workload.
+    return {(b["predicate"], b["workload"]): b["cycles"] for b in data["benchmarks"]
+            if b["implementation"] != "overhead"}
 
 
 def number(value):

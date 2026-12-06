@@ -302,6 +302,8 @@ def worst(file):
             if data is None:
                 sys.exit(f"bench/results/{kind}-{MACHINE}-{compiler}.json is missing")
             for row in data["benchmarks"]:
+                if row["implementation"] == "overhead":
+                    continue  # the harness's own loop (bench_suite.py --overhead): no workload
                 if row["implementation"] != implementation or "cycles" not in row:
                     sys.exit(f"{kind}-{MACHINE}-{compiler}.json: a row without cycles, or of "
                              f"another implementation: {row.get('name')}")
