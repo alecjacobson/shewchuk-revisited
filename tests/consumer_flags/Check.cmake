@@ -1,6 +1,7 @@
 # cmake -DWORK_DIR=<scratch directory> -DGENERATOR=<CMake generator>
 #       -DKIND=gnu|msvc|clang-cl -DCOMPILER_ID=<CMake's id of the C++ compiler>
 #       -DSTRICT=<the project's options for it>
+#       [-DSTRICT_GROUP=<the entry that the target shewchuk_strict_fp has them as>]
 #       [-DROOT=<a tree of the project; default: the one this file is in>]
 #       [-DMAKE_PROGRAM=<build tool>] [-DGENERATOR_TOOLSET=...] [-DGENERATOR_PLATFORM=...]
 #       [-DC_COMPILER=...] [-DCXX_COMPILER=...] [-DC_FLAGS=...] [-DCXX_FLAGS=...]
@@ -38,10 +39,17 @@
 #     reach the compiler, or that does nothing for this target at this
 #     optimization level, would pass the first requirement and show
 #     nothing).
-# Two rows are of another kind: a consumer that gives the project's own
-# group of options, character for character, which CMake would drop where
-# the project gives it. Required of them: the configuration stops, with the
-# message of cmake/StrictFloatingPoint.cmake that names the entry.
+# The rows named "group-..." are about the remedy for (A) itself. The
+# project gives its options as one group, which CMake does not take apart;
+# but CMake would drop the group too if the consumer had given the same
+# entry. A consumer that gives the project's options as a group of its own,
+# typed as one types it ("SHELL:-fno-fast-math -ffp-contract=off"), and
+# then their opposite, must get the library's objects as every other row:
+# the project's group is spaced otherwise and is another text. A consumer
+# that gives the very text of the project's group (-DSTRICT_GROUP=..., read
+# from the target) is refused: required of those rows is that the
+# configuration stops, with the message of cmake/StrictFloatingPoint.cmake
+# that names the entry.
 #
 # The routes, which are the ways a consumer has of giving a flag to every
 # target (the fields of a row: name, route, argument, what is required, and
@@ -243,11 +251,16 @@ if(KIND STREQUAL "gnu")
       "xclang-fast-honor-pragmas-in-env@env@-Xclang -ffp-contract=fast-honor-pragmas@same@contraction"
       "xclang-on-in-toolchain-file@toolchain@-Xclang -ffp-contract=on@same@contraction"
       "xclang-fast-in-options@options@-Xclang|-ffp-contract=fast@same@contraction")
+    list(APPEND rows "group-as-typed@options@SHELL:${STRICT},-ffast-math@same@")
+  elseif(DEFINED LTO_SUPPORTED AND NOT LTO_SUPPORTED)
+    list(APPEND rows "group-as-typed@options@SHELL:${STRICT},-ffast-math@same@")
   else()
-    list(APPEND rows "pair-fno-lto@options@-fno-lto,-flto@same@lto")
-    list(APPEND rows "group-fno-lto@options@SHELL:-fno-lto,-flto@refused@")
+    list(APPEND rows
+      "pair-fno-lto@options@-fno-lto,-flto@same@lto"
+      "group-as-typed@options@SHELL:${STRICT}|SHELL:-fno-lto,-ffast-math|-flto@same@lto"
+      "group-fno-lto-copied@options@SHELL: -fno-lto,-flto@refused@")
   endif()
-  list(APPEND rows "group-of-the-project@options@SHELL:${STRICT},-ffp-contract=fast@refused@")
+  set(opposite "-ffast-math")
 elseif(KIND STREQUAL "clang-cl")
   list(APPEND rows
     "pair-ffp-contract@options@/clang:-ffp-contract=off,/clang:-ffp-contract=fast@same@contraction"
@@ -258,11 +271,18 @@ elseif(KIND STREQUAL "clang-cl")
     "xclang-fast-honor-pragmas-in-env@env@-Xclang -ffp-contract=fast-honor-pragmas@same@contraction"
     "xclang-on-in-toolchain-file@toolchain@-Xclang -ffp-contract=on@same@contraction"
     "xclang-fast-in-options@options@-Xclang|-ffp-contract=fast@same@contraction"
-    "group-of-the-project@options@SHELL:${STRICT},/clang:-ffp-contract=fast@refused@")
+    "group-as-typed@options@SHELL:${STRICT},/clang:-ffast-math@same@")
+  set(opposite "/clang:-ffast-math")
 else()
   list(APPEND rows
     "pair-fp-model@options@${STRICT},/fp:fast@same@"
-    "group-of-the-project@options@SHELL:${STRICT},/fp:fast@refused@")
+    "group-as-typed@options@SHELL:${STRICT},/fp:fast@same@")
+  set(opposite "/fp:fast")
+endif()
+# The text of the project's own group, as the target has it (where it has
+# one for both languages): copied by a consumer, it is refused.
+if(STRICT_GROUP)
+  list(APPEND rows "group-copied@options@${STRICT_GROUP},${opposite}@refused@")
 endif()
 
 message(STATUS "the tree whose library is consumed: ${ROOT}")
@@ -509,8 +529,8 @@ message(STATUS "${row_count} consumer projects in ${seconds} s, ${JOBS} at a tim
 if(failures EQUAL 0)
   message(STATUS "a consumer's flags do not reach the library: in ${rows_same} consumer "
     "projects its objects are those of the project without the flag, byte for byte, while "
-    "the consumer's own object changed; ${rows_refused} that give the project's own group "
-    "are refused at configure time")
+    "the consumer's own object changed; ${rows_refused} that copy the text of a group of the "
+    "project's are refused at configure time")
 else()
   message(STATUS "${failures} rows are not as they must be")
 endif()

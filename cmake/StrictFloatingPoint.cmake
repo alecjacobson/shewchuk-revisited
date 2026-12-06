@@ -163,8 +163,8 @@ shewchuk_strict_fp_option_list(SHEWCHUK_STRICT_FP_OPTIONS_C
   "${shewchuk_strict_fp_kind}" "${CMAKE_C_COMPILER_ID}")
 
 # shewchuk_option_group(<out> <option>...): the options as one entry of a
-# target's compile options, "SHELL:<option> <option> ...", or nothing for no
-# option.
+# target's compile options, "SHELL: <option>  <option> ...", or nothing for
+# no option.
 #
 # CMake drops an entry that the options of a target have already and keeps
 # the first. Given one by one, an option of the project that a consumer's
@@ -172,15 +172,23 @@ shewchuk_strict_fp_option_list(SHEWCHUK_STRICT_FP_OPTIONS_C
 # gave behind it has the last word. A group is one entry, and CMake hands
 # on what is in it as it is, repetitions included.
 #
-# One entry can still be dropped: this very text, "SHELL:" included, among
-# the options that the directory inherits from a consuming project. That is
-# refused here, at configure time, where it can be seen: in the options of
-# the directory in which the function is called.
+# A group is dropped too if the target has the same entry already, and the
+# comparison is on the text. So the text is spaced as nobody types it: a
+# space behind the colon and two between the options, which CMake reads as
+# it reads one. An entry of a consumer that says the same in the usual
+# spacing ("SHELL:-fno-fast-math -ffp-contract=off") is another text, and
+# the project's group stays behind it.
+#
+# What can still be dropped is this very text, copied from the target. It
+# is refused here, at configure time, where it can be seen: among the
+# options that the directory in which the function is called inherits from
+# a consuming project. (Not seen: a generator expression that evaluates to
+# it, which CMake evaluates when it generates.)
 function(shewchuk_option_group out)
   set(group "")
   if(ARGN)
-    string(REPLACE ";" " " text "${ARGN}")
-    set(group "SHELL:${text}")
+    string(REPLACE ";" "  " text "${ARGN}")
+    set(group "SHELL: ${text}")
     get_directory_property(inherited COMPILE_OPTIONS)
     if(inherited AND group IN_LIST inherited)
       message(FATAL_ERROR

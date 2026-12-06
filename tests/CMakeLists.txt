@@ -1541,9 +1541,11 @@ endif()
 #                            object of shewchuk_predicates is, byte for
 #                            byte, the one of the consumer project without
 #                            the flag, and that the consumer's own object is
-#                            not; and that a consumer which gives the
-#                            project's own group of options is refused at
-#                            configure time (consumer_flags/Check.cmake).
+#                            not. The same of a consumer that gives the
+#                            project's options as a group of its own; and a
+#                            consumer that copies the very text of the
+#                            project's group is refused at configure time
+#                            (consumer_flags/Check.cmake).
 #                            With the compiler, the generator and the flags
 #                            of this tree, two consumer projects at a time
 set(consumer_flags_has_fma OFF)
@@ -1561,6 +1563,12 @@ if(CMAKE_OSX_ARCHITECTURES)
   list(APPEND consumer_flags_target "-DOSX_ARCHITECTURES=${CMAKE_OSX_ARCHITECTURES}")
 endif()
 string(REPLACE ";" " " consumer_flags_strict "${SHEWCHUK_STRICT_FP_OPTIONS}")
+# The entry that the target has them as, where it is one for both languages
+# (a consumer that copies it is refused).
+get_target_property(consumer_flags_group shewchuk_strict_fp INTERFACE_COMPILE_OPTIONS)
+if(NOT consumer_flags_group OR consumer_flags_group MATCHES "[$;]")
+  set(consumer_flags_group "")
+endif()
 shewchuk_add_test(library.consumer_flags
   "${CMAKE_COMMAND}" "-DROOT=${PROJECT_SOURCE_DIR}"
   "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/consumer_flags"
@@ -1570,7 +1578,8 @@ shewchuk_add_test(library.consumer_flags
   "-DC_COMPILER=${CMAKE_C_COMPILER}" "-DCXX_COMPILER=${CMAKE_CXX_COMPILER}"
   "-DC_FLAGS=${CMAKE_C_FLAGS}" "-DCXX_FLAGS=${CMAKE_CXX_FLAGS}"
   "-DKIND=${SHEWCHUK_FP_COMPILER_KIND}" "-DCOMPILER_ID=${CMAKE_CXX_COMPILER_ID}"
-  "-DSTRICT=${consumer_flags_strict}" "-DTARGET_ARCH=${target_arch}"
+  "-DSTRICT=${consumer_flags_strict}" "-DSTRICT_GROUP=${consumer_flags_group}"
+  "-DTARGET_ARCH=${target_arch}"
   "-DHAS_FMA=${consumer_flags_has_fma}" "-DLTO_SUPPORTED=${lto_supported}"
   ${consumer_flags_target}
   -P "${PROJECT_SOURCE_DIR}/tests/consumer_flags/Check.cmake")

@@ -18,17 +18,20 @@
 # a seventh field.
 #
 # Required of each row that configures, besides the flags: the target
-# shewchuk_strict_fp has them as ONE entry, "SHELL:" and the flags (two
-# entries, one per language, where the languages differ), and nothing else.
-# CMake drops an entry that a target's options have already; given one by
-# one, a flag of the project that a consumer gave earlier was dropped where
-# it was meant to stand last (issue #125). What that does to a build is
-# asked by library.consumer_flags (tests/consumer_flags), which builds one.
+# shewchuk_strict_fp has them as ONE entry, a group (two entries, one per
+# language, where the languages differ), and nothing else. CMake drops an
+# entry that a target's options have already; given one by one, a flag of
+# the project that a consumer gave earlier was dropped where it was meant
+# to stand last (issue #125). And the group is spaced as nobody types it,
+# "SHELL: " and the flags with two spaces between them, so that a
+# consumer's own group of the same flags is another text and does not make
+# CMake drop the project's. What all that does to a build is asked by
+# library.consumer_flags (tests/consumer_flags), which builds one.
 #
 # Then the one entry that can still be dropped, and is refused instead: a
 # parent directory that has given, with add_compile_options(), the very
-# group of the project. And its control: the same flags given one by one
-# are not refused.
+# text of the project's group. And its controls, which are not refused: the
+# same flags in the usual spacing, and given one by one.
 set(clang_flags "-Xclang -ffp-contract=off -fno-fast-math -ffp-contract=off")
 set(rows
   "GNU|GNU||15.2.0|OFF|-fno-fast-math -ffp-contract=off"
@@ -61,12 +64,13 @@ set(rows
 # where <expected> is REFUSED or CONFIGURED, and a comma separates two
 # options given one by one.
 set(parent_rows
-  "GNU||15.2.0|SHELL:-fno-fast-math -ffp-contract=off|REFUSED"
+  "GNU||15.2.0|SHELL: -fno-fast-math  -ffp-contract=off|REFUSED"
+  "GNU||15.2.0|SHELL:-fno-fast-math -ffp-contract=off|CONFIGURED"
   "GNU||15.2.0|-fno-fast-math,-ffp-contract=off|CONFIGURED"
-  "GNU||15.2.0|SHELL:-ffp-contract=off -fno-fast-math|CONFIGURED"
-  "Clang|GNU|21.1.8|SHELL:${clang_flags}|REFUSED"
-  "Clang|GNU|21.1.8|SHELL:-fno-fast-math -ffp-contract=off|CONFIGURED"
-  "MSVC||19.52.37029.0|SHELL:/fp:precise|REFUSED"
+  "Clang|GNU|21.1.8|SHELL: -Xclang  -ffp-contract=off  -fno-fast-math  -ffp-contract=off|REFUSED"
+  "Clang|GNU|21.1.8|SHELL:${clang_flags}|CONFIGURED"
+  "MSVC||19.52.37029.0|SHELL: /fp:precise|REFUSED"
+  "MSVC||19.52.37029.0|SHELL:/fp:precise|CONFIGURED"
   "MSVC||19.52.37029.0|/fp:precise|CONFIGURED")
 
 file(REMOVE_RECURSE "${WORK_DIR}")
@@ -130,14 +134,17 @@ foreach(row IN LISTS rows)
   if(expected_c STREQUAL "")
     set(expected_c "${expected}")
   endif()
-  # What the target must have: one group, or one per language.
+  # What the target must have: one group, or one per language; a space
+  # behind the colon and two between the flags.
+  string(REPLACE " " "  " spaced "${expected}")
+  string(REPLACE " " "  " spaced_c "${expected_c}")
   if(expected STREQUAL "NONE")
     set(expected_entries "[NONE]")
   elseif(expected STREQUAL expected_c)
-    set(expected_entries "[SHELL:${expected}]")
+    set(expected_entries "[SHELL: ${spaced}]")
   else()
     set(expected_entries
-      "[$<$<COMPILE_LANGUAGE:C>:SHELL:${expected_c}>][$<$<COMPILE_LANGUAGE:CXX>:SHELL:${expected}>]")
+      "[$<$<COMPILE_LANGUAGE:C>:SHELL: ${spaced_c}>][$<$<COMPILE_LANGUAGE:CXX>:SHELL: ${spaced}>]")
   endif()
   execute_process(
     COMMAND "${CMAKE_COMMAND}" -S "${WORK_DIR}/source" -B "${WORK_DIR}/build-${index}"
@@ -216,8 +223,9 @@ foreach(row IN LISTS parent_rows)
       "-DPRETEND_VERSION=${version}" "-DPRETEND_PARENT_OPTIONS=${parent_argument}"
     OUTPUT_VARIABLE output ERROR_VARIABLE errors RESULT_VARIABLE result)
   set(text "${output}${errors}")
-  string(REPLACE "," " " shown_options "${parent_options}")
-  set(description "'${id}', and a parent directory with add_compile_options(${shown_options})")
+  string(REPLACE "," "\" \"" shown_options "${parent_options}")
+  set(description
+    "'${id}', and a parent directory with add_compile_options(\"${shown_options}\")")
   # (CMake breaks the lines of a message where it likes, and leaves a line
   # that starts with spaces as it is: the entry stands on such a line.)
   string(FIND "${text}" "character for character" refusal_position)
@@ -231,10 +239,13 @@ foreach(row IN LISTS parent_rows)
     endif()
     set(shown "refused at configure time, with the entry named")
   else()
+    string(FIND "${text}" "entries of the target: [SHELL: " entries_position)
     if(NOT result EQUAL 0)
-      set(verdict "the configuration failed, and these are not the project's group")
+      set(verdict "the configuration failed, and this is not the text of the project's group")
+    elseif(entries_position EQUAL -1)
+      set(verdict "configured, and the target does not have the project's group")
     endif()
-    set(shown "configured (the control: not the project's group)")
+    set(shown "configured (the control: not the text of the project's group)")
   endif()
   if(verdict STREQUAL "")
     message(STATUS "ok: ${description}: ${shown}")
