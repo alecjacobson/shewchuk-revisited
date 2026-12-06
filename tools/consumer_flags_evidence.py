@@ -19,7 +19,12 @@ both.
    shewchuk_predicates_hooked, shewchuk_predicates_expansion_only,
    shewchuk_predicates_portable, and the 1996 file, shewchuk_ref), and every
    object of those targets is compared by its SHA-256. Fails if one differs,
-   or if nothing was built.
+   or if nothing was built. One difference is read further and does not
+   fail it: an object in Microsoft's format (COFF) that differs in its
+   sections of debug information and in no other. clang-cl records its
+   command line there, and a change of the project's options is a change
+   of the command line; the sections of code and of data, with their
+   relocations, are compared one by one.
 
 2. THE TEST OF THE REMEDY FAILS ON THE TREE WITHOUT IT (the negative control
    of library.consumer_flags, tests/consumer_flags/Check.cmake). The head is
@@ -39,6 +44,7 @@ import json
 import os
 import re
 import shutil
+import struct
 import subprocess
 import sys
 
@@ -90,6 +96,59 @@ def object_hashes(build):
     return found
 
 
+def object_bytes(build):
+    """{path below the build directory: the file} of the objects of TARGETS."""
+    found = {}
+    for path in object_hashes(build):
+        with open(os.path.join(build, path), "rb") as handle:
+            found[path] = handle.read()
+    return found
+
+
+def coff_sections(data):
+    """[(name, SHA-256 of the contents, SHA-256 of the relocations)] of an
+    object in Microsoft's format, or None if the file is not one that this
+    reads (another format, or the format for more than 65,279 sections)."""
+    if len(data) < 20:
+        return None
+    machine, count, _, symbols, symbol_count, optional, _ = struct.unpack_from("<HHIIIHH", data, 0)
+    if machine not in (0x8664, 0x014C, 0xAA64) or count == 0xFFFF:
+        return None
+    strings = symbols + 18 * symbol_count
+    sections = []
+    for index in range(count):
+        header = 20 + optional + 40 * index
+        if header + 40 > len(data):
+            return None
+        (name, _, _, size, pointer, relocations, _, relocation_count, _, _) = struct.unpack_from(
+            "<8sIIIIIIHHI", data, header)
+        name = name.rstrip(b"\0").decode("latin-1")
+        if name.startswith("/") and name[1:].isdigit():
+            start = strings + int(name[1:])
+            name = data[start:data.index(b"\0", start)].decode("latin-1")
+        contents = data[pointer:pointer + size] if pointer else b""
+        relocated = data[relocations:relocations + 10 * relocation_count] if relocations else b""
+        sections.append((name, hashlib.sha256(contents).hexdigest(),
+                         hashlib.sha256(relocated).hexdigest()))
+    return sections
+
+
+def only_debug_sections_differ(base, head):
+    """Whether two objects in Microsoft's format have the same sections in
+    the same order and differ in none but those of debug information."""
+    one, other = coff_sections(base), coff_sections(head)
+    if one is None or other is None or len(one) != len(other):
+        return False
+    for (name, contents, relocated), (other_name, other_contents, other_relocated) in zip(
+            one, other):
+        if name != other_name:
+            return False
+        if (contents, relocated) != (other_contents, other_relocated) \
+                and not name.startswith(".debug"):
+            return False
+    return True
+
+
 def library_command(build):
     """The command line of src/predicates.cpp in the shipped library, where
     the generator writes one."""
@@ -120,22 +179,33 @@ def compare_objects(args, lines):
     commands = []
     for build_type in args.build_types.split(","):
         hashes = {}
+        contents = {}
         for name, source in (("base", args.base), ("head", args.head)):
             copy_tree(source, tree)
             configure(tree, build, build_type, args.cmake_arg)
             run(["cmake", "--build", build, "--config", build_type, "-j", "4",
                  "--target"] + TARGETS)
             hashes[name] = object_hashes(build)
+            contents[name] = object_bytes(build)
             command = library_command(build)
             if command:
                 commands.append("%s, %s: `%s`" % (build_type, name,
                                                   command.replace(args.work, "WORK")))
         differing = sorted(path for path in set(hashes["base"]) | set(hashes["head"])
                            if hashes["base"].get(path) != hashes["head"].get(path))
+        debug_only = [path for path in differing
+                      if path in contents["base"] and path in contents["head"]
+                      and only_debug_sections_differ(contents["base"][path],
+                                                     contents["head"][path])]
         verdict = "yes"
         if not hashes["head"]:
             verdict = "**NOTHING WAS BUILT**"
             same = False
+        elif differing and len(debug_only) == len(differing):
+            verdict = ("no: %d of them differ, in their sections of debug information "
+                       "(`.debug$S`, `.debug$T`), which record the command line, and in no "
+                       "other: the sections of code and of data and their relocations are the "
+                       "same" % len(differing))
         elif differing:
             verdict = "**NO**: " + ", ".join("`%s`" % path for path in differing)
             same = False

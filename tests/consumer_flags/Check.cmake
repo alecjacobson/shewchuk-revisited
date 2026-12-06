@@ -78,10 +78,12 @@
 # contraction are not run, and the script says so: they could show nothing.
 # With MSVC and with clang-cl the consumer projects have /Brepro: without it
 # an object carries the time of its compilation, and two are the same file
-# only if they were made in the same second.
+# only if they were made in the same second. An object of MSVC also names
+# the place of its compilation, so with MSVC every consumer project is built
+# in one and the same directory, one after the other.
 #
-# Rows are built JOBS at a time (two unless told otherwise), each in a
-# process of its own: this script again, with -DROW_NAME=...
+# Rows are built JOBS at a time (two unless told otherwise; with MSVC one),
+# each in a process of its own: this script again, with -DROW_NAME=...
 #
 # A tree of the project from before the remedy can be asked the same
 # questions (-DROOT=...): that is the negative control of this test.
@@ -128,6 +130,10 @@ elseif(KIND STREQUAL "clang-cl")
 elseif(KIND STREQUAL "msvc")
   set(base_flags "/Brepro")
   set(level_flags "/Od /DNDEBUG")
+  # An object of MSVC names the place of its compilation: every consumer
+  # project is built in the same directory, one after the other.
+  set(one_build_directory ON)
+  set(JOBS 1)
 else()
   message(STATUS "SKIPPED: no rows for a compiler of kind '${KIND}'")
   return()
@@ -135,9 +141,16 @@ endif()
 string(STRIP "${CXX_FLAGS} ${base_flags}" consumer_cxx_flags)
 
 # --- One row, in a process of its own ---------------------------------------
+# It leaves in its directory: the logs, the command lines if the generator
+# wrote them, and result.cmake with what became of it and the SHA-256 of
+# every object of the library and of the consumer's own.
 if(DEFINED ROW_NAME)
   set(row_dir "${WORK_DIR}/${ROW_NAME}")
   set(build "${row_dir}/build")
+  if(one_build_directory)
+    set(build "${WORK_DIR}/build")
+    file(REMOVE_RECURSE "${build}")
+  endif()
   file(REMOVE_RECURSE "${row_dir}")
   file(MAKE_DIRECTORY "${row_dir}")
   string(TIMESTAMP started "%s" UTC)
@@ -226,10 +239,35 @@ if(DEFINED ROW_NAME)
       set(status build-failed)
     endif()
   endif()
+  set(library_hashes "")
+  set(own_hashes "")
+  if(status STREQUAL "built")
+    if(EXISTS "${build}/objects-Release.cmake")
+      include("${build}/objects-Release.cmake")
+    endif()
+    if(NOT library_objects OR NOT own_objects)
+      set(status no-objects-named)
+    endif()
+    foreach(kind library own)
+      foreach(object IN LISTS ${kind}_objects)
+        if(EXISTS "${object}")
+          file(SHA256 "${object}" hash)
+          get_filename_component(file_name "${object}" NAME)
+          list(APPEND ${kind}_hashes "${file_name}=${hash}")
+        else()
+          set(status object-missing)
+        endif()
+      endforeach()
+    endforeach()
+  endif()
+  if(EXISTS "${build}/compile_commands.json")
+    file(COPY "${build}/compile_commands.json" DESTINATION "${row_dir}")
+  endif()
   string(TIMESTAMP ended "%s" UTC)
   math(EXPR seconds "${ended} - ${started}")
   file(WRITE "${row_dir}/result.cmake"
-    "set(row_status ${status})\nset(row_seconds ${seconds})\n")
+    "set(row_status ${status})\nset(row_seconds ${seconds})\n"
+    "set(row_library \"${library_hashes}\")\nset(row_own \"${own_hashes}\")\n")
   return()
 endif()
 
@@ -354,38 +392,10 @@ string(TIMESTAMP ended "%s" UTC)
 math(EXPR seconds "${ended} - ${started}")
 
 # --- Read them -------------------------------------------------------------------
-# row_objects(<prefix> <name>): the SHA-256 of every object of the library
-# (<prefix>_library, a list of "<file name>=<hash>") and of the consumer's
-# own (<prefix>_own).
-function(row_objects prefix name)
-  set(build "${WORK_DIR}/${name}/build")
-  if(NOT EXISTS "${build}/objects-Release.cmake")
-    message(FATAL_ERROR "${name}: the consumer project did not say which objects its targets "
-      "are made of")
-  endif()
-  include("${build}/objects-Release.cmake")
-  if(NOT library_objects OR NOT own_objects)
-    message(FATAL_ERROR "${name}: the consumer project names no object of the library, or none "
-      "of its own")
-  endif()
-  foreach(kind library own)
-    set(hashes "")
-    foreach(object IN LISTS ${kind}_objects)
-      if(NOT EXISTS "${object}")
-        message(FATAL_ERROR "${name}: an object was not built: ${object}")
-      endif()
-      file(SHA256 "${object}" hash)
-      get_filename_component(file_name "${object}" NAME)
-      list(APPEND hashes "${file_name}=${hash}")
-    endforeach()
-    set(${prefix}_${kind} "${hashes}" PARENT_SCOPE)
-  endforeach()
-endfunction()
-
 # The command line of the library's sources in a row, for the reader (a
 # generator that writes none is not asked for it).
 function(row_commands name)
-  set(file "${WORK_DIR}/${name}/build/compile_commands.json")
+  set(file "${WORK_DIR}/${name}/compile_commands.json")
   if(NOT EXISTS "${file}")
     return()
   endif()
@@ -417,7 +427,8 @@ if(NOT row_status STREQUAL "built")
   message(FATAL_ERROR "the consumer project without a flag was not built (${row_status}):\n"
     "${text}${row_log_text}")
 endif()
-row_objects(reference reference)
+set(reference_library "${row_library}")
+set(reference_own "${row_own}")
 message(STATUS "reference: built in ${row_seconds} s")
 row_commands(reference)
 foreach(entry IN LISTS reference_library reference_own)
@@ -486,8 +497,9 @@ foreach(row IN LISTS run_rows)
     else()
       set(wrong "the consumer project was not built:\n${row_log_text}")
     endif()
+  elseif(NOT row_status STREQUAL "built")
+    set(wrong "the consumer project was built, and its objects were not found (${row_status})")
   else()
-    row_objects(row ${name})
     message(STATUS "${name}: built in ${row_seconds} s: ${shown}")
     row_commands(${name})
     if(row_own STREQUAL reference_own)
