@@ -68,8 +68,9 @@
 # flags have none (nothing that is built here is run). Where the target has
 # none at all (WebAssembly, 32-bit Arm without VFPv4), the rows that ask for
 # contraction are not run, and the script says so: they could show nothing.
-# With MSVC the consumer projects have /Brepro, without which no two objects
-# are the same file.
+# With MSVC and with clang-cl the consumer projects have /Brepro: without it
+# an object carries the time of its compilation, and two are the same file
+# only if they were made in the same second.
 #
 # Rows are built JOBS at a time (two unless told otherwise), each in a
 # process of its own: this script again, with -DROW_NAME=...
@@ -113,7 +114,7 @@ if(KIND STREQUAL "gnu")
     set(level_flags "-O2 -DNDEBUG")
   endif()
 elseif(KIND STREQUAL "clang-cl")
-  set(base_flags "/clang:-ffp-contract=off /arch:AVX2")
+  set(base_flags "/clang:-ffp-contract=off /arch:AVX2 /Brepro")
   set(contraction_shows ON)
   set(level_flags "/clang:-O1 /DNDEBUG")
 elseif(KIND STREQUAL "msvc")

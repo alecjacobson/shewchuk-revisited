@@ -106,8 +106,8 @@ jobs:
             cc1.md
           if-no-files-found: warn
 
-  # MSVC and clang-cl, with the generator of the legs (Visual Studio). MSVC
-  # writes the time of the compilation into an object unless it is told
+  # MSVC and clang-cl, with the generator of the legs (Visual Studio). Both
+  # write the time of the compilation into an object unless they are told
   # /Brepro: both trees are built with it.
   windows:
     name: consumer flags, ${{ matrix.target.name }}
@@ -119,7 +119,7 @@ jobs:
         target:
           - {name: "msvc /fp:precise /arch:AVX2", id: msvc-avx2, flags: "/fp:precise /arch:AVX2 /Brepro", toolset: ""}
           - {name: "msvc /fp:strict", id: msvc-fp-strict, flags: "/fp:strict /Brepro", toolset: ""}
-          - {name: "clang-cl /arch:AVX2", id: clang-cl, flags: "/arch:AVX2", toolset: "-T ClangCL"}
+          - {name: "clang-cl /arch:AVX2", id: clang-cl, flags: "/arch:AVX2 /Brepro", toolset: "-T ClangCL"}
     env:
       CFLAGS: ${{ matrix.target.flags }}
       CXXFLAGS: ${{ matrix.target.flags }}
