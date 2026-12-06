@@ -2540,7 +2540,7 @@ The target has no exception flags.
   (`-DCMAKE_CROSSCOMPILING_EMULATOR`), writes it into the first line of
   the one program that a test starts by name, and, behind the tests, fails
   unless `ctest`'s log says that every test program was started with it
-  (86 of the 120 tests are such programs; the others are scripts).
+  (86 of the leg's tests are such programs; the others are scripts).
   (Until that step was there, the leg printed the version of the image's
   Node.js and ran the probe with it, and `ctest` ran every test with the
   other.) What WebAssembly adds is its
