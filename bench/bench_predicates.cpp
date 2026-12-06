@@ -576,9 +576,14 @@ bool measure_stream(const Settings& settings, const CounterInfo& counters,
     for (long g = 0; g < group; g++) {
       const double* const cases = buffer + static_cast<std::size_t>(g) * spacing;
       // Where the inputs of this batch start, as the timed loop gets them
-      // (placement.h). In front of the warm-up slice: nothing stands between
-      // the slice and the timed chunk.
-      if (g == 0) note_inputs(cases);
+      // (placement.h), and with them the table of a latency loop and the
+      // lists of a branching loop. In front of the warm-up slice: nothing
+      // stands between the slice and the timed chunk.
+      if (g == 0) {
+        note_inputs(cases);
+        if (latency) note_table(table(0, 0));
+        if (settings.use == Use::Branch) note_lists(buffers.sides.data());
+      }
       run(cases + needed, table(g, chunk_calls), g == 0 ? batch_warm_calls : slice_calls, &untimed,
           &untimed_checksum);
       Chunk chunk;
@@ -938,26 +943,32 @@ void write_json(std::FILE* out, const Settings& settings, const CounterInfo& cou
   // "input_placed" is what the loops were handed, not what was asked for:
   // false if the inputs of a timed loop started somewhere else than at the
   // offset, null if no timed loop got inputs (whole triangulations have
-  // none); "input_at" is where they started the last time.
+  // none); "input_at" is where they started the last time. "table_placed"
+  // and "table_at" say the same of the table of places that the latency
+  // loops were handed, "lists_placed" and "lists_at" of the two lists of the
+  // branching loops: null where no such loop ran.
+  const auto placed = [](long placements, long misses) {
+    return placements == 0 ? "null" : misses == 0 ? "true" : "false";
+  };
+  const auto at = [](long placements, std::size_t where) {
+    return placements == 0 ? std::string("null") : std::to_string(where);
+  };
   std::fprintf(out,
                "    \"placement\": {\"period\": %zu, \"timed_loops\": \"%s\", \"stack_offset\": %zu, "
-               "\"stack_placed\": %s, \"input_offset\": %zu, \"input_placed\": %s, \"input_at\": ",
+               "\"stack_placed\": %s, \"input_offset\": %zu, \"input_placed\": %s, \"input_at\": %s, "
+               "\"table_placed\": %s, \"table_at\": %s, \"lists_placed\": %s, \"lists_at\": %s},\n",
                PLACEMENT_PERIOD,
                SHEWCHUK_BENCH_LOOPS_PLACED ? "each at a fixed place in a block of 256 bytes"
                                            : "where the compiler put them",
                g_placement.stack_offset,
-               g_placement.stack_placements == 0 ? "null"
-               : g_placement.stack_misses == 0  ? "true"
-                                                : "false",
+               placed(g_placement.stack_placements, g_placement.stack_misses),
                g_placement.input_offset,
-               g_placement.input_placements == 0 ? "null"
-               : g_placement.input_misses == 0  ? "true"
-                                                : "false");
-  if (g_placement.input_placements == 0) {
-    std::fprintf(out, "null},\n");
-  } else {
-    std::fprintf(out, "%zu},\n", g_placement.input_at);
-  }
+               placed(g_placement.input_placements, g_placement.input_misses),
+               at(g_placement.input_placements, g_placement.input_at).c_str(),
+               placed(g_placement.table_placements, g_placement.table_misses),
+               at(g_placement.table_placements, g_placement.table_at).c_str(),
+               placed(g_placement.lists_placements, g_placement.lists_misses),
+               at(g_placement.lists_placements, g_placement.lists_at).c_str());
   std::fprintf(out, "    \"counters\": \"%s\",\n", counters.backend.c_str());
   std::fprintf(out, "    \"counters_fallback_reason\": \"%s\",\n",
                json_escape(counters.fallback_reason).c_str());

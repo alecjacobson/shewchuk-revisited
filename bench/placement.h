@@ -70,6 +70,14 @@ struct Placement {
   // the last time, modulo PLACEMENT_PERIOD.
   long input_placements = 0, input_misses = 0;
   std::size_t input_at = 0;
+  // Written by note_table() and note_lists(): the same for the two smaller
+  // blocks that the loops of other modes read and write, the table of places
+  // of a latency loop and the two lists of a branching loop. Both lie on a
+  // multiple of PLACEMENT_PERIOD: a miss is a place that is none.
+  long table_placements = 0, table_misses = 0;
+  std::size_t table_at = 0;
+  long lists_placements = 0, lists_misses = 0;
+  std::size_t lists_at = 0;
 };
 inline Placement g_placement;
 
@@ -85,6 +93,20 @@ inline void note_inputs(const void* first) {
   if (g_placement.input_at != g_placement.input_offset) g_placement.input_misses++;
 }
 
+// The same for the table of places of latency mode (`first` is the place of
+// the first case of a batch, as the latency loop gets it) and for the two
+// lists of the branching loops (`first` is what such a loop gets).
+inline void note_table(const void* first) {
+  g_placement.table_at = reinterpret_cast<std::uintptr_t>(first) % PLACEMENT_PERIOD;
+  g_placement.table_placements++;
+  if (g_placement.table_at != 0) g_placement.table_misses++;
+}
+inline void note_lists(const void* first) {
+  g_placement.lists_at = reinterpret_cast<std::uintptr_t>(first) % PLACEMENT_PERIOD;
+  g_placement.lists_placements++;
+  if (g_placement.lists_at != 0) g_placement.lists_misses++;
+}
+
 // --- 1. The timed loops -----------------------------------------------------
 
 // In front of the definition of a function that holds one timed loop.
@@ -95,11 +117,21 @@ inline void note_inputs(const void* first) {
 #endif
 
 // Right in front of a timed loop, which is written as do { } while: the
-// loop's first instruction lies SLOT instructions behind a multiple of
-// LOOP_ALIGNMENT bytes. The arguments are the variables the loop reads and
-// writes ("+r"(variable), ...): they pass through the statement, so the
-// compiler has all of them in registers in front of it and computes none of
-// them behind it, between the boundary and the loop.
+// statement ends SLOT instructions behind a multiple of LOOP_ALIGNMENT
+// bytes, and the loop follows. The arguments are the variables the loop
+// reads and writes ("+r"(variable), ...): they pass through the statement,
+// so the compiler has all of them in registers in front of it and computes
+// none of them behind it, between the boundary and the loop.
+//
+// Where the loop's first instruction then lies is the same in every link,
+// and it is SLOT instructions behind the boundary only where the compiler
+// puts nothing in between. The clangs put a constant or a branch to the
+// block that runs first in front of the longer loops (SLOT 6: the loop at +6
+// or +7). GCC 16 aligns the head of a loop to 32 bytes by itself where that
+// takes at most 15 bytes of padding (".p2align 5,,15", read in its assembly
+// of the summing loop): with SLOT 0 and 4 the loop starts at +0 and +4, with
+// SLOT 5 and 6 at +8, and its longer loops, with SLOT 6, at +7 or +8. The
+// check reads where the loop lies in the built harness, not SLOT.
 //
 // What it emits: a branch to the boundary (over the padding, which is
 // therefore never executed), then SLOT instructions that do nothing. The
@@ -131,25 +163,34 @@ inline void note_inputs(const void* first) {
 // In the summing loop of the standard suite, behind the call and in front of
 // the statement that advances the pointer to the inputs: the pointer passes
 // through this statement, so the compiler cannot advance it in front of the
-// call. No instruction is emitted.
+// call. With clang for arm64 the statement is one instruction that does
+// nothing; with GCC it emits none.
 //
 // What it is for is the number of instructions between the return of the
-// call and the branch that closes the loop. GCC 16 advances the pointer in
-// front of the call if nothing stops it (the pointer lives in a register
-// that the callee saves, so the addition can stand on either side), and its
-// loop then has seven instructions behind the call. With seven, rows of
-// orient2d whose calls reach the slow stages (stage_C, degenerate_lattice,
-// mix_grid) read one of two values, about 1% apart, differently from process
-// to process; with eight or nine they read one, and the rows of the first
-// test a tenth of a cycle more (4.21 for 4.11). Measured on the Apple M4
-// with six loops around GCC's library: it is the number that decides, not
-// where the pointer is advanced (docs/benchmarking.md, "The harness's own
-// placement"). With the statement GCC's loop has eight. The two clangs
-// advance the pointer behind the call by themselves and emit the same
-// instructions with and without the statement: their loop has seven, and
-// their rows have the two values (issue #132).
-// tools/check_loop_placement.py counts the instructions in the built harness.
-#if defined(__GNUC__) || defined(__clang__)
+// call and the branch that closes the loop: eight, with each of the three
+// compilers of docs/benchmarking.md. With seven, rows of orient2d whose
+// calls reach the slow stages read one of several values, differently from
+// process to process (GCC 16: stage_C 27.5 or 27.8 cycles, and mix_grid and
+// degenerate_lattice; LLVM 22: stage_C 26.1 to 26.3 in a third of the
+// processes, where the loop of the harness before never read below 26.3);
+// with eight or nine they read one, and the rows of the first test a tenth
+// of a cycle more (4.21 for 4.11). Measured on the Apple M4, with six loops
+// around GCC's library and with the clangs' loop with and without the
+// instruction: it is the number that decides, not where the pointer is
+// advanced (docs/benchmarking.md, "The harness's own placement").
+//
+// GCC 16 advances the pointer in front of the call if nothing stops it (the
+// pointer lives in a register that the callee saves, so the addition can
+// stand on either side), and its loop then has seven instructions behind the
+// call: with the statement it has eight. The two clangs advance the pointer
+// behind the call by themselves and have seven with an empty statement: the
+// instruction that does nothing is their eighth. tools/check_loop_placement.py
+// counts the instructions in the built harness, for every compiler. For
+// other targets the loop is what the compiler writes: nothing was measured
+// there.
+#if defined(__clang__) && defined(__aarch64__)
+#define SHEWCHUK_BENCH_BEHIND_THE_CALL(pointer) __asm__ volatile("nop" : "+r"(pointer))
+#elif defined(__GNUC__) || defined(__clang__)
 #define SHEWCHUK_BENCH_BEHIND_THE_CALL(pointer) __asm__ volatile("" : "+r"(pointer))
 #else
 #define SHEWCHUK_BENCH_BEHIND_THE_CALL(pointer) (void)0

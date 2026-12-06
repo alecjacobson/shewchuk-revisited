@@ -543,9 +543,10 @@ endif()
 #                                    on other systems for arm64 the place of
 #                                    the closing branches is listed, not
 #                                    judged (--structure-only): nothing was
-#                                    measured on their processors. With GCC
-#                                    also the number of instructions behind
-#                                    the call of the standard suite's loop.
+#                                    measured on their processors. Among
+#                                    the points: the number of instructions
+#                                    behind the call of the standard suite's
+#                                    loop.
 #   negative_control.loop_placement  the same loops built without their place
 #                                    (SHEWCHUK_BENCH_UNPLACED_LOOPS), in a
 #                                    program that runs the contract test of
@@ -600,14 +601,12 @@ else()
   if(NOT APPLE)
     set(loop_placement_scope --structure-only)
   endif()
-  # Point 6 of the check, for the compiler it was measured with: GCC's
-  # summing loop of the standard suite has eight instructions behind its call
-  # (SHEWCHUK_BENCH_BEHIND_THE_CALL of placement.h), not the seven with which
-  # rows of the slow stages read two values per process. The clangs' loop has
-  # seven and is not judged.
-  if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-    list(APPEND loop_placement_scope --behind-the-call=8)
-  endif()
+  # Point 6 of the check: the summing loop of the standard suite has eight
+  # instructions behind its call (SHEWCHUK_BENCH_BEHIND_THE_CALL of
+  # placement.h), not the seven with which rows of the slow stages read
+  # several values per process. Measured with GCC 16 and with the two clangs:
+  # asked of every compiler.
+  list(APPEND loop_placement_scope --behind-the-call=8)
   add_test(NAME bench.loop_placement COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/check_loop_placement.py" "--nm=${CMAKE_NM}"
     "--objdump=${CMAKE_OBJDUMP}" ${loop_placement_scope} "$<TARGET_FILE:bench_predicates>")

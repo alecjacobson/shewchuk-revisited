@@ -221,6 +221,44 @@ def side_context(contexts):
     return (unplaced[0] if unplaced else contexts[0]), len(unplaced)
 
 
+# What a timed loop reads and writes besides its stack, as a harness names it
+# under "placement" in the context of a result (bench/placement.h).
+PLACED_BLOCKS = (("input_placed", "input_at", "The inputs of the timed loops"),
+                 ("table_placed", "table_at", "The tables of places of the latency loops"),
+                 ("lists_placed", "lists_at", "The lists of the branching loops"))
+
+
+def misplaced_blocks(contexts):
+    """[(what, in how many processes it did not lie where the harness asked for it, where it
+    lay in the first of them)] for the processes of one side.
+
+    A harness says where it handed its loops their inputs: "input_placed" is
+    true if they started at the offset, false if they did not, and null if
+    no timed loop got any (a whole triangulation); the table of a latency
+    loop and the lists of a branching loop the same way. Only false counts:
+    a harness of a revision before says nothing, and nothing is known of it.
+    """
+    found = []
+    for placed, at, what in PLACED_BLOCKS:
+        missed = [context["placement"] for context in contexts
+                  if (context.get("placement") or {}).get(placed) is False]
+        if missed:
+            found.append((what, len(missed), missed[0].get(at)))
+    return found
+
+
+def misplaced_notes(side, contexts):
+    """What the tool says under its verdict about a side whose loops were handed something
+    that did not lie where the harness meant to put it."""
+    return [f"Note: {what} of {side} did not lie where the harness asked for them, in {missed} of "
+            f"its {len(contexts)} processes (in the first of those {at} bytes behind a multiple "
+            "of the period, by the address the loops were handed: \"placement\" in the context "
+            "of a result). Rows depend on where these lie by up to about 1% "
+            "(docs/benchmarking.md, \"The harness's own placement\"): a difference between A "
+            "and B may be that."
+            for what, missed, at in misplaced_blocks(contexts)]
+
+
 def placement_notes(context_a, context_b, path_lengths, unplaced_processes=None):
     """What the tool says under its verdict about where the two sides had their stack and
     their inputs: nothing if both placed them, and at the same offsets.
@@ -408,7 +446,11 @@ def main():
     placed = {side: side_context([results[side]["context"] for results in rounds])
               for side in "AB"}
     unplaced_processes = {side: (missed, len(rounds)) for side, (_, missed) in placed.items()}
-    for note in placement_notes(placed["A"][0], placed["B"][0], path_lengths, unplaced_processes):
+    notes = placement_notes(placed["A"][0], placed["B"][0], path_lengths, unplaced_processes)
+    contexts = {side: [results[side]["context"] for results in rounds] for side in "AB"}
+    for side in "AB":
+        notes += misplaced_notes(side, contexts[side])
+    for note in notes:
         print("\n" + note)
 
     if options.json:
@@ -420,6 +462,9 @@ def main():
                        "placement": [placed["A"][0].get("placement"),
                                      placed["B"][0].get("placement")],
                        "processes_without_placed_stack": [placed["A"][1], placed["B"][1]],
+                       "misplaced": [[{"what": what, "processes": missed, "at": at}
+                                      for what, missed, at in misplaced_blocks(contexts[side])]
+                                     for side in "AB"],
                        "verdict": overall, "rows": rows,
                        "rule": {"faster_ratio": FASTER_RATIO, "faster_upper": FASTER_UPPER,
                                 "regression_upper": REGRESSION_UPPER, "confidence": CONFIDENCE},

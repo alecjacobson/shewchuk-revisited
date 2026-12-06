@@ -57,9 +57,9 @@ inline long long sign_of(double x) { return (x > 0.0) - (x < 0.0); }
 //
 // The summing loop advances its pointer behind the call
 // (SHEWCHUK_BENCH_BEHIND_THE_CALL, placement.h, which says what that is for:
-// with GCC 16 the loop then has eight instructions behind its call and reads
-// one value per process on every row, where it has seven and reads two on
-// some with the pointer advanced in front of the call).
+// the loop then has eight instructions behind its call with GCC 16 and with
+// the two clangs, where with seven some rows read one of several values,
+// differently from process to process).
 //
 // The latency loop reads the place of a case from a table (see kernel.h);
 // that load is independent of the results and may run ahead, the loads of the

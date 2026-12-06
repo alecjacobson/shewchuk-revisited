@@ -38,13 +38,14 @@ value_branch_ of the four predicates: 20 functions):
      instruction in front of a 4 KiB boundary in one link of 16;
   6. with --behind-the-call N, the summing loop of the standard suite
      (throughput_) has at least N instructions behind its call, the branch
-     that closes it included. With GCC 16 on the M4 a loop with seven read
-     two values per process on rows of orient2d that reach the slow stages
-     (stage_C 27.5 or 27.8 cycles), and a loop with eight or nine one; the
-     source keeps GCC's loop at eight (SHEWCHUK_BENCH_BEHIND_THE_CALL of
-     bench/placement.h), and the build gives N = 8 for GCC. The number is
-     listed for every such loop. It is not judged for the clangs, whose loop
-     has seven and whose rows have the two values.
+     that closes it included. On the M4 a loop with seven read several
+     values per process on rows of orient2d that reach the slow stages (GCC
+     16: stage_C 27.5 or 27.8 cycles; LLVM 22: a value that the loop of the
+     harness before never read), and a loop with eight or nine one; the
+     source keeps the loop at eight with GCC and with clang
+     (SHEWCHUK_BENCH_BEHIND_THE_CALL of bench/placement.h), and the build
+     gives N = 8 for every compiler. The number is listed for every such
+     loop.
 
 Points 4 and 5 are what was measured on the M4 for the loop around the first
 test of orient2d; for the other loops they are a precaution (the summing
@@ -248,9 +249,9 @@ def check_function(name, instructions, out, structure_only=False, behind_the_cal
         behind = f", {count} behind the call"
         if behind_the_call is not None and count < behind_the_call:
             problem = (f"the loop has {count} instructions behind its call, fewer than "
-                       f"{behind_the_call}: with seven, rows of the slow stages read two values "
-                       "per process (SHEWCHUK_BENCH_BEHIND_THE_CALL of bench/placement.h keeps "
-                       "the pointer's addition behind the call)")
+                       f"{behind_the_call}: with seven, rows of the slow stages read several "
+                       "values per process (SHEWCHUK_BENCH_BEHIND_THE_CALL of bench/placement.h "
+                       "keeps the loop at eight)")
             if structure_only:
                 notes.append(problem + ". NOT JUDGED (--structure-only)")
             else:

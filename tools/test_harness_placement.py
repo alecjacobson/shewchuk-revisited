@@ -35,7 +35,8 @@ TOOLS = os.path.dirname(os.path.abspath(__file__))
 # result of two rows: one whose cycles per call depend on the stack offset,
 # one that does not. With PLACED it says where it put its stack; with
 # UNPLACED_FROM it says that it did not place it from that process on,
-# counted over everything the log has.
+# counted over everything the log has, and with MISPLACED_FROM that its inputs
+# lay 8 bytes behind where they were asked for from that process on.
 FAKE_BENCH = '''#!{python}
 import json, os, sys
 arguments = sys.argv[1:]
@@ -54,8 +55,13 @@ if {placed!r}:
     stack_placed = {stack_placed!r}
     if {unplaced_from!r} is not None and started >= {unplaced_from!r}:
         stack_placed = False
+    misplaced = {misplaced_from!r} is not None and started >= {misplaced_from!r}
     context["placement"] = {{"period": 16384, "timed_loops": "placed", "stack_offset": stack,
-                            "stack_placed": stack_placed, "input_offset": inputs}}
+                            "stack_placed": stack_placed, "input_offset": inputs,
+                            "input_placed": not misplaced,
+                            "input_at": inputs + (8 if misplaced else 0),
+                            "table_placed": None, "table_at": None,
+                            "lists_placed": None, "lists_at": None}}
 chunks = 8
 def row(workload, cycles):
     return {{"predicate": "insphere", "workload": workload, "calls": chunks * 100, "chunks": chunks,
@@ -77,11 +83,13 @@ class WithFakeBench(unittest.TestCase):
         self.addCleanup(self.directory.cleanup)
         self.log = os.path.join(self.directory.name, "started.log")
 
-    def fake(self, name="bench_predicates", placed=True, stack_placed=True, unplaced_from=None):
+    def fake(self, name="bench_predicates", placed=True, stack_placed=True, unplaced_from=None,
+             misplaced_from=None):
         path = os.path.join(self.directory.name, name)
         with open(path, "w") as file:
             file.write(FAKE_BENCH.format(python=sys.executable, log=self.log, placed=placed,
-                                         stack_placed=stack_placed, unplaced_from=unplaced_from))
+                                         stack_placed=stack_placed, unplaced_from=unplaced_from,
+                                         misplaced_from=misplaced_from))
         os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
         return path
 
@@ -242,6 +250,33 @@ class Notes(WithFakeBench):
         self.assertIn("the stack of their timed calls at different offsets (0 and 48 bytes", notes[0])
         self.assertIn("their inputs at different offsets (0 and 8 bytes", notes[1])
 
+    def test_inputs_that_did_not_lie_where_they_were_asked_for_are_named(self):
+        # What a harness says whose loops were handed inputs somewhere else than at the
+        # offset: "input_placed": false, and where they lay.
+        def said(**values):
+            return {"placement": dict(self.PLACED["placement"], **values)}
+        good = said(input_placed=True, input_at=0, table_placed=None, lists_placed=None)
+        missed = said(input_placed=False, input_at=8, table_placed=None, lists_placed=None)
+        self.assertEqual(compare_revs.misplaced_blocks([good, good]), [])
+        self.assertEqual(compare_revs.misplaced_notes("A", [good, good]), [])
+        self.assertEqual(compare_revs.misplaced_blocks([good, missed, missed]),
+                         [("The inputs of the timed loops", 2, 8)])
+        notes = compare_revs.misplaced_notes("B", [good, missed, missed])
+        self.assertEqual(len(notes), 1)
+        self.assertIn("Note: The inputs of the timed loops of B did not lie where the harness "
+                      "asked for them, in 2 of its 3 processes (in the first of those 8 bytes",
+                      notes[0])
+        # The table of a latency loop and the lists of a branching loop the same way.
+        table = said(input_placed=True, table_placed=False, table_at=4, lists_placed=None)
+        lists = said(input_placed=True, table_placed=None, lists_placed=False, lists_at=16)
+        self.assertEqual(compare_revs.misplaced_blocks([table, lists]),
+                         [("The tables of places of the latency loops", 1, 4),
+                          ("The lists of the branching loops", 1, 16)])
+        # null is no statement (no timed loop got inputs: a whole triangulation), and
+        # neither is a harness of a revision before, which says nothing.
+        none = said(input_placed=None, input_at=None)
+        self.assertEqual(compare_revs.misplaced_blocks([none, self.PLACED, {}]), [])
+
     def compare(self, binary_a, binary_b):
         process = subprocess.run(
             [sys.executable, os.path.join(TOOLS, "compare_revs.py"), "--binary-a", binary_a,
@@ -270,6 +305,19 @@ class Notes(WithFakeBench):
         table = self.compare(placed, later)
         self.assertIn("B (in 4 of its 6 processes) does not place the stack of the timed calls",
                       table)
+
+    @unittest.skipIf(os.name == "nt", "the made-up benchmark is a script with a #! line")
+    def test_a_process_whose_inputs_lay_elsewhere_is_noticed(self):
+        # As above: the second program hands its loops inputs 8 bytes off from the 6th
+        # process of all on, which is in 4 of its 6.
+        placed = self.fake("bench_predicates")
+        later = self.fake("bench_predicates.later", misplaced_from=6)
+        table = self.compare(placed, later)
+        self.assertIn("Note: The inputs of the timed loops of B did not lie where the harness "
+                      "asked for them, in 4 of its 6 processes (in the first of those 8 bytes",
+                      table)
+        self.assertNotIn("of A did not lie", table)
+        self.assertGreater(table.index("Note:"), table.index("Verdict:"))
 
 
 class Smoke(unittest.TestCase):
@@ -325,6 +373,29 @@ class Smoke(unittest.TestCase):
             self.assertEqual((placement["input_at"], placement["input_placed"]), (1000, True),
                              arguments)
 
+    def test_the_table_and_the_lists_lie_where_the_result_says(self):
+        # The two smaller blocks that loops of other modes are handed: the table of places
+        # of a latency loop and the two lists of a branching loop. Both on a multiple of
+        # the period, by the address the harness hands to the loop; null where no such
+        # loop ran.
+        placement = self.bench()["placement"]
+        self.assertEqual((placement["table_placed"], placement["table_at"]), (None, None))
+        self.assertEqual((placement["lists_placed"], placement["lists_at"]), (None, None))
+        placement = self.bench("--latency", "--input-offset", "1000")["placement"]
+        self.assertEqual((placement["table_placed"], placement["table_at"]), (True, 0))
+        self.assertEqual((placement["lists_placed"], placement["lists_at"]), (None, None))
+        for implementation in ("library", "library_sign"):
+            out = os.path.join(self.work, "lists.json")
+            process = subprocess.run([self.binary, "--smoke", "--impl", implementation, *self.ROWS,
+                                      "--use", "branch", "--input-offset", "1000", "--out", out],
+                                     stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+            self.assertEqual(process.returncode, 0, process.stdout + process.stderr)
+            with open(out) as file:
+                placement = json.load(file)["context"]["placement"]
+            self.assertEqual((placement["lists_placed"], placement["lists_at"]), (True, 0),
+                             implementation)
+            self.assertEqual((placement["table_placed"], placement["table_at"]), (None, None))
+
     def test_a_whole_triangulation_places_its_stack_too(self):
         # --impl recorded times whole triangulations and no loop: the one stack that is
         # placed is the triangulator's.
@@ -338,9 +409,10 @@ class Smoke(unittest.TestCase):
         self.assertEqual(placement["stack_offset"], 48)
         if not self.sanitizer:
             self.assertIs(placement["stack_placed"], True)
-        # No timed loop got inputs.
-        self.assertIs(placement["input_placed"], None)
-        self.assertIs(placement["input_at"], None)
+        # No timed loop got inputs, a table or lists.
+        for key in ("input_placed", "input_at", "table_placed", "table_at", "lists_placed",
+                    "lists_at"):
+            self.assertIs(placement[key], None, key)
 
     def test_the_other_loops_place_their_stack_too(self):
         for arguments in (["--latency"], ["--use", "branch"]):

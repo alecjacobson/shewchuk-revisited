@@ -66,11 +66,14 @@ def placed(loop, prologue=5, slot=0, boundary_offset=256, in_front=()):
     return program + ["mov\tx0, x22", "ret"]
 
 
-# The summing loop of the first test, as clang writes it: 11 instructions, the call the
-# fourth, the closing branch the last.
+# The summing loop of the first test, as clang writes it by itself: 11 instructions, the
+# call the fourth, the closing branch the last, seven of them behind the call.
 SUMMING = ["add\tx1, x20, #0x10", "add\tx2, x20, #0x20", "mov\tx0, x20", "blr\tx21",
            "fcmp\td0, #0.0", "cset\tw8, mi", "cinc\tx9, x22, gt", "sub\tx22, x9, x8",
            "add\tx20, x20, #0x30", "subs\tx19, x19, #0x1", ("b.ne", 0)]
+# The same loop as the harness has it with clang: the instruction that does nothing
+# (SHEWCHUK_BENCH_BEHIND_THE_CALL) is the eighth behind the call.
+SUMMING_CLANG = SUMMING[:8] + ["nop"] + SUMMING[8:]
 # The same loop as GCC 16 writes it. With the pointer held behind the call
 # (SHEWCHUK_BENCH_BEHIND_THE_CALL): 12 instructions, eight of them behind the call.
 SUMMING_GCC = ["add\tx1, x19, #0x10", "mov\tx0, x19", "add\tx2, x19, #0x20", "blr\tx22",
@@ -253,9 +256,15 @@ class Verdicts(unittest.TestCase):
         self.assertFalse(passed)
         self.assertIn("the loop has 7 instructions behind its call, fewer than 8", text)
         self.assertIn("<-- REFUSED", text)
-        # The clangs' loop has seven: refused if it were asked of them, which it is not.
-        self.assertFalse(verdict(placed(SUMMING), behind_the_call=8)[0])
+        # The clangs' loop has seven by itself and is refused; with the instruction that
+        # does nothing it has eight.
+        passed, text = verdict(placed(SUMMING), behind_the_call=8)
+        self.assertFalse(passed)
+        self.assertIn("its call at +3, back at +10, 7 behind the call", text)
         self.assertTrue(verdict(placed(SUMMING), behind_the_call=7)[0])
+        passed, text = verdict(placed(SUMMING_CLANG), behind_the_call=8)
+        self.assertTrue(passed, text)
+        self.assertIn("its call at +3, back at +11, 8 behind the call", text)
         # Both dialects.
         self.assertFalse(verdict(placed(SUMMING_GCC_AHEAD), behind_the_call=8, dialect="gnu")[0])
         self.assertTrue(verdict(placed(SUMMING_GCC), behind_the_call=8, dialect="gnu")[0])
