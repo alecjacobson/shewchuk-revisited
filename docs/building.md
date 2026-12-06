@@ -81,7 +81,14 @@ After the build, `library.no_fma` disassembles the library's object code and
 fails if it finds a fused multiply-add instruction or a call to `fma()`. The
 instructions it knows: on arm64 the scalar ones (`fmadd`, `fmsub`, `fnmadd`,
 `fnmsub`), the Advanced SIMD ones (`fmla`, `fmls`, on vectors and by element)
-and the SVE ones; on x86-64 those of FMA3 and FMA4, scalar and packed. The
+and the SVE ones; on x86-64 those of FMA3 and FMA4, scalar and packed; on
+32-bit Arm those of VFPv4 (`vfma`, `vfms`, `vfnma`, `vfnms`; `vmla` and its
+relatives round the product first and are multiplications), each also
+where it is executed under a condition, which a disassembler writes behind
+the mnemonic (`vfmane.f64`; in Arm state every instruction can carry one,
+in Thumb state those of an IT block); on s390x
+`madbr`, `msdbr`, their forms with an operand in memory and those of the
+vector facility (`wfmadb`, `vfmadb`, ...). The
 vector forms matter because stages B and C of `orient2d` and the first
 filter of `insphere` are two-lane vector code (compiled with
 `-ffp-contract=fast` by Apple clang 21 for arm64, that filter alone has 12
@@ -95,7 +102,11 @@ which mnemonics, so a log shows that the vector forms of that build were
 understood. Three negative controls show that the check sees what it looks
 for: `negative_control.no_fma` (the contracted 1996 file),
 `negative_control.no_fma_vector` (an object with nothing but vector fused
-multiply-adds) and `negative_control.no_fma_call`. And the value hashes of
+multiply-adds) and `negative_control.no_fma_call`; on 32-bit Arm a fourth,
+`negative_control.no_fma_conditional` (an object in which every
+multiplication, fused or not, is executed under a condition: the
+contracted file is caught by its unconditional ones whether or not those
+forms are read). And the value hashes of
 `differential.library` fail if any returned value differs from the recorded
 one.
 
@@ -117,6 +128,10 @@ images when this was written; they move with the images.
 | comparators linux gcc, linux clang, macos | GCC 15.2, clang 21.1, Apple clang 21 | x86-64 as the image's compiler targets it (GCC: x86-64-v3; clang: baseline), arm64 | Release, with the third-party comparators |
 | macos apple-clang | Apple clang 21 | arm64 (FMA always available) | Release |
 | windows msvc `/fp:precise`, `/fp:strict`, `/fp:precise /arch:AVX2` | MSVC 19.52 (Visual Studio 2026) | x86-64, baseline and with AVX2 and FMA | Release |
+| windows clang-cl `/arch:AVX2` | clang-cl 22.1 (the ClangCL toolset of Visual Studio 2026) | x86-64 with AVX2 and FMA | Release |
+| linux gcc s390x, two legs with half of the tests each | GCC 13.3, the distribution's cross compiler | s390x: 64-bit, **big-endian**, FMA always available. Its programs run under an emulator, `qemu-user` 8.2 | Release, without the benchmark harness |
+| linux gcc armv7 vfpv4, two legs with half of the tests each | GCC 13.3, the distribution's cross compiler | 32-bit Arm with hardware floating point, `-march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=hard` (FMA available, no 128-bit integer). Its programs run under an emulator, `qemu-user` 8.2, also on a runner whose processor could run them | Release, without the benchmark harness |
+| wasm32 emscripten | Emscripten 3.1.69 (clang 19.1) | WebAssembly, 32-bit, with threads. Its programs run under the Node.js of the runner image (24.22; not the distribution's `nodejs` 22.22, which the package of Emscripten brings for Emscripten's own tools) | Release, without the benchmark harness |
 
 One more job, `all legs`, succeeds exactly if every leg did, so that one
 status check can be made a requirement for merging. It stands for the jobs
@@ -134,6 +149,88 @@ available to a leg that is meant to be without it, or the other way round
 (`tools/ci_target.sh`). Only "comparators linux gcc" builds for the image's
 default.
 
+The last four rows are targets that the test suite was not written on.
+[testing.md](testing.md#other-targets) says what each of these legs holds,
+what it skips there and why, and what runs its programs. Four things about
+them belong on this page:
+
+- **What "supported" means for s390x and for 32-bit Arm.** The legs show
+  the code that GCC generates for the target (for s390x: a big-endian
+  one), executed by an emulator that computes every floating-point
+  operation in software. Every test of the quick tier that can run there
+  passes, with the recorded value hashes. No processor of the s390x
+  architecture has run the library. For 32-bit Arm a processor has, and
+  no leg holds it: until the leg was moved to the emulator it ran its
+  programs on the processor of the hosted arm64 runner (a Neoverse N2, in
+  its 32-bit state), and the quick tier passed there, with the same
+  hashes, in the four runs that the finished leg made on such a runner.
+  Not every run gets one: some hosted runners have a processor that
+  executes no 32-bit program, and there the leg could not start one
+  ([testing.md](testing.md#what-runs-the-programs-and-what-that-shows)).
+- **`shewchuk_fp_environment()` cannot answer on s390x, 32-bit Arm and
+  WebAssembly.** The library does not read the control register of the
+  first two (`FPC`, `FPSCR`), and WebAssembly has none, so the function is
+  its fallback code there: it always says `SHEWCHUK_FP_UNKNOWN` and never
+  returns 0, as the header documents for a processor that the library does
+  not know. The predicates are exact on these targets in the default
+  environment, which is what the legs test; a caller there cannot have the
+  library confirm that its thread is in that environment
+  ([exactness.md](exactness.md#the-check-shewchuk_fp_environment)). On
+  32-bit Arm Linux that matters for a program linked with `-ffast-math`,
+  whose start-up code enables flush-to-zero: the function does not report
+  it.
+- **On wasm32 the source does not refuse reassociation.** It is the one
+  supported target with clang on which it does not. Clang shows
+  reassociation by no macro; the guard has a pragma that clang makes an
+  error under it, and for WebAssembly clang ignores that pragma
+  ([What the guards cannot see](#options-behind-the-projects-own)). In the
+  leg (clang 19.1 of Emscripten 3.1.69), `library.refuses_reassociation`
+  finds neither way of seeing it, requires no row and prints 14 as "NOT
+  refused, undetected". Nine of them are rows that every other clang leg
+  requires to be refused: `-fassociative-math -fno-signed-zeros
+  -fno-trapping-math` behind the project's options (also with `-w`, and
+  with the source read as a system header) and without them,
+  `-funsafe-math-optimizations`, `-ffast-math -fno-finite-math-only`,
+  `-ffast-math -fhonor-nans -fhonor-infinities` and `-Xclang
+  -mreassociate` behind them, and the last also in front of them. The
+  other five are reported in every leg: `-fno-signed-zeros`,
+  `-freciprocal-math` and `-fapprox-func`, which clang's error refuses
+  elsewhere, and the two options of contraction, which no compiler shows.
+  `library.refuses_fast_math` prints three more for the source without
+  the project's options (`-funsafe-math-optimizations`, the three options
+  of reassociation, `-freciprocal-math`), which the other clang legs
+  report as refused. What is refused there as everywhere: `-ffast-math`
+  and `-Ofast`, everything that `library.refuses_finite_math` requires,
+  and `-ffp-model=fast`, which that clang stops at an `#error` of the
+  guard. The project's own build is not touched by this: its options come
+  last, and the leg reproduces the recorded value hashes. A build that
+  has such an option behind them (a compiler wrapper, the source copied
+  into another build) reassociates without a word, and reassociation
+  changes signs: `negative_control.fast_math` shows the 1996 file
+  returning 42,584 wrong signs on a quarter of the quick corpus in that
+  leg.
+- **The stack on WebAssembly.** A call of `insphere` that its first filter
+  does not decide needs about 234 KB of stack for the library
+  ([below](#what-the-library-costs-a-program): that is the bound on the
+  other targets of clang; the budget gate measures nothing for
+  WebAssembly), and Emscripten gives a program 64 KB unless it is told
+  otherwise (`-sSTACK_SIZE`, and `-sDEFAULT_PTHREAD_STACK_SIZE` for the
+  stack of a thread it starts). With the default such a call does not
+  return. Measured once, with the Emscripten and the Node.js of the leg,
+  in a step that is not in the tree (run 47491057211): a program that
+  calls `insphere` on five points of the unit sphere ended in
+  "RuntimeError: memory access out of bounds", and with Emscripten's check
+  of the stack pointer (`-sSTACK_OVERFLOW_CHECK=2`) in "stack overflow
+  (Attempt to set SP to 0xfffdd5b0, with stack limits [0x00001830 -
+  0x00011830])", which is 213,632 bytes below the top of the stack; the
+  call before it, which the first filter decides, returned. The same with
+  the library compiled without threads. Three calls (one that the first
+  filter decides, the five points of the sphere, and coordinates from
+  2^-400 to 2^400 with a repeated point) all returned under that check
+  with a stack of 240 KB, and not with 224 KB. That is one program and no
+  bound: a program that calls the library is linked with room to spare.
+  The test programs of the leg have 8 MB, for both settings.
+
 Also run by hand on the development machine, an arm64 Mac, but not in CI:
 GCC 16 and LLVM clang 22.
 
@@ -144,37 +241,52 @@ known. Run the test suite: `differential.library` (the value hashes) and
 `library.no_fma` are the tests that show whether such a build computes what
 the tested ones compute.
 
-- GCC and clang on other architectures and operating systems.
-  `library.no_fma` knows the fused multiply-add instructions of x86-64 and
-  arm64 only and reports itself as skipped elsewhere; the value hashes still
-  apply.
+- GCC and clang on other architectures and operating systems than those of
+  the table: among them clang for 32-bit Arm and for s390x (the legs for
+  these two build with GCC), every 32-bit Arm target without VFPv4 or with
+  another float ABI, RISC-V, PowerPC, and WebAssembly outside Emscripten.
+  `library.no_fma` knows the fused multiply-add instructions of x86-64,
+  arm64, 32-bit Arm and s390x and reports itself as skipped elsewhere; the
+  value hashes still apply. `shewchuk_fp_environment()` never returns 0 on
+  a processor whose control register the library does not read, and
+  `library.api` fails there until somebody has looked at the target
+  (`tests/fp_environment_target.h`).
 - MSVC for other targets than x86-64. (On x86-64 the `/arch:AVX2` leg is the
   one that counts: baseline x86-64 has no fused multiply-add instruction, so
   only there could `library.no_fma` and the hashes see MSVC contract. That
   the check reads fused multiply-adds in `dumpbin`'s disassembly is shown by
   `negative_control.no_fma_vector`, in every MSVC leg.)
-- clang-cl. With the options of the table the whole suite passed once on a
-  hosted Windows runner (the ClangCL toolset of Visual Studio 2026, clang
-  22.1, baseline x86-64), every value hash equal to the recorded one. It is
-  not a CI leg, `library.no_fma` reports itself as skipped there (no
-  `dumpbin` next to its linker), and it has no reassociation control.
-  Without those options clang-cl contracts, also under `/fp:precise`, and
-  says so with `_M_FP_CONTRACT`: the library's `#error` stops such a build.
-  That run was before the guard had clang's `float_control` pragma
-  ([Refused](#refused)). With the pragma, only the lines of the guard were
-  tried for this target, in a file of their own without the rest of the
-  source (the development machine has no Windows headers): clang-cl 22.1,
-  for x86-64 and for arm64 Windows, reads them without a message with the
-  options of the table under `/W4 /WX`, also with `/fp:fast`, `/fp:strict`
-  or `/fp:except` among the user's flags. Behind the options of the table,
-  `/clang:-funsafe-math-optimizations`, the three options of
-  reassociation, `/clang:-fno-signed-zeros`, `/clang:-freciprocal-math`,
-  `/clang:-ffinite-math-only`, `/clang:-fno-honor-nans` and
-  `/clang:-fno-honor-infinities` each stop it at an `#error` before it
-  reaches the pragma, and so does `/clang:-ffp-contract=fast`: for a
-  Windows target clang defines `_M_FP_FAST` under each of the first seven
-  and `_M_FP_CONTRACT` under the last. (`/clang:-ffinite-math-only` stops
-  at the `#error` for `__FINITE_MATH_ONLY__`, which the guard tests first.)
+- clang-cl for anything but x86-64 with `/arch:AVX2`, which is the leg of
+  the table above. For baseline x86-64 the whole suite passed twice on a
+  hosted Windows runner, by hand (the ClangCL toolset of Visual Studio
+  2026, clang 22.1; the second time with the guard as it is now), every
+  value hash equal to the recorded one. For arm64 Windows nothing was
+  built: only the lines of the guard were tried for it, in a file of their
+  own, and clang-cl 22.1 reads them without a message with the options of
+  the table under `/W4 /WX`.
+  In the leg, `library.no_fma` reads the objects with MSVC's `dumpbin`,
+  which the leg has to name: it does not stand next to clang-cl's linker,
+  where the build looks for it, and without the name the test reports
+  itself as skipped. clang-cl has no reassociation control and no
+  contraction control (`negative_control.fast_math` and
+  `negative_control.fp_contract` are not built for it); what it has in
+  their place is that the source does not compile there under either.
+  Without the project's options clang-cl contracts, also under
+  `/fp:precise` and with no option at all, and says so with
+  `_M_FP_CONTRACT`: the library's `#error` stops such a build. Behind the
+  options of the table, `/clang:-funsafe-math-optimizations`, the three
+  options of reassociation, `/clang:-fno-signed-zeros`,
+  `/clang:-freciprocal-math`, `/clang:-ffinite-math-only`,
+  `/clang:-fno-honor-nans` and `/clang:-fno-honor-infinities` each stop it
+  at an `#error` before it reaches the pragma, and so do
+  `/clang:-ffp-contract=fast` and `=on`: for a Windows target clang defines
+  `_M_FP_FAST` under each of the first seven and `_M_FP_CONTRACT` under the
+  last two. (`/clang:-ffinite-math-only` stops at the `#error` for
+  `__FINITE_MATH_ONLY__`, which the guard tests first.) With `/fp:fast`,
+  `/fp:precise`, `/fp:strict` or `/fp:except` among the user's flags, in
+  front of the options of the table, the source compiles.
+  `library.refuses_clang_cl` requires all of this in the leg, of the whole
+  source.
 - Clang with a GCC-style command line for a Windows target with the MSVC
   environment (`clang++` on Windows), which the project takes for a
   compiler of the first row of the table. Nothing was built for it. Its
@@ -322,12 +434,12 @@ with the compiler at hand, without the project's options, and does not fail
 on them; `library.refuses_reassociation` requires the first two behind the
 project's options:
 
-| Flags, without the project's options | GCC 15, 16 | clang for arm64 (Apple 21, LLVM 22) | clang for x86-64 (Apple 21 and LLVM 22, asked for that target on the development machine) |
-|---|---|---|---|
-| `-funsafe-math-optimizations` | refused (`__ASSOCIATIVE_MATH__`) | refused (`__ARM_FP_FAST`, an arm macro) | refused (clang's error) |
-| `-fassociative-math -fno-signed-zeros -fno-trapping-math` | refused (`__ASSOCIATIVE_MATH__`) | refused (clang's error) | refused (clang's error) |
-| `-freciprocal-math` | refused (`__RECIPROCAL_MATH__`) | refused (clang's error) | refused (clang's error) |
-| `-ffp-contract=fast` | **not refused** | **not refused** | **not refused** |
+| Flags, without the project's options | GCC 15, 16 | clang for arm64 (Apple 21, LLVM 22) | clang for x86-64 (Apple 21 and LLVM 22, asked for that target on the development machine) | clang for wasm32 (19.1, of Emscripten 3.1.69, in the leg of the CI) |
+|---|---|---|---|---|
+| `-funsafe-math-optimizations` | refused (`__ASSOCIATIVE_MATH__`) | refused (`__ARM_FP_FAST`, an arm macro) | refused (clang's error) | **not refused** |
+| `-fassociative-math -fno-signed-zeros -fno-trapping-math` | refused (`__ASSOCIATIVE_MATH__`) | refused (clang's error) | refused (clang's error) | **not refused** |
+| `-freciprocal-math` | refused (`__RECIPROCAL_MATH__`) | refused (clang's error) | refused (clang's error) | **not refused** |
+| `-ffp-contract=fast` | **not refused** | **not refused** | **not refused** | **not refused** |
 
 GCC's `-fsingle-precision-constant` is refused, with or without the
 project's options, by the `static_assert`s on the constants in
@@ -435,8 +547,15 @@ no error and no diagnostic that the source could use:
   Apple clang 21 and LLVM clang 22, given the lines of the guard alone with
   `-fsyntax-only`, ignore it for 32-bit Arm, WebAssembly, MIPS, LoongArch
   and SPARC, and have the error for x86, arm64, RISC-V, PowerPC and
-  SystemZ; nothing was built for a target that is not x86 or arm64. Clang
-  older than 18 was not tried.
+  SystemZ. One of the first kind is built and tested: WebAssembly, in the
+  leg `wasm32 emscripten` with clang 19.1, where the whole source compiles
+  under every spelling of reassociation that the other clang legs require
+  to be refused
+  ([Supported](#supported-what-ci-builds-and-tests) has the rows). With
+  clang, nothing was built for the other targets of this list or for
+  RISC-V, PowerPC and SystemZ (the legs for 32-bit Arm and s390x build
+  with GCC, which shows reassociation by a macro). Clang older than 18
+  was not tried.
 - With clang, `-fno-honor-nans` and `-fno-honor-infinities` given alone, in
   three cases: a clang older than 18, which has not the diagnostic; `-w` on
   the command line; and the source read as a system header, that is,
@@ -658,8 +777,10 @@ recorded for it.
 <!-- budgets-consumer:begin -->
 | configuration | code, bytes | stack below a call, bytes: `orient2d` | `orient3d` | `incircle` | `insphere` |
 |---|--:|--:|--:|--:|--:|
+| `gcc-13/linux-arm32/baseline` | 319,420 | not measured | not measured | not measured | not measured |
 | `clang-18/linux-arm64/baseline` | 167,128 | 3,584 | 8,032 | 26,112 | 233,584 |
 | `gcc-13/linux-arm64/baseline` | 189,968 | 3,648 | 8,048 | 26,064 | 213,968 |
+| `gcc-13/linux-s390x/baseline` | 586,544 | not measured | not measured | not measured | not measured |
 | `clang-21/linux-x86-32/baseline` | 438,257 | 4,596 | 8,980 | 26,592 | 235,348 |
 | `gcc-15/linux-x86-32/baseline` | 707,325 | 4,864 | 10,432 | 26,324 | 214,196 |
 | `clang-21/linux-x86-64/baseline` | 206,949 | 3,920 | 8,088 | 26,568 | 233,736 |
@@ -669,6 +790,7 @@ recorded for it.
 | `apple-clang-21/darwin-arm64/baseline` | 152,260 | 3,520 | 7,664 | 26,336 | 233,328 |
 | `msvc-19.52/windows-x86-64/baseline` | 302,364 | 4,224 | 8,240 | 22,176 | 164,384 |
 | `msvc-19.52/windows-x86-64/avx2` | 308,934 | 4,192 | 8,272 | 22,224 | 164,384 |
+| `clang-cl-22/windows-x86-64/avx2+fma` | 158,061 | not measured | not measured | not measured | not measured |
 | `msvc-19.52/windows-x86-64/baseline+fp-strict` | 304,528 | 4,256 | 8,272 | 22,288 | 164,192 |
 <!-- budgets-consumer:end -->
 

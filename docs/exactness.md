@@ -215,15 +215,37 @@ call and once with none raised.
 | 32-bit x86 with SSE2 arithmetic (GCC, clang) | `MXCSR`, as for x86-64 | the two i386 legs |
 | arm64 (GCC, clang) | `FPCR`, with `mrs` in a volatile assembler statement | the arm64 legs, Linux and macOS |
 | arm64 (MSVC) | `FPCR`, with `_ReadStatusReg()` | **not in CI.** Run by hand on a hosted Windows arm64 runner (MSVC 19.52), where the tests of the function pass; the traps and the bits of FEAT_AFP cannot be set there, and those tests are skipped |
-| every other target, among them 32-bit x86 with MSVC and Arm64EC | the rounding mode, with `fegetround()`; `SHEWCHUK_FP_UNKNOWN` is always set | on every CI leg, by compiling this code under another name (`library.fp_environment_function.portable`); on no such target |
+| every other target, among them s390x, 32-bit Arm, WebAssembly, 32-bit x86 with MSVC and Arm64EC | the rounding mode, with `fegetround()`; `SHEWCHUK_FP_UNKNOWN` is always set | on every CI leg, by compiling this code under another name (`library.fp_environment_function.portable`); as the shipped library's function in the legs for s390x, 32-bit Arm and WebAssembly |
 
 On a target of the last row the function never returns 0: it does not answer
-"default" for an environment it cannot see. The tests that require 0 in a
-thread that has changed nothing (`library.api`, `library.api_c`,
-`library.fp_environment_function.*` for the shipped library) therefore fail
-on such a target by construction. No such target has been built; the
-failure is what tells a port that the register of its processor has to be
-added.
+"default" for an environment it cannot see. So a caller there is never told
+by the library that its thread is in the environment of assumptions 1 and
+4, whatever the thread has or has not done. That is the case on three
+targets of the CI ([testing.md](testing.md#other-targets)):
+
+- **s390x.** The register is `FPC` (the rounding mode and the trap masks;
+  the processor has no flush-to-zero mode). The library does not read it.
+- **32-bit Arm.** The register is `FPSCR` (the rounding mode,
+  flush-to-zero, the trap enables). The library does not read it, and so
+  does not report the flush-to-zero that the start-up code of a program
+  linked with `-ffast-math` enables on Linux: it returns
+  `SHEWCHUK_FP_UNKNOWN` there, as it does in a thread that has changed
+  nothing. Seen in the leg, on the processor of a hosted runner while the
+  leg ran its programs there and under the emulator since: results that
+  underflow are flushed, and the function says that it cannot tell.
+- **WebAssembly.** There is no register, and no other environment: every
+  operation rounds to nearest, subnormal numbers are kept, nothing traps.
+  The function returns `SHEWCHUK_FP_UNKNOWN` all the same.
+
+The tests that require 0 in a thread that has changed nothing
+(`library.api`, `library.api_c`, `library.fp_environment_function.*` for the
+shipped library) fail on a target of the last row by construction, which is
+what tells a port to a processor that nobody has looked at that the function
+cannot answer there. For the three targets above, which have been looked
+at, the tests require instead what this section says of the fallback:
+`SHEWCHUK_FP_UNKNOWN`, with the rounding bit under a directed rounding mode,
+and never 0 (`tests/fp_environment_target.h` is the list; when a register
+is added to the library, the tests fail until its target is taken off).
 
 **x86: `MXCSR`, and not the x87 control word.** The library's arithmetic on
 doubles is SSE2 arithmetic (a build for x87 arithmetic is refused, assumption

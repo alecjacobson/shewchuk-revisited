@@ -3,6 +3,8 @@
 
 #include <stdio.h>
 
+#include "fp_environment_target.h"
+
 int main(void) {
   double a[2] = {0.0, 0.0}, b[2] = {1.0, 0.0}, c[2] = {0.0, 1.0}, d[2] = {0.25, 0.25};
   double p[3] = {0.0, 0.0, 0.0}, q[3] = {1.0, 0.0, 0.0}, r[3] = {0.0, 1.0, 0.0};
@@ -30,8 +32,14 @@ int main(void) {
   /* Nothing has changed the floating-point environment of this thread. (0 is
    * returned where the library reads the control register: x86 with SSE2
    * arithmetic, arm64. On a target of its fallback code the function never
-   * returns 0 and this check fails by construction.) */
+   * returns 0 and this check fails by construction, except on the targets
+   * that the CI builds with the fallback, fp_environment_target.h: there the
+   * function must say that it cannot tell, and nothing else.) */
+#if SHEWCHUK_TEST_FP_ENVIRONMENT_IS_FALLBACK
+  failures += !(shewchuk_fp_environment() == SHEWCHUK_FP_UNKNOWN);
+#else
   failures += !(shewchuk_fp_environment() == 0);
+#endif
   failures += !((SHEWCHUK_FP_ROUNDING_NOT_NEAREST | SHEWCHUK_FP_SUBNORMALS_ARE_ZERO |
                  SHEWCHUK_FP_TRAPS_ENABLED | SHEWCHUK_FP_UNKNOWN) == 15);
 

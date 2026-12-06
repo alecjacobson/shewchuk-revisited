@@ -40,6 +40,22 @@ if(CMAKE_C_COMPILER_ID MATCHES "GNU|Clang" AND NOT MSVC)
     # way that changes thousands of returned values but not one sign on the
     # corpus: such a build would not be a negative control for the sign test.
     set(contracted_flags -O2 -ffp-contract=fast -mfma -mno-avx2)
+  elseif(target_arch MATCHES "^(arm|armv[0-9][a-z0-9]*|s390x)$")
+    # The targets of the cross legs of the CI: 32-bit Arm and s390x. As on
+    # arm64, if the build's flags give the compiler a fused multiply-add to
+    # contract to: s390x always has one, 32-bit Arm with VFPv4
+    # (-mfpu=neon-vfpv4). Without one this build would be the strict one,
+    # and no control.
+    include(CheckCSourceCompiles)
+    check_c_source_compiles("
+#if !defined(__FP_FAST_FMA) && !defined(__ARM_FEATURE_FMA)
+#error no fused multiply-add
+#endif
+int main(void) { return 0; }
+" SHEWCHUK_TARGET_HAS_FMA)
+    if(SHEWCHUK_TARGET_HAS_FMA)
+      set(contracted_flags -O2 -ffp-contract=fast)
+    endif()
   endif()
 endif()
 
@@ -117,6 +133,9 @@ if(CMAKE_C_COMPILER_ID STREQUAL "GNU")
     # As above: baseline x86-64 has no fused multiply-add (-march=x86-64-v3
     # and -march=native usually do). Checked at run time.
     set(default_flags -O2 -mfma)
+  elseif(SHEWCHUK_TARGET_HAS_FMA)
+    # 32-bit Arm with VFPv4 and s390x, as for the contraction control above.
+    set(default_flags -O2)
   endif()
 endif()
 if(default_flags)
@@ -1419,4 +1438,79 @@ if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
     "-DLTO_SUPPORTED=${lto_supported}"
     -P "${PROJECT_SOURCE_DIR}/tests/lto_consumer/Check.cmake")
   set_tests_properties(library.consumer_lto PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
+endif()
+
+# --- The scripts of the CI legs, and the legs for other targets (issue 7;
+# docs/testing.md, "Other targets"). A block of its own: it depends on
+# nothing above but shewchuk_add_test() and, for its last test, on the
+# disassembler that library.no_fma found (disassembler_args, target_arch,
+# SHEWCHUK_TARGET_HAS_FMA), and it builds one object, for 32-bit Arm.
+#   ci.scripts                 the scripts that the legs of
+#                              .github/workflows/ci.yml run, on input whose
+#                              answer is known (tools/test_ci_scripts.sh):
+#                              tools/ci_show_tests.sh, which prints what the
+#                              tests of the leg's one ctest run printed
+#                              instead of running them again, shows a test
+#                              under the verdict it had and fails where it
+#                              has nothing to show; tools/ci_test_counts.sh
+#                              fails unless every test that a leg names ran
+#                              and passed; tools/ci_target.sh accepts what
+#                              the compiler at hand says of its target and
+#                              refuses what it does not. Where there is a
+#                              POSIX shell; not on Windows, where the steps
+#                              of the legs run the first script themselves
+#   library.refuses_clang_cl   clang-cl only: the guard at the top of
+#                              src/predicates.cpp refuses what it must for a
+#                              Windows target (cmake/CheckRefusesClangCl.cmake):
+#                              the source without the project's options, also
+#                              with no option at all (clang-cl's default
+#                              contracts), and a request to contract, to
+#                              assume that no value is a NaN or an infinity,
+#                              or to reorder, behind the project's options;
+#                              and the project's options compile, alone and
+#                              behind a consumer's /fp:fast
+#   negative_control.no_fma_conditional
+#                              32-bit Arm only, where the build's flags give
+#                              the compiler a fused multiply-add: the check
+#                              of library.no_fma counts the 18 fused
+#                              multiply-adds and the 16 other
+#                              multiplications of an object in which every
+#                              one of them is executed under a condition
+#                              (fma_conditional.c: "vfmane.f64" for
+#                              "vfma.f64"; in Arm state under each of the 14
+#                              conditions, in Thumb state in an IT block).
+#                              The contracted 1996 file of
+#                              negative_control.no_fma is caught by its
+#                              unconditional ones whether or not these forms
+#                              are read. Not for an older 32-bit Arm: a
+#                              disassembler reads an object for it with its
+#                              instruction set, which has no IT block
+find_program(SHEWCHUK_SH sh)
+if(SHEWCHUK_SH AND NOT WIN32)
+  set(ci_scripts_compiler "")
+  if(SHEWCHUK_FP_COMPILER_KIND STREQUAL "gnu")
+    # The compiler and the flags of this build: what a leg hands to
+    # tools/ci_target.sh.
+    separate_arguments(ci_scripts_flags NATIVE_COMMAND "${CMAKE_CXX_FLAGS}")
+    set(ci_scripts_compiler "${CMAKE_CXX_COMPILER}" ${ci_scripts_flags})
+  endif()
+  shewchuk_add_test(ci.scripts
+    "${SHEWCHUK_SH}" "${PROJECT_SOURCE_DIR}/tools/test_ci_scripts.sh" "${PROJECT_SOURCE_DIR}/tools"
+    "${CMAKE_CURRENT_BINARY_DIR}/ci_scripts" ${ci_scripts_compiler})
+endif()
+if(SHEWCHUK_FP_COMPILER_KIND STREQUAL "clang-cl")
+  shewchuk_add_test(library.refuses_clang_cl
+    "${CMAKE_COMMAND}" "-DCXX=${CMAKE_CXX_COMPILER}" "-DFLAGS=${CMAKE_CXX_FLAGS}"
+    "-DROOT=${PROJECT_SOURCE_DIR}" -P "${PROJECT_SOURCE_DIR}/cmake/CheckRefusesClangCl.cmake")
+  set_tests_properties(library.refuses_clang_cl PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
+endif()
+if(target_arch MATCHES "^(arm|armv[0-9][a-z0-9]*)$" AND SHEWCHUK_TARGET_HAS_FMA)
+  add_library(shewchuk_fma_conditional OBJECT fma_conditional.c)
+  shewchuk_add_test(negative_control.no_fma_conditional
+    "${CMAKE_COMMAND}" "-DOBJECT=$<TARGET_OBJECTS:shewchuk_fma_conditional>"
+    "-DARCH=${target_arch}" ${disassembler_args}
+    -DEXPECT_FMA_COUNT=18 -DEXPECT_MULTIPLY_COUNT=16
+    -P "${PROJECT_SOURCE_DIR}/cmake/CheckNoFma.cmake")
+  set_tests_properties(negative_control.no_fma_conditional PROPERTIES
+    SKIP_REGULAR_EXPRESSION "SKIPPED:")
 endif()
