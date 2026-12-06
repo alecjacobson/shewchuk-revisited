@@ -1,0 +1,325 @@
+// Where the harness puts its own timed loops, the stack of the timed calls
+// and its buffers, so that none of them can move a row. See
+// docs/benchmarking.md, "The harness's own placement".
+//
+// On the Apple M4 three addresses that are none of the predicate's decide a
+// part of what a call costs in this harness:
+//
+//   1. Where the timed loop lies. A 4 KiB boundary that cuts the loop costs a
+//      whole cycle per call, and the branch that closes it costs a tenth of a
+//      cycle as the first instruction of a 64-byte line or as the last one in
+//      front of a 4 KiB boundary. So every timed loop is a function of its
+//      own (SHEWCHUK_BENCH_TIMED_LOOP) whose loop starts at a fixed place in
+//      a block of LOOP_ALIGNMENT bytes (SHEWCHUK_BENCH_LOOP_HEAD): whatever
+//      is linked in front of it moves it by whole blocks, a 4 KiB boundary
+//      can only stand between two blocks, and where the loop's branches lie
+//      in their 64-byte lines is the same in every link.
+//      tools/check_loop_placement.py reads that in the built harness.
+//   2. Where the stack of the timed calls lies. The path of the program, its
+//      arguments and its environment stand on the stack of the process, and
+//      the system adds strings of a random length, so the frames of the
+//      predicates lie somewhere else in every process, and rows of the slow
+//      stages follow: by 1% with the place of the stack pointer in a 64-byte
+//      line, and by up to 80% at single places where a page boundary lies in
+//      a frame of the integer stage. SHEWCHUK_BENCH_PLACE_STACK(), in the
+//      function that holds a timed loop, takes a block from the stack so
+//      that the stack pointer stands at a chosen offset from a multiple of
+//      PLACEMENT_PERIOD: every timed call is made with it there.
+//   3. Where the inputs lie. PlacedBuffer is memory whose first byte lies at
+//      a chosen offset from a multiple of PLACEMENT_PERIOD, whatever the
+//      allocator did before.
+#pragma once
+
+#include <cstddef>
+#include <cstdint>
+#include <new>
+
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <malloc.h>
+#endif
+
+namespace shewchuk_bench {
+
+// The stack and the buffers are placed relative to multiples of this many
+// bytes: a page of macOS on arm64, four pages of 4 KiB.
+inline constexpr std::size_t PLACEMENT_PERIOD = 16384;
+
+// The timed loops are placed relative to multiples of this many bytes. The
+// longest of them is shorter, so a loop lies inside one block.
+inline constexpr std::size_t LOOP_ALIGNMENT = 256;
+
+// The placement of a process: what was asked for (the defaults, or the
+// options --stack-offset and --input-offset of bench_predicates) and what the
+// timed loops found.
+struct Placement {
+  // Bytes from a multiple of PLACEMENT_PERIOD up to the stack pointer of
+  // every timed call. A multiple of 16, below PLACEMENT_PERIOD.
+  std::size_t stack_offset = 0;
+  // Bytes from a multiple of PLACEMENT_PERIOD up to the first case of a
+  // chunk (of the first chunk of a batch, where chunks are produced several
+  // at a time). A multiple of 8, below PLACEMENT_PERIOD.
+  std::size_t input_offset = 0;
+  // Written by SHEWCHUK_BENCH_PLACE_STACK(): how often a stack was placed,
+  // how often the stack pointer did not end up at stack_offset (a compiler
+  // whose alloca() takes more than it is asked for, by an amount that
+  // changes), and where it stood the last time, modulo PLACEMENT_PERIOD.
+  long stack_placements = 0, stack_misses = 0;
+  std::size_t stack_at = 0;
+  // Written by note_inputs(): how often inputs were handed to a timed loop,
+  // how often their first case did not lie at input_offset, and where it lay
+  // the last time, modulo PLACEMENT_PERIOD.
+  long input_placements = 0, input_misses = 0;
+  std::size_t input_at = 0;
+  // Written by note_table() and note_lists(): the same for the two smaller
+  // blocks that the loops of other modes read and write, the table of places
+  // of a latency loop and the two lists of a branching loop. Both lie on a
+  // multiple of PLACEMENT_PERIOD: a miss is a place that is none.
+  long table_placements = 0, table_misses = 0;
+  std::size_t table_at = 0;
+  long lists_placements = 0, lists_misses = 0;
+  std::size_t lists_at = 0;
+};
+inline Placement g_placement;
+
+// Notes where the inputs that a timed loop is about to read start: `first`
+// is the first case of a chunk, or of the first chunk of a batch where
+// chunks are produced several at a time (the chunks of a batch lie one
+// behind the other). The harness calls it with the address it hands to the
+// loop, not with what it asked the buffer for, so that its results say
+// where the inputs lay and not where they were meant to.
+inline void note_inputs(const void* first) {
+  g_placement.input_at = reinterpret_cast<std::uintptr_t>(first) % PLACEMENT_PERIOD;
+  g_placement.input_placements++;
+  if (g_placement.input_at != g_placement.input_offset) g_placement.input_misses++;
+}
+
+// The same for the table of places of latency mode (`first` is the place of
+// the first case of a batch, as the latency loop gets it) and for the two
+// lists of the branching loops (`first` is what such a loop gets).
+inline void note_table(const void* first) {
+  g_placement.table_at = reinterpret_cast<std::uintptr_t>(first) % PLACEMENT_PERIOD;
+  g_placement.table_placements++;
+  if (g_placement.table_at != 0) g_placement.table_misses++;
+}
+inline void note_lists(const void* first) {
+  g_placement.lists_at = reinterpret_cast<std::uintptr_t>(first) % PLACEMENT_PERIOD;
+  g_placement.lists_placements++;
+  if (g_placement.lists_at != 0) g_placement.lists_misses++;
+}
+
+// --- 1. The timed loops -----------------------------------------------------
+
+// In front of the definition of a function that holds one timed loop.
+#if defined(_MSC_VER) && !defined(__clang__)
+#define SHEWCHUK_BENCH_TIMED_LOOP __declspec(noinline)
+#else
+#define SHEWCHUK_BENCH_TIMED_LOOP __attribute__((noinline))
+#endif
+
+// Right in front of a timed loop, which is written as do { } while: the
+// statement ends SLOT instructions behind a multiple of LOOP_ALIGNMENT
+// bytes, and the loop follows. The arguments are the variables the loop
+// reads and writes ("+r"(variable), ...): they pass through the statement,
+// so the compiler has all of them in registers in front of it and computes
+// none of them behind it, between the boundary and the loop.
+//
+// Where the loop's first instruction then lies is the same in every link,
+// and it is SLOT instructions behind the boundary only where the compiler
+// puts nothing in between. The clangs put a constant or a branch to the
+// block that runs first in front of the longer loops (SLOT 6: the loop at +6
+// or +7). GCC 16 aligns the head of a loop to 32 bytes by itself where that
+// takes at most 15 bytes of padding (".p2align 5,,15", read in its assembly
+// of the summing loop): with SLOT 0 and 4 the loop starts at +0 and +4, with
+// SLOT 5 and 6 at +8, and its longer loops, with SLOT 6, at +7 or +8. The
+// check reads where the loop lies in the built harness, not SLOT.
+//
+// What it emits: a branch to the boundary (over the padding, which is
+// therefore never executed), then SLOT instructions that do nothing. The
+// branch is how the check finds the loop in a program: no compiler branches
+// to the next instruction, or over padding alone, by itself.
+//
+// An assembler directive, so for GCC and clang, and for the two 64-bit
+// targets (a 64-bit sum does not fit one register of 32-bit x86). Elsewhere,
+// and with SHEWCHUK_BENCH_UNPLACED_LOOPS (the negative control of the check),
+// the loops lie where the compiler puts them, and the harness says so in
+// every result.
+#if !defined(SHEWCHUK_BENCH_UNPLACED_LOOPS) && (defined(__GNUC__) || defined(__clang__)) && \
+    (defined(__aarch64__) || defined(__x86_64__))
+#define SHEWCHUK_BENCH_LOOPS_PLACED 1
+#if defined(__aarch64__)
+#define SHEWCHUK_BENCH_JUMP "b"
+#else
+#define SHEWCHUK_BENCH_JUMP "jmp"
+#endif
+#define SHEWCHUK_BENCH_LOOP_HEAD(SLOT, ...) SHEWCHUK_BENCH_LOOP_HEAD_AT(SLOT, __VA_ARGS__)
+#define SHEWCHUK_BENCH_LOOP_HEAD_AT(SLOT, ...)                                              \
+  __asm__ volatile(SHEWCHUK_BENCH_JUMP " 1f\n.p2align 8\n1:\n.rept " #SLOT "\nnop\n.endr"   \
+                   : __VA_ARGS__)
+#else
+#define SHEWCHUK_BENCH_LOOPS_PLACED 0
+#define SHEWCHUK_BENCH_LOOP_HEAD(SLOT, ...) (void)0
+#endif
+
+// In the summing loop of the standard suite, behind the call and in front of
+// the statement that advances the pointer to the inputs: the pointer passes
+// through this statement, so the compiler cannot advance it in front of the
+// call. With clang for arm64 the statement is one instruction that does
+// nothing; with GCC it emits none.
+//
+// What it is for is the number of instructions between the return of the
+// call and the branch that closes the loop: eight, with each of the three
+// compilers of docs/benchmarking.md. With seven, rows of orient2d whose
+// calls reach the slow stages read one of several values, differently from
+// process to process (GCC 16: stage_C 27.5 or 27.8 cycles, and mix_grid and
+// degenerate_lattice; LLVM 22: stage_C 26.1 to 26.3 in a quarter of the
+// processes, which the loop of the harness before never read, and two
+// groups of mix_grid with both clangs); with eight or nine they read one,
+// and the rows of the first test a tenth of a cycle more (4.21 for 4.11).
+// Measured on the Apple M4, with six loops
+// around GCC's library and with the clangs' loop with and without the
+// instruction: it is the number that decides, not where the pointer is
+// advanced (docs/benchmarking.md, "The harness's own placement").
+//
+// GCC 16 advances the pointer in front of the call if nothing stops it (the
+// pointer lives in a register that the callee saves, so the addition can
+// stand on either side), and its loop then has seven instructions behind the
+// call: with the statement it has eight. The two clangs advance the pointer
+// behind the call by themselves and have seven with an empty statement: the
+// instruction that does nothing is their eighth. tools/check_loop_placement.py
+// counts the instructions in the built harness, for every compiler. For
+// other targets the loop is what the compiler writes: nothing was measured
+// there.
+#if defined(__clang__) && defined(__aarch64__)
+#define SHEWCHUK_BENCH_BEHIND_THE_CALL(pointer) __asm__ volatile("nop" : "+r"(pointer))
+#elif defined(__GNUC__) || defined(__clang__)
+#define SHEWCHUK_BENCH_BEHIND_THE_CALL(pointer) __asm__ volatile("" : "+r"(pointer))
+#else
+#define SHEWCHUK_BENCH_BEHIND_THE_CALL(pointer) (void)0
+#endif
+
+// --- 2. The stack -----------------------------------------------------------
+
+#if defined(_MSC_VER) && !defined(__clang__)
+#define SHEWCHUK_BENCH_STACK_BLOCK(size) _alloca(size)
+#else
+#define SHEWCHUK_BENCH_STACK_BLOCK(size) __builtin_alloca(size)
+#endif
+
+// Takes `size` bytes from the stack of the function it stands in and stores
+// in `where` (a std::uintptr_t) where the stack pointer stands then. With
+// GCC and clang for arm64 and x86-64 the stack pointer is read; elsewhere
+// the block itself stands for it, which is where the stack pointer is when a
+// compiler keeps nothing below what alloca() returns.
+//
+// SHEWCHUK_BENCH_STACK_OFFSET_IS_EXACT says whether a call of the loop is
+// made with the stack pointer at the place that is stored here. It is where
+// the stack pointer is read, but for Windows on x86-64: a caller there keeps
+// room for the arguments of the callee below its stack pointer (32 bytes, 48
+// with a fifth argument), so a predicate is called that much below the
+// place. That is the same distance in every process, so the path, the
+// arguments and the environment still move nothing; the offset itself is
+// then not what a predicate finds, and bench.stack_placement does not judge
+// it (it prints the distance).
+#if (defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__)
+#define SHEWCHUK_BENCH_STACK_OFFSET_IS_EXACT 1
+#define SHEWCHUK_BENCH_TAKE_STACK(where, size)                                               \
+  do {                                                                                       \
+    *static_cast<volatile char*>(SHEWCHUK_BENCH_STACK_BLOCK(size)) = 0;                      \
+    __asm__ volatile("mov %0, sp" : "=r"(where));                                            \
+  } while (false)
+#elif (defined(__GNUC__) || defined(__clang__)) && defined(__x86_64__)
+#if defined(_WIN32)
+#define SHEWCHUK_BENCH_STACK_OFFSET_IS_EXACT 0
+#else
+#define SHEWCHUK_BENCH_STACK_OFFSET_IS_EXACT 1
+#endif
+#define SHEWCHUK_BENCH_TAKE_STACK(where, size)                                               \
+  do {                                                                                       \
+    *static_cast<volatile char*>(SHEWCHUK_BENCH_STACK_BLOCK(size)) = 0;                      \
+    __asm__ volatile("mov %%rsp, %0" : "=r"(where));                                         \
+  } while (false)
+#else
+#define SHEWCHUK_BENCH_STACK_OFFSET_IS_EXACT 0
+#define SHEWCHUK_BENCH_TAKE_STACK(where, size)                                               \
+  do {                                                                                       \
+    (where) = reinterpret_cast<std::uintptr_t>(SHEWCHUK_BENCH_STACK_BLOCK(size));            \
+    *reinterpret_cast<volatile char*>(where) = 0;                                            \
+  } while (false)
+#endif
+
+// In a function that holds a timed loop, in front of the loop: takes blocks
+// from the stack until the stack pointer stands g_placement.stack_offset
+// bytes above a multiple of PLACEMENT_PERIOD. Every call of the loop is then
+// made with the stack pointer at that offset: the predicate's own frame
+// starts there on arm64, and 8 bytes below on x86-64, behind the return
+// address. The blocks are the function's own and go when it returns: at most
+// three of up to PLACEMENT_PERIOD + 64 bytes each, and a first of 16 bytes.
+//
+// One block is enough where alloca() takes what it is asked for. A second
+// and a third attempt exist for a compiler whose alloca() takes more (GCC
+// rounds up, and a sanitizer adds red zones): each allows for what the one
+// before took besides its block. A placement that still ends elsewhere is
+// counted (stack_misses), and the harness says so in its results.
+#define SHEWCHUK_BENCH_PLACE_STACK()                                                         \
+  do {                                                                                       \
+    std::uintptr_t at_;                                                                      \
+    SHEWCHUK_BENCH_TAKE_STACK(at_, 16);                                                      \
+    std::size_t besides_ = 0;                                                                \
+    for (int attempt_ = 0; attempt_ < 3 && at_ % ::shewchuk_bench::PLACEMENT_PERIOD !=       \
+                                               ::shewchuk_bench::g_placement.stack_offset;   \
+         attempt_++) {                                                                       \
+      std::size_t down_ = (at_ - ::shewchuk_bench::g_placement.stack_offset - besides_) %    \
+                          ::shewchuk_bench::PLACEMENT_PERIOD;                                \
+      if (down_ < 64) down_ += ::shewchuk_bench::PLACEMENT_PERIOD;                           \
+      std::uintptr_t next_;                                                                  \
+      SHEWCHUK_BENCH_TAKE_STACK(next_, down_);                                               \
+      besides_ = at_ - next_ - down_;                                                        \
+      at_ = next_;                                                                           \
+    }                                                                                        \
+    ::shewchuk_bench::g_placement.stack_placements++;                                        \
+    ::shewchuk_bench::g_placement.stack_at = at_ % ::shewchuk_bench::PLACEMENT_PERIOD;       \
+    if (::shewchuk_bench::g_placement.stack_at != ::shewchuk_bench::g_placement.stack_offset) { \
+      ::shewchuk_bench::g_placement.stack_misses++;                                          \
+    }                                                                                        \
+  } while (false)
+
+// --- 3. The buffers ---------------------------------------------------------
+
+// Memory for objects of a trivial type T whose first byte lies `offset` bytes
+// behind a multiple of PLACEMENT_PERIOD. Not initialized.
+template <class T>
+class PlacedBuffer {
+ public:
+  PlacedBuffer() = default;
+  PlacedBuffer(const PlacedBuffer&) = delete;
+  PlacedBuffer& operator=(const PlacedBuffer&) = delete;
+  ~PlacedBuffer() { release(); }
+
+  // Room for at least `size` objects at `offset` (a multiple of alignof(T),
+  // below PLACEMENT_PERIOD). What the buffer held is not kept. The memory is
+  // released before it is taken again: never two buffers at once.
+  void reserve(std::size_t size, std::size_t offset) {
+    if (size <= size_ && offset == offset_) return;
+    release();
+    block_ = ::operator new(size * sizeof(T) + PLACEMENT_PERIOD, std::align_val_t{PLACEMENT_PERIOD});
+    data_ = reinterpret_cast<T*>(static_cast<char*>(block_) + offset);
+    size_ = size;
+    offset_ = offset;
+  }
+  T* data() { return data_; }
+  const T* data() const { return data_; }
+  std::size_t size() const { return size_; }
+
+ private:
+  void release() {
+    if (block_) ::operator delete(block_, std::align_val_t{PLACEMENT_PERIOD});
+    block_ = nullptr;
+    data_ = nullptr;
+    size_ = 0;
+  }
+  void* block_ = nullptr;
+  T* data_ = nullptr;
+  std::size_t size_ = 0, offset_ = 0;
+};
+
+}  // namespace shewchuk_bench
