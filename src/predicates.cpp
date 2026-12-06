@@ -3360,7 +3360,19 @@ double shewchuk_insphere(const double *pa, const double *pb, const double *pc,
 // spite of the attribute, and kept every comparison in the programs tried.)
 // The attribute is needed with the conversion as it is, as it was with the
 // chain: tests/test_lto_caller.cpp asks the four functions through such
-// callers and fails without it with clang 21 and with GCC 16.
+// callers and fails without it with clang 21, and failed with GCC 16 for as
+// long as its library was compiled for link-time optimization.
+//
+// With GCC that is no longer how the project builds this file. A link-time
+// optimizer that inlines a function of this file into a caller compiles the
+// copy as a part of the caller, and GCC with the caller's floating-point
+// options: for the value-returning predicates that meant fused
+// multiply-adds in a first filter, in a caller compiled with nothing but
+// -O3 (issue #126; docs/exactness.md). So with GCC the build gives this
+// file -fno-lto behind the options of the build (src/CMakeLists.txt, which
+// says which options a consumer can still put behind it), and a link
+// has nothing of it to inline. The attribute stays for the other compilers,
+// and for a build with GCC that is not the project's.
 // ---------------------------------------------------------------------------
 #ifndef SHEWCHUK_PREDICATES_NO_INTEGER_STAGE
 namespace {
