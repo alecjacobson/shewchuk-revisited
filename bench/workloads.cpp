@@ -183,10 +183,14 @@ bool WorkloadStream::keeps(const double* c, int stage) const {
     return false;
   }
   if (min_width_ == 0) return true;
-  // A wide case is classified by the reference, which is only known to be
-  // exact inside the floating-point domain (docs/proofs/input-domain.md,
-  // section 5), where the library's port of it is: every family a workload
-  // with a minimum width draws from stays inside by construction.
+  // A wide case is classified by the reference, and the signs the reference
+  // returns are the workload's checksum. The reference is only known to be
+  // exact inside the floating-point domain: docs/proofs/input-domain.md,
+  // section 5, Theorem 3 for the stages that the library has kept, and "The
+  // 1996 code as a witness" for its stage D of orient3d, incircle and
+  // insphere, which the library has not and which decides a quarter to a
+  // third of these cases. Every family a workload with a minimum width draws
+  // from stays inside by construction.
   return width_of(c, NUM_COORDS[pred_]) >= min_width_ && in_floating_point_domain(pred_, c);
 }
 

@@ -56,11 +56,11 @@ Tests of the library (`src/predicates.cpp`):
 
 | Test | What it proves |
 |---|---|
-| `differential.library_expansion_only` | the library built without its integer stage and its input-domain guard is a refactoring of the 1996 code: zero sign mismatches, every value equals the reference's bit for bit, the value hash equals the recorded reference hash |
+| `differential.library_expansion_only` | the library built without the integer stage in front of its stages of 1996 and without its input-domain guard is a refactoring of the 1996 code as far as the library has it: zero sign mismatches, and every value equals the reference's bit for bit wherever the reference decides in a stage the library has, which is every case of `orient2d` and every case of the other three predicates that the reference decides in A, B, Bx or C, at any width (in this build every case the first filter leaves open reaches those stages, not only the wide ones). Where the reference decides one of the three in its stage D, the value is exactly -1.0, 0.0 or +1.0, the oracle's sign: that build asks the integer stage there, as the library does (`differential --stages-of-1996`) |
 | `differential.library` | the shipped library: zero sign mismatches against the oracle, and every value is the one the integer-stage contract fixes (below); the value hash equals the recorded library hash |
 | `differential.library_hooked` | the same for the library's test-only build |
 | `differential.library_portable` | the same, with the same hash, for the library built without compiler extensions (`SHEWCHUK_INTEGER_STAGE_PORTABLE`): the integer stage's portable 64x64->128 multiplication (the one compilers without a 128-bit integer use), and stages B and C of `orient2d` in scalar code instead of the compiler's two-lane vector type |
-| `library.stages` | every stage of the library decides enough cases: at least 2% for the stages before the integer stage and for the integer stage, at least 0.5% (and 200 cases) for the stages behind it, which only inputs too wide for the integer stage reach. Every single case is decided by the stage it must be decided in: the reference's stage, or the integer stage if the reference's stage comes after it and the case's width is at most 317. For orient2d the library has one first test where the reference has two (A0 and A); a call that test decides is counted as A0 if its two products have opposite signs or one is zero, the class the reference decides in A0, and as A otherwise. **The input-domain guard is never in the way of the corpus**, which is inside the range of the 1996 paper: every case the reference decides in its first test is decided by the library's first test with its guard holding (exceptions, with the reference's value: `orient2d` with two zero products, which leaves by a branch of its own, and `insphere` with every coordinate below 2^-100, or with coordinates that span more than 253 bits, whose first filter is confirmed by the domain check; within each of these two classes that must stay the exception: at most one in 4 of the first kind and one in 100 of the second, counted against the cases of that class the reference decides in its first filter), every case is inside the floating-point domain, and the wide tier decides none |
+| `library.stages` | every stage of the library decides enough cases: at least 2% for the stages before the integer stage and for the integer stage, at least 0.5% (and 200 cases) for the stages behind it, which only inputs too wide for the fast tiers of the integer stage reach, and as many for the wide tier behind stage C of `orient3d`, `incircle` and `insphere`; stage D of those three decides none. Every single case is decided by the stage it must be decided in: the reference's stage, or the integer stage if the reference's stage comes after it and the case's width is at most 317, or the integer stage, in its wide tier, if the reference's stage is one the library has not (stage D of the three). The wide tier decides no other case of the corpus. For orient2d the library has one first test where the reference has two (A0 and A); a call that test decides is counted as A0 if its two products have opposite signs or one is zero, the class the reference decides in A0, and as A otherwise. **The input-domain guard is never in the way of the corpus**, which is inside the range of the 1996 paper: every case the reference decides in its first test is decided by the library's first test with its guard holding (exceptions, with the reference's value: `orient2d` with two zero products, which leaves by a branch of its own, and `insphere` with every coordinate below 2^-100, or with coordinates that span more than 253 bits, whose first filter is confirmed by the domain check; within each of these two classes that must stay the exception: at most one in 4 of the first kind and one in 100 of the second, counted against the cases of that class the reference decides in its first filter), every case is inside the floating-point domain, and the wide tier decides none |
 | `integer_stage.unit`, `.portable`, `.checked`, `.checked_portable` | the integer stage on its own (`tests/test_integer_stage.cpp`), in four builds: default and portable limb arithmetic, each with and without run-time verification of the proof's bounds. See below |
 | `integer_stage.widths` | the bit widths of `docs/proofs/integer-stage.md`, re-derived with exact integers by `tools/integer_stage_widths.py`, agree with the formulas in `src/integer_stage.h` and fit the limbs of every tier, and for every width a finite input can have the number of limbs the wide tier works with holds every intermediate |
 | `library.orient2d_first_test` | the library's first test of orient2d on 331776 combinations of special products the corpus does not contain (zeros of both signs, equal and opposite products, subnormal, huge, overflowed to infinity): the exact sign on every one; inside the window of the test's guard, and for two zero products, the reference's value in the reference's stage; outside the window the first test decides nothing by itself. The 1996 code is wrong on thousands of these |
@@ -131,8 +131,8 @@ Tests of the library (`src/predicates.cpp`):
 | `negative_control.no_fma_conditional` | 32-bit Arm, where the build's flags give the compiler a fused multiply-add: the same check counts exactly the 18 fused multiply-adds and the 16 other multiplications of an object in which every one of them is executed under a condition (`tests/fma_conditional.c`). On that architecture an instruction can carry a condition, which a disassembler writes between the mnemonic and the size, `vfmane.f64` for `vfma.f64`: in Arm state every instruction, in Thumb state those of an IT block. The object has one fused multiply-add and one other multiplication under each of the 14 conditions in Arm state, and an IT block of each in Thumb state; the instructions are written out, so that it does not depend on what a compiler chooses. `negative_control.no_fma` cannot show that these forms are read: the contracted file is caught by its unconditional ones. (Until this control was written the check did not read them, and passed an object with four conditional fused multiply-adds.) A compiler does emit such forms: in the armv7 leg GCC 13.3 has two conditional multiplications, `vmulne.f64`, in the contracted 1996 file and in the reassociated one, which the check did not count before (422 and 579 multiplications; 424 and 581 now); it has none in the library, and no conditional fused multiply-add in the contracted file. Two of the conditions have two names, and GNU `objdump` and `llvm-objdump` print different ones (`cs` and `cc`; `hs` and `lo`): both are known |
 | `mutation.table` | the published mutation table ([mutation.md](mutation.md)) is what `tools/mutation.py report` makes of the committed results, both name exactly the mutants of `tools/mutants.json`, and each mutant has the edits it was run with. It does not run the mutants, and it does not check that they still apply to the source (the next test does): see [What the suite notices](#what-the-suite-notices-and-what-it-cannot) |
 | `mutation.harness` | the mutation harness itself (`tools/test_mutation.py`; not registered on Windows or without git): it refuses a work directory that it did not make, the repository and everything that contains it; a test run that one of its caps cut off is an error and never "killed"; a test that ctest stopped at its time limit is not counted as failed; of the lines a failing test prints, the ones that say that a predicate returned a wrong result are told from the others, for each test whose output the harness reads (a disagreement with the oracle; a violated relation of the metamorphic tests, but not one about another entry point or about coordinates that are not finite; a seed of the fuzz corpus with a wrong sign or a value that is not finite, but not a filter beyond its bound, a route or a missing seed), and each of those lines is still in the source of its test; `merge` and `report` refuse results that are no verdict and results of mutants whose edits changed; SIGTERM also stops the build it waits for, and so does a signal that arrives while that build is being started; a signal that arrives inside the wait for the build does not leave the harness waiting for good. And every mutant of `tools/mutants.json` applies to the source as it is (`tools/mutation.py verify`): a line that a mutant edits cannot be rewritten without the mutant. It builds nothing of the project |
-| `fuzz.seed_corpus` | every checked-in seed of the fuzz target (`tests/fuzz/corpus`, 202 calls) holds the property of the fuzz target, in this build and without a fuzzing engine: the exact sign from both forms of the predicate, the same double from the test-only and the portable build, a route the proofs allow, every trusted filter evaluation within its error bound, NaN and `SHEWCHUK_SIGN_NOT_FINITE` for a coordinate that is not finite. The seeds are bit patterns (no generator and no C library call lies between the file and the call), no two are the same call, and together they take every route of every predicate: the first test, the recheck, stages B, Bx, C and D, each fast integer tier inside and outside the floating-point domain, and the wide tier with its smallest and its largest number of limbs, 6 and 33. Of the 26 numbers of limbs between those two, every second one (7, 9, ..., 31) must have a seed of some predicate; the other 13 need none, and eight of them have none. For every predicate there are calls that the guard of the first test stopped, among them calls on which that test had passed a wrong sign; for every recorded filter a seed needs at least a fixed share of the error bound; and the corpus has at most 256 files and 100 KB. Prints the route table and how much of that limit is used. See [Fuzzing](#fuzzing) |
-| `negative_control.fuzz_property` | the value half of that property (a finite value with the exact sign) IS violated by the pristine 1996 code on the same seeds: it must return a wrong sign on at least 5 of them and a value that is not finite on at least 5 (it does on 24 and on 32 of the 202) |
+| `fuzz.seed_corpus` | every checked-in seed of the fuzz target (`tests/fuzz/corpus`, 210 calls) holds the property of the fuzz target, in this build and without a fuzzing engine: the exact sign from both forms of the predicate, the same double from the test-only and the portable build, a route the proofs allow, every trusted filter evaluation within its error bound, NaN and `SHEWCHUK_SIGN_NOT_FINITE` for a coordinate that is not finite. The seeds are bit patterns (no generator and no C library call lies between the file and the call), no two are the same call, and together they take every route of every predicate: the first test, the recheck, stages B, Bx and C (and D of `orient2d`), each fast integer tier inside and outside the floating-point domain, the wide tier behind stage C inside the domain with every number of limbs the domain of the predicate admits (6 to 8 for `orient3d`, 6 and 7 for `incircle`, 6 and 7 for `insphere`), and the wide tier outside the domain with its smallest and its largest number of limbs, 6 and 33. Of the 26 numbers of limbs between those two, every second one (7, 9, ..., 31) must have a seed of some predicate; the other 13 need none, and eight of them have none. For every predicate there are calls that the guard of the first test stopped, among them calls on which that test had passed a wrong sign; for every recorded filter a seed needs at least a fixed share of the error bound; and the corpus has at most 256 files and 100 KB. Prints the route table and how much of that limit is used. See [Fuzzing](#fuzzing) |
+| `negative_control.fuzz_property` | the value half of that property (a finite value with the exact sign) IS violated by the pristine 1996 code on the same seeds: it must return a wrong sign on at least 5 of them and a value that is not finite on at least 5 (it does on 24 and on 32 of the 210) |
 | `fuzz.planted_tool` | the script that plants defects for the fuzzer, itself (`tools/test_fuzz_planted.py`; not registered on Windows or without git): `tools/fuzz_planted.py` refuses as its work directory the repository, everything that contains it and a directory inside it that git does not ignore; the defects it can plant are the mutants of `tools/mutants.json`, and the six error bounds for which the corpus has a seed each (`--later-bounds`) are among them, each with its seed; and a replay that fails only because a required route has lost its seed is not counted as a seed that shows the defect. It builds nothing and runs no fuzzer: see [Planted defects](#planted-defects). (That the mutants apply to the source is checked by `mutation.harness`, not here: this test also runs in the copies of the tree in which the mutation harness has planted a mutant) |
 | `coverage.list` | the list of what the quick tier does not execute of the shipped library (`tests/coverage/uncovered.json`) is well formed: every entry has one of six categories and a reason, no item is named twice, every item names text that stands in the source between the braces of the function it names (or in the macro it names), an item of the category `compile-time` is a `constexpr` function, and a function listed as one the compiler makes no code for is a template or a lambda. It measures nothing. The measurement is the CI leg `linux clang coverage` (`tools/coverage_gate.py run` in a tree built with `-DSHEWCHUK_COVERAGE=ON`), which fails if the quick tier leaves a function, a line or an outcome of a condition unexecuted that is not on the list, or executes one that is. See [Source coverage](#source-coverage) |
 | `coverage.gate_selftest` | the script of that gate, on the committed output of llvm-cov and of clang's token dump for a small made-up library (`tests/coverage/selftest`): the items it makes of them are those of that library's list, among them the five functions that the compiler makes no code for and llvm-cov says nothing about (a template that nothing instantiates, an unused member and an elided copy constructor of a class template, two lambdas that nothing calls); and the comparison fails as it must: with an entry removed, with an entry for a line that is executed, with an entry for the first of two equal lines where the second is meant, with an entry whose text is not in the function it names, with an entry of another platform, with llvm-cov's records of a template taken away. `--update` adds a new item without a reason, and the result is not a valid list until the reason is written. The check of `coverage.list` against the sources fails for copies of that list in which a line, a condition, a name or a declaration is no longer what the source has, and for copies of the sources in which a listed line is edited while the same line still stands in another function. Which braces are a function body is checked on a snippet for each form the scan knows. A tool that fails or warns, an empty profile, profiles of another build and a platform without a recorded list end a run as "not measured", not as a finding. In a coverage tree, `coverage.gate_selftest_compiled` repeats it on what that tree's compiler and tools make of the same library |
@@ -164,6 +164,7 @@ numbers and what these tests cannot see). The code under test is in
 | `negative_control.float_filter.relative`, `.narrowing`, `.underflow` | that check IS failed, for every predicate, by filters with one constant too small (the relative constant, the constant of the conversion term, the allowances for underflow). What each control counts, and how many violations it finds where, is compared with the same file |
 | `float_filter.kernels` | the batch kernels (`bench/float_filter_kernels.cpp`: NEON on arm64, the scalar filters elsewhere) return the verdicts of the scalar filters, call by call, also on zeros, infinities, NaNs and batches that do not fill the last vector |
 | `bench.float_filter_census_smoke`, `bench.float_filter_bench_smoke`, `bench.float_filter_suite_smoke` | the census, the timing tool and its driver run at a small scale, and no filter certifies a sign that is not the exact one |
+| `bench.float_filter_census_standard_set`, `bench.float_filter_census_named_workload` | the census of the standard suite counts a workload that has to be asked for (the `sliver` ones) only when it is named, as `bench_predicates` measures it only then: the documented command gives the streams of the committed file and no others, and a named one is counted |
 | `bench.float_filter_suite_selftest` | the driver combines its processes chunk by chunk, every kernel of a stream over the same chunks, on made-up runs whose chunks are known |
 | `bench.float_filter_table` | the generated text of [float-filter.md](float-filter.md) is what `tools/float_filter_table.py` makes of the committed result files, the constants of the header are at least what the page's derivation needs (exact rational arithmetic), every stream of a timing file has its kernels compared on the same number of chunks, and sections 11 and 12 of the page name no timed stream outside their generated text. It cannot read prose: the docstring of the script says what that leaves unchecked |
 
@@ -224,21 +225,63 @@ What it requires:
   `shewchuk_hooked_last_integer_tier`). On every case the route must be one
   the proof allows: a floating-point stage behind the first filter only
   inside the floating-point domain (`orient2d`: stage D; its stages B and C
-  also under the window), the integer tier that the width and the domain
-  select (computed independently in `tests/width.h`), a recheck only inside
-  the domain. Over the run every route must be taken at least 100 times per
+  also under the window) and only one the library has (no stage D of the
+  other three predicates), the integer tier that the width and the domain
+  select (computed independently in `tests/width.h`), the wide tier inside
+  the domain only for `orient3d`, `incircle` and `insphere` and only on a
+  call that the 1996 code decides in its stage D, a recheck only inside the
+  domain. Over the run every route must be taken at least 100 times per
   predicate: the first test with its guard holding, the recheck, the adaptive
-  stages, a fast integer tier inside and outside the domain, the wide tier;
-  and the guard must have stopped the first test at least 300 times where
-  the 1996 code returned from its own;
+  stages, a fast integer tier inside and outside the domain, the wide tier
+  outside the domain and, for the three predicates that have that route,
+  inside it; and the guard must have stopped the first test at least 300
+  times where the 1996 code returned from its own;
+- **the sliver**, a family from inside the floating-point domain, where the
+  1996 code is exact and is the witness, not a negative control:
+  near-degenerate cases more than 317 bits wide, with the two exponent bands
+  of the corpus's `wide_span` families moved apart in steps of ten binades
+  up to a few bits short of the widest that the domain of each predicate
+  admits (501 of 506 bits for `orient3d`, 422 of 430 for `incircle`, 376 of
+  384 for `insphere`, 654 of 659 for `orient2d`: the bands leave room for
+  what the configurations and the perturbations do to an exponent). For
+  `orient3d`, `incircle` and `orient2d` the last bits take no more limbs in
+  the wide tier. For `insphere` they do: six limbs hold 381 bits, and the
+  last three widths of its domain, 382 to 384, take seven. So `insphere`
+  has the same families once more with the bands at the edge of its domain
+  itself (exponents 199 to 201 and -130 to -128, cases of 380 to 384 bits);
+  a perturbation that carries a value into the next binade leaves the domain
+  there, and such a case is counted and not used.
+  On every case: the oracle's sign, from the library and from the 1996
+  code; the stage that the stage of the 1996 code implies (its own for B,
+  Bx and C, the wide tier of the integer stage where it is D; `orient2d`:
+  its own); the 1996 code's value, bit for bit, where a stage of 1996
+  decides, and exactly -1, 0 or +1 where the wide tier does. Over the run:
+  each of B, Bx, C and the wide tier decides at least 50 cases at every
+  number of limbs that the domain admits, 6 to 8 for `orient3d`, 6 and 7
+  for `incircle`, 6 and 7 for `insphere`; and of `insphere` at least 200
+  cases, 50 of them decided by the wide tier, at each of the widths 382,
+  383 and 384. The corpus reaches the wide tier with six limbs only; this
+  family is what runs it, and the stages in front of it, at seven and
+  eight. In the quick tier: 8,386 cases of `orient3d` (774, 936 and 856
+  decided by the wide tier with 6, 7 and 8 limbs), 3,510 of `incircle` (466
+  and 302), 8,879 of `insphere` (1,325 and 1,369; at 382, 383 and 384 bits
+  626, 497 and 246 of 2,065, 1,760 and 883 cases), and 13,583 of
+  `orient2d`, all of whose stage-D cases its stage D decides. (Until the
+  review of the change of issue #81 the family of `insphere` ended at 376
+  bits and the test said that six limbs were all its domain admits. They
+  are not, and a tier compiled for six limbs in the place of the wide tier
+  passed every test that looks at a result; with the family at the edge it
+  returns 294 wrong signs in the quick tier of this test, none of them at
+  382 bits);
 - **the far-point family**: with the far point in each of the four roles,
   the first filter of the 1996 code returned a wrong result on at least 100
   of the cases, so that the guard had wrong signs to stop in every role;
 - **the test-only build** returns the shipped library's value on every case;
 - **no exception flags**: at the corners of the floating-point domain, a call
   that a floating-point stage decides does not raise the underflow or the
-  overflow flag; far outside, the unguarded stages do (so the check can
-  fail). This is measured on the test-only build. The shipped library built
+  overflow flag, and neither does a call that passes stages B and C and is
+  decided by the wide tier behind them; far outside, the unguarded stages do
+  (so the check can fail). This is measured on the test-only build. The shipped library built
   by Apple clang 21 or by LLVM clang 22 for arm64 macOS raises a spurious
   overflow or underflow flag in insphere's first filter inside the domain
   (its returned values are unaffected and bit-identical to GCC's): one lane
@@ -945,15 +988,43 @@ stage (`src/integer_stage.h`) knows only the sign and returns -1.0, 0.0 or
 - zero sign mismatches against the oracle, as for every implementation;
 - per case, exactly this value: the reference's, bit for bit, if the
   reference decides the case in a stage that comes before the integer stage
-  (A0, A; for `orient2d` also B, Bx, C) or if the case's width exceeds 317
-  (it falls through to the 1996 stages); otherwise the oracle's sign as
-  -1.0, +0.0 or +1.0. The deciding stage comes from the stage-instrumented
-  reference and the width from `tests/width.h`, which shares no code with the
-  library;
+  (A0, A; for `orient2d` also B, Bx, C), or if the case's width exceeds 317
+  (it falls through to the 1996 stages) and the reference decides it in a
+  stage the library has (B, Bx, C; for `orient2d`, D); otherwise the
+  oracle's sign as -1.0, +0.0 or +1.0. That "otherwise" is the fast tiers
+  of the integer stage for the narrow cases and, since issue #81, its wide
+  tier for the wide cases of `orient3d`, `incircle` and `insphere` that the
+  reference decides in its stage D. The deciding stage comes from the
+  stage-instrumented reference and the width from `tests/width.h`
+  (`expected_library_stage()`), which shares no code with the library;
 - the hash of all these values equals the one recorded in `tests/corpus.h`.
 
-The recorded reference hash still binds the reference itself and the library
-built without the integer stage (`differential.library_expansion_only`).
+The recorded reference hash binds the reference itself. The library built
+without the integer stage in front of its stages of 1996
+(`differential.library_expansion_only`) is held to the reference case by
+case: the reference's value, bit for bit, wherever the reference decides in
+a stage the library has, and the oracle's sign as -1.0, +0.0 or +1.0 where
+it decides in stage D of `orient3d`, `incircle` or `insphere`
+(`differential --stages-of-1996`; 135,048 of the 920,000 cases of the quick
+corpus). That is every stage of 1996 the library has, on every case the
+first filter leaves open and not only on the wide ones that reach those
+stages in the shipped library. It has no recorded hash of its own: the
+comparison is with values whose hash is recorded.
+
+**The recorded library hash changed with issue #81**, on purpose and for
+one reason. Where the 1996 code decides a wide call of `orient3d`,
+`incircle` or `insphere` in its stage D, the library returned the largest
+component of that stage's expansion and now returns the sign from the wide
+tier. On the quick corpus that is 37,855 of the 920,000 cases (16,001,
+8,218 and 13,636 of the three predicates; 758,406 of the 18.4 million of
+the deep corpus). 13,320 of them changed their bits; the other 24,535 are
+exact zeros, which both stages return as +0.0. A differential run between
+the library of the revision before and this one, stream by stream, over
+both tiers: the hash of 13 of the 106 streams changed (the `wide_span` and
+`threshold_wide_span` families of the three predicates), each of the 13 has
+cases the wide tier decides, no value differs on a case that the 1996 code
+does not decide in that stage D, every value that differs is the oracle's
+sign as -1.0 or +1.0, and no sign differs on any case of any stream.
 
 `test_integer_stage` calls the stage directly (the header is compiled into
 the test):
@@ -1002,8 +1073,8 @@ the test):
 
 The `wide_span` generator families exist for the fall-through path: their
 coordinates come from two exponent bands at least 269 binades apart, so the
-integer stage declines them and stages B, Bx, C and D of the library stay
-covered. The `span_tier_4` and `span_tier_5` families are the same
+integer stage declines them and stages B, Bx and C of the library, the wide
+tier behind them and stage D of `orient2d` stay covered. The `span_tier_4` and `span_tier_5` families are the same
 near-degenerate configurations with the bands closer together (140 and 206
 binades), for the two widest fast tiers of the integer stage.
 
@@ -1502,6 +1573,9 @@ runs it again in any build of the project.
   behind the first filter only inside the floating-point domain, the
   integer tier that the width and the domain select, a recheck only inside
   the domain), with the width and the domain computed by `tests/width.h`;
+  and it is a route that the route table has for the predicate
+  ([below](#the-routes-it-reaches)), so that a route the table leaves out
+  is found by the first call that takes it;
 - every filter evaluation that the library may trust is within what its
   error bound allows of the exact determinant: the claim and the rule of
   `library.filter_soundness`;
@@ -1568,18 +1642,39 @@ When a process ends it prints the route table: per predicate, the calls
 that each route decided, and when each route was first taken. The routes
 are the first test with its guard holding (for `orient2d` A0 and A apart,
 and the two zero products), the first filter returned after the recheck,
-stages B, Bx, C and D of 1996 (for `orient2d` also B, Bx and C under the
-window, outside the floating-point domain, and the exact route behind a
-stage B whose estimate overflowed), each fast tier of the integer stage
-inside and outside the floating-point domain, the wide tier by the number of
-limbs it computes with (6 to 33; from the width, which `tests/width.h`
-computes), and a coordinate that is not finite: 186 routes over the four
-predicates. A second part of the table counts the calls that the guard of
-the first test stopped, and those among them on which that test had passed
-a wrong sign.
+stages B, Bx and C of 1996 and stage D of `orient2d` (for `orient2d` also
+B, Bx and C under the window, outside the floating-point domain, and the
+exact route behind a stage B whose estimate overflowed), each fast tier of
+the integer stage inside and outside the floating-point domain, the wide
+tier outside the domain by the number of limbs it computes with (6 to 33;
+from the width, which `tests/width.h` computes), the wide tier behind stage
+C inside the domain by its limbs (6 to 8 for `orient3d`, 6 and 7 for
+`incircle`, 6 and 7 for `insphere`), and a coordinate that is not finite:
+190 routes over the four predicates. (Until issue #81 there were 186: stage
+D of `orient3d`, `incircle` and `insphere` was a route, and the wide tier
+inside the domain was none. The times below are from runs before that; the
+three routes that went are the six-limb routes of the wide tier inside the
+domain under another name, and the routes with seven and eight limbs are
+new. The table first had 189: it left out the seven limbs of `insphere`,
+which the last three widths of its floating-point domain take, 382 to 384
+bits. A call that took that route was counted nowhere and held the
+property. Now the property also requires that the route of a call is one
+the table has for its predicate, so a route that the table leaves out is a
+violation on the first call that takes it. The fuzzer reaches that route
+from nothing, and it is the slowest of the table to reach: a call takes it
+at three widths only, inside the domain, where the 1996 code needs its
+stage D. In the two hosted runs of the pull request that added it (60
+seconds per process), of the six first processes of the jobs that start
+from an empty corpus four had taken it, after 14, 19, 20 and 48 seconds,
+and two had not when their 60 seconds ended, with the other 189 routes
+taken. The seeds have it.) A second part of the table
+counts the calls that the guard of the first test stopped, and those among
+them on which that test had passed a wrong sign.
 
-From an empty corpus the fuzzer takes every route within a minute, in most
-processes within seconds. On hosted
+From an empty corpus the fuzzer takes every route but one within a minute,
+in most processes within seconds; the one is the seven limbs of `insphere`
+inside the domain (above), which the runs of this paragraph did not have
+as a route. On hosted
 runners (x86-64, clang 21, a pull-request run of 60 seconds per process) each
 of the 12 processes that started from nothing had taken all 186 routes after
 3 to 17 seconds. Per group of routes, the seconds until the last route of
@@ -1633,7 +1728,7 @@ both).
 
 ### The seed corpus
 
-`tests/fuzz/corpus` holds 202 seeds, 16,322 bytes in all. 177 of them are
+`tests/fuzz/corpus` holds 210 seeds, 17,082 bytes in all. 177 of them are
 chosen by `fuzz_replay --select` from the corpora of hosted runs, each
 minimized by the engine (`-merge=1`):
 
@@ -1650,12 +1745,26 @@ minimized by the engine (`-merge=1`):
 - per filter, the call that needs the largest share of the filter's error
   bound.
 
-The other 25 are there for defects that the 177 do not show
+The other 33 are there for what the 177 do not show. 25 for defects
 ([Planted defects](#planted-defects)): 19 calls on which the fuzzer stopped
 when a mutant of `tools/mutants.json` was planted (`...-found-on-...`), and
 six calls that were searched for, one for each error bound that the property
 sees only through a wrong sign (`...-wrong-estimate-in-b`, `-in-c`;
-[below](#the-error-bounds-that-have-no-record)).
+[below](#the-error-bounds-that-have-no-record)). And eight for the routes that
+issue #81 added, the wide tier behind stage C inside the floating-point
+domain with seven and eight limbs (`orient3d-wide-in-dom-7-l-...`,
+`-8-l-...`, `incircle-wide-in-dom-7-l-...`, `insphere-wide-in-dom-7-l-...`,
+two of each with different signs): cases of the sliver family of
+`library.input_domain` that the 1996 code decides in its stage D, chosen by
+`fuzz_replay --select`. The two of `insphere` are from the edge of its
+domain, 383 bits wide, and were chosen among the cases on which a
+tier compiled for six limbs returns a wrong sign (the mutant
+`handoff.insphere.six-limbs` of [mutation.md](mutation.md)), so that the
+replay of the seeds fails on that defect. No fuzzing
+run has produced them yet. The six seeds of the 177 that were chosen for
+stage D of `orient3d`, `incircle` and `insphere` take the same route with
+six limbs and have its name now (`...-wide-in-dom-6-l-...`); they are the
+calls they were.
 
 A finding of the fuzzer in the library itself is added in the same way. The
 message of a violated property ends with the call as the bytes of its normal
@@ -1664,8 +1773,8 @@ form, in hexadecimal, and those bytes are the seed:
 (`fuzz_replay --select` is not the way: it chooses among the files that hold
 the property. The file `crash-<hash>` that the engine writes is the same
 call, but not always in normal form.) The replay accepts at most 256 files
-and 100 KB, and prints how much of that is used: with 202 files and 16 KB
-there is room for some fifty more seeds before `MAX_SEEDS` in
+and 100 KB, and prints how much of that is used: with 210 files and 17 KB
+there is room for some forty-five more seeds before `MAX_SEEDS` in
 `tests/fuzz/fuzz_replay.cpp` has to be raised, which is then a decision and
 not an accident. The corpus is meant to stay at about 200 files.
 
@@ -2450,7 +2559,7 @@ rest:
 
 | | s390x | armv7 | wasm32 | clang-cl |
 |---|---|---|---|---|
-| tests of the build; passed, skipped | 120, 60 in each leg; 102 and 18 | 122, 61 in each leg; 108 and 14 | 120; 80 and 40 | 149; 137 and 12 |
+| tests of the build; passed, skipped | 122, 61 in each leg; 104 and 18 | 124, 62 in each leg; 110 and 14 | 121; 81 and 40 | 161; 147 and 14 |
 | what the leg takes | 8 to 12 minutes each | 9 and 12 minutes | 5 to 8 minutes | 3 to 4 minutes |
 | `oracle.gmp_crosscheck` | skipped: the leg installs no GMP for the target (not tried). The oracle is cross-checked there by `oracle.python_crosscheck`, which starts the s390x `differential` under the emulator and compares with Python's fractions on the runner | **runs**, with the distribution's 32-bit Arm GMP | skipped: no GMP | skipped: no GMP (as in the MSVC legs) |
 | the shipped library's integer stage | `unsigned __int128` | **the portable code** (no 128-bit integer; so it is in the i386 legs) | `unsigned __int128` (clang calls a routine of its run-time library for the product) | `unsigned __int128` |

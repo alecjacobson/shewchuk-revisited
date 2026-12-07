@@ -23,7 +23,11 @@ struct Tier {
   // Hash of every value the library returns. It differs from the reference's
   // only through the exact integer stage, whose effect on the values is fixed
   // (differential.cpp, integer_stage_value()), so it is as portable as the
-  // reference's hash.
+  // reference's hash. It changed once since it was first recorded, on
+  // purpose: when the wide tier of the integer stage took the place of stage
+  // D of orient3d, incircle and insphere (issue #81), a call that the 1996
+  // code decides in that stage began to return the sign, as every other
+  // call the integer stage decides, and no other value changed.
   std::uint64_t library_value_hash;
 };
 
@@ -32,8 +36,8 @@ struct Tier {
 // printed by `differential --impl reference --tier <name>` and
 // `differential --impl library --integer-stage --tier <name>`.
 inline constexpr Tier TIERS[] = {
-    {"quick", 10000, 0x72db943ef4f693b1, 0x3469fcc079369794, 0x7ffb548117ad8342},
-    {"deep", 200000, 0x4d074c83b330aa60, 0x74d6e8c9edb26b2b, 0x186f72b80166ad0f},
+    {"quick", 10000, 0x72db943ef4f693b1, 0x3469fcc079369794, 0xfb19d9d3964a29bd},
+    {"deep", 200000, 0x4d074c83b330aa60, 0x74d6e8c9edb26b2b, 0x6aeb6a095f087e36},
 };
 
 inline const Tier* find_tier(const char* name) {

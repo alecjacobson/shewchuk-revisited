@@ -2,8 +2,14 @@
 """Write the comparator chart and table of docs/benchmarking.md from committed result files.
 
     tools/comparator_table.py            # rewrite the chart and the tables
-    tools/comparator_table.py --check    # fail if either is out of date
-    tools/comparator_table.py --losses   # list the benchmarks where a comparator beats the library
+    tools/comparator_table.py --check    # fail if one of them is out of date
+    tools/comparator_table.py --losses   # print the benchmarks where a comparator beats the library
+    tools/comparator_table.py --readme   # print the phrases README.md must contain
+
+The list of --losses is also written, and checked, between the
+comparator-losses markers of docs/comparators.md. Checked as well: README.md
+has the three numbers of its sentences about the comparators as the files
+give them (--readme prints the three phrases it must contain).
 
 The chart summarizes the first compiler of the table: for every
 implementation, how many times fewer CPU cycles per call than the 1996 code,
@@ -32,6 +38,7 @@ import math
 import os
 import sys
 
+import benchlib
 from figure_text import text_width
 from readme_chart import (BAR_GAP, COLUMN_GAP, GROUP_GAP, HEAD, LABEL_GAP, MONO, NAME_GAP,
                           PANEL_HEAD, THEMES, TICK, bar_path, coordinate, frame, heading, surface,
@@ -53,6 +60,9 @@ COLUMNS = [
 WORKLOADS = ["uniform", "mix_easy", "mix_surface", "stage_D", "wide_exponents"]
 PREDICATES = ["orient2d", "orient3d", "incircle", "insphere"]
 BEGIN, END = "<!-- comparator-table:begin -->", "<!-- comparator-table:end -->"
+# The list of --losses, in the page about the comparators.
+LOSSES_FILE = os.path.join("docs", "comparators.md")
+LOSSES_BEGIN, LOSSES_END = "<!-- comparator-losses:begin -->", "<!-- comparator-losses:end -->"
 # A comparator is reported as faster than the library only beyond this margin
 # (the acceptance rule of docs/benchmarking.md calls anything closer neutral).
 MARGIN = 0.98
@@ -131,6 +141,43 @@ def losses():
     header = ["| compiler | predicate | workload | comparator | its cycles | this library | library / comparator |",
               "|---|---|---|---|--:|--:|--:|"]
     return "\n".join(header + lines) + "\n"
+
+
+def readme_phrases():
+    """The phrases of README.md that quote these files, with the numbers the files give.
+
+    README.md says three things about the comparators with a number in them. Its
+    words are written by hand; the numbers are these:
+      - by how much the library is ahead of the best comparator on the hardest
+        cases (`stage_D`) of `orient3d`, `incircle` and `insphere`: the smallest
+        and the largest of the ratios over both compilers, as whole numbers;
+      - by how much GeometricPredicates' `incircle` is faster on random points
+        (`uniform`) with the first compiler, in percent of its own cycles;
+      - by how much Indirect_Predicates' `orient2d` is faster on
+        `wide_exponents`: the larger of the two compilers' ratios.
+    A comparator counts on a workload only if its signs were checked and right.
+    """
+    ahead = []
+    for compiler, _ in COMPILERS:
+        library = load("library", compiler)
+        for predicate in PREDICATES[1:]:
+            best = min(data[(predicate, "stage_D")]["cycles"]
+                       for data in (load(kind, compiler) for kind, _ in COLUMNS[2:])
+                       if data is not None and not mark(data[(predicate, "stage_D")]))
+            ahead.append(best / library[(predicate, "stage_D")]["cycles"])
+    first = COMPILERS[0][0]
+    incircle = (load("library", first)[("incircle", "uniform")]["cycles"]
+                / load("geometric_predicates", first)[("incircle", "uniform")]["cycles"])
+    wide = max(load("library", compiler)[("orient2d", "wide_exponents")]["cycles"]
+               / load("indirect", compiler)[("orient2d", "wide_exponents")]["cycles"]
+               for compiler, _ in COMPILERS)
+    return [
+        f"by {min(ahead):.0f}x to {max(ahead):.0f}x on the hardest `orient3d`, `incircle` and "
+        "`insphere` inputs",
+        f"GeometricPredicates' `incircle` is about {100 * (incircle - 1):.0f}% faster with "
+        f"{COMPILERS[0][1].rsplit(' ', 1)[0]}",
+        f"Indirect_Predicates' `orient2d` is about {wide:.1f}x faster",
+    ]
 
 
 TABLE_FILE = os.path.join("docs", "benchmarking.md")
@@ -271,21 +318,29 @@ def chart(theme, variant="wide"):
     return "\n".join(out) + "\n"
 
 
-def with_table(document, text):
-    start, end = document.find(BEGIN), document.find(END)
-    if start < 0 or end < 0:
-        sys.exit(f"{TABLE_FILE} has no comparator-table markers")
-    return document[:start + len(BEGIN)] + "\n" + text + document[end:]
+def with_table(document, text, begin=BEGIN, end=END, name=TABLE_FILE):
+    start, stop = document.find(begin), document.find(end)
+    if start < 0 or stop < 0:
+        sys.exit(f"{name} has no {begin[5:-10]} markers")
+    return document[:start + len(begin)] + "\n" + text + document[stop:]
 
 
 def main():
     arguments = sys.argv[1:]
+    benchlib.only_known_arguments(arguments, __doc__, flags=["--check", "--losses", "--readme"])
     if "--losses" in arguments:
         sys.stdout.write(losses())
         return
+    if "--readme" in arguments:
+        print("\n".join(readme_phrases()))
+        return
     with open(os.path.join(ROOT, TABLE_FILE), encoding="utf-8") as file:
         document = file.read()
-    wanted = {TABLE_FILE: with_table(document, table())}
+    with open(os.path.join(ROOT, LOSSES_FILE), encoding="utf-8") as file:
+        losses_document = file.read()
+    wanted = {TABLE_FILE: with_table(document, table()),
+              LOSSES_FILE: with_table(losses_document, losses(), LOSSES_BEGIN, LOSSES_END,
+                                      LOSSES_FILE)}
     for (variant, theme), path in CHART_FILES.items():
         text = chart(theme, variant)
         if text is not None:
@@ -306,6 +361,10 @@ def main():
             stale.append(path)
     stale += [f"{TABLE_FILE} (no reference to {path})" for path in CHART_FILES.values()
               if path in wanted and os.path.basename(path) not in document]
+    with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as file:
+        readme = " ".join(file.read().split())
+    stale += [f"README.md (the files give: \"{phrase}\"; see tools/comparator_table.py --readme)"
+              for phrase in readme_phrases() if phrase not in readme]
     if stale:
         sys.exit("out of date: " + ", ".join(stale) + ": run tools/comparator_table.py")
 

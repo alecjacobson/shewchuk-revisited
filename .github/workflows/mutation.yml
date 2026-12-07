@@ -36,8 +36,9 @@ jobs:
   # takes one to two minutes, and one that a static_assert stops about
   # twice that. (Twelve parts, which the list had when it was shorter and
   # the tier smaller, would come too close to the budget below. So would
-  # sixteen with the 228 mutants the list has now: with 212 the slowest of
-  # sixteen took 38 minutes. There are eighteen.) With GCC a
+  # sixteen with the 228 mutants the list had next: with 212 the slowest of
+  # sixteen took 38 minutes. And so did eighteen with the 245 mutants and
+  # the 113 tests it has now: 20 to 44 minutes. There are twenty.) With GCC a
   # part of twelve took 21 to 38 minutes when the list had 156 mutants and
   # the tier 32 tests; it has not been run since and may need more parts.
   # A part that runs out of its time budget of 45 minutes fails
@@ -52,7 +53,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17]
+        shard: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
     env:
       ONLY: ${{ inputs.only }}
       DEEP: ${{ inputs.deep }}

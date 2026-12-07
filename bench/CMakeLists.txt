@@ -644,3 +644,41 @@ if(Python3_FOUND)
   set_tests_properties(bench.stack_scan_unit PROPERTIES TIMEOUT 120)
   set_tests_properties(bench.placement_smoke PROPERTIES TIMEOUT 600)
 endif()
+
+# The table of the sign-returning functions (docs/benchmarking.md, "The
+# sign-returning functions") is what tools/sign_table.py makes of the
+# committed result files, and those files are of one revision, of an
+# unmodified checkout, and measured as their names say. A block of its own.
+if(Python3_FOUND)
+  add_test(NAME bench.sign_table COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/sign_table.py" --check)
+  set_tests_properties(bench.sign_table PROPERTIES TIMEOUT 60)
+endif()
+
+# The census of the float32 experiment counts an opt-in workload (the
+# `sliver` ones) only when it is named, as bench_predicates measures such a
+# workload only then. Without that the documented command of
+# docs/float-filter.md, "Regenerate", gives eight streams that the committed
+# file does not have. The census writes its JSON to the standard output when
+# it is given no file. Part of the same block.
+add_test(NAME bench.float_filter_census_standard_set COMMAND float_filter_census
+  --suite standard --scale 0.0005 --oracle-every 0)
+set_tests_properties(bench.float_filter_census_standard_set PROPERTIES TIMEOUT 600
+  FAIL_REGULAR_EXPRESSION "\"workload\": \"sliver")
+add_test(NAME bench.float_filter_census_named_workload COMMAND float_filter_census
+  --suite standard --workload sliver --scale 0.01 --oracle-every 0)
+set_tests_properties(bench.float_filter_census_named_workload PROPERTIES TIMEOUT 600
+  PASS_REGULAR_EXPRESSION "\"workload\": \"sliver\"")
+
+# Every timed file of bench/results is a measurement of one commit, from an
+# unmodified checkout, written without --allow-invalid, with the stack and
+# the inputs of the harness at their place, and docs/benchmarking.md names
+# that commit ("The baseline"). The generators of the tables each read the
+# files of their own table; this reads all of them, so that a file measured
+# again alone, at another revision, does not pass unseen
+# (tools/check_results.py). A block of its own.
+if(Python3_FOUND)
+  add_test(NAME bench.results_one_revision COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/check_results.py")
+  set_tests_properties(bench.results_one_revision PROPERTIES TIMEOUT 60)
+endif()

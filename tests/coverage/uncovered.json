@@ -115,7 +115,7 @@
     {
       "id": "integer-stage.request.never-the-default",
       "category": "defensive",
-      "reason": "The functions of the integer stage that take a Request are called with prefer_floating_point (orient2d_outside_window(), the three *_guard_failed()) and with always_exact (orient2d_exact()). A caller that wants the default request calls the function without a Request, which is where this code ends: the request is never the default one here. integer_stage.unit passes each of the three requests, in its own copy of the header.",
+      "reason": "The functions of the integer stage that take a Request are called with prefer_floating_point (orient2d_outside_window(), the three *_guard_failed()) and with always_exact (orient2d_exact(), the three *_wide_tier()). A caller that wants the default request calls the function without a Request, which is where this code ends: the request is never the default one here. integer_stage.unit passes each of the three requests, in its own copy of the header.",
       "items": [
         {"file": "src/integer_stage.h", "macro": "SHEWCHUK_INTEGER_STAGE_OTHER_REQUESTS", "branch": "request != Request::exact_or_floating_point", "never": "false"}
       ]
@@ -131,7 +131,7 @@
     {
       "id": "integer-stage.request.always-exact-is-wide",
       "category": "unreachable",
-      "reason": "A width that a fast tier holds under always_exact. Only orient2d_exact() makes that request, and orient2dadapt() calls it only if the estimate of stage B is not finite, which needs Split() to overflow on a difference of 2^996 or more, so a coordinate of 2^995 or more (docs/proofs/input-domain.md, section 4). orient2dadapt() is entered inside the floating-point domain, where no coordinate is that large, or with the error bound of the first test inside its window, where both products are finite and one of them is not zero. Were the width 317 or less, the lowest set bit of every coordinate would be 2^679 or more, every difference that is not zero would be 2^679 or more, and no product of two differences could be finite without being zero. So the width is more than 317, and the wide tier decides every such call. integer_stage.unit makes the request at every width, in its own copy of the header.",
+      "reason": "A width that a fast tier holds under always_exact. orient2d_exact() and the three *_wide_tier() make that request. The three are reached only behind a first call of the integer stage on the same coordinates that refused them, in *_after_filter(), and the stage refuses no width that a fast tier holds: there the width is more than 317. orient2dadapt() calls orient2d_exact() only if the estimate of stage B is not finite, which needs Split() to overflow on a difference of 2^996 or more, so a coordinate of 2^995 or more (docs/proofs/input-domain.md, section 4). orient2dadapt() is entered inside the floating-point domain, where no coordinate is that large, or with the error bound of the first test inside its window, where both products are finite and one of them is not zero. Were the width 317 or less, the lowest set bit of every coordinate would be 2^679 or more, every difference that is not zero would be 2^679 or more, and no product of two differences could be finite without being zero. So the width is more than 317, and the wide tier decides every such call. integer_stage.unit makes the request at every width, in its own copy of the header.",
       "items": [
         {"file": "src/integer_stage.h", "macro": "SHEWCHUK_INTEGER_STAGE_OTHER_REQUESTS", "branch": "!tier_accepts(num_tiers, s.width)", "never": "false"}
       ]
@@ -195,6 +195,33 @@
       "items": [
         {"file": "src/predicates.cpp", "function": "insphere_guard_failed", "branch": "sign == integer_stage::not_finite", "never": "true"},
         {"file": "src/predicates.cpp", "function": "insphere_guard_failed", "lines": ["SHEWCHUK_PATH_HIT(SHEWCHUK_PATH_NOT_FINITE);", "return not_a_number();"]}
+      ]
+    },
+    {
+      "id": "not-finite.orient3d_wide_tier",
+      "category": "unreachable",
+      "reason": "orient3d_wide_tier() is called only from orient3dadapt(), behind stage C, and that only from orient3d_after_filter(), behind a call of the integer stage that refused the same coordinates. The stage refuses finite coordinates only: for a coordinate that is an infinity or a NaN it answers not_finite, and orient3d_after_filter() returns a NaN at once (that return is executed). So the second call, on the same coordinates, cannot answer not_finite (docs/proofs/input-domain.md, Theorem 3a). The test is kept so that such an answer could never be returned as a sign. The build without the integer stage in front of the stages of 1996 (test only, not measured here) does reach it, with a coordinate that is not finite.",
+      "items": [
+        {"file": "src/predicates.cpp", "function": "orient3d_wide_tier", "branch": "sign == integer_stage::not_finite", "never": "true"},
+        {"file": "src/predicates.cpp", "function": "orient3d_wide_tier", "lines": ["SHEWCHUK_PATH_HIT(SHEWCHUK_PATH_NOT_FINITE);", "return not_a_number();"]}
+      ]
+    },
+    {
+      "id": "not-finite.incircle_wide_tier",
+      "category": "unreachable",
+      "reason": "incircle_wide_tier() is called only from incircleadapt(), behind stage C, and that only from incircle_after_filter(), behind a call of the integer stage that refused the same coordinates. The stage refuses finite coordinates only: for a coordinate that is an infinity or a NaN it answers not_finite, and incircle_after_filter() returns a NaN at once (that return is executed). So the second call, on the same coordinates, cannot answer not_finite (docs/proofs/input-domain.md, Theorem 3a). The test is kept so that such an answer could never be returned as a sign. The build without the integer stage in front of the stages of 1996 (test only, not measured here) does reach it, with a coordinate that is not finite.",
+      "items": [
+        {"file": "src/predicates.cpp", "function": "incircle_wide_tier", "branch": "sign == integer_stage::not_finite", "never": "true"},
+        {"file": "src/predicates.cpp", "function": "incircle_wide_tier", "lines": ["SHEWCHUK_PATH_HIT(SHEWCHUK_PATH_NOT_FINITE);", "return not_a_number();"]}
+      ]
+    },
+    {
+      "id": "not-finite.insphere_wide_tier",
+      "category": "unreachable",
+      "reason": "insphere_wide_tier() is called only from insphereadapt(), behind stage C, and that only from insphere_after_filter(), behind a call of the integer stage that refused the same coordinates. The stage refuses finite coordinates only: for a coordinate that is an infinity or a NaN it answers not_finite, and insphere_after_filter() returns a NaN at once (that return is executed). So the second call, on the same coordinates, cannot answer not_finite (docs/proofs/input-domain.md, Theorem 3a). The test is kept so that such an answer could never be returned as a sign. The build without the integer stage in front of the stages of 1996 (test only, not measured here) does reach it, with a coordinate that is not finite.",
+      "items": [
+        {"file": "src/predicates.cpp", "function": "insphere_wide_tier", "branch": "sign == integer_stage::not_finite", "never": "true"},
+        {"file": "src/predicates.cpp", "function": "insphere_wide_tier", "lines": ["SHEWCHUK_PATH_HIT(SHEWCHUK_PATH_NOT_FINITE);", "return not_a_number();"]}
       ]
     }
   ]

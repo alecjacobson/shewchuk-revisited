@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <cstring>
+#include <deque>
 #include <utility>
 
 #include "implementations.h"
@@ -444,9 +445,11 @@ GeneratorFn insphere_degenerate(ValueStyle style) {
 // The library's exact integer stage (src/integer_stage.h) takes every call
 // the first filter cannot decide, provided all coordinates, scaled to
 // integers by one common power of two, fit in 317 bits. Inputs with a wider
-// span are the only ones that still reach the adaptive stages B, C and D of
-// the library, so the corpus needs near-degenerate cases of that kind for
-// every one of those stages. The "wide_span" families take their coordinates
+// span are the only ones that still reach the adaptive stages B and C of
+// the library, the wide tier of the integer stage behind them, and stage D
+// of orient2d, so the corpus needs near-degenerate cases of that kind for
+// every one of those: of every stage B, Bx, C and D of the reference. The
+// "wide_span" families take their coordinates
 // from the two exponent bands of WIDE_SPAN above, inside the paper's domain.
 // The "span_tier_4" and "span_tier_5" families are the same with bands that
 // are closer together: near-degenerate cases for the two widest fast tiers
@@ -771,35 +774,41 @@ GeneratorFn perturb_one_unchecked(Pred pred, GeneratorFn base, int max_log) {
   };
 }
 
-std::vector<Generator> build_widest_span_generators() {
-  std::vector<Generator> generators;
+// The five families of `p` for the exponent bands `bands` (which must outlive
+// the generators), named "<predicate>/<name>_degenerate" and so on, appended
+// to `generators`.
+void add_span_families(Pred p, const std::string& name, const Bands& bands,
+                       std::vector<Generator>* generators) {
   void (*const wide_span_box[NUM_PREDS])(Rng&, const Bands&, double*) = {
       orient2d_wide_span_box, orient3d_wide_span_box, incircle_wide_span_box,
       insphere_wide_span_box};
+  const std::string prefix = std::string(PRED_NAME[p]) + "/" + name;
+  const ValueStyle style = {0, false, &bands};
+  GeneratorFn exact;
+  switch (p) {
+    case ORIENT2D: exact = orient2d_degenerate(style); break;
+    case ORIENT3D: exact = orient3d_degenerate(style); break;
+    case INCIRCLE: exact = incircle_degenerate(style); break;
+    default: exact = insphere_degenerate(style); break;
+  }
+  const GeneratorFn degenerate = permute_points(p, exact);
+  const auto box_function = wide_span_box[p];
+  const GeneratorFn box = permute_points(
+      p, [box_function, &bands](Rng& r, double* c) { box_function(r, bands, c); });
+  auto add = [&](const char* family, GeneratorFn fn) {
+    generators->push_back({prefix + family, p, 1, std::move(fn)});
+  };
+  add("_degenerate", degenerate);
+  add("_degenerate_ulps", perturb_all_unchecked(p, degenerate, 2));
+  add("_degenerate_one_coordinate", perturb_one_unchecked(p, degenerate, 50));
+  add("_box", box);
+  add("_box_ulps", perturb_all_unchecked(p, box, 2));
+}
+
+std::vector<Generator> build_widest_span_generators() {
+  std::vector<Generator> generators;
   for (int index = 0; index < NUM_PREDS; index++) {
-    const Pred p = static_cast<Pred>(index);
-    const std::string prefix = std::string(PRED_NAME[p]) + "/";
-    const Bands& bands = WIDEST_SPAN[p];
-    const ValueStyle style = {0, false, &bands};
-    GeneratorFn exact;
-    switch (p) {
-      case ORIENT2D: exact = orient2d_degenerate(style); break;
-      case ORIENT3D: exact = orient3d_degenerate(style); break;
-      case INCIRCLE: exact = incircle_degenerate(style); break;
-      default: exact = insphere_degenerate(style); break;
-    }
-    const GeneratorFn degenerate = permute_points(p, exact);
-    const auto box_function = wide_span_box[p];
-    const GeneratorFn box = permute_points(
-        p, [box_function, &bands](Rng& r, double* c) { box_function(r, bands, c); });
-    auto add = [&](const char* family, GeneratorFn fn) {
-      generators.push_back({prefix + family, p, 1, std::move(fn)});
-    };
-    add("widest_span_degenerate", degenerate);
-    add("widest_span_degenerate_ulps", perturb_all_unchecked(p, degenerate, 2));
-    add("widest_span_degenerate_one_coordinate", perturb_one_unchecked(p, degenerate, 50));
-    add("widest_span_box", box);
-    add("widest_span_box_ulps", perturb_all_unchecked(p, box, 2));
+    add_span_families(static_cast<Pred>(index), "widest_span", WIDEST_SPAN[index], &generators);
   }
   return generators;
 }
@@ -813,6 +822,16 @@ const std::vector<Generator>& all_generators() {
 
 const std::vector<Generator>& widest_span_generators() {
   static const std::vector<Generator> generators = build_widest_span_generators();
+  return generators;
+}
+
+std::vector<Generator> span_generators(Pred pred, const std::string& name, int low_min,
+                                       int low_max, int high_min, int high_max) {
+  // The generators refer to their bands: kept for the life of the process.
+  static std::deque<Bands> storage;
+  storage.push_back({low_min, low_max, high_min, high_max});
+  std::vector<Generator> generators;
+  add_span_families(pred, name, storage.back(), &generators);
   return generators;
 }
 

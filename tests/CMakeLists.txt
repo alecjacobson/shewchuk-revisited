@@ -80,7 +80,11 @@ function(shewchuk_add_library_variant target prefix)
   target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/include")
   target_link_libraries(${target} PRIVATE shewchuk_strict_fp shewchuk_sanitize)
 endfunction()
-# Without the exact integer stage: must return the 1996 values bit for bit.
+# Without the exact integer stage in front of the stages of 1996 and without
+# the guard: must return the 1996 values bit for bit wherever the 1996 code
+# decides in a stage the library has, which for orient3d, incircle and
+# insphere is every stage but D (there the integer stage is asked, behind
+# stage C, as in the shipped library).
 shewchuk_add_library_variant(shewchuk_predicates_expansion_only shewchuk_expansion_only_
   SHEWCHUK_PREDICATES_NO_INTEGER_STAGE)
 # With the integer stage's portable arithmetic (the one compilers without a
@@ -182,7 +186,8 @@ function(shewchuk_add_integer_stage_test target)
   target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/src")
   target_compile_definitions(${target} PRIVATE SHEWCHUK_INTEGER_STAGE_TEST_HOOKS ${ARGN})
   if(MSVC)
-    # It also calls the library, whose insphereexact() needs about 180 KB.
+    # It also calls the library, whose insphere needed about 180 KB of stack
+    # while it had the stage D of 1996 (docs/budgets.md: what it needs now).
     target_link_options(${target} PRIVATE /STACK:8388608)
   endif()
 endfunction()
@@ -333,11 +338,15 @@ shewchuk_add_test(library.threads test_threads)
 shewchuk_add_test(library.stages test_stage_coverage quick library)
 shewchuk_add_test(library.orient2d_first_test test_orient2d_first_test)
 shewchuk_add_test(library.input_domain test_input_domain)
-# Without its integer stage the library is a refactoring of the 1996 code:
-# every value must equal the reference's, and the value hash must equal the
-# recorded one.
+# Without the integer stage in front of them, the library's stages of 1996
+# are a refactoring of the 1996 code: every value that one of them returns
+# must equal the reference's, on every case of the corpus and not only on
+# the wide ones that reach them in the shipped library. Where the reference
+# decides in a stage the library has not (stage D of orient3d, incircle and
+# insphere), the value must be exactly the sign (differential.cpp,
+# stages_of_1996_value()).
 shewchuk_add_test(differential.library_expansion_only
-  differential --impl library_expansion_only --tier quick --check-golden --require-identical)
+  differential --impl library_expansion_only --tier quick --check-golden --stages-of-1996)
 # With it (the shipped library): zero sign mismatches, and every value is the
 # one the integer-stage contract fixes (differential.cpp): the reference's
 # when the first filter or a 1996 stage decides, exactly -1, 0 or +1 when the
@@ -404,8 +413,8 @@ add_executable(test_fp_environment test_fp_environment.cpp)
 target_link_libraries(test_fp_environment PRIVATE shewchuk_test_support)
 target_include_directories(test_fp_environment PRIVATE "${PROJECT_SOURCE_DIR}/src")
 if(MSVC)
-  # The library's insphereexact() and the integer stage's wide tier need a
-  # few hundred KB of stack.
+  # The reference's insphereexact() needs about 180 KB of stack, and the
+  # wide tier of the library's integer stage some tens of KB.
   target_link_options(test_fp_environment PRIVATE /STACK:8388608)
 endif()
 foreach(mode default round_up round_down round_toward_zero flush_to_zero denormals_are_zero
@@ -910,7 +919,7 @@ add_executable(test_metamorphic test_metamorphic.cpp metamorphic_cases.cpp
   metamorphic_c_interface.c)
 target_link_libraries(test_metamorphic PRIVATE shewchuk_test_support)
 if(MSVC)
-  # The library's insphereexact() alone needs about 180 KB of stack.
+  # The reference's insphereexact() alone needs about 180 KB of stack.
   target_link_options(test_metamorphic PRIVATE /STACK:8388608)
 endif()
 # One process per predicate, so that the four run side by side.
@@ -1123,7 +1132,7 @@ if(SHEWCHUK_DEEP_TESTS)
   shewchuk_add_test(deep.differential.library
     differential --impl library --tier deep --check-golden --integer-stage)
   shewchuk_add_test(deep.differential.library_expansion_only
-    differential --impl library_expansion_only --tier deep --check-golden --require-identical)
+    differential --impl library_expansion_only --tier deep --check-golden --stages-of-1996)
   shewchuk_add_test(deep.differential.library_portable
     differential --impl library_portable --tier deep --check-golden --integer-stage)
   shewchuk_add_test(deep.integer_stage.checked test_integer_stage_checked deep)
