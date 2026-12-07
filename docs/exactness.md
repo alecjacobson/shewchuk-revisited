@@ -1152,10 +1152,18 @@ paper's Theorems 13 and 19 for those expansions; that stages B, Bx and C in
 front of it decide what they decided, and that the wide tier decides every
 input that can arrive, is Theorem 3a of that proof. Which stages went was
 decided by measurement, stage by stage, on the inputs concerned
-([benchmarking.md](benchmarking.md#the-sliver)): the wide tier takes 0.50,
-0.28 and 0.20 times the cycles of stage D of `orient3d`, `incircle` and
-`insphere`, and 1.8 to 9.4 times the cycles of their stages B, Bx and C
-(for stage C of `insphere`: the same cycles), which is why those stay.
+([benchmarking.md](benchmarking.md#the-sliver)). With six limbs per
+coordinate difference, the wide tier asked in the place of all four stages
+takes 0.50, 0.28 and 0.20 times the cycles of the 1996 stages of `orient3d`,
+`incircle` and `insphere` on the cases that stage D decides, and 1.8 to 9.4
+times their cycles on the cases that stage B, Bx or C decides (for stage C
+of `insphere`: the same cycles), which is why those three stay. With them
+in front of it, as the library has it, a case that stage D decided takes
+0.64, 0.44 and 0.42 times the cycles it took; at the widest widths that the
+floating-point domains admit, 0.54 to 0.56 times for `incircle` (seven
+limbs), 0.43 for `insphere` (six) and as many cycles as before, or up to
+1.1% more, for `orient3d` (eight limbs: 1.004 to 1.011 times, by the
+compiler).
 `orient2d` keeps its stage D, which takes less than half the cycles of the
 wide tier.
 

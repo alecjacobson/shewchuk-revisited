@@ -20,7 +20,7 @@ target_link_libraries(shewchuk_fuzz_support PUBLIC shewchuk_test_support)
 add_executable(fuzz_replay fuzz_replay.cpp)
 target_link_libraries(fuzz_replay PRIVATE shewchuk_fuzz_support)
 if(MSVC)
-  # The library's insphereexact() alone needs about 180 KB of stack.
+  # The reference's insphereexact() alone needs about 180 KB of stack.
   target_link_options(fuzz_replay PRIVATE /STACK:8388608)
 endif()
 

@@ -186,7 +186,8 @@ function(shewchuk_add_integer_stage_test target)
   target_include_directories(${target} PRIVATE "${PROJECT_SOURCE_DIR}/src")
   target_compile_definitions(${target} PRIVATE SHEWCHUK_INTEGER_STAGE_TEST_HOOKS ${ARGN})
   if(MSVC)
-    # It also calls the library, whose insphereexact() needs about 180 KB.
+    # It also calls the library, whose insphere needed about 180 KB of stack
+    # while it had the stage D of 1996 (docs/budgets.md: what it needs now).
     target_link_options(${target} PRIVATE /STACK:8388608)
   endif()
 endfunction()
@@ -412,8 +413,8 @@ add_executable(test_fp_environment test_fp_environment.cpp)
 target_link_libraries(test_fp_environment PRIVATE shewchuk_test_support)
 target_include_directories(test_fp_environment PRIVATE "${PROJECT_SOURCE_DIR}/src")
 if(MSVC)
-  # The library's insphereexact() and the integer stage's wide tier need a
-  # few hundred KB of stack.
+  # The reference's insphereexact() needs about 180 KB of stack, and the
+  # wide tier of the library's integer stage some tens of KB.
   target_link_options(test_fp_environment PRIVATE /STACK:8388608)
 endif()
 foreach(mode default round_up round_down round_toward_zero flush_to_zero denormals_are_zero
@@ -918,7 +919,7 @@ add_executable(test_metamorphic test_metamorphic.cpp metamorphic_cases.cpp
   metamorphic_c_interface.c)
 target_link_libraries(test_metamorphic PRIVATE shewchuk_test_support)
 if(MSVC)
-  # The library's insphereexact() alone needs about 180 KB of stack.
+  # The reference's insphereexact() alone needs about 180 KB of stack.
   target_link_options(test_metamorphic PRIVATE /STACK:8388608)
 endif()
 # One process per predicate, so that the four run side by side.

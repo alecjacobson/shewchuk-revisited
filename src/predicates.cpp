@@ -1328,11 +1328,17 @@ namespace {
 // `always_exact` never refuses a finite input and returns the exact sign
 // (docs/proofs/integer-stage.md, section 7), so such a call returns -1.0, 0.0
 // or +1.0 where the 1996 code returns the largest component of an expansion.
-// Why the wide tier here and stage D gone: on these inputs it takes about
-// half the cycles of stage D, and several times those of stages B and C,
-// which is why those stay (docs/benchmarking.md, "The sliver"). The stage
-// scales the coordinates again; that is a few percent of what the wide tier
-// costs, and it leaves the first call, the one the calls of narrow
+// Why the wide tier here and stage D gone: a call that gets here takes
+// about two thirds of the cycles it took with stage D where the wide tier
+// computes with six limbs per coordinate difference, and as many as it took,
+// or up to 1% more, with eight, the most that the floating-point domain of
+// orient3d admits.
+// Asked in front of stages B and C, the wide tier takes several times their
+// cycles on the calls they decide, which is why those stay
+// (docs/benchmarking.md, "The sliver"). The stage scales the coordinates
+// again; that is a few percent of what the wide tier costs (a whole call of
+// narrow coordinates, scaling included, takes about 90 cycles, the wide tier
+// 2,000 and more), and it leaves the first call, the one the calls of narrow
 // coordinates make, as it was. Never inlined: orient3dadapt() ends in a jump.
 SHEWCHUK_NOINLINE double orient3d_wide_tier(const double *pa, const double *pb, const double *pc,
                                             const double *pd)
@@ -1596,8 +1602,10 @@ namespace {
 
 // What follows stage C of incircle: the wide tier of the integer stage, in
 // the place of stage D of 1996, for the reasons and under the conditions
-// given at orient3d_wide_tier(). On these inputs it takes less than a third
-// of the cycles of stage D.
+// given at orient3d_wide_tier(). A call that gets here takes less than half
+// of the cycles it took with stage D where the wide tier computes with six
+// limbs per coordinate difference, and a little more than half with seven,
+// the most that the floating-point domain of incircle admits.
 //
 // Code generation: the coordinates by value, as orient2d_exact() takes them.
 // incircleadapt() then hands no pointer on, and clang passes it the eight
@@ -1880,8 +1888,10 @@ namespace {
 // What follows stage C of insphere: the wide tier of the integer stage, in
 // the place of stage D of 1996 (insphereexact(), which computed the whole
 // determinant again from the coordinates, in arrays of 214 KB), for the
-// reasons and under the conditions given at orient3d_wide_tier(). On these
-// inputs it takes a fifth of the cycles of stage D.
+// reasons and under the conditions given at orient3d_wide_tier(). A call
+// that gets here takes about two fifths of the cycles it took with stage D
+// (six limbs per coordinate difference: the floating-point domain of
+// insphere admits no more).
 SHEWCHUK_NOINLINE double insphere_wide_tier(const double *pa, const double *pb, const double *pc,
                                             const double *pd, const double *pe)
 {
