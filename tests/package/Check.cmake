@@ -487,6 +487,18 @@ message(STATUS "the prefix is moved to ${moved}")
 
 package_strict_flags(C strict_c)
 package_strict_flags(CXX strict_cxx)
+# Warnings are errors where a file is compiled, not where a program is
+# linked: flags of CMAKE_<LANG>_FLAGS stand on the link line too, and a
+# warning of a linker about the tree's own link options (Emscripten has one
+# for threads with a memory that can grow) says nothing about a header.
+# CMake has had an option for exactly that since 3.24; an older one gets
+# the flag among the flags.
+set(warnings_as_errors "")
+if(NOT CMAKE_VERSION VERSION_LESS 3.24)
+  list(REMOVE_ITEM strict_c -Werror /WX)
+  list(REMOVE_ITEM strict_cxx -Werror /WX)
+  set(warnings_as_errors -DCMAKE_COMPILE_WARNING_AS_ERROR=ON)
+endif()
 if(KIND STREQUAL "gnu")
   set(fast -ffast-math -ffp-contract=fast)
 else()
@@ -498,11 +510,14 @@ string(STRIP "${consumer_c_flags}" consumer_c_flags)
 string(STRIP "${consumer_cxx_flags}" consumer_cxx_flags)
 message(STATUS "the consumer's own flags, C:   ${consumer_c_flags}")
 message(STATUS "the consumer's own flags, C++: ${consumer_cxx_flags}")
+if(warnings_as_errors)
+  message(STATUS "and every warning of a compilation is an error (CMAKE_COMPILE_WARNING_AS_ERROR)")
+endif()
 
 package_toolchain_arguments(arguments)
 set(consumer "${WORK_DIR}/consumer")
 list(APPEND arguments "-DCMAKE_BUILD_TYPE=${CONFIG}" "-DCMAKE_PREFIX_PATH=${moved}"
-  -DCMAKE_NO_SYSTEM_FROM_IMPORTED=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+  -DCMAKE_NO_SYSTEM_FROM_IMPORTED=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON ${warnings_as_errors}
   "-DCMAKE_C_FLAGS=${consumer_c_flags}" "-DCMAKE_CXX_FLAGS=${consumer_cxx_flags}")
 if(TOOLCHAIN_FILE)
   # A toolchain file for another target may tell find_package() to look
