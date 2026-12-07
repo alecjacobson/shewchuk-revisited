@@ -429,6 +429,8 @@ two reviews (the standard suite, 12 rounds):
 | Apple clang 21, with the loop it has now | 3 | 1 | 2 | none |
 | LLVM 22, with the loop it has now | 3, and one that was disturbed and made again | 2 | 1 | none |
 | GCC 16, with the loop it has now | 7 | 7 | 0 | none |
+| Apple clang 21, the program of the committed results (7 December 2026) | 2 | 0 | 2 | none |
+| LLVM 22 and GCC 16, the programs of the committed results | 1 each | 1 each | 0 | none |
 
 - **Never faster or slower**, and no relation to the path or the
   arguments of the second program. That is what the check holds.
@@ -440,8 +442,9 @@ two reviews (the standard suite, 12 rounds):
   255.4 to 258.6 with the first version of this one; LLVM 22's 213.6 to
   220.5 and 214.2 to 219.0), and likewise `incircle/stage_B`,
   `incircle/stage_C` and `orient3d/stage_C`, each of which was the
-  undecided row of one comparison. `orient2d/stage_A0`, in which single
-  processes of the whole suite read a third of a cycle more
+  undecided row of one comparison, and `incircle/degenerate_53bit` and
+  `incircle/degenerate_lattice` (the last bullet). `orient2d/stage_A0`, in
+  which single processes of the whole suite read a third of a cycle more
   ([What is not fixed](#what-is-not-fixed)): once. And, with a loop of
   seven instructions behind its call, the rows with two values per
   process, `orient2d/mix_grid`, `mix_surface` and `stage_C` with the two
@@ -469,6 +472,20 @@ two reviews (the standard suite, 12 rounds):
   left six rows undecided while another compiler ran on the machine:
   single rounds with ratios of 0.51 and 1.64 on rows of the slow stages,
   and rows with 10 or 11 valid rounds of 12. Made again, it left one.
+- **The programs of the committed results, each against itself** (7
+  December 2026, before the results were measured again; the standard
+  suite, 12 rounds, load average 3 to 7). LLVM 22 and GCC 16: "no
+  difference" on all 50 rows (ratios 0.9953 to 1.0024 and 0.9969 to
+  1.0020). Apple clang 21, twice: 48 and 49 rows, with
+  `incircle/degenerate_53bit` undecided both times (1.0018 [0.9971,
+  1.0103] and 1.0054 [0.9992, 1.0118]) and `incircle/degenerate_lattice`
+  the first time (0.9969 [0.9947, 1.0116]). No row was faster or slower.
+  The two are rows of the first kind, which the list above did not name
+  until then: 16,384 and 65,536 calls, none of which the first filter
+  decides, and 5 or 6 of their 12 rounds were more than 0.8% off 1
+  (between 0.984 and 1.019). Over 24 rounds of the twelve `incircle` rows
+  alone, all twelve are "no difference": the two read 1.0000 [0.9946,
+  1.0020] and 0.9992 [0.9966, 1.0022].
 
 ## What limits the first filters
 
@@ -2590,18 +2607,55 @@ stack of its timed calls), and under none of the self-comparisons.
   the kind of difference [Link placement](#link-placement) describes,
   and it was not explained further.
 
-The committed results are those of the harness before. Measured again:
-with the two clangs the three rows of the first test of `orient2d` will
-read 2.4% higher (4.21 for 4.11) and `mix_easy` 0.5% to 0.7% higher, the
-six `incircle` rows of the integer stage 0.6% to 0.9% lower, and with
-Apple clang `orient3d/degenerate_53bit` 1.3%, `orient3d/stage_D` 0.9%,
-`insphere/mix_surface` 0.7% and `incircle/mix_grid` 0.6% higher and
-`orient3d/mix_grid` 0.8% lower; with GCC the three first-test rows will
-read 2.0% to 2.3% lower, `orient2d/degenerate_53bit` 6% lower and
-`mix_easy` 1.1% lower. Every other row of the three compilers is within 0.8% of what it
-reads there, by these comparisons. With LLVM 22, `orient3d/mix_grid` and
-`orient3d/mix_surface` read what the link of that day gives them, within
-2% ([What is not fixed](#what-is-not-fixed)).
+**The committed results are of this harness**: they were measured again on
+7 December 2026 at `5a51fb1` ([The baseline](#the-baseline)). The files
+they replace were older than both programs of the comparison above: of 27
+November 2026 (`26a8eda`), before the Delaunay streams were added to the
+harness and before the changes of the library since (among them the
+dispatch of the integer stage, the aligned entry of `orient2d`, the
+`insphere` filter on pairs, the sign-returning functions and the aligned
+products). So what moved
+between the old files and the new is not what that comparison alone gives.
+Old file against new, and beside it the library of the old files against
+the library now in this harness (`tools/compare_revs.py --binary-a
+--binary-b`, the standard suite, 12 rounds, load average 2.7 to 4.1; A is
+this harness linked with the library object of `26a8eda` in the place of
+its own):
+
+- **Apple clang 21: the three rows of the first test of `orient2d` read
+  4.21 for 4.11**, as the comparison above says, and the two libraries
+  read them alike (0.9994 to 0.9998).
+- **LLVM 22's and GCC's three rows did not move**: their old files read
+  4.21 and 4.22 already, in programs of that day which the comparison
+  above does not describe. The two libraries read them alike here too.
+- **GCC's `orient2d/degenerate_53bit` reads 6.0% less** (63.1 → 59.3), as
+  above, and it is the loop: the two libraries read 0.9973 [0.9964,
+  0.9981].
+- **Apple clang's six `orient3d` rows of the slow stages read 2.8% to 3.9%
+  less, and that is the library**: 0.961 to 0.979 in one harness, with the
+  same instructions per call. It is where the library's code lies since
+  the integer stage was changed; the pull request of that change (#92)
+  measured them 2.6% to 3.8% faster and found every function instruction
+  for instruction the same.
+- **LLVM 22's `orient3d/mix_grid` reads 2.9% less** (22.14 → 21.50): 1.8%
+  between the two libraries in one harness (21.88 → 21.49, 0.9818
+  [0.9809, 0.9834]) and the rest the loop of eight, as above. It is the
+  row of [What is not fixed](#what-is-not-fixed).
+- **Every `insphere` row reads less**, by 2.1% to 22.4% with the clangs
+  and by up to 24.5% with GCC (nine of its twelve rows by more than 2%):
+  the first filter on pairs
+  ([From arguments to result](#from-arguments-to-result)); 0.75 to 0.98
+  between the two libraries in one harness.
+- **Every other row of `orient2d`, `orient3d` and `incircle` is within
+  2.1% of the old file** with each compiler. The largest is Apple clang's
+  `incircle/degenerate_53bit`, 2.1% less: the loop of eight (0.6% to 0.9%
+  on the six `incircle` rows of the integer stage, above) and 0.7% between
+  the two libraries.
+- **`orient3d/wide_exponents` did not move in the files and would have
+  without the aligned products**: with Apple clang the library of the old
+  files reads 56.6 in this harness's link and the library now 51.9
+  (0.9168 [0.9161, 0.9172]), where the old file, of another link, had
+  52.2 ([What the library does](#what-the-library-does)).
 
 ### What is not fixed
 
@@ -2677,6 +2731,19 @@ further on:
   built: which distance to hold is a choice like that of the stack's
   offset, and a caller of the library gets whatever its own link gives
   (issue #132).
+- **Where the committed results stand: at the lower values.** The program
+  the committed files of LLVM 22 were measured with is the link at
+  padding 0 of the last scan of the table: the block of its `orient3d`
+  loop starts 3,152 bytes in front of `shewchuk_orient3d()` modulo 4,096,
+  not 1,360 or 1,616. A scan of that program made with the files (7
+  December 2026, load average 3.9) read `mix_grid` 21.58 as linked, 21.46
+  to 21.80 at thirteen other places, and 21.90 and 21.91 at 1,536 and
+  1,792 bytes of padding; `mix_surface` 81.22 as linked, 81.15 to 81.81
+  at fourteen other places and 82.68 at 1,792. The files have 21.50 and
+  81.32. GCC's `incircle/stage_C`, which reads more at one place of its
+  loop ([above](#what-the-harness-reads-now)), read 103.0 as linked in
+  the same scan of GCC's program, 102.5 to 103.7 at fourteen other places
+  and 104.1 at 2,560 bytes of padding; the file has 102.9.
 
 **Rows that scatter from process to process, with the two clangs.**
 `orient2d/mix_surface` reads 38.9 to 39.8 cycles in single processes of

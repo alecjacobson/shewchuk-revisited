@@ -247,8 +247,15 @@ The table for the main workloads is in
 
 Every benchmark, of all workloads, on which a comparator beats the library by
 more than 2% (`tools/comparator_table.py --losses`). The comparators' numbers
-and the library's are medians of separate sessions; the paired same-session
-comparisons made for an earlier version of the library were not repeated:
+and the library's are medians of separate sessions, and of two programs
+([Fairness](#fairness)). The paired same-session comparisons made for an
+earlier version of the library were not repeated, but for the three rows of
+`orient2d` that are new in the list: in the comparators' program and one
+session the library takes 1.0214 [1.0206, 1.0222], 1.0214 [1.0211, 1.0227]
+and 1.0219 [1.0214, 1.0220] times Indirect_Predicates' cycles on `uniform`,
+`stage_A0` and `stage_A` (`tools/compare_revs.py --impl-a indirect --impl-b
+library --pred orient2d`, 12 rounds, Apple clang 21), and 0.94 times on
+`mix_easy`:
 
 <!-- comparator-losses:begin -->
 | compiler | predicate | workload | comparator | its cycles | this library | library / comparator |
@@ -284,11 +291,13 @@ What the comparators do differently there, as far as their code was read
   the library's path through its own stages (18 to 28).
 - `orient2d` on uniform input and on the inputs of stages A0 and A
   (Indirect_Predicates, Apple clang): nothing that was found in the code.
-  Both do a handful of operations there, and the difference is the tenth
-  of a cycle that the library's first test reads more in the summing loop
-  the harness has now than in the one it had
-  ([benchmarking.md](benchmarking.md#what-the-harness-reads-now));
-  Indirect_Predicates' reads the same in both.
+  Both do a handful of operations there. The summing loop of the harness
+  has one instruction more behind its call than it had
+  ([benchmarking.md](benchmarking.md#what-the-harness-reads-now)), and in
+  it the library's first test reads a tenth of a cycle more (4.21 for
+  4.11) and Indirect_Predicates' four hundredths (4.12 for 4.08: the
+  comparators' program with a loop of seven and with the loop it has,
+  12 rounds). With the loop before, the two were within 1%.
 
 The slow sides of the comparators, for balance: Geogram's filters cost 40 to
 100 cycles on random input (their error bound needs the largest input
@@ -318,6 +327,32 @@ thousands of cycles where the library's integer stage takes 70 to 720.
 - The comparators were built with the flags above and nothing was tuned
   further, for or against. In particular Indirect_Predicates on arm64 runs
   its SSE/AVX intrinsics through SIMDe, as its upstream sets it up.
+- Two programs. The comparators' numbers are of a program that has the
+  comparators linked in; the 1996 code's and the library's are of the
+  program that a build of the project gives
+  ([benchmarking.md](benchmarking.md#comparators)).
+- The timed loop and the place of the code move a comparator's rows as
+  they move the library's, and they were chosen on the library's rows
+  ([benchmarking.md](benchmarking.md#the-harnesss-own-placement)), not on
+  the comparators'. Measured with Apple clang, the comparators' program
+  with a summing loop of seven instructions behind its call against the
+  same program with the loop of eight that the harness has (12 rounds):
+  Indirect_Predicates' `insphere` on random points reads 28.75 cycles and
+  30.33 (1.054 [1.039, 1.057]), CGAL's 96.37 and 93.49 (0.970 [0.969,
+  0.972]), Geogram's `orient2d` 44.68 in both. Over the 16 places that
+  the loop can have, Indirect_Predicates' row reads 29.6 to 30.4 and
+  CGAL's 93.4 to 93.7. With GCC, GeometricPredicates' `orient2d` reads
+  whole cycles more or less from one link to the next and from one
+  process to the next (7.0 to 10.0 on the inputs of stage A0 over nine
+  links).
+- With GCC, Indirect_Predicates' `incircle` and `insphere` are not inlined
+  into their wrapper: the wrapper calls them. Their first filters read
+  13.6 and 29.7 cycles on random points here, and read 39.8 and 59.1 in
+  the files of 26 November 2026, with the same retired instructions per
+  call and another harness. What the program of those files did was not
+  found. The program of these files reads the two rows at 13.62 to 13.64
+  and 29.3 to 29.7 cycles at 28 places of its stack, 8 of its inputs, and
+  in 42 links that move its code.
 - GMP rationals are measured at one twentieth of the calls
   (`--scale 0.05`): a full pass takes seven minutes.
 - One machine, one architecture (Apple M4). x86-64, where
