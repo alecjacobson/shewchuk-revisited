@@ -25,6 +25,16 @@
 //     PLACEMENT_PERIOD, keeps its memory while it is large enough and takes
 //     new memory at the same offset when it is not.
 //
+//     And what it hands out has been written by the harness: every byte of a
+//     new buffer reads as BUFFER_FILL, also where the buffer grew, where it
+//     moved to another offset and where it is 16 MB of memory that the
+//     allocator has to ask the system for (which reads as zeros when nothing
+//     wrote it), and a buffer that is kept keeps what stands in it. Where
+//     the harness wires its buffers (macOS) the system is asked whether the
+//     first, the middle and the last page of each buffer are wired; elsewhere
+//     no buffer says that it is. docs/benchmarking.md, "The pages of the
+//     inputs", says what that is for.
+//
 // Exit status: 0 passed (or skipped, with a line that starts with SKIPPED:),
 // 1 failed, 2 usage.
 #include <cinttypes>
@@ -36,6 +46,10 @@
 
 #if defined(_MSC_VER) && !defined(__clang__)
 #include <intrin.h>
+#endif
+#if defined(__APPLE__)
+#include <mach/mach.h>
+#include <mach/mach_vm.h>
 #endif
 
 #include "implementations.h"
@@ -252,12 +266,83 @@ int test_stack() {
   return 0;
 }
 
+// The first byte of the `count` objects of `buffer` that is not BUFFER_FILL,
+// or the number of their bytes if every one is.
+template <class T>
+std::size_t first_other_byte(const PlacedBuffer<T>& buffer, std::size_t count) {
+  const unsigned char* const bytes = reinterpret_cast<const unsigned char*>(buffer.data());
+  for (std::size_t i = 0; i < count * sizeof(T); i++) {
+    if (bytes[i] != BUFFER_FILL) return i;
+  }
+  return count * sizeof(T);
+}
+
+// Fails unless every byte of the `count` objects of `buffer` is BUFFER_FILL.
+template <class T>
+void expect_written(const PlacedBuffer<T>& buffer, std::size_t count, const std::string& which) {
+  const std::size_t other = first_other_byte(buffer, count);
+  if (other == count * sizeof(T)) return;
+  char text[160];
+  std::snprintf(text, sizeof text, ": byte %zu of %zu is 0x%02x, not 0x%02x: the harness did not "
+                                   "write the memory before it handed it out",
+                other, count * sizeof(T),
+                reinterpret_cast<const unsigned char*>(buffer.data())[other], BUFFER_FILL);
+  fail(which + text);
+}
+
+// Whether the system says that the page at `address` is wired by the
+// process, where it can be asked (-1 where it cannot).
+int system_says_wired(const void* address) {
+#if defined(__APPLE__)
+  mach_vm_address_t region = reinterpret_cast<mach_vm_address_t>(address);
+  mach_vm_size_t size = 0;
+  vm_region_basic_info_data_64_t info;
+  mach_msg_type_number_t count = VM_REGION_BASIC_INFO_COUNT_64;
+  mach_port_t object = MACH_PORT_NULL;
+  if (mach_vm_region(mach_task_self(), &region, &size, VM_REGION_BASIC_INFO_64,
+                     reinterpret_cast<vm_region_info_t>(&info), &count, &object) != KERN_SUCCESS ||
+      region > reinterpret_cast<mach_vm_address_t>(address)) {
+    return -1;
+  }
+  return info.user_wired_count > 0 ? 1 : 0;
+#else
+  (void)address;
+  return -1;
+#endif
+}
+
+// Fails unless `buffer`, of `count` objects, is wired where the harness
+// wires its buffers and says that it is not where it does not.
+template <class T>
+void expect_wired(const PlacedBuffer<T>& buffer, std::size_t count, const std::string& which) {
+  if (!SHEWCHUK_BENCH_WIRES_BUFFERS) {
+    if (buffer.wired()) fail(which + " says that it is wired, where the harness wires nothing");
+    return;
+  }
+  if (!buffer.wired()) {
+    fail(which + " is not wired: the system refused, or the harness did not ask");
+    return;
+  }
+  const char* const first = reinterpret_cast<const char*>(buffer.data());
+  const std::size_t bytes = count * sizeof(T);
+  for (const std::size_t at : {std::size_t{0}, bytes / 2, bytes - 1}) {
+    if (system_says_wired(first + at) == 0) {
+      fail(which + " says that it is wired, and the system says that the page of its byte " +
+           std::to_string(at) + " is not");
+    }
+  }
+}
+
 int test_buffers() {
   const std::size_t offsets[] = {0, 8, 64, 4096 + 24, PLACEMENT_PERIOD - 8};
+  const long before = blocks_taken();
+  long taken = 0;
   for (const std::size_t offset : offsets) {
     PlacedBuffer<double> buffer;
     if (buffer.data() != nullptr || buffer.size() != 0) fail("a new buffer is not empty");
+    if (buffer.wired()) fail("an empty buffer says that it is wired");
     buffer.reserve(1000, offset);
+    taken++;
     const double* const first = buffer.data();
     if (reinterpret_cast<std::uintptr_t>(first) % PLACEMENT_PERIOD != offset) {
       fail("a buffer asked for at offset " + std::to_string(offset) + " starts " +
@@ -265,32 +350,83 @@ int test_buffers() {
            " bytes behind a multiple of " + std::to_string(PLACEMENT_PERIOD));
     }
     if (buffer.size() != 1000) fail("the size of a buffer is not what was reserved");
+    expect_written(buffer, 1000, "a new buffer");
+    expect_wired(buffer, 1000, "a new buffer");
     for (std::size_t i = 0; i < 1000; i++) buffer.data()[i] = static_cast<double>(i);
     buffer.reserve(10, offset);
     if (buffer.data() != first || buffer.size() != 1000) {
       fail("a buffer that is large enough was not kept");
     }
+    for (std::size_t i = 0; i < 1000; i++) {
+      if (buffer.data()[i] != static_cast<double>(i)) {
+        fail("a buffer that was kept lost what stood in it");
+        break;
+      }
+    }
     buffer.reserve(100000, offset);
+    taken++;
     if (reinterpret_cast<std::uintptr_t>(buffer.data()) % PLACEMENT_PERIOD != offset ||
         buffer.size() != 100000) {
       fail("a buffer that grew does not start at its offset");
     }
+    expect_written(buffer, 100000, "a buffer that grew");
+    expect_wired(buffer, 100000, "a buffer that grew");
     for (std::size_t i = 0; i < 100000; i++) buffer.data()[i] = static_cast<double>(i);
     const std::size_t other = (offset + 16) % PLACEMENT_PERIOD;
     buffer.reserve(10, other);
+    taken++;
     if (reinterpret_cast<std::uintptr_t>(buffer.data()) % PLACEMENT_PERIOD != other) {
       fail("a buffer asked for at another offset stayed where it was");
     }
+    expect_written(buffer, 10, "a buffer that moved to another offset");
+    expect_wired(buffer, 10, "a buffer that moved to another offset");
+  }
+  {
+    // As large as a batch of a Delaunay stream can make it necessary to ask
+    // the system for memory: 16 MB. Such memory reads as zeros until
+    // somebody writes it.
+    const std::size_t large = std::size_t{1} << 21;
+    PlacedBuffer<double> buffer;
+    buffer.reserve(large, 0);
+    taken++;
+    expect_written(buffer, large, "a buffer of 16 MB");
+    expect_wired(buffer, large, "a buffer of 16 MB");
   }
   PlacedBuffer<BranchSides> sides;
   sides.reserve(1, 0);
+  taken++;
   if (reinterpret_cast<std::uintptr_t>(sides.data()) % PLACEMENT_PERIOD != 0) {
     fail("the two lists of the branching loop do not start on a multiple of the period");
   }
+  expect_written(sides, 1, "the two lists of the branching loop");
+  expect_wired(sides, 1, "the two lists of the branching loop");
+  PlacedBuffer<std::uint32_t> places;
+  places.reserve(40000, 0);
+  taken++;
+  expect_written(places, 40000, "the table of places of a latency loop");
+  expect_wired(places, 40000, "the table of places of a latency loop");
+
+  if (blocks_taken() - before != taken) {
+    fail("the harness counted " + std::to_string(blocks_taken() - before) +
+         " blocks of memory, and the buffers of this test took " + std::to_string(taken));
+  }
+  // What a result says of the buffers is what was checked here.
+  const std::string record = SHEWCHUK_BENCH_BUFFERS;
+  const std::string expected =
+      SHEWCHUK_BENCH_WIRES_BUFFERS ? "written and wired when taken" : "written when taken";
+  if (record != expected) {
+    fail("what a result says of the buffers is `" + record + "`, not `" + expected + "`");
+  }
   if (g_failures) return 1;
   std::printf("a placed buffer starts at its offset from a multiple of %zu, at each of %zu "
-              "offsets, and after it grew\n",
-              PLACEMENT_PERIOD, sizeof offsets / sizeof offsets[0]);
+              "offsets, and after it grew; every byte of a new buffer was written by the "
+              "harness (0x%02x), in %ld blocks of up to 16 MB; %s\n",
+              PLACEMENT_PERIOD, sizeof offsets / sizeof offsets[0], BUFFER_FILL, taken,
+              SHEWCHUK_BENCH_WIRES_BUFFERS
+                  ? (system_says_wired(sides.data()) < 0
+                         ? "each says that it is wired (the system could not be asked)"
+                         : "each is wired, by its own account and by the system's")
+                  : "none is wired: the harness wires its buffers on macOS only");
   return 0;
 }
 

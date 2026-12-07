@@ -28,6 +28,16 @@
 //   3. Where the inputs lie. PlacedBuffer is memory whose first byte lies at
 //      a chosen offset from a multiple of PLACEMENT_PERIOD, whatever the
 //      allocator did before.
+//
+// And a fourth thing decides whether a timed chunk contains work that is none
+// of the predicate's: what the system does with the pages of the inputs
+// (issue 141; docs/benchmarking.md, "The pages of the inputs"). macOS takes
+// the "referenced" state from pages of a block that a process has just
+// touched for the first time, and the next access to such a page, a read by
+// a timed loop included, then costs about 3,300 instructions of the kernel,
+// counted with the process. So a PlacedBuffer has written every byte of a
+// block before it hands it out, and on macOS the block is wired: the system
+// does not age wired pages.
 #pragma once
 
 #include <cstddef>
@@ -285,8 +295,76 @@ inline void note_lists(const void* first) {
 
 // --- 3. The buffers ---------------------------------------------------------
 
+// What a timed loop is handed has been written by the harness before the
+// first timed batch, every byte of it, and where the system ages the pages of
+// a process by taking their "referenced" state away, it is kept from doing
+// that to these pages (issue 141; docs/benchmarking.md, "The pages of the
+// inputs").
+//
+// What happens otherwise, measured on macOS 26 on the Apple M4
+// (bench/page_aging.cpp). A page that a process touches for the first time is
+// a new page of the system's, and the system takes the "referenced" state
+// from such pages within a fraction of a second: from a third to a half of
+// the pages of a new block of 64 MB in eight processes of eight on a busy
+// machine, and at other moments from none. The next access to such a page, a
+// read included, traps into the kernel, which costs about 3,300 instructions
+// that the counters of the harness count with the process, and no page fault
+// is counted for it. A Delaunay stream is written a batch of up to 64 MB at
+// a time and then read chunk by chunk by the timed loops: with a block that
+// was new, the first write of a page was the generator's, and the trap was
+// taken by the timed read.
+//
+// Writing the block when it is taken moves the first touch in front of the
+// generator, whose write then takes most of the traps. It does not take all
+// of them: the system takes the state from some pages later, behind the
+// generator's write, and the harness whose std::vector wrote zeros had the
+// effect in single processes. Wired pages are not aged at all. So a block is
+//
+//   written  every byte of it, with BUFFER_FILL, on every system. That is
+//            also what a test can read back (bench.buffer_placement): new
+//            memory from the system reads as zeros, so a block that was not
+//            written does not read as BUFFER_FILL;
+//   wired    on macOS, with mlock(), in front of the write. If the system
+//            refuses, the process stops with a message: a result says that
+//            its buffers were wired (SHEWCHUK_BENCH_BUFFERS), and nothing is
+//            measured otherwise. Not on other systems: Linux counts
+//            user-mode instructions only and ages pages without a trap where
+//            the processor sets the access flag itself, and an unprivileged
+//            process may wire 8 MB or less there.
+//
+// The code that takes a block is not in this header but in buffers.cpp, out
+// of line, and in the program it lies behind all other code
+// (bench/CMakeLists.txt, "The code that lies behind all other code"): what
+// it adds must not move the timed loops or the library, which lie behind the
+// driver (section 1 above). take_block() and release_block() take the
+// arguments of the allocator's aligned operator new and operator delete,
+// which PlacedBuffer called before, so that a compiler makes the same code
+// of the driver.
+inline constexpr unsigned char BUFFER_FILL = 0xA5;
+// What every result says of the buffers ("buffers" under "placement").
+#if defined(__APPLE__)
+#define SHEWCHUK_BENCH_WIRES_BUFFERS 1
+#define SHEWCHUK_BENCH_BUFFERS "written and wired when taken"
+#else
+#define SHEWCHUK_BENCH_WIRES_BUFFERS 0
+#define SHEWCHUK_BENCH_BUFFERS "written when taken"
+#endif
+
+// `bytes` bytes that start on a multiple of `alignment`, every one of them
+// BUFFER_FILL, and wired where SHEWCHUK_BENCH_WIRES_BUFFERS says so. Never
+// null (std::bad_alloc); if the system refuses to wire the block, the process
+// ends with a message and exit status 1.
+[[nodiscard]] void* take_block(std::size_t bytes, std::align_val_t alignment);
+// Gives a block of take_block() back.
+void release_block(void* block, std::align_val_t alignment) noexcept;
+// Whether a block of take_block() is wired (false for null).
+bool block_is_wired(const void* block);
+// How many blocks the process has taken so far.
+long blocks_taken();
+
 // Memory for objects of a trivial type T whose first byte lies `offset` bytes
-// behind a multiple of PLACEMENT_PERIOD. Not initialized.
+// behind a multiple of PLACEMENT_PERIOD. Every byte of it is BUFFER_FILL when
+// it is taken, and it is wired where SHEWCHUK_BENCH_WIRES_BUFFERS says so.
 template <class T>
 class PlacedBuffer {
  public:
@@ -296,12 +374,14 @@ class PlacedBuffer {
   ~PlacedBuffer() { release(); }
 
   // Room for at least `size` objects at `offset` (a multiple of alignof(T),
-  // below PLACEMENT_PERIOD). What the buffer held is not kept. The memory is
-  // released before it is taken again: never two buffers at once.
+  // below PLACEMENT_PERIOD). What the buffer held is not kept: a buffer that
+  // is large enough keeps its memory and what stands in it, and new memory
+  // is BUFFER_FILL in every byte. The memory is released before it is taken
+  // again: never two buffers at once.
   void reserve(std::size_t size, std::size_t offset) {
     if (size <= size_ && offset == offset_) return;
     release();
-    block_ = ::operator new(size * sizeof(T) + PLACEMENT_PERIOD, std::align_val_t{PLACEMENT_PERIOD});
+    block_ = take_block(size * sizeof(T) + PLACEMENT_PERIOD, std::align_val_t{PLACEMENT_PERIOD});
     data_ = reinterpret_cast<T*>(static_cast<char*>(block_) + offset);
     size_ = size;
     offset_ = offset;
@@ -309,10 +389,12 @@ class PlacedBuffer {
   T* data() { return data_; }
   const T* data() const { return data_; }
   std::size_t size() const { return size_; }
+  // Whether the system wired the memory of the buffer.
+  bool wired() const { return block_is_wired(block_); }
 
  private:
   void release() {
-    if (block_) ::operator delete(block_, std::align_val_t{PLACEMENT_PERIOD});
+    if (block_) release_block(block_, std::align_val_t{PLACEMENT_PERIOD});
     block_ = nullptr;
     data_ = nullptr;
     size_ = 0;
