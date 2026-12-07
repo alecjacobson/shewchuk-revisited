@@ -477,8 +477,10 @@ things do:
 
 It is tested where a test can see it: the same family compares the sign of
 the 1996 code's value with the oracle's on every one of its cases, at every
-width up to the edge of each domain, and requires that the 1996 code decides
-at least 50 of them in its stage D at every number of limbs
+width the family has (up to the edge of the domain for `insphere`, 384 bits;
+up to 501 of 506 bits for `orient3d`, 422 of 430 for `incircle` and 654 of
+659 for `orient2d`), and requires that the 1996 code decides at least 50 of
+them in its stage D at every number of limbs
 ([testing.md](../testing.md)); the checksum of a benchmark row is compared
 with the sum of the library's signs in every run.
 

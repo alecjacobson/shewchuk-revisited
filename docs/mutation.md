@@ -1301,22 +1301,26 @@ mutants "tier D computes with D - 1 limbs" stand in for them.
   `delaunay.triangulators` (a triangulation that is not Delaunay); and
   `integer_stage.*`, which call the integer stage directly, not a
   predicate. In the kept output of this run that changes no
-  verdict. Of the 80 mutants recorded as killed without a wrong result, 33
+  verdict. Of the 83 mutants recorded as killed without a wrong result, 33
   fail a test of `integer_stage.*`. `route.not-finite` and
   `sign.nan-as-zero` fail `library.api` on its checks for a coordinate that
   is not finite and on no other, and `library.api_c` on one check, which
-  that test does not name (it has one for such a coordinate). Four mutants of the limits of the floating-point
-  domain (`domain.max-exponent-202`, `domain.min-grid-1074`,
+  that test does not name (it has one for such a coordinate). Six mutants of the limits of the floating-point
+  domain (`domain.max-exponent-202`, `domain.max-exponent-210`,
+  `domain.max-exponent-260`, `domain.min-grid-1074`,
   `domain.high-off-by-one`, `domain.low-off-by-one`) fail the check of
   `library.orient2d_forced_stages` that a call which every stage passes on
   is decided, outside the domain, by the integer stage and with the exact
   sign; counted apart in a copy of the test (Apple clang on arm64 macOS),
   another stage decides 27 to 2,140 of the 211,173 calls and no sign is
-  wrong. `sign.inlinable` fails `library.lto_fast_math_caller` on what
+  wrong (the two that widen the largest exponent to 210 and to 260, which
+  a test saw return a wrong result as long as the library had stage D of
+  `orient3d`, `incircle` and `insphere`: 241 and 1,578 calls). `sign.inlinable` fails `library.lto_fast_math_caller` on what
   the test's caller answers when it asks whether the int is
   `SHEWCHUK_SIGN_NOT_FINITE`, which is none of these checks and no wrong
   int: every int that the functions returned was right. No other check
-  named here fails for any of the 80.
+  named here fails for any of the 83; the three that skip stages B, Bx and
+  C (`handoff.*.stages-skipped`) fail none of the tests named here.
   Two of the nine lines say less than a disagreement with the oracle does.
   A violated relation of a metamorphic test says that one of two results is
   wrong, not which; relations about another entry point (`interfaces`) and

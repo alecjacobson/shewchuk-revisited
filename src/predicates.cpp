@@ -1331,7 +1331,7 @@ namespace {
 // Why the wide tier here and stage D gone: a call that gets here takes
 // about two thirds of the cycles it took with stage D where the wide tier
 // computes with six limbs per coordinate difference, and as many as it took,
-// or up to 1% more, with eight, the most that the floating-point domain of
+// or up to 2% more, with eight, the most that the floating-point domain of
 // orient3d admits.
 // Asked in front of stages B and C, the wide tier takes several times their
 // cycles on the calls they decide, which is why those stay

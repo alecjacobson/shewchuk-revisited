@@ -463,9 +463,15 @@ harness that has those rows (they are not workloads of the tree):
 | insphere | `sliver_widest_D` | 45,252 → 19,487 (0.431) | 44,847 → 19,432 (0.433) | 45,567 → 19,462 (0.426) |
 
 So for `orient3d` the gain of the handoff shrinks from a third at six limbs
-to nothing at eight: a case of stage D costs what it cost or up to 1.1%
-more (1.004 to 1.011 times, by the compiler), and the wide tier takes there
-about the cycles that stage D took. For `incircle` a case of stage D takes
+to nothing at eight: a case of stage D costs what it cost or up to 2%
+more, and the wide tier takes there about the cycles that stage D took. (The
+table has 1.004 to 1.011 times, by the compiler. The second review of the
+change measured the same kind of row with a harness of its own, the cases of
+`sliver_widest` that stage D decides: 1.018 [1.015, 1.020] with Apple clang
+over 12 rounds and 1.022 [1.020, 1.026] with GCC 16 over 24, and over the
+places of the library and of the harness about 1.3% more, with ranges that
+do not overlap for Apple clang, 3,693 to 3,707 cycles before and 3,742 to
+3,762 after, and do for GCC.) For `incircle` a case of stage D takes
 0.54 to 0.56 times its cycles at seven limbs (0.44 at six), for `insphere`
 0.43 at 358 to 376 bits, which are six limbs. Measured in these two tables
 were six limbs and the cases of `sliver_widest`; seven limbs of `orient3d`
