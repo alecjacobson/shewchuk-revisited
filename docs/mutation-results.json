@@ -1,9 +1,9 @@
 {
  "format": 4,
  "run": {
-  "commit": "4835e153dba192bbb2ad0be11b91e446f57171a6",
+  "commit": "2e9810b65081d99d8f2601bd5c1af6ee5f41ca3b",
   "uncommitted_changes": false,
-  "tree": "bdfbebb741e11f4414d4c3db186bc69ceb23dcafd90e65c8f9b07cc1bde2a339",
+  "tree": "14b41bcdad43984093e9bab1eb62f9a0b911011c52ead909c22fd7d306c53ad0",
   "compiler": "Clang 21.1.8",
   "system": "Linux x86_64",
   "build": "Release",
@@ -131,7 +131,7 @@
   ],
   "object_code_reproducible": true,
   "date": "2026-12-07",
-  "url": "https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47729552447"
+  "url": "https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47775792700"
  },
  "mutants": [
   {
@@ -2160,6 +2160,28 @@
      "library.input_domain",
      "library.metamorphic.incircle",
      "library.filter_soundness"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "handoff.insphere.six-limbs",
+   "group": "handoff",
+   "description": "`insphere` behind stage C: a tier compiled for six limbs per coordinate difference in the place of the wide tier. It holds the widths up to 381 bits, which are all that the corpus has, and not the 382 to 384 bits that the floating-point domain of `insphere` also admits (seven limbs). The test-only build records the wide tier all the same, so no check of a route sees the difference",
+   "edits": "d0fd98de47f206da",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.input_domain",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [
+     "library.input_domain",
+     "fuzz.seed_corpus"
     ],
     "crashed": [],
     "timed_out": []
