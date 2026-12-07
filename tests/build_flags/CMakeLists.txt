@@ -150,23 +150,18 @@ if(error_count LESS 5 OR NOT float_control_count EQUAL 1 OR NOT pragma_count EQU
     "diagnostic an error; the scan expects at least 5, exactly 1 and exactly 1, each on one "
     "line, and takes them out")
 endif()
-# A fourth kind (issue 125): the line that includes src/pragma_state.h,
-# which puts back, or refuses, the pragma state that a file in front of the
-# source left (docs/building.md, "Pragma state from a forced include"). The
-# rows "pragma:..." are such files, and with that line in the source a row
-# would measure the remedy and not the pragma. It is made a comment, and it
-# must be there exactly once, at the start of a line.
-string(LENGTH "${unguarded_source}" length_before)
-string(REPLACE "\n#include \"pragma_state.h\"" "\n// (not in the scan) \"pragma_state.h\""
-  unguarded_source "${unguarded_source}")
-string(LENGTH "${unguarded_source}" length_after)
-math(EXPR pragma_state_growth "${length_after} - ${length_before}")
-if(NOT pragma_state_growth EQUAL 12)
-  message(FATAL_ERROR "SHEWCHUK_FLAG_SCAN: src/predicates.cpp does not have the line '#include "
-    "\"pragma_state.h\"' exactly once (the text of the source grew by ${pragma_state_growth} "
-    "characters where the scan takes that line out, and one such line is 12): the scan takes "
-    "out what puts back the pragma state of a file in front of the source, so that its rows "
-    "with a pragma measure the pragma")
+# One thing more is left out, and not by taking a line out (issue 125): what
+# src/pragma_state.h does, which both sources include and which puts back,
+# or refuses, the pragma state that a file in front of a source left
+# (docs/building.md, "Pragma state from a forced include"). The rows
+# "pragma:..." are such files, and with those lines a row would measure the
+# remedy and not the pragma. Every build of the scan is compiled with
+# SHEWCHUK_PRAGMA_STATE_AS_FOUND, the macro of that file for it; the source
+# must include the file, or the macro would say nothing.
+if(NOT unguarded_source MATCHES "\n#include \"pragma_state.h\"\n")
+  message(FATAL_ERROR "SHEWCHUK_FLAG_SCAN: src/predicates.cpp does not include pragma_state.h: "
+    "the scan builds its rows with SHEWCHUK_PRAGMA_STATE_AS_FOUND, which is a macro of that "
+    "file")
 endif()
 # No directive may be left in: one that is indented, or written as "# error".
 # The check is on the text, so it also stops at a comment that has the word
@@ -265,6 +260,12 @@ function(shewchuk_add_scan_row index entry)
     endif()
     shewchuk_fp_guard_verdict(verdict "${CMAKE_CXX_COMPILER}" "${SHEWCHUK_FP_COMPILER_KIND}"
       "${PROJECT_SOURCE_DIR}" ${scan_front} ${strict_options} ${row_options})
+    if(is_pragma AND verdict MATCHES "^fails elsewhere: (.*)$")
+      # The compiler does not take the pragma itself with these options
+      # (MSVC under /fp:strict: "float_control(precise, off)"), which the
+      # preprocessor alone did not say: nothing to build.
+      set(status "${CMAKE_MATCH_1}")
+    endif()
   endif()
   string(APPEND scan_rows_text "${index}\t${status}\t${label}\t${changes}\t${verdict}\n")
   set(scan_rows_text "${scan_rows_text}" PARENT_SCOPE)
@@ -290,6 +291,7 @@ function(shewchuk_add_scan_row index entry)
     set(scan_object_arguments "${scan_object_arguments}" PARENT_SCOPE)
   endif()
   foreach(target IN LISTS row_targets)
+    target_compile_definitions(${target} PRIVATE SHEWCHUK_PRAGMA_STATE_AS_FOUND)
     target_include_directories(${target} PRIVATE
       "${PROJECT_SOURCE_DIR}/include" "${PROJECT_SOURCE_DIR}/src")
     # The project's options, and the row's behind them. SHELL: keeps CMake

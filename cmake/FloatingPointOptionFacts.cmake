@@ -280,7 +280,7 @@ function(shewchuk_fp_guard_verdict out cxx kind root)
       "'#pragma float_control(except, on)' is illegal when precise is disabled"
       "use of NaN is undefined behavior due to the currently enabled floating-point options"
       "use of infinity is undefined behavior due to the currently enabled floating-point options"
-      "'shewchuk_refuses_stdc_fenv_round' declared as an array with a negative size")
+      "'shewchuk_refuses_fenv_round_or_eval_method' declared as an array with a negative size")
     string(FIND "${text}" "${known}" position)
     if(NOT position EQUAL -1)
       list(APPEND messages "\"${known}\"")

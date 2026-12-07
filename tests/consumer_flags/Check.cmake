@@ -86,10 +86,13 @@
 # Two more requirements than "same", for the rows of kind (C):
 #   build-refused:<text>          the build stops, and its log has the text
 #                                 that names what was found;
-#   same-or-build-refused:<text>  one or the other (a pragma that GCC 16
-#                                 shows by a macro and GCC 13 to 15 do not:
-#                                 the guard of the source refuses it where
-#                                 it sees it).
+#   same-or-build-refused:<text>  one or the other. For a pragma that GCC
+#                                 16 shows by a macro and GCC 13 to 15 do
+#                                 not (the guard of the source refuses it
+#                                 where it sees it), and for a rounding
+#                                 direction, which is refused with a clang
+#                                 but for a target for which clang ignores
+#                                 that pragma (WebAssembly).
 #
 # How the consumer projects are built. With the compiler, the generator and
 # the flags of the tree this test is run from, so for the same target, and
@@ -105,6 +108,9 @@
 # flags have none (nothing that is built here is run). Where the target has
 # none at all (WebAssembly, 32-bit Arm without VFPv4), the rows that ask for
 # contraction are not run, and the script says so: they could show nothing.
+# The consumer projects of MSVC are built with /O2 and /arch:AVX2: MSVC
+# contracts under its pragma only where it optimizes and has the
+# instruction.
 # With MSVC and with clang-cl the consumer projects have /Brepro: without it
 # an object carries the time of its compilation, and two are the same file
 # only if they were made in the same second. An object of MSVC also names
@@ -157,8 +163,11 @@ elseif(KIND STREQUAL "clang-cl")
   # Its generator starts slowly, and its rows are the most: three at a time.
   set(default_jobs 3)
 elseif(KIND STREQUAL "msvc")
-  set(base_flags "/Brepro")
-  set(level_flags "/Od /DNDEBUG")
+  # /O2 and /arch:AVX2: MSVC contracts under "#pragma fp_contract(on)" only
+  # where it optimizes and has the instruction, and a row with that pragma
+  # must be able to show something.
+  set(base_flags "/arch:AVX2 /Brepro")
+  set(level_flags "/O2 /DNDEBUG")
   # An object of MSVC names the place of its compilation: every consumer
   # project is built in the same directory, one after the other.
   set(one_build_directory ON)
@@ -345,7 +354,7 @@ if(KIND STREQUAL "gnu")
     list(APPEND rows
       "include-contract-fast-in-flags@include-flags@clang fp contract(fast)@same@contraction"
       "include-optimize-off-in-options@include-options@clang optimize off@same@"
-      "include-fenv-round-downward-in-flags@include-flags@STDC FENV_ROUND FE_DOWNWARD@build-refused:shewchuk_refuses_stdc_fenv_round@")
+      "include-fenv-round-downward-in-flags@include-flags@STDC FENV_ROUND FE_DOWNWARD@same-or-build-refused:shewchuk_refuses_fenv_round_or_eval_method@")
   elseif(DEFINED LTO_SUPPORTED AND NOT LTO_SUPPORTED)
     list(APPEND rows "group-as-typed@options@SHELL:${STRICT},-ffast-math@same@")
   else()
@@ -373,12 +382,14 @@ elseif(KIND STREQUAL "clang-cl")
     "group-as-typed@options@SHELL:${STRICT},/clang:-ffast-math@same@"
     "include-contract-fast-in-flags@include-flags@clang fp contract(fast)@same@contraction"
     "include-microsoft-optimize-off-in-options@include-options@optimize(\"\", off)@same@"
-    "include-fenv-round-downward-in-flags@include-flags@STDC FENV_ROUND FE_DOWNWARD@build-refused:shewchuk_refuses_stdc_fenv_round@")
+    "include-fenv-round-downward-in-flags@include-flags@STDC FENV_ROUND FE_DOWNWARD@same-or-build-refused:shewchuk_refuses_fenv_round_or_eval_method@")
   set(opposite "/clang:-ffast-math")
 else()
   list(APPEND rows
     "pair-fp-model@options@${STRICT},/fp:fast@same@"
-    "group-as-typed@options@SHELL:${STRICT},/fp:fast@same@")
+    "group-as-typed@options@SHELL:${STRICT},/fp:fast@same@"
+    "include-fp-contract-on-in-flags@include-flags@fp_contract(on)@same@"
+    "include-optimize-off-in-options@include-options@optimize(\"\", off)@same@")
   set(opposite "/fp:fast")
 endif()
 # Every compiler: the consumer asks for unity builds.

@@ -26,7 +26,11 @@ the script's own (which is the lowest at which contraction shows).
 
 For a row whose object is not the reference object the fused multiply-adds
 in it are counted, where a disassembler is found (objdump, llvm-objdump,
-or dumpbin for an object of MSVC's).
+or dumpbin for an object of MSVC's), and its instructions are compared with
+those of the reference object: the mnemonics in their order, without the
+ones that fill the space between functions. "The same instructions" then
+says that the two objects differ in where the code stands or in operands
+and not in what is computed; it does not say that operands are the same.
 
 --candidate is for working out a remedy with a compiler that the
 development machine does not have. It names a copy of the head in which
@@ -108,12 +112,38 @@ def disassembler(command):
     return None
 
 
-def fused(tool, path):
+INSTRUCTION = re.compile(
+    r"^\s*[0-9a-fA-F]+:\s+(?:[0-9a-fA-F]{2}\s|[0-9a-fA-F]{8}\s)+\s*([a-z][a-z0-9.]*)", re.M)
+PADDING = ("nop", "nopw", "nopl", "int3", "data16", "cs", "xchg", "udf")
+
+
+def disassembly(tool, path):
     if not tool or not os.path.exists(path):
-        return "not counted"
-    done = subprocess.run([tool[0]] + tool[1] + [path], stdout=subprocess.PIPE,
-                          stderr=subprocess.DEVNULL, text=True, errors="replace")
-    return str(len(FMA.findall(done.stdout)))
+        return None
+    return subprocess.run([tool[0]] + tool[1] + [path], stdout=subprocess.PIPE,
+                          stderr=subprocess.DEVNULL, text=True, errors="replace").stdout
+
+
+def fused(tool, path):
+    text = disassembly(tool, path)
+    return "not counted" if text is None else str(len(FMA.findall(text)))
+
+
+def mnemonics(tool, path):
+    text = disassembly(tool, path)
+    if text is None:
+        return None
+    return [name for name in INSTRUCTION.findall(text) if name not in PADDING]
+
+
+def against_reference(tool, path, reference):
+    """How the instructions of an object compare with the reference's."""
+    one, other = mnemonics(tool, path), mnemonics(tool, reference)
+    if not one or not other:
+        return "instructions not read"
+    if one == other:
+        return "the same %d instructions as the reference object, padding aside" % len(one)
+    return "%d instructions, the reference object %d: not the same" % (len(one), len(other))
 
 
 def run_rows(command, root, work, level, tool):
@@ -135,7 +165,8 @@ def run_rows(command, root, work, level, tool):
         path = os.path.join(work, "objects", name + suffix)
         if os.path.exists(path):
             rows[name] = (rows[name][0], rows[name][1] + " [another object, %s fused "
-                          "multiply-adds]" % fused(tool, path))
+                          "multiply-adds; %s]" % (fused(tool, path), against_reference(
+                              tool, path, os.path.join(work, "objects", "reference" + suffix))))
     return done.returncode, rows, order, done.stdout
 
 

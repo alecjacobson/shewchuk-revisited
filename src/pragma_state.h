@@ -46,7 +46,20 @@
 //   "#pragma STDC FENV_ROUND FE_DOWNWARD",       clang says that it does not
 //   FE_TOWARDZERO, FE_UPWARD                     support the pragma, and
 //                                                rounds the constants of the
-//                                                source in that direction.
+//                                                source in that direction;
+//   "#pragma fp_contract(on)" (MSVC)             fused multiply-adds and
+//                                                wrong signs, as under
+//                                                /fp:contract, also where
+//                                                the model is /fp:strict;
+//   "#pragma float_control(precise, off)"        wrong signs and no
+//   (MSVC)                                       SHEWCHUK_SIGN_NOT_FINITE,
+//                                                as under /fp:fast. MSVC
+//                                                changes none of its _M_FP_
+//                                                macros for a pragma, so
+//                                                the guard of
+//                                                predicates.cpp, which
+//                                                refuses both options, saw
+//                                                neither pragma.
 //
 // PUT BACK, by the lines marked so below. Each undoes what such a file may
 // have set and changes nothing where there was no such file: the objects of
@@ -57,13 +70,22 @@
 // one is compiled without contraction and with the options of the command
 // line.
 //
-// REFUSED, by the typedef below: a rounding direction other than to nearest.
+// REFUSED, by the typedef below: a rounding direction other than to nearest,
+// and with it an evaluation of double arithmetic in extended precision
+// ("#pragma clang fp eval_method(extended)", for x86), under which the
+// compiler does not compute the two sums of that line as binary64 arithmetic
+// does either. (The other evaluation methods stop at an error of clang's
+// own, where predicates.cpp reads FLT_EVAL_METHOD.)
 //
 // LEFT AS THEY ARE: pragmas that ask for stricter exception semantics
 // ("#pragma clang fp exceptions(strict)" and "(maytrap)", "#pragma STDC
 // FENV_ACCESS ON", "#pragma float_control(except, on)"; MSVC's "#pragma
 // fenv_access(on)"). They give the object of the option of that meaning,
 // which the project does not undo either, and under which no result differs.
+// And with GCC 13 to 15 one pragma that is put back incompletely: behind
+// "#pragma GCC optimize("O0")" the object is another one in spite of the
+// line below (without a fused multiply-add; "O1", "O3" and "Ofast" are put
+// back whole).
 //
 // NOT DEFENDED: what a file in front can do with macros and declarations. It
 // can define a macro that the guard of predicates.cpp tests, or one over a
@@ -88,7 +110,11 @@
 #pragma clang diagnostic pop
 #pragma clang optimize on  // put back: ends a region of "#pragma clang optimize off"
 #pragma clang fp contract(off)  // put back: no contraction, whatever a pragma said ("clang fp contract(fast)" or "(on)", "STDC FP_CONTRACT ON", "float_control(precise, on)")
-typedef char shewchuk_refuses_stdc_fenv_round[(1.0 + 0x1p-53 == 1.0 && 1.0 + 0x1.8p-53 > 1.0) ? 1 : -1];  // refused: a rounding direction other than to nearest is in force ("#pragma STDC FENV_ROUND FE_UPWARD", FE_DOWNWARD or FE_TOWARDZERO in a file included in front of this one). Clang rounds the constants of the library in that direction, and its error bounds are then not the proven ones. Take the pragma away
+typedef char shewchuk_refuses_fenv_round_or_eval_method[(1.0 + 0x1p-53 == 1.0 && 1.0 + 0x1.8p-53 > 1.0) ? 1 : -1];  // refused: the compiler does not compute these two sums as binary64 arithmetic that rounds to nearest does. A rounding direction other than to nearest is in force ("#pragma STDC FENV_ROUND FE_UPWARD", FE_DOWNWARD or FE_TOWARDZERO in a file included in front of this one), or an evaluation in extended precision ("#pragma clang fp eval_method(extended)"). Clang computes the constants of the library that way, and its error bounds are then not the proven ones. Take the pragma away
 #elif defined(__GNUC__)
 #pragma GCC reset_options  // put back: the options of the command line, whatever "#pragma GCC optimize" or "#pragma GCC target" said
+#elif defined(_MSC_VER)
+#pragma float_control(precise, on)  // put back: the value-safe model, whatever "#pragma float_control(precise, off)" said
+#pragma fp_contract(off)  // put back: no contraction, whatever "#pragma fp_contract(on)" said
+#pragma optimize("", on)  // put back: ends a region of "#pragma optimize("", off)"
 #endif

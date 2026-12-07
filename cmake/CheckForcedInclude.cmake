@@ -25,11 +25,21 @@
 #   same      each object is, byte for byte (SHA-256), the reference object;
 #   refused   src/predicates.cpp does not compile, and the compiler's output
 #             has the text that names what was found;
+#   refused-or-ignored
+#             that, or the compiler does not act on the pragma for this
+#             target: the control's object and both objects of the library
+#             are those of the reference. For a rounding direction: clang
+#             ignores "STDC FENV_ROUND" for a target for which it has no
+#             strict floating-point semantics (WebAssembly; those of the
+#             targets for which it ignores the float_control pragma of the
+#             guard), and says so in a warning;
 #   same-or-refused
 #             one or the other. For the pragmas that GCC 16 shows by the
 #             macros of the fast-math family, and GCC 13 to 15 do not: the
 #             guard of the source, which is read in front of
-#             src/pragma_state.h, refuses them where it sees them;
+#             src/pragma_state.h, refuses them where it sees them. And for
+#             MSVC's "float_control(precise, off)", which MSVC itself does
+#             not take where the model is /fp:strict;
 #   left      nothing: printed, never a failure. The pragmas that ask for
 #             stricter exception semantics, which the project leaves as it
 #             leaves the options of that meaning.
@@ -67,10 +77,17 @@
 # the negative control of this test. The control source is always the one of
 # the tree this script is in.
 #
+# MSVC outside its developer environment (a tree of a Visual Studio
+# generator, whose tests are run from any shell) does not know where the
+# headers of the standard library are: they are named by INCLUDE, which that
+# environment sets. Where INCLUDE is not set and the compiler stands in a
+# Visual Studio installation, this script asks the installation's own
+# vcvarsall.bat for it, once.
+#
 # Prints a line starting with "SKIPPED:" and exits successfully where it has
-# no rows, or where the compiler cannot compile the source outside a build
-# (MSVC without its developer environment: no INCLUDE; the rows for MSVC are
-# then those of library.consumer_flags, which builds through the generator).
+# no rows, or where the compiler still cannot compile the source outside a
+# build (the rows for it are then those of library.consumer_flags, which
+# builds through the generator).
 
 cmake_policy(SET CMP0054 NEW)
 cmake_policy(SET CMP0057 NEW)
@@ -90,7 +107,7 @@ if(TARGET_ARCH MATCHES "^(x86_64|AMD64|amd64|x86|X86|i[3-6]86)$")
   set(is_x86 ON)
 endif()
 
-set(fenv_round "'shewchuk_refuses_stdc_fenv_round' declared as an array with a negative size")
+set(fenv_round "'shewchuk_refuses_fenv_round_or_eval_method' declared as an array with a negative size")
 set(fast_math "the predicates are not exact under fast-math style floating-point flags")
 set(finite_math "the predicates lose their contract for a NaN or infinite coordinate")
 
@@ -110,15 +127,15 @@ if(KIND STREQUAL "gnu" AND is_clang)
     "stdc-fp-contract-on@same@contraction@STDC FP_CONTRACT ON"
     "float-control-precise-on@same@contraction@float_control(precise, on)"
     "optimize-off@same@@clang optimize off"
-    "fenv-round-upward@refused:${fenv_round}@@STDC FENV_ROUND FE_UPWARD"
-    "fenv-round-downward@refused:${fenv_round}@@STDC FENV_ROUND FE_DOWNWARD"
-    "fenv-round-towardzero@refused:${fenv_round}@@STDC FENV_ROUND FE_TOWARDZERO"
+    "fenv-round-upward@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_UPWARD"
+    "fenv-round-downward@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_DOWNWARD"
+    "fenv-round-towardzero@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_TOWARDZERO"
     "fenv-access-on@left@@STDC FENV_ACCESS ON")
   if(EXTENDED)
     list(APPEND rows
       "x-contract-on@same@contraction@clang fp contract(on)"
       "x-exceptions-strict@left@@clang fp exceptions(strict)"
-      "x-fenv-round-tonearestfromzero@refused:${fenv_round}@@STDC FENV_ROUND FE_TONEARESTFROMZERO"
+      "x-fenv-round-tonearestfromzero@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_TONEARESTFROMZERO"
       "x-fenv-round-tonearest@same-if-shown@@STDC FENV_ROUND FE_TONEAREST"
       "x-fenv-round-dynamic@left@@STDC FENV_ROUND FE_DYNAMIC"
       "x-reassociate-on@left@@clang fp reassociate(on)"
@@ -175,18 +192,20 @@ elseif(KIND STREQUAL "clang-cl")
     "float-control-precise-on@same@contraction@float_control(precise, on)"
     "optimize-off@same@@clang optimize off"
     "microsoft-optimize-off@same@@optimize(\"\", off)"
-    "fenv-round-upward@refused:${fenv_round}@@STDC FENV_ROUND FE_UPWARD"
-    "fenv-round-downward@refused:${fenv_round}@@STDC FENV_ROUND FE_DOWNWARD"
-    "fenv-round-towardzero@refused:${fenv_round}@@STDC FENV_ROUND FE_TOWARDZERO"
+    "fenv-round-upward@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_UPWARD"
+    "fenv-round-downward@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_DOWNWARD"
+    "fenv-round-towardzero@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_TOWARDZERO"
     "fenv-access-on@left@@fenv_access(on)")
 elseif(KIND STREQUAL "msvc")
   set(default_level /O2 /DNDEBUG)
   set(extra_flags /arch:AVX2 /Brepro)
   set(contraction_shows ON)
+  # Under /fp:strict MSVC itself refuses the second pragma, in the included
+  # file: "exceptions are not supported in non-precise mode" (C3199).
   set(rows
-    "fp-contract-on@left@contraction@fp_contract(on)"
-    "float-control-precise-off@left@@float_control(precise, off)"
-    "optimize-off@left@@optimize(\"\", off)"
+    "fp-contract-on@same@contraction@fp_contract(on)"
+    "float-control-precise-off@same-or-refused:C3199@@float_control(precise, off)"
+    "optimize-off@same@@optimize(\"\", off)"
     "fenv-access-on@left@@fenv_access(on)"
     "float-control-except-on@left@@float_control(except, on)")
 else()
@@ -220,6 +239,32 @@ else()
   set(behind ${strict} "/I${ROOT}/include" "/I${ROOT}/src" /c)
   set(output_flag "/Fo")
   set(object_suffix .obj)
+endif()
+
+# INCLUDE for MSVC, of the installation that the compiler stands in:
+# <installation>/VC/Tools/MSVC/<version>/bin/Host<host>/<target>/cl.exe and
+# <installation>/VC/Auxiliary/Build/vcvarsall.bat.
+if(KIND STREQUAL "msvc" AND "$ENV{INCLUDE}" STREQUAL "")
+  set(vc_directory "${CXX}")
+  foreach(level RANGE 1 7)
+    get_filename_component(vc_directory "${vc_directory}" DIRECTORY)
+  endforeach()
+  get_filename_component(target_directory "${CXX}" DIRECTORY)
+  get_filename_component(target_name "${target_directory}" NAME)
+  set(vcvarsall "${vc_directory}/Auxiliary/Build/vcvarsall.bat")
+  if(EXISTS "${vcvarsall}")
+    file(TO_NATIVE_PATH "${vcvarsall}" vcvarsall_native)
+    file(TO_NATIVE_PATH "${WORK_DIR}/environment.bat" environment_script)
+    file(WRITE "${WORK_DIR}/environment.bat"
+      "@echo off\r\ncall \"${vcvarsall_native}\" ${target_name} >nul 2>&1\r\n"
+      "echo INCLUDE=%INCLUDE%\r\n")
+    execute_process(COMMAND cmd /c "${environment_script}"
+      OUTPUT_VARIABLE environment ERROR_VARIABLE ignored RESULT_VARIABLE ignored)
+    if(environment MATCHES "INCLUDE=([^\r\n]+)")
+      set(ENV{INCLUDE} "${CMAKE_MATCH_1}")
+      message(STATUS "INCLUDE was not set: taken from ${vcvarsall} ${target_name}")
+    endif()
+  endif()
 endif()
 
 # compile_one(<source> <name of the object>): sets `result`, `output` and,
@@ -285,12 +330,18 @@ foreach(which control predicates fp_environment)
   set(reference_${which} "${${which}_digest}")
   message(STATUS "reference:   ${which}${object_suffix}=${${which}_digest}")
 endforeach()
+# Kept, like the object of every row that is not this one, for whoever wants
+# to read them (tools/forced_include_evidence.py does).
+file(COPY "${WORK_DIR}/predicates${object_suffix}" DESTINATION "${WORK_DIR}/objects")
+file(RENAME "${WORK_DIR}/objects/predicates${object_suffix}"
+  "${WORK_DIR}/objects/reference${object_suffix}")
 
 # --- The rows -----------------------------------------------------------------
 set(failures 0)
 set(rows_same 0)
 set(rows_refused 0)
 set(rows_left 0)
+set(rows_ignored 0)
 set(rows_not_run 0)
 foreach(row IN LISTS rows)
   string(REGEX MATCH "^([^@]*)@([^@]*)@([^@]*)@(.*)$" matched "${row}")
@@ -361,17 +412,31 @@ foreach(row IN LISTS rows)
     continue()
   endif()
 
-  if(outcome STREQUAL "refused" AND kind MATCHES "^(refused|same-or-refused)$")
+  if(outcome STREQUAL "refused" AND kind MATCHES "^(refused|same-or-refused|refused-or-ignored)$")
     message(STATUS "${name}: ok: refused, with what was found named (${first_error}): ${shown}")
     math(EXPR rows_refused "${rows_refused} + 1")
+    continue()
+  elseif(kind STREQUAL "refused-or-ignored" AND outcome STREQUAL "same"
+      AND control_result EQUAL 0 AND control_digest STREQUAL reference_control
+      AND fp_environment_result EQUAL 0
+      AND fp_environment_digest STREQUAL reference_fp_environment)
+    message(STATUS "${name}: ok: ignored: for this target the compiler does not act on the "
+      "pragma (the control's object and both objects of the library are those without it): "
+      "${shown}")
+    math(EXPR rows_ignored "${rows_ignored} + 1")
     continue()
   elseif(outcome STREQUAL "stopped")
     set(wrong "src/predicates.cpp does not compile, and not at a message that names what was "
       "found:\n${predicates_output}")
   elseif(outcome STREQUAL "refused")
     set(wrong "src/predicates.cpp is refused (${first_error}) where the pragma must be taken back")
-  elseif(kind STREQUAL "refused")
+  elseif(kind MATCHES "^(refused|refused-or-ignored)$")
     set(wrong "NOT REFUSED. src/predicates.cpp compiles under this pragma")
+    if(outcome STREQUAL "same" AND control_result EQUAL 0
+        AND NOT control_digest STREQUAL reference_control)
+      string(APPEND wrong ", to the object without it, and the control's object changed: the "
+        "compiler acts on the pragma")
+    endif()
     if(outcome STREQUAL "another")
       string(APPEND wrong ", to another object than without it")
     endif()
@@ -428,7 +493,8 @@ if(failures EQUAL 0)
   message(STATUS "the pragma state of a file included in front of the library's sources does not "
     "reach the library: under ${rows_same} such files both objects are those without the file, "
     "byte for byte, while the control's object changed; ${rows_refused} are refused, with what "
-    "was found named; ${rows_left} that ask for stricter semantics are left as they are; "
+    "was found named; ${rows_ignored} are pragmas that the compiler does not act on for this "
+    "target; ${rows_left} that ask for stricter semantics are left as they are; "
     "${rows_not_run} rows were not run")
 else()
   message(STATUS "${failures} rows are not as they must be")

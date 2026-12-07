@@ -137,9 +137,9 @@ jobs:
       fail-fast: false
       matrix:
         target:
-          - {name: "msvc /fp:precise /arch:AVX2", id: msvc-avx2, flags: "/fp:precise /arch:AVX2 /Brepro", toolset: "", candidates: "--candidate \"A=#pragma optimize('', on)\" --candidate \"B=#pragma fp_contract(off)\" --candidate \"C=#pragma float_control(precise, on)\" --candidate \"D=#pragma float_control(precise, on)|#pragma fp_contract(off)|#pragma optimize('', on)\" --candidate \"E=#pragma float_control(except, off)|#pragma fenv_access(off)|#pragma float_control(precise, on)|#pragma fp_contract(off)|#pragma optimize('', on)\""}
-          - {name: "msvc /fp:strict", id: msvc-fp-strict, flags: "/fp:strict /Brepro", toolset: "", candidates: "--candidate \"D=#pragma float_control(precise, on)|#pragma fp_contract(off)|#pragma optimize('', on)\" --candidate \"E=#pragma float_control(except, off)|#pragma fenv_access(off)|#pragma float_control(precise, on)|#pragma fp_contract(off)|#pragma optimize('', on)\""}
-          - {name: "clang-cl /arch:AVX2", id: clang-cl, flags: "/arch:AVX2 /Brepro", toolset: "-T ClangCL", candidates: ""}
+          - {name: "msvc /fp:precise /arch:AVX2", id: msvc-avx2, flags: "/fp:precise /arch:AVX2 /Brepro", toolset: ""}
+          - {name: "msvc /fp:strict", id: msvc-fp-strict, flags: "/fp:strict /Brepro", toolset: ""}
+          - {name: "clang-cl /arch:AVX2", id: clang-cl, flags: "/arch:AVX2 /Brepro", toolset: "-T ClangCL"}
     env:
       CFLAGS: ${{ matrix.target.flags }}
       CXXFLAGS: ${{ matrix.target.flags }}
@@ -165,15 +165,14 @@ jobs:
           ${{ matrix.target.toolset && format('--cmake-arg=-T --cmake-arg=ClangCL') || '' }}
       # Inside the developer environment: the script compiles the sources
       # itself, and the compiler finds the headers of the standard library
-      # through INCLUDE. The candidates are remedies for MSVC that are being
-      # worked out; they decide nothing.
+      # through INCLUDE.
       - name: Pragma state of a file included in front of the sources, on both trees
         if: always()
         shell: cmd
         run: |
           for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"
           call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
-          python head\tools\forced_include_evidence.py --base base --head head --work "%RUNNER_TEMP%\forced-include" --markdown forced-include.md ${{ matrix.target.toolset && '--cmake-arg=-T --cmake-arg=ClangCL' || '' }} ${{ matrix.target.candidates }}
+          python head\tools\forced_include_evidence.py --base base --head head --work "%RUNNER_TEMP%\forced-include" --markdown forced-include.md ${{ matrix.target.toolset && '--cmake-arg=-T --cmake-arg=ClangCL' || '' }}
       - name: The report
         if: always()
         shell: bash
