@@ -1634,7 +1634,20 @@ a link-time-optimized program, and what keeps it from them, is in
   `library.forced_stages.<predicate>`). The constructed inputs need nearly
   all of the bounds of the first filters and of `orient2d`'s stage B, and
   less of the others (stage B and C of `orient3d`, `incircle`, `insphere`
-  in the shipped flow: 0.67 and 0.20, 0.75 and 0.15, 0.57 and 0.16).
+  in the shipped flow: 0.67 and 0.20, 0.75 and 0.15, 0.57 and 0.16; one
+  input of the forced test needs 0.978 of the bound of stage B of
+  `orient3d`). **No evaluation of the suite requires the constants 26, 44
+  and 71 of stage C of those three**: with each of them halved the two
+  tests that check the claim report no violated claim and no wrong sign,
+  and what fails in them is a tie made by hand; where stage C needs two
+  thirds of its bound, the bound is its result term on an easy call
+  ([testing.md](testing.md#the-stages-of-1996-behind-the-integer-stage),
+  "What this test does not show"). What holds those constants in the suite
+  is the comparison with the 1996 code: with the bound of stage C halved,
+  a call is decided a stage earlier than the 1996 code decides it, and the
+  tests that compare value and stage fail ([mutation.md](mutation.md),
+  `bound.*.C.half`). That pins the bound to the 1996 code's, not to the
+  determinant.
 - Not established by test, and not re-proved here: that each error-bound
   constant is large enough for every input. A loosened constant can pass
   every sign test on sampled input (issue #11; [mutation.md](mutation.md)

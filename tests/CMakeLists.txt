@@ -1380,13 +1380,18 @@ shewchuk_add_test(negative_control.filter_guard test_filter_guard --expect-viola
 #                                      decide is the comparison it recorded;
 #                                      the expansion of stage B is what the
 #                                      derivation of its claim says it is;
-#                                      no array is written past its end, and
+#                                      no array is written past its end;
+#                                      inside the floating-point domain
 #                                      constructed inputs fill the arrays as
-#                                      far as the arithmetic lets them
+#                                      far as two searches found inputs to
+#                                      (not to their capacities), and outside
+#                                      it the forced calls write every array
+#                                      to its last component
 #   library.small_stack                the deepest call of each predicate, in
 #                                      the shipped library, on a thread whose
 #                                      stack is as small as the recorded
-#                                      chains of frames allow
+#                                      chains of frames allow, or as small
+#                                      as the C library gives a thread
 # The record of the six filters is checked in the shipped flow by
 # library.filter_soundness, and their loosened constants are those of
 # negative_control.filter_soundness (the block of test_filter_soundness.cpp,
@@ -1446,6 +1451,10 @@ endforeach()
 # from). The tight one, 96 KiB, where tools/budgets.json records the frames
 # of the build: an optimized build without sanitizers and without coverage
 # counters, for x86 or arm64. 512 KiB everywhere else, and the test says so.
+# Where the C library refuses a thread stack of 96 KiB (glibc for arm64: its
+# smallest is 128 KiB) the test asks for the smallest that it gives, and
+# prints it; docs/testing.md, "The small stack: where it runs", has the
+# table.
 add_executable(test_small_stack test_small_stack.cpp)
 target_link_libraries(test_small_stack PRIVATE shewchuk_test_support Threads::Threads)
 if(NOT SHEWCHUK_SANITIZE AND NOT SHEWCHUK_COVERAGE

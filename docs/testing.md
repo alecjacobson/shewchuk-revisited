@@ -70,8 +70,8 @@ Tests of the library (`src/predicates.cpp`):
 | `negative_control.filter_extremes_search` | the second of those runs IS failed by the search built against the library of `negative_control.filter_soundness`: it reports violated claims, and the control passes only if one of them is on an input that is not the last of its search |
 | `library.orient2d_forced_stages` | every stage of `orient2d` on every case: stage D as the sole decider returns the oracle's sign; stages B, Bx and C, which the force-stage switch of the test-only build makes see every case, decide only with the oracle's sign and stay within what their error bounds allow, and the first test and stages B and C report "would decide" exactly if the estimate and the bound they recorded pass the comparison. Outside the floating-point domain, where no stage is entitled to decide, stage D alone is wrong on about half of the cases |
 | `library.orient2d_stage_b_estimate` | stage B of `orient2d` returns the double that the 1996 `orient2dadapt()` returns on inputs for which adding the four components of its expansion in the other order gives a different one. Only a forced stage B sees such inputs: behind a first test that did not certify, the expansion has at most two nonzero components, which the test also checks |
-| `library.forced_stages.<predicate>` | every stage of `orient3d`, `incircle` and `insphere` on every case, one test per predicate: the first filter, the integer stage where it is asked first, and stages B, Bx and C, which the force-stage switch of the test-only build makes see every case of the corpus (in the shipped flow B, Bx and C see only what is more than 317 bits wide and what the first filter leaves open), decide only with the oracle's sign; the estimates of B and C are within what their error bounds allow of the exact determinant; each reports "would decide" exactly if the estimate and the bound it recorded pass the comparison, `>=` for B and C, which a tie for each of the six tells from `>`; and the call that all of them pass on returns exactly the sign. The expansion that stage B sums is checked against the derivation of its claim, link by link, in exact arithmetic ([proofs/stage-b-expansions.md](proofs/stage-b-expansions.md)): in order of increasing magnitude and of the shape the lemma needs, adding up to the determinant of the rounded differences, its estimate within (20/7)ε of that, and that within what the rounding of the differences and of the permanent allows. No array of stage B is written past its end, and constructed inputs fill them as far as a search found inputs to (23 of 24, 66 of 96 and 265 of 1152 components of the last array). Outside the floating-point domain, where no stage is entitled, stages B and C forced onto a call decide with a wrong sign on a quarter of the cases. See [The stages of 1996 behind the integer stage](#the-stages-of-1996-behind-the-integer-stage) |
-| `library.small_stack` | the deepest calls of the shipped library run on a thread whose stack is 96 KiB: for each predicate a case at the widest width of its floating-point domain that passes stages B and C and ends in the wide tier (`orient2d`: in stage D), and a case 2098 bits wide that the wide tier decides with all 33 limbs; both forms of the predicate, the oracle's sign. The size is 1.78 times the largest chain of frames that `tools/budgets.json` records below an exported function (55,188 bytes); with the stage D of 1996 the same calls used 233 KB. Where the platform lets a thread run on memory of the program's (POSIX), the test first measures how much stack the calls write to (33 KB with Apple clang) and fails with that number instead of overrunning a stack. 96 KiB in an optimized build without sanitizers for x86 or arm64, whose frames the budget gate records; 512 KiB anywhere else, and the test then says that its size is not the tight one. Skipped where a thread's stack size cannot be set |
+| `library.forced_stages.<predicate>` | every stage of `orient3d`, `incircle` and `insphere` on every case, one test per predicate: the first filter, the integer stage where it is asked first, and stages B, Bx and C, which the force-stage switch of the test-only build makes see every case of the corpus (in the shipped flow B, Bx and C see only what is more than 317 bits wide and what the first filter leaves open), decide only with the oracle's sign; the estimates of B and C are within what their error bounds allow of the exact determinant; each reports "would decide" exactly if the estimate and the bound it recorded pass the comparison, `>=` for B and C, which a tie for each of the six tells from `>`; and the call that all of them pass on returns exactly the sign. The expansion that stage B sums is checked against the derivation of its claim, link by link, in exact arithmetic ([proofs/stage-b-expansions.md](proofs/stage-b-expansions.md)): in order of increasing magnitude and of the shape the lemma needs, adding up to the determinant of the rounded differences, its estimate within (20/7)ε of that, and that within what the rounding of the differences and of the permanent allows. No array of stage B is written past its end. Inside the floating-point domain constructed inputs fill the arrays as far as two searches found inputs to (23 of 24, 66 of 96 and 274 of 1152 components of the last array), and one constructed input of `orient3d` needs 0.978 of the bound of stage B. Outside the domain, where no stage is entitled, stages B and C forced onto a call decide with a wrong sign on a quarter of the cases (almost always a zero estimate against a zero bound), and every array is written to its last component, which the test requires: an array that is one component too small is written past its end there. What the test does not show (the constants of stage C; an input near the bound of stage B of `incircle` and `insphere`) is in [The stages of 1996 behind the integer stage](#the-stages-of-1996-behind-the-integer-stage) |
+| `library.small_stack` | the deepest calls of the shipped library run on a thread whose stack is 96 KiB: for each predicate a case at the widest width of its floating-point domain that passes stages B and C and ends in the wide tier (`orient2d`: in stage D), and a case 2098 bits wide that the wide tier decides with all 33 limbs; both forms of the predicate, the oracle's sign. The size is 1.78 times the largest chain of frames that `tools/budgets.json` records below an exported function (55,236 bytes, below `shewchuk_insphere_sign()` with clang 21 for 32-bit x86); with the stage D of 1996 the same calls used 233 KB. Where the platform lets a thread run on memory of the program's (POSIX), the test first measures how much stack the calls write to (33 KB with Apple clang) and fails with that number, compared with 96 KiB, instead of overrunning a stack. 96 KiB in an optimized build without sanitizers for x86 or arm64, whose frames the budget gate records; 512 KiB anywhere else, and the test then says that its size is not the tight one. Where the C library refuses a stack that small, the thread gets the smallest it gives, and the test prints it: 128 KiB on Linux for arm64 (glibc's `PTHREAD_STACK_MIN` there), which is also what Windows makes of 96 KiB. Skipped, with a message, where the test knows no way to set a thread's stack size, where the platform refuses the size or the thread, and, with the tight size, where the smallest stack of a thread is above 128 KiB. [Where it runs](#the-small-stack-where-it-runs) |
 | `library.first_filter_forms` | the two forms of the first filter of `insphere`, on pairs of doubles and scalar ([exactness.md](exactness.md#differences-from-the-1996-code)), return, decide and record the same, bit for bit: the test-only build of this target against a second one with the other form, on the corpus, on a slice of it at every exponent of the format, on the constructed inputs of the filter tests and on families that give every point and every axis a role of its own. Compared on every call: the value, the deciding stage, the path, the evaluated filters, and every recorded estimate and error bound. It fails if the two builds have the same form, or if the cases do not reach a certified call, a failed guard inside and outside the floating-point domain, a call behind the filter and an estimate that is not finite. See [below](#the-two-forms-of-a-first-filter) |
 | `negative_control.first_filter_forms` | the same comparison IS failed, on most cases, when the second build is given each case with two coordinates exchanged |
 | `library.input_domain` | **the exact sign for every finite input.** See below |
@@ -1216,7 +1216,11 @@ first filter leaves open the determinant all but cancels, and the estimates
 of these stages then need less of their bounds than on an easy call: forced
 onto every case of the quick corpus (`library.forced_stages.<predicate>`,
 below), stage B needs up to 0.631, 0.467 and 0.389 of its bound and stage C
-0.642, 0.639 and 0.661.
+0.642, 0.639 and 0.661. Those three numbers of stage C are of its result
+term, (3ε + 8ε²) |det|, on easy calls, and say nothing about the constants
+26, 44 and 71; and one constructed input of the forced test needs 0.978 of
+the bound of stage B of `orient3d`
+([what that test does not show](#the-stages-of-1996-behind-the-integer-stage)).
 
 The numbers are the same for every compiler tested: they depend only on the
 inputs and on IEEE arithmetic. (The test prints nine decimals, and 1.000000000
@@ -1522,36 +1526,134 @@ components were written; the test requires that no array is written past
 its end, on any case, also on the cases outside the floating-point domain.
 How full the arrays get:
 
-| | the quick corpus, on the calls that the first filter leaves open (the build without the integer stage in front) | with stage B forced onto every case | constructed inputs |
-|---|--:|--:|--:|
-| `orient3d`, `fin1` (24) | 15 | 21 | 23 |
-| `incircle`, `fin1` (96) | 39 | 49 | 66 |
-| `insphere`, `fin1` (1152) | 116 | 116 | 265 |
+| | the quick corpus, on the calls that the first filter leaves open (the build without the integer stage in front) | with stage B forced onto every case | constructed inputs, inside the domain | stage B forced onto the rescaled slice outside the domain |
+|---|--:|--:|--:|--:|
+| `orient3d`, `fin1` (24) | 15 | 21 | 23 | 24 |
+| `incircle`, `fin1` (96) | 39 | 49 | 66 | 96 |
+| `insphere`, `fin1` (1152) | 116 | 116 | 265 and 274 | 1152 |
 
-The constructed inputs are the end of a search that the test can run again
-(`test_forced_stages --search-fillers`; the command lines are in the test).
-They fill the arrays of the first scalings (8 of 8) and come to 15 of 16
-and 23 of 24 for the two sums of `orient3d`; for `incircle` and `insphere`
-they stay far from the capacities (45 of 64, 153 of 576). **No input is
-known that fills the last array of a predicate.** An array is full only if
-none of the additions that filled it and its operands left a zero roundoff,
-and a scaling adds, at every second step, two values of about the same
-size, whose sum is inexact by one bit at most; a later sum merges such a
-bit with its neighbour unless the two do not fit into one double. So the
-bound of Lemma L is loose for the sums of sums, by how much is not known,
-and no capacity is reduced on that ground. With the sanitizers of the CI
-the constructed inputs write the arrays as far as they go; an array of
-`orient3d` that is two components too small, or one of `incircle` that is
-31 too small, is written past its end there. An array that is one
-component too small is written past its end by nothing in the suite; the
-test fails on it all the same, because the capacities that the build
-records are compared with the ones the test restates.
+*Inside the floating-point domain.* The constructed inputs are where two
+searches stopped: one that the test can run again
+(`test_forced_stages --search-fillers`; the command lines are in the test),
+and for `insphere` a longer annealing search that the review of the test
+ran with a program of its own, which found 274 components where the first
+ended at 265 (for `orient3d` and `incircle` it ended where the first did,
+at 23 in every one of 30 restarts and at 63 to 66). They fill the arrays of
+the first scalings (8 of 8) and come to 15 of 16 and 23 of 24 for the two
+sums of `orient3d`; for `incircle` and `insphere` they stay far from the
+capacities (45 of 64, 158 of 576). **No input inside the domain is known
+that fills the last array of a predicate**, and the rows are not maxima: a
+search that ran longer found a longer one. An array is full only if none of
+the additions that filled it and its operands left a zero roundoff; why the
+sums of sums stay below that count is not explained
+([proofs/input-domain.md](proofs/input-domain.md), "The capacities of the
+arrays", also has the measurement against the explanation that this page
+gave first). That the count of Lemma L cannot be reached inside the domain
+is not proved, and no capacity is reduced.
+
+*Outside it* the count is reached. The test forces stage B onto the part of
+the rescaled slice that is outside the domain, which the library never
+does. Where a product overflows there, its roundoff is a NaN, a NaN is not
+zero, and the routines eliminate nothing: every array of every predicate is
+written to its last component (8, 16 and 24 of `orient3d`; 8, 16, 32, 64
+and 96 of `incircle`; 8, 16, 24, 48, 96, 192, 288, 576 and 1152 of
+`insphere`), on a fifth to a quarter of those calls (59,445, 60,158 and
+51,862 in the quick tier; every component of those expansions is a NaN).
+The test requires that of each array. So the sanitizers of the CI, which
+run the quick tier, see every array of stage B written to its end, and
+**an array that is one component too small is written past its end by this
+test**: with
+`double fin1[23]` in `orient3dadapt()` and the `static_assert`s that tie the
+capacities defined away, AddressSanitizer stops the test with a
+stack-buffer overflow (a write of 8 bytes behind `fin1`, in
+`fast_expansion_sum_zeroelim` called from `orient3dadapt()`); without a
+sanitizer the build records 24 components in an array of 23, and the test
+fails on a length above its capacity and on a capacity that its table does
+not have.
 
 **Outside the floating-point domain** no stage is entitled, and the library
 runs none of B, Bx and C. Forced onto the rescaled slice there, stage B
 decides with a wrong sign on 57,360 of 223,676 cases of `orient3d`, 70,215
 of 244,361 of `incircle` and 70,773 of 240,816 of `insphere`, and stage C
-on about as many; the test requires one case in ten for each.
+on 57,730, 70,416 and 71,003; the test requires one case in ten for each.
+Almost all of them are one kind of decision: an estimate and an error
+bound that are both zero after underflow, which `>=` certifies, with the
+"sign" zero for a determinant that is not zero. The test counts those
+apart. What is left, a decision on an estimate that has a sign or is not
+finite, are 177, 172 and 218 cases for stage B and 435, 282 and 385 for
+stage C, and the test requires 100 of each, so that the control does not
+rest on the zeros alone. (With `>` in the place of `>=` in the stage, which
+no longer decides on any tie, 166, 168 and 211 wrong decisions of stage B
+are left and 334, 279 and 381 of stage C: planted by hand.)
+
+**What this test does not show.**
+
+- *The constants of stage C.* No evaluation of this test or of
+  `library.filter_soundness` requires the 26, 44 and 71. Where stage C needs
+  most of its bound (0.642, 0.639 and 0.661 of it, forced onto the quick
+  corpus) is an easy call, on which the bound is all but its result term,
+  (3ε + 8ε²) |det|, and the error is that of the estimate of stage B. On
+  the calls where the terms with the constants matter, the ones that the
+  first filter leaves open, the estimate needs 0.21 of the bound or less.
+  Planted by hand: with the three constants halved, and with the whole
+  bound of stage C at 0.7 of its value, neither test reports a violated
+  claim, a wrong sign or a decision that differs from its record, for any
+  of the three predicates; the one check that fails is the tie made by
+  hand, whose bound is then no longer the estimate. With the result term
+  alone at 0.7 of its value both tests pass for all three (stage C then
+  needs 0.917, 0.913 and 0.944 of its bound). So the result term may be
+  about a third too small before a test notices, and the numbers above say
+  nothing about the constants. A search that the review of this test ran
+  ended at 0.667, 0.667 and 0.665 for stage C, where the corpus is.
+- *An input near the bound of stage B of `incircle` and `insphere`.* On
+  the quick corpus the forced stage B needs at most 0.467 and 0.389 of its
+  bound. With those two bounds halved this test reports no violated claim:
+  it fails on (E4), in each of its three sets of cases, and on the tie.
+  (E4) compares the bound
+  with the constant restated from `src/constants.h`, to about 2.3ε of it,
+  which is sharp, and it is not an input that needs the bound.
+  `library.filter_soundness` does report the violated claim, on a
+  constructed row of the shipped flow (0.750 and 0.569). For `orient3d`
+  both tests report violated claims and a wrong sign with the bound
+  halved, and this test has one input more: a narrow one (130 bits, which
+  the first filter decides, so that only the forced call brings it to
+  stage B) on which the estimate needs 0.978 of the bound, the end of a
+  hill-climb of 6 million evaluations made in the review. With it the
+  check of the claim fails for a constant that is 3% too small. The same
+  search ended at 0.750 for `incircle` and 0.796 for `insphere`; the test
+  has no such rows for them.
+
+### The small stack: where it runs
+
+`library.small_stack` has two sizes, and a leg of the CI shows only its
+verdict (ctest prints what a test wrote only if it failed). Which size a
+build asks for is decided in `tests/CMakeLists.txt`; what the thread then
+gets also depends on the C library:
+
+| build | asks for | the system-allocated thread gets |
+|---|---|---|
+| Release (`-O3`) for x86-64 or 32-bit x86 on Linux, for arm64 on macOS | 96 KiB, the tight size | 96 KiB |
+| Release for arm64 on Linux | 96 KiB | 128 KiB: glibc refuses a thread stack below its `PTHREAD_STACK_MIN`, which is 131,072 bytes for arm64 (16,384 for x86), so the test asks for that |
+| Release on Windows, MSVC and clang-cl | 96 KiB | 128 KiB: the system rounds a reservation up to a multiple of 64 KiB; nothing is measured there |
+| every other build: `-O2`, Debug, with AddressSanitizer, ThreadSanitizer or coverage counters, for s390x, 32-bit Arm or wasm32 | 512 KiB, and the test says that this is not the tight size | 512 KiB |
+
+On every platform that can measure (POSIX), what the calls write to is
+measured first, on a block of the program's own, and compared with the
+size asked for, whatever the C library's smallest stack is. The test is
+skipped, with a message, where it knows no way to set a thread's stack
+size, where the platform refuses the size or the thread, and, with the
+tight size, where the smallest stack of a thread is above 128 KiB (there a
+run would not be one on a small stack). The first version of the test
+asked glibc for 96 KiB on arm64 as everywhere, was refused, and reported
+itself as skipped on both arm64 legs of the CI while this page said that
+it ran there with the tight size; the second row of the table is the
+correction. The value 131,072 is glibc's source, read; what the legs show
+is the verdict, which was "Skipped" and is "Passed", and on this machine
+the two versions of the test were run against a C library that refuses a
+stack below 128 KiB as glibc for arm64 does (two functions put in front of
+the system's): the first prints `SKIPPED: the platform refused a thread
+with a stack of 98304 bytes`, the second `the thread gets 131072 bytes` and
+passes.
 
 ### The two forms of a first filter
 

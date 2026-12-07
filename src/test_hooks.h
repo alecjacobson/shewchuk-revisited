@@ -194,7 +194,14 @@ extern int shewchuk_hooked_pass_on;
  *   orient2d   8 (C1), 12 (C2), 16 (D), stage D
  * The record is made after the array was written: a length above the
  * capacity says that the stack was written past the array. (The exported
- * routines below are called with pointers and record nothing.) */
+ * routines below are called with pointers and record nothing.)
+ *
+ * Who reads it: tests/test_forced_stages.cpp, for orient3d, incircle and
+ * insphere. The record of stage D of orient2d is made because every call of
+ * the two routines from a predicate is recorded, and NO TEST READS IT: what
+ * holds those three arrays is the lemma about the lengths and the builds
+ * with sanitizers, which run stage D on every case of the corpus
+ * (library.orient2d_forced_stages). */
 enum { SHEWCHUK_MAX_EXPANSION_SLOTS = 12 };
 extern int shewchuk_hooked_expansion_slots;
 extern int shewchuk_hooked_expansion_capacity[SHEWCHUK_MAX_EXPANSION_SLOTS];

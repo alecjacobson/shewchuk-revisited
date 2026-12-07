@@ -733,8 +733,11 @@ runs `python3 tools/budgets.py report` as it runs `tools/readme_chart.py`.
 - **What a call really takes.** A chain is a bound over the graph, counted
   as if every frame of it stayed on the stack. `library.small_stack`
   ([testing.md](testing.md)) makes the deepest calls of every predicate on a
-  thread whose stack is 96 KiB, 1.78 times the largest chain recorded here,
-  and where it can it measures what they write to: 33 KB with Apple clang
+  thread whose stack is 96 KiB, 1.78 times the largest chain recorded here
+  (55,236 bytes, below `shewchuk_insphere_sign()` with clang 21 for 32-bit
+  x86; 128 KiB where the C library gives a thread no less, as glibc does for
+  arm64), and where it can it measures what they write to: 33 KB with Apple
+  clang
   on arm64, where the chain below `shewchuk_insphere()` is 53 KB (the
   adaptive stages end in a jump to the wide tier, so the two largest frames
   of the chain are never on the stack together). That is one measurement of
