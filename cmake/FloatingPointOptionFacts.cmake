@@ -17,10 +17,13 @@
 #
 # An entry "pragma:<text>" is the same request in the other spelling a build
 # has for it: the line "#pragma <text>" in front of the source, in a file
-# that the command line includes before it (-include), as a forced include
-# or a file earlier in a unity build does. The pragmas are a compiler's own,
-# so the list of them depends on the compiler id (GNU, or one of the clangs);
-# the other compiler would ignore them with a warning.
+# that the command line includes before it (-include; /FI with MSVC), as a
+# forced include or a file earlier in a unity build does. The pragmas are a
+# compiler's own, so the list of them depends on the compiler id (GNU, one
+# of the clangs, MSVC); another compiler would ignore them with a warning.
+# The scan builds the source without the line that includes
+# src/pragma_state.h, which puts such state back or refuses it (issue 125):
+# these rows say what the pragma does to a source that has no such line.
 function(shewchuk_fp_option_rows out kind compiler_id)
   if(kind STREQUAL "gnu")
     set(rows
@@ -74,6 +77,7 @@ function(shewchuk_fp_option_rows out kind compiler_id)
     if(compiler_id STREQUAL "GNU")
       list(APPEND rows
         "pragma:GCC optimize(\"fp-contract=fast\")"
+        "pragma:GCC optimize(\"fp-contract=on\")"
         "pragma:GCC optimize(\"no-signed-zeros\")"
         "pragma:GCC optimize(\"finite-math-only\")"
         "pragma:GCC optimize(\"associative-math\", \"no-signed-zeros\", \"no-trapping-math\")"
@@ -84,8 +88,25 @@ function(shewchuk_fp_option_rows out kind compiler_id)
       list(APPEND rows
         "pragma:clang fp contract(fast)"
         "pragma:STDC FP_CONTRACT ON"
+        "pragma:clang fp contract(on)"
+        "pragma:float_control(precise, on)"
+        # Every function of such a region gets the attribute optnone, and
+        # in a function with it clang's front end contracts within an
+        # expression, whatever the options say.
+        "pragma:clang optimize off"
         "pragma:clang fp reassociate(on)"
-        "pragma:float_control(precise, off)")
+        "pragma:float_control(precise, off)"
+        # A rounding direction for the rest of the file. Clang says that it
+        # does not support the pragma, and rounds what it computes itself
+        # (the constants of the source) in that direction. Not FE_UPWARD:
+        # the source without src/pragma_state.h does not compile under it
+        # (a static_assert of src/constants.h), and the scan could not be
+        # built.
+        "pragma:STDC FENV_ROUND FE_DOWNWARD"
+        "pragma:STDC FENV_ROUND FE_TOWARDZERO"
+        # Stricter exception semantics, which the project leaves.
+        "pragma:STDC FENV_ACCESS ON"
+        "pragma:clang fp exceptions(strict)")
     endif()
   elseif(kind STREQUAL "msvc")
     set(rows
@@ -94,7 +115,12 @@ function(shewchuk_fp_option_rows out kind compiler_id)
       "/fp:strict"
       "/fp:precise"
       "/fp:fast"
-      "/fp:contract")
+      "/fp:contract"
+      "pragma:fp_contract(on)"
+      "pragma:float_control(precise, off)"
+      "pragma:optimize(\"\", off)"
+      "pragma:fenv_access(on)"
+      "pragma:float_control(except, on)")
   else()
     set(rows "")
   endif()
@@ -230,7 +256,9 @@ endfunction()
 # The guards say "the predicates ..." in an #error; the three that clang
 # shows by no macro are the compiler's own messages: an error of its
 # float_control pragma, and the diagnostic for a NaN or an infinity under
-# options that exclude them.
+# options that exclude them. And the line of src/pragma_state.h that refuses
+# a rounding direction: an array type with a negative size, under a name
+# that says what was found.
 function(shewchuk_fp_guard_verdict out cxx kind root)
   shewchuk_fp_compiler_modes(syntax_only print_macros include_flag "${kind}")
   execute_process(
@@ -251,7 +279,8 @@ function(shewchuk_fp_guard_verdict out cxx kind root)
       "the predicates need double arithmetic without extended precision"
       "'#pragma float_control(except, on)' is illegal when precise is disabled"
       "use of NaN is undefined behavior due to the currently enabled floating-point options"
-      "use of infinity is undefined behavior due to the currently enabled floating-point options")
+      "use of infinity is undefined behavior due to the currently enabled floating-point options"
+      "'shewchuk_refuses_stdc_fenv_round' declared as an array with a negative size")
     string(FIND "${text}" "${known}" position)
     if(NOT position EQUAL -1)
       list(APPEND messages "\"${known}\"")
