@@ -25,6 +25,11 @@ the check can fail.
 | adds or changes a figure | [figures](#figures) |
 | moves a number of `tools/budgets.json`: the size of the library's code, a stack frame, what the header declares, an exported symbol | [the budgets](#the-budgets) |
 
+A change that adds to what the library offers (another predicate, another
+form of one, another kind of input) is measured against
+[docs/scope.md](docs/scope.md) first: what the library is, and what it is
+not going to be, with the reason for each.
+
 A change can be of several kinds; then each applies. A change to the code of
 `src/` is usually of the coverage kind and of the budget kind at once:
 [both gates on one change](#both-gates-on-one-change) has the commands.

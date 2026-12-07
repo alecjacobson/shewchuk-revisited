@@ -8,8 +8,13 @@ the build, not of the source: the same file compiled with other flags returns
 wrong signs, silently. So the project sets the flags itself, and this page
 says which builds are tested, which are refused, and which are neither.
 
-Build the library with the project's own CMake files (`add_subdirectory` or
-`FetchContent`, then link `shewchuk::predicates`). The flags are private to
+Build the library with the project's own CMake files: `add_subdirectory` or
+`FetchContent`, then link `shewchuk::predicates`; or build it once in a
+tree of its own, install it, and find the package
+([The installed package](#the-installed-package)), which gives a consumer
+the same target and compiles nothing of the library in the consumer's
+build. (What the library offers, and what it is not going to offer, is in
+[scope.md](scope.md).) The flags are private to
 the library: code that calls it may be compiled with any flags. Flags that a
 consuming project gives to every target (`CMAKE_CXX_FLAGS`,
 `add_compile_options()` in the directory that adds the library, a toolchain
