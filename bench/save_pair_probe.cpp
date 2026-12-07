@@ -17,11 +17,15 @@
 //                              runs.
 //
 // A callee takes pointers to its inputs, loads them, multiplies N times in
-// series (four cycles each on the Apple M4, so the result is known about 4 N
-// cycles behind the loads), does M more multiplications that nothing waits
-// for, compares, and returns the sign of the comparison as a double, as the
-// wrapper of a comparator does. The loop is the summing loop of the harness:
-// it adds the sign to a sum and advances a pointer.
+// series (3.1 cycles each on the Apple M4: a chain of `fmul d0, d0, d1`,
+// read with the counters this file uses by a program that is not in the
+// tree, takes 3.09 to 3.10, and docs/benchmarking.md, "From arguments to
+// result", has the same figure; so the result is known about 3.1 N cycles
+// behind the loads), does M more
+// multiplications that nothing waits for, compares, and returns the sign of
+// the comparison as a double, as the wrapper of a comparator does. The loop
+// is the summing loop of the harness: it adds the sign to a sum and advances
+// a pointer.
 //
 // What differs between the columns is two instructions at the entry of the
 // callee and two at its exit, and two registers of the loop:

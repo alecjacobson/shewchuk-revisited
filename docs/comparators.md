@@ -241,7 +241,11 @@ The table for the main workloads is in
   in one). For `insphere` the library is 1.2x ahead of
   the best comparator with both compilers since its first filter works on
   pairs of doubles; before, Indirect_Predicates' was 9% faster with Apple
-  clang.
+  clang. (That is the condition of the tables. With the sum of the
+  harness's loop next to its pointer, GCC's Indirect_Predicates reads
+  60.2 cycles there for 29.7, the best comparator is then
+  GeometricPredicates at 33.9, and the library is 1.4x ahead:
+  [Fairness](#fairness), the point about the registers of the loop.)
 - **On inputs whose coordinates have very different exponents
   (`wide_exponents`) it is the fastest for `orient3d`, `incircle` and
   `insphere`** (1.5x to 6.1x over the best comparator) since the integer
@@ -321,11 +325,25 @@ thousands of cycles where the library's integer stage takes 70 to 720.
   library pays: 3.0 to 3.6 cycles per call, the harness's own
   `--impl overhead` figure, which is included in every number of every
   column. On the cheapest workloads (5 to 15 cycles) that is a large share.
-  Not every one of their functions is inlined into its wrapper: with both
-  compilers Indirect_Predicates' `incircle` and `inSphere` and
-  GeometricPredicates' `orient3d`, `incircle` and `insphere` stay functions
-  of their own, which the wrapper calls (read in the two programs), so a
-  call of the harness is two calls there. Inlined into a loop over
+  Not every one of their functions is inlined into its wrapper. Read in
+  the sixteen wrappers of each of the two programs (GCC 16 and Apple
+  clang 21; `objdump -d
+  --disassemble-symbols=_shewchuk_comparator_<name>_<predicate>` on
+  `bench_predicates`, the stubs of GCC's link resolved with `otool -Iv`):
+  with both compilers Indirect_Predicates' `incircle` and `inSphere` and
+  all four functions of GeometricPredicates stay functions of their own,
+  which the wrapper calls (the four wrappers of GeometricPredicates are
+  ten instructions each); with Apple clang so do CGAL's static filters of
+  `orient3d`, `incircle` and `insphere`, behind wrappers of 43, 32 and 48
+  instructions that store the points and call them, where GCC inlines
+  all four of CGAL's (294 to 471 instructions) and Apple clang its
+  `orient2d`. A call of the harness is two calls there.
+  Indirect_Predicates' `orient2d` and `orient3d` are inlined by both.
+  (Geogram, which is made to be called, is one call or two as well: GCC
+  inlines its `orient_2d`, `orient_3d` and `in_circle_2d_SOS` into the
+  wrapper and calls `in_sphere_3d_SOS`; with Apple clang each of the
+  four wrappers calls, the one of `in_circle_2d_SOS` its filter.)
+  Inlined into a loop over
   independent queries they would also overlap more with the caller's work.
   This was not measured.
 - CGAL's wrapper builds `Point_2` / `Point_3` objects from the coordinates on
@@ -375,7 +393,10 @@ thousands of cycles where the library's integer stage takes 70 to 720.
   that keeps the two apart, and 39.3 and 60.2 with the sum next to the
   pointer** (88.4 and 253 for 62.2 and 222 on `mix_easy`, where 2 calls of
   100 leave the filter; 89.3 and 531 for 64.0 and 498 on `mix_grid`; the
-  other 44 rows of the comparator are within 0.6%). The files of
+  other 44 rows of the comparator are within 0.6%. Both numbers of a
+  pair are of one session that measured the two conditions in turn; the
+  tables, which are of the committed files, have 61.3 and 220 on
+  `mix_easy` where that session read 62.2 and 222). The files of
   26 November 2026 had 39.8 and 59.1 because GCC had given the loop of
   that day those registers, and the loop has had others since pull
   request #129; neither was chosen. **Both are a caller's
@@ -401,7 +422,9 @@ thousands of cycles where the library's integer stage takes 70 to 720.
   rows of `orient3d` that reach the integer stage read 1% to 4% more with
   the clangs; the 1996 code's `orient2d` reads 4% to 5.5% less on the rows
   of its stages B and C with the clangs. The harness checks which
-  condition its loop is in (`bench.loop_placement`), and
+  condition its loop is in (`bench.loop_placement`), the tool that
+  writes the files of the tables runs that check on a program before it
+  measures it and records the registers in the file, and
   `-DSHEWCHUK_BENCH_SUM_NEXT_TO_POINTER=ON` builds the other one.
 - GMP rationals are measured at one twentieth of the calls
   (`--scale 0.05`): a full pass takes seven minutes.

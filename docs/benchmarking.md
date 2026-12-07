@@ -122,10 +122,14 @@ it.
    can move, and with which two rows of LLVM 22 read up to 2% more
    ([What is not fixed](#what-is-not-fixed)). And the loop must not make
    one call wait for another by what it does with the results: it keeps
-   its sum of the signs and its pointer to the inputs in registers that a
-   function it calls does not save together, which a check reads in the
-   built harness. With the two in one saved pair, a comparator's first
-   filter read three times its cycles
+   its sum of the signs and its pointer to the inputs in registers of
+   different pairs, as the compilers form the pairs when a function saves
+   two registers with one instruction (`x19` with `x20`, `x21` with
+   `x22`, and so on). A check reads that in the loops of the built
+   harness, and `tools/bench_suite.py` runs it on a program before it
+   measures it; the check reads the loop alone, not the functions that
+   the loop calls. With the two in one pair that a function saves on
+   every call, a comparator's first filter read three times its cycles
    ([The registers of the summing loop](#the-registers-of-the-summing-loop)).
 8. **The checksum.** Every run sums the signs it gets and compares the sum
    with the reference's on the same inputs. A mismatch is an error (exit
@@ -1966,8 +1970,10 @@ such pairs in four products, which is why the test is skipped there).
   Linux legs for arm64 judge where the loops lie and list the rest, and
   every other leg reports the test as skipped. The harnesses that are
   measured with GCC 16 and LLVM 22 on macOS are checked where somebody runs
-  `ctest` in their build tree, and nowhere else: run it before measuring
-  with a harness that was changed. A comparison of a harness of an earlier
+  `ctest` in their build tree and where `tools/bench_suite.py` measures
+  them, which runs the check first, and nowhere else: before a harness
+  that was changed is measured with another tool (`tools/compare_revs.py`,
+  a scan), run it. A comparison of a harness of an earlier
   revision with a later one still shows where the earlier one's loop
   happened to lie: scan the earlier build with `--where all --pads
   0:64:4`. The row of padding 0 is the build as it is; if it reads higher
@@ -2670,38 +2676,60 @@ of a program changes:
 **What the processor does with a save**, as far as a probe shows.
 `bench/save_pair_probe.cpp` is the summing loop and a callee in assembly,
 with the callee's save and the loop's registers as the only things that
-change (CPU cycles per call, the fastest of nine passes of 65,536 calls;
-Apple clang's build, load average 2.9). A multiplication in series is
-four cycles more from the callee's arguments to its result; those
-"besides" are work that nothing waits for:
+change (CPU cycles per call, the fastest of nine passes of 65,536 calls).
+A multiplication in series is 3.1 cycles more from the callee's arguments
+to its result: a chain of `fmul d0, d0, d1` takes 3.09 to 3.10 cycles
+each, read with the same counters in three processes, which is the
+figure of [From arguments to result](#from-arguments-to-result); those
+"besides" are work that nothing waits for. Ten processes of the probe as
+Apple clang 21 builds it and ten as GCC 16 builds it, in turn (load
+average 4.2). A cell is the median of the twenty where they lie within
+0.2 cycles of each other, and their range where they do not:
 
 | the callee | no register saved | `str`, `str`: sum `x19`, pointer `x20` | `stp x20, x19`: sum `x19`, pointer `x20` | `stp x19, x20`: pointer `x19`, count `x20`, sum `x21` | `stp x19, x20`: sum `x19`, pointer `x20` | `stp x19, x20`: sum `x20`, pointer `x19` |
 |---|--:|--:|--:|--:|--:|--:|
-| 3 loads, 10 multiplications in series | 4.2 | 4.5 | 4.2 | 7.1 | 13.9 | 13.5 |
-| 3 loads, 20 multiplications in series | 6.7 | 6.9 | 6.8 | 7.6 | 13.8 | 13.8 |
-| behind a wrapper: 8 loads, 6 in series, 44 besides | 13.3 | 13.3 | 13.3 | 13.3 | 32.4 | 32.4 |
-| behind a wrapper: 8 loads, 16 in series, 34 besides | 13.3 | 13.3 | 13.3 | 13.3 | 47.5 | 47.6 |
-| behind a wrapper: 8 loads, 26 in series, 24 besides | 14.8 | 15.4 | 15.2 | 15.1 | 62.5 | 62.6 |
-| behind a wrapper: 2 loads, 16 in series, 34 besides | 15.0 | 15.1 | 14.9 | 14.9 | 19.6 | 19.5 |
+| 3 loads, 10 multiplications in series | 4.2 | 4.3 to 4.7 | 4.3 | 7.2 | 12.2 to 14.1 | 12.2 to 13.8 |
+| 3 loads, 20 multiplications in series | 6.7 | 6.9 to 7.3 | 6.9 | 7.6 | 13.1 to 14.5 | 13.1 to 14.5 |
+| behind a wrapper: 8 loads, 6 in series, 44 besides | 13.3 | 13.3 | 13.3 | 13.3 | 32.4 | 32.5 |
+| behind a wrapper: 8 loads, 16 in series, 34 besides | 13.3 | 13.3 | 13.3 | 13.3 | 47.6 | 47.6 |
+| behind a wrapper: 8 loads, 26 in series, 24 besides | 14.8 | 15.4 | 15.2 | 15.1 | 62.5 | 62.5 |
+| behind a wrapper: 2 loads, 16 in series, 34 besides | 15.0 | 15.1 | 15.0 | 14.9 | 17.5 to 19.7 | 17.5 to 20.1 |
 
+- **Which cells are not one number.** The cells of the callees with two
+  or three loads, with the sum next to the pointer, differ from process
+  to process: those of the first two rows anywhere in a range of one to
+  two cycles, with both builds, and those of the last row between two
+  values, 17.5 to 17.8 in all ten processes of Apple clang's build and
+  in three of GCC's, 19.2 to 20.1 in the seven others. (A first run of
+  the probe, one process of Apple clang's build at a load average of
+  2.9, read 13.9 and 13.5, 13.8 and 13.8, and 19.6 and 19.5 there, and
+  every other cell within 0.1 of the table.) They are the callees whose
+  inputs the processor fetches ahead (below). The cells with eight
+  loads, which the rest of this section rests on, are within 0.2 cycles
+  in all twenty processes.
 - **Measured.** A value of the loop that passes through `str` and `ldr`,
-  or through `stp x20, x19` and `ldp x20, x19`, costs the loop nothing
-  (4.2 cycles where the callee without a save takes 4.2; 4.5 with the two
-  instructions more of `str` and `ldr`), also where the sum and the
-  pointer are the two registers. Through `stp x19, x20` and
-  `ldp x19, x20` it costs a wait even with the sum elsewhere: 7.1 cycles
+  or through `stp x20, x19` and `ldp x20, x19`, costs the loop a few
+  tenths of a cycle at most (4.3 cycles where the callee without a save
+  takes 4.2, and 15.2 for 14.8 in the row where it is most; 4.3 to 4.7
+  and 15.4 with the two instructions more of `str` and `ldr`), also
+  where the sum and the pointer are the two registers. Through
+  `stp x19, x20` and `ldp x19, x20` it costs a wait even with the sum
+  elsewhere: 7.2 cycles
   a call with a callee that would take 4.2, because the pointer goes
   round through that store once per call (a function of 13 cycles does
   not see it: 13.3 in both). With the sum in the other register of that
   pair the loop takes longer by an amount that grows with the time the
   callee takes from its arguments to its result, and by much more where
-  the callee loads through eight pointers than through one or two: with
-  eight loads 32.4, 47.5 and 62.5 cycles for 6, 16 and 26 multiplications
-  in series, 15 cycles more for every 40 by which the result comes
-  later, where the same callees take 13.3 to 15.1 with the registers
-  apart; with two loads 19.6 for 14.9; with three loads and nothing
-  besides 13.8 for 7.1 to 7.6. Which of the two registers holds the sum
-  makes no difference (the last two columns).
+  the callee loads through eight pointers than through two or three:
+  with eight loads 32.4, 47.6 and 62.5 cycles for 6, 16 and 26
+  multiplications in series, where the same callees take 13.3 to 15.1
+  with the registers apart. That is 15 cycles more for every ten
+  multiplications, which are 31 cycles by which the result comes later:
+  **one half, which is what two calls under way at a time give**, each
+  call waiting for the result of the call before the last. With two
+  loads the callee reads 17.5 to 20.1 for 14.9 to 15.0; with three loads
+  and nothing besides, 12.2 to 14.5 for 7.2 to 7.6. Which of the two
+  registers holds the sum makes no difference (the last two columns).
 - **Inferred.** The M4 hands a store of two registers written the lower
   register first on to the load as a whole: the load gets neither register
   before both halves of the store are known, so the pointer waits for the
@@ -2878,8 +2906,12 @@ and that the other one can be built:
   close it (`sub` and `cbnz` where it has `subs` and `b.ne`). Every result
   of such a build says so (`"timed_loops"` under `"placement"`),
   `bench.loop_placement` is registered there as a test that has to fail,
-  and `tools/check_results.py` refuses such a file among the committed
-  results. To measure a comparator in both conditions:
+  `tools/bench_suite.py` does not measure such a program unless it is
+  told to, `tools/check_results.py` refuses such a file among the
+  committed results, and `tools/compare_revs.py` prints a note under its
+  verdict when a side is such a build: the table then compares the two
+  conditions of the loop, not two revisions, and its "slower" is about
+  the loop. To measure a comparator in both conditions:
 
   ```sh
   cmake -S . -B build-cmp-gcc16 -DCMAKE_BUILD_TYPE=Release -DSHEWCHUK_BUILD_COMPARATORS=ON \
@@ -2893,15 +2925,31 @@ and that the other one can be built:
     --impl-a indirect --impl-b indirect --pred incircle,insphere
   ```
 
-- **Before a measurement for the committed files** the check is run on
-  the program that is measured, with and without the comparators
-  (`ctest --test-dir BUILD -R 'bench[.]loop_placement$'`, or the script
-  on the program): GCC 16 and LLVM 22 on macOS are no legs of the CI, so
-  nothing else reads their loops. A compiler that puts the sum next to
-  the pointer fails it; the remedy is then to name registers for the
-  loop's variables, as `SHEWCHUK_BENCH_SUMMING_VARIABLE` of
-  `bench/placement.h` does for the other condition, and to measure what
-  that does to the rows.
+- **The tool that writes the committed files runs the check first.**
+  GCC 16 and LLVM 22 on macOS are no legs of the CI, so no test of a
+  pull request reads their loops, and a file says about its loops only
+  that they have their place. So `tools/bench_suite.py` reads the loops
+  of the program it is given before it starts the first process, with
+  the same check and the same count behind the call as
+  `bench.loop_placement` (on macOS for arm64, where the rule was
+  measured and the committed files are; with the `nm` and the `objdump`
+  of the build tree). A program whose loops are refused is not measured:
+  the tool prints the lines of the check and stops with status 2, and
+  with `--allow-invalid`, which a committed file may not be written
+  with, it measures and says so. What it read goes into the file
+  (`"loops_read"` in the context): that the loops were judged and passed,
+  and for each of the eight summing loops the registers of the sum and
+  those the arguments are computed from. `tools/check_results.py`
+  requires that entry, judged and passed, of every file of
+  `tools/bench_suite.py` but those of the revision that was measured
+  before the tool wrote it (`5a51fb1`, whose loops were read by hand for
+  this section: the registers above). From the next measurement on, a
+  file without the entry does not pass. A
+  compiler that puts the sum next to the pointer is then refused before
+  anything is measured; the remedy is to name registers for the loop's
+  variables, as `SHEWCHUK_BENCH_SUMMING_VARIABLE` of `bench/placement.h`
+  does for the other condition, and to measure what that does to the
+  rows.
 - **What the check does not hold.** It knows the pairs as GCC and clang
   form them. A function that stored other registers together (`x20` with
   `x21`) would pair the sum with the pointer where the check sees none;
@@ -3602,7 +3650,13 @@ Each number is the median of 10 fresh processes; `cycles_cv_percent` in the
 files is the run-to-run variation of the same binary, the harness's noise
 floor, and the `context` of each file records the load average during the
 run. `bench_suite.py` refuses to write a file if, for some benchmark, fewer
-than 6 of the 10 runs were valid. Regenerate the files on a quiet machine
+than 6 of the 10 runs were valid, and on macOS for arm64 it does not
+measure a program whose timed loops `tools/check_loop_placement.py`
+refuses; what it read of the loops goes into the `context` of the file
+it writes
+([The registers of the summing loop](#the-registers-of-the-summing-loop);
+the committed files are from before it did).
+Regenerate the files on a quiet machine
 whenever the harness, the generators, the compilers or the machine change;
 every earlier number is then retired.
 
@@ -4160,12 +4214,17 @@ loop and call (3.0 to 3.6 cycles: [The baseline](#the-baseline)).
 its sum and its pointer in registers of different pairs (GCC 16: the
 pointer in `x19`, the sum in `x21`; Apple clang 21: `x20` and `x22`), which
 the test `bench.loop_placement` holds. A caller can be in the other
-condition, the sum next to the pointer, and two entries of the table then
-read otherwise: GCC's Indirect_Predicates reads 39.3 for 13.6 on
-`incircle/uniform`, 88.4 for 61.3 on `incircle/mix_easy`, 60.2 for 29.7 on
-`insphere/uniform` and 253 for 220 on `insphere/mix_easy`
+condition, the sum next to the pointer, and four entries of the table
+then read otherwise, all of GCC's Indirect_Predicates: `incircle/uniform`,
+`incircle/mix_easy`, `insphere/uniform` and `insphere/mix_easy`, which the
+table has at 13.6, 61.3, 29.7 and 220. In a session that measured the
+two conditions in turn (12 rounds) they read 13.6, 62.2, 29.7 and 222
+with the two apart and 39.3, 88.4, 60.2 and 253 with the sum next to
+the pointer
 ([The registers of the summing loop](#the-registers-of-the-summing-loop),
-which has every implementation in both conditions).
+which has every implementation in both conditions; the two values of
+`mix_easy` with the registers apart are two sessions, 1.5% and 0.6%
+apart).
 
 The table and the chart at the top of this page
 (`docs/img/comparators-light.svg` and `comparators-dark.svg`) are generated
@@ -5875,8 +5934,10 @@ with MSVC, in an unoptimized or a sanitizer build
 it reports itself as skipped, with the reason. In CI it is judged in full
 in the two legs with Apple clang on macOS, the count behind the call
 included, and in part in the two Linux legs for arm64; the builds of
-GCC 16 and LLVM 22 on macOS, which are measured, have it only where
-`ctest` runs in their tree.
+GCC 16 and LLVM 22 on macOS, which are measured, have it where
+`ctest` runs in their tree, and where `tools/bench_suite.py` measures
+their program: the tool runs the same check first and does not measure
+a program that fails it.
 `negative_control.loop_placement` builds the same loops without their
 place (`SHEWCHUK_BENCH_UNPLACED_LOOPS`) into a program that first runs the
 contract test of the loops, and requires the check to refuse all 20: a
@@ -5919,7 +5980,22 @@ times nothing: the callees of a row of that probe differ in how they
 save two registers and its loops in where they keep their sum, and every
 combination must return the same sum of signs, so that a callee that
 does not hand a register back, or a loop that sums something else, fails
-it. `bench.stack_placement` and
+it. `bench.suite_loops_unit` (`tools/test_suite_loops.py`, every leg)
+gives `tools/bench_suite.py` the made-up programs of the test before:
+the tool reads the loops on macOS for arm64 and nowhere else, records
+the registers of the eight summing loops, does not go on to measure a
+program whose summing loops keep the sum next to the pointer or have
+seven instructions behind their call, or one it cannot read, and goes
+on with `--allow-invalid` and a record that says refused; and
+`tools/check_results.py` refuses a made-up file without that record, or
+with one that says refused or not judged, and accepts one without it
+for the one revision that was measured before. `bench.suite_reads_loops`
+(the same file with `--programs`, where `bench.loop_placement` judges
+every point: macOS for arm64) runs the tool on the harness of the build,
+whose file must have the registers of its eight summing loops, no two of
+one pair, and on the program of `negative_control.loop_registers`, which
+it must refuse before it starts a process, writing nothing.
+`bench.stack_placement` and
 `bench.buffer_placement` (`bench/test_placement.cpp`) call each of the 20
 loops from stacks of nine depths with a predicate that notes where its
 stack pointer stands: it must stand at one place modulo 16,384 for every
@@ -5966,7 +6042,10 @@ stack only if every one of its processes says `"stack_placed": true`,
 and a side of which some processes did not is named with their number;
 a side of which a process says that its inputs, its table or its lists
 did not lie where they were asked for (`"input_placed": false`) is named
-with the number of those processes and with where they lay
+with the number of those processes and with where they lay; and a side
+of a harness built with `SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER` is named,
+with the sentence that the table then compares two conditions of the
+summing loop and not two revisions
 (on Windows, where the made-up program cannot be started,
 those cases are skipped). `bench.placement_scan_unit` and
 `bench.placement_scan_smoke` also cover `--where harness` of
@@ -5992,6 +6071,10 @@ of them are of one revision and of an unmodified checkout, none was written
 with `--allow-invalid`, the stack of the timed calls and the inputs lay
 where the harness puts them, none is of a harness built for the other
 condition of its summing loops (`SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER`),
+every file of `tools/bench_suite.py` says that the timed loops of its
+program were read, judged and passed before it was measured (but those
+of the revision `5a51fb1`, measured before the tool read them:
+[The registers of the summing loop](#the-registers-of-the-summing-loop)),
 and [The baseline](#the-baseline) names that
 revision: a file measured again alone, at another commit, does not pass
 unseen. Nothing in CI judges performance; the
