@@ -37,6 +37,13 @@ git_dirty of each side). The check fails unless
 A JSON file that records no revision (a census, the record of the soundness
 tests) is not timed; the check names those it left out. Only the standard
 library is used. An argument the tool does not know is an error.
+
+A change that measures some of the files again, at another commit, fails
+this check, and is meant to: what the page says about its results would be
+false. Such a change measures the other files again as well, or it changes
+this check and the page together, so that both say which files are of which
+commit. What the check cannot see is how a file was measured: a file of the
+right commit from a disturbed session passes it.
 """
 import argparse
 import glob
