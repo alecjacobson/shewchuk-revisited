@@ -17,10 +17,11 @@
 // THE SIZE. BYTES is what tests/CMakeLists.txt hands over:
 //   tight   96 KiB (98,304 bytes), in an optimized build without sanitizers
 //           for a target whose frames tools/budgets.json records. The
-//           largest recorded chain below an exported function is 55,188
-//           bytes (shewchuk_insphere(), clang 21 for 32-bit x86; 47,136 to
-//           53,896 for the other compilers), counted as if every frame of
-//           the call graph stayed on the stack. The thread gets 1.78 times
+//           largest recorded chain below an exported function is 55,236
+//           bytes (shewchuk_insphere_sign(), clang 21 for 32-bit x86, 48
+//           bytes more than below shewchuk_insphere(); 47,200 to 54,672 in
+//           the other configurations), counted as if every frame of the
+//           call graph stayed on the stack. The thread gets 1.78 times
 //           that. The difference, 43 KB, is the stated margin: for what
 //           stands above the predicate on the thread (its start routine,
 //           the function of this test, and where the C library keeps the
@@ -58,8 +59,27 @@
 // instead of running off a stack. Then the calls are made on a thread whose
 // stack the system allocates, with BYTES (and its guard page). On Windows
 // only the second: the test cannot measure there, and the system rounds the
-// size up to a multiple of 64 KiB. Where a thread's stack size cannot be set
-// at all, the test reports itself as skipped (exit status 77).
+// size up to a multiple of 64 KiB (96 KiB become 128 KiB).
+//
+// THE SMALLEST STACK OF THE PLATFORM. A C library has a smallest size for
+// the stack of a thread and refuses a smaller one: with glibc
+// pthread_attr_setstacksize() returns EINVAL below PTHREAD_STACK_MIN, which
+// is 16 KiB for x86 and 128 KiB for arm64. So on Linux for arm64 no thread
+// can have 96 KiB. (The first version of this test asked for them there,
+// was refused, and reported itself as skipped on both arm64 legs of the CI,
+// which nothing said.) The thread that the system allocates therefore gets
+// BYTES or the smallest size of the platform, whichever is more
+// (stack_for_thread(), below), and the test prints both. The measured half
+// is not affected: its block is the program's own, and what the calls use is
+// compared with BYTES on every platform that can measure. A run with the
+// tight size counts as one on a small stack only up to 128 KiB, the size
+// named at the top and what Windows makes of 96 KiB: where the smallest
+// stack of a thread is more than that, the test reports itself as skipped.
+//
+// SKIPPED (exit status 77), each with a message: where the test knows no way
+// to set a thread's stack size; where the platform refuses the size or the
+// thread; and, with the tight size, where the smallest stack of a thread is
+// above 128 KiB.
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -89,6 +109,7 @@
 #include <windows.h>
 #elif defined(__unix__) || defined(__APPLE__) || defined(__EMSCRIPTEN__)
 #define SHEWCHUK_SMALL_STACK_POSIX 1
+#include <limits.h>
 #include <pthread.h>
 #include <unistd.h>
 #endif
@@ -134,11 +155,38 @@ void run_calls(Work* work) {
   }
 }
 
+// The size to ask for, for a thread that is to have `bytes` of stack on a
+// platform whose smallest stack for a thread is `smallest` bytes (0: the
+// platform does not say) and whose pages have `page` bytes (0: unknown):
+// `bytes`, or the smallest size if that is more, as a whole number of pages
+// (which some systems require of the size).
+long stack_for_thread(long bytes, long smallest, long page) {
+  if (smallest <= bytes) return bytes;
+  if (page <= 0) return smallest;
+  return (smallest + page - 1) / page * page;
+}
+// The largest stack that a run with the tight size may give its thread.
+const long TIGHT_LIMIT = 131072;
+
 #if defined(SHEWCHUK_SMALL_STACK_POSIX)
 void* thread_main(void* argument) {
   run_calls(static_cast<Work*>(argument));
   return nullptr;
 }
+
+// The smallest stack that the C library gives a thread, 0 if it does not
+// say.
+long smallest_thread_stack() {
+  long smallest = 0;
+#if defined(_SC_THREAD_STACK_MIN)
+  smallest = sysconf(_SC_THREAD_STACK_MIN);
+#endif
+#if defined(PTHREAD_STACK_MIN)
+  if (smallest <= 0) smallest = static_cast<long>(PTHREAD_STACK_MIN);
+#endif
+  return smallest > 0 ? smallest : 0;
+}
+long page_size() { return sysconf(_SC_PAGESIZE); }
 
 // Runs the calls on a thread with a stack of `bytes` that the system
 // allocates. False if the platform refuses the size or the thread.
@@ -202,12 +250,18 @@ bool run_on_small_stack(Work* work, std::size_t bytes) {
   return ran;
 }
 long measure_stack_use(Work*, std::size_t) { return -1; }
+// The system has no smallest size that it refuses: it rounds what it is
+// asked for.
+long smallest_thread_stack() { return 0; }
+long page_size() { return 0; }
 const bool CAN_SET_STACK_SIZE = true;
 const char* const HOW =
     "CreateThread() with STACK_SIZE_PARAM_IS_A_RESERVATION (rounded up to a multiple of 64 KiB)";
 #else
 bool run_on_small_stack(Work*, std::size_t) { return false; }
 long measure_stack_use(Work*, std::size_t) { return -1; }
+long smallest_thread_stack() { return 0; }
+long page_size() { return 0; }
 const bool CAN_SET_STACK_SIZE = false;
 const char* const HOW = "nothing";
 #endif
@@ -301,10 +355,20 @@ int main(int argc, char** argv) {
     std::printf("usage: test_small_stack BYTES tight|loose\n");
     return 2;
   }
+  // The size of the thread that the system allocates, on numbers that no
+  // one platform has together: a smallest stack below the size asked for,
+  // above it, and above it without being a whole number of pages.
+  CHECK(stack_for_thread(98304, 16384, 4096) == 98304);
+  CHECK(stack_for_thread(98304, 131072, 4096) == 131072);
+  CHECK(stack_for_thread(98304, 131072, 65536) == 131072);
+  CHECK(stack_for_thread(98304, 100000, 16384) == 114688);
+  CHECK(stack_for_thread(98304, 100000, 0) == 100000);
+  CHECK(stack_for_thread(524288, 131072, 4096) == 524288);
+  CHECK(stack_for_thread(98304, 0, 4096) == 98304);
   if (!CAN_SET_STACK_SIZE) {
     std::printf("SKIPPED: this platform has no way that the test knows to give a thread a stack "
                 "of a chosen size\n");
-    return 77;
+    return failure_count() == 0 ? 77 : 1;
   }
 
   // --- The calls, chosen on the main thread with the test-only build.
@@ -367,18 +431,34 @@ int main(int argc, char** argv) {
     CHECK(static_cast<std::size_t>(used) < block_bytes);
   }
 
-  // --- The calls on a thread with a stack of BYTES.
+  // --- The calls on a thread with a stack of BYTES, or of the smallest size
+  // that the platform gives a thread if that is more.
   if (fits) {
-    const bool ran = run_on_small_stack(&work, stack_bytes);
+    const long smallest = smallest_thread_stack();
+    const long thread_bytes = stack_for_thread(bytes, smallest, page_size());
+    if (smallest > 0) {
+      std::printf("The smallest stack that this platform gives a thread: %ld bytes.\n", smallest);
+    }
+    if (thread_bytes != bytes) {
+      std::printf("THAT IS MORE THAN THE %ld BYTES ASKED FOR: the thread gets %ld bytes.\n", bytes,
+                  thread_bytes);
+    }
+    if (tight && thread_bytes > TIGHT_LIMIT) {
+      std::printf("SKIPPED: no thread of this platform can have a stack of %ld bytes or less, so "
+                  "no run here is one on a small stack\n",
+                  TIGHT_LIMIT);
+      return failure_count() == 0 ? 77 : 1;
+    }
+    const bool ran = run_on_small_stack(&work, static_cast<std::size_t>(thread_bytes));
     if (!ran) {
-      std::printf("SKIPPED: the platform refused a thread with a stack of %ld bytes (%s)\n", bytes,
-                  HOW);
+      std::printf("SKIPPED: the platform refused a thread with a stack of %ld bytes (%s)\n",
+                  thread_bytes, HOW);
       return failure_count() == 0 ? 77 : 1;
     }
     CHECK(verify("on the small stack") == 0);
     std::printf("%zu calls in both forms ran on a thread with a stack of %ld bytes (%s) and "
                 "returned the exact sign.\n",
-                calls.size(), bytes, HOW);
+                calls.size(), thread_bytes, HOW);
   }
   if (!tight) {
     std::printf("NOT THE TIGHT SIZE: this build is unoptimized, or has sanitizers or coverage "

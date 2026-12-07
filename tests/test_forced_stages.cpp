@@ -74,11 +74,30 @@
 //
 // THE CAPACITIES. The test-only build records how many components each
 // array of stage B was filled with. No array may be written past its end, on
-// any case. And constructed inputs make the expansions as long as a search
-// found inputs to (FILLERS, below): the test requires the lengths recorded
-// there, so that the arrays are written, with the sanitizers of the CI, as
-// near to their capacities as any known call comes. None fills the last
-// array of its predicate.
+// any case. How full the arrays get depends on which side of the domain a
+// call is:
+//   * INSIDE the floating-point domain, constructed inputs make the
+//     expansions as long as two searches found inputs to (FILLERS, below),
+//     and the test requires the lengths recorded there. None fills the last
+//     array of its predicate, and no input inside the domain is known that
+//     does;
+//   * OUTSIDE it, where this test forces stage B onto calls that the library
+//     never gives it, products overflow, their roundoffs are NaN, and the
+//     routines eliminate no component that is not zero: every array of
+//     every predicate is written to its last component. The test requires
+//     that of each array (FILLED OUTSIDE THE DOMAIN, below). So the arrays
+//     are exercised at their capacities in every build, also in those with
+//     the sanitizers of the CI, and an array that is one component too
+//     small is written past its end by this test.
+//
+// A NARROW INPUT NEAR THE BOUND OF STAGE B. On the corpus the estimates of
+// stage B need at most 0.63 (orient3d), 0.47 (incircle) and 0.39 (insphere)
+// of their bounds, so the check of the claim would not see a bound that is a
+// third too small. For orient3d the test has a constructed input that needs
+// 0.978 of the bound (NEAR_THE_BOUND, below): with it the check of the claim
+// itself sees a constant of stage B that is 3% too small. For incircle and
+// insphere it has none, and for stage C of the three none can be had: see
+// the comment there.
 //
 // ENTITLEMENT. Inside the floating-point domain the stages of 1996 that the
 // library has are valid at every width (docs/proofs/input-domain.md, Theorem
@@ -88,7 +107,11 @@
 // and only a test can set it), stages B and C decide with a sign that is not
 // the oracle's, and the test requires that they often do: that is what the
 // domain test in front of them is for, and it shows that the comparisons of
-// this test can fail.
+// this test can fail. Almost all of those decisions are of one kind: an
+// estimate and an error bound that are both zero after underflow, which
+// `>=` certifies, with the "sign" zero for a determinant that is not zero.
+// The test counts them apart and requires wrong decisions of the other kind
+// as well (an estimate that is not zero, or not finite).
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -785,25 +808,35 @@ void check_totals(const Totals& totals) {
 // and n components writes m + n only if every one of its m + n - 1 additions
 // is inexact, and scale_expansion_zeroelim() of m components writes 2 m only
 // if every product has a low part and every one of its 2 m - 2 additions is
-// inexact. Half of the additions of a scaling add two values of about the
-// same size, whose sum is inexact only by a single bit, and a later sum
-// merges such a bit with its neighbour whenever the two fit into one
-// double. So the corpus, on which the arrays of the sums are at most half
-// full, is not far from what a search finds: the rows below are the longest
-// expansions of a random walk that keeps a case if its expansions are not
-// shorter (search_fillers(), below; the command line is above each row, and
-// prints it again). The last point is the origin, so that the differences
-// are the coordinates, and the first filter decides every one of them: only
-// the forced call gets them to stage B.
+// inexact. That is a necessary condition and no more: why the sums of sums
+// stay below the count is not explained. (A mechanism that this comment
+// gave first is not true: that the additions of a scaling which add the
+// high part carried so far to the low part of the next product are inexact
+// by a single bit at most. With exponents over 400 binades, as the rows
+// below have, 24% of those additions leave a roundoff of more than one bit,
+// up to all 53; with coordinates uniform in (-1, 1), 3.6%.) The rows below
+// are the longest expansions that two searches ended with, inside the
+// floating-point domain: a random walk that keeps a case if its expansions
+// are not shorter (search_fillers(), below; the command line is above each
+// of its rows, and prints it again), and for insphere a longer annealing
+// search that the review of this test ran with a program of its own, whose
+// row is here as it was reported and is not printed by any command of this
+// file. The last point is the origin, so that the differences are the
+// coordinates, and the first filter decides every one of them: only the
+// forced call gets them to stage B.
 //
 // What the rows reach: every array of the scalings of the 2 x 2 minors (8 of
 // 8), and 23 of the 24 components of orient3d's last array, 66 of the 96 of
-// incircle's, 265 of the 1152 of insphere's. NO INPUT IS KNOWN THAT FILLS
-// THE LAST ARRAY of a predicate, and for insphere none that comes near; that
+// incircle's, 274 of the 1152 of insphere's (265 by the search of this
+// file). NO INPUT INSIDE THE FLOATING-POINT DOMAIN IS KNOWN THAT FILLS THE
+// LAST ARRAY of a predicate, and for insphere none that comes near; that
 // one cannot exist is not proved (docs/proofs/input-domain.md, "The
-// capacities of the arrays", has what can be said). The test requires the
-// recorded lengths, so that the arrays are written as far as these inputs
-// write them in every build, also in those with the sanitizers of the CI.
+// capacities of the arrays", has what can be said), and the rows are where
+// two searches stopped, not the longest expansions there are. The test
+// requires the recorded lengths, so that the arrays are written as far as
+// these inputs write them in every build, also in those with the sanitizers
+// of the CI. (Outside the domain the forced calls of this test write every
+// array to its last component: FILLED OUTSIDE THE DOMAIN, in main().)
 struct Filler {
   Pred pred;
   int lengths[MAX_ARRAYS];  // per array of ARRAYS[pred], the number of components
@@ -827,6 +860,14 @@ const Filler FILLERS[] = {
      {0x1.177ba85ec7fd8p+150, 0x1.1f06946f55f46p-46, 0x1.2dd26b9e99ff2p+200, -0x1.d384593668335p-77,
       -0x1.71977701afc7fp+123, -0x1.01d61a51adc65p+188, 0x1.865095b7714ccp-124, -0x1.343e7c2a6b97dp+193,
       0x1.e84b8b9dd3901p-91, 0x1.12eb1fa732be1p+198, 0x1.8950e297aed84p-52, 0x1.24827eecbae33p-74,
+      0x0p+0, 0x0p+0, 0x0p+0}},
+    // From the review of this test: the end of an annealing search (10
+    // restarts of 400,000 evaluations) with a program of the reviewer's.
+    {INSPHERE,
+     {8, 14, 19, 27, 32, 62, 89, 158, 274},
+     {0x1.49fb25238a1c5p+183, 0x1.79e8944b0a214p-95, 0x1.9cb56b4ebd85ap-130, 0x1.dadee4fcdce07p-44,
+      -0x1.edbbbbcc52766p+200, 0x1.83bec196e68a1p+186, 0x1.89b00c5ee41e5p-130, -0x1.3e474b6512a4cp-34,
+      -0x1.995c1dee9a9e8p+193, 0x1.d19791a5617e8p+200, 0x1.65e7af8bf089ap+155, -0x1.1085d5f1589f3p-130,
       0x0p+0, 0x0p+0, 0x0p+0}},
 };
 
@@ -855,6 +896,87 @@ long examine_fillers(Totals& totals, Pred pred) {
       }
     }
   }
+  return failures;
+}
+
+// ---------------------------------------------------------------------------
+// A narrow input near the bound of stage B
+// ---------------------------------------------------------------------------
+// On the corpus, with stage B forced onto every case, its estimate needs at
+// most 0.631 (orient3d), 0.467 (incircle) and 0.389 (insphere) of its bound:
+// where the determinant does not cancel the estimate is far above the bound,
+// and where it does few roundings are left. So on the corpus alone the check
+// of the claim passes a constant of stage B that is a third too small (half,
+// for incircle and insphere), and what fails in this test for such a
+// constant is (E4), which compares the bound with the constant restated from
+// src/constants.h, and the tie: neither is an input that needs the bound.
+//
+// The row below is one that does, for orient3d: the estimate of stage B
+// needs 0.978467 of its bound, by the exact arithmetic of this test. It is
+// the end of a hill-climb of 6 million evaluations that the review of this
+// test ran with a program of its own (the row is here as it was reported;
+// no command of this file prints it). The input is narrow, 130 bits, and
+// the first filter decides it, so in the shipped flow it never comes to
+// stage B: only the forced call brings it there. With it, the check of the
+// claim itself fails for a constant of stage B of orient3d that is 3% too
+// small. The same search ended at 0.750 for incircle and 0.796 for
+// insphere; those inputs were not reported and this file has no rows for
+// the two.
+//
+// FOR STAGE C NO SUCH ROW IS KNOWN, AND THE TEST SAYS NOTHING ABOUT ITS
+// CONSTANTS. Where stage C needs most of its bound (0.642, 0.639 and 0.661
+// on the corpus; 0.667, 0.667 and 0.665 at the end of the same hill-climb)
+// is an easy call, on which the bound is all but its result term,
+// (3 eps + 8 eps^2) |det|, and the error is that of the estimate of stage B,
+// below 2 eps |det|. The terms with the constants 26, 44 and 71 are a
+// vanishing part of the bound there, and where they are not (a call that the
+// first filter leaves open) the estimate needs a fifth of the bound or less.
+// So no evaluation of this test requires those three constants: with each
+// of them halved the only check that fails is the tie, and with the result
+// term at 0.7 of its value the test passes.
+struct NearTheBound {
+  Pred pred;
+  double needs;  // the share of the bound of stage B that the estimate needs: at least this
+  double coords[MAX_COORDS];
+};
+const NearTheBound NEAR_THE_BOUND[] = {
+    {ORIENT3D,
+     0.9784,
+     {0x1.b0a505840dc38p-51, -0x1.23d7dd0000027p-1, -0x1.fff7be6fffbfcp+6, 0x1.0340f55056b43p-31,
+      -0x1.f8b464ae00000p+6, -0x1.66003fdffddf9p-34, 0x1.034bcaaaad753p-9, 0x1.be7fdffe65775p-23,
+      0x1.0006a9326ee0bp+29, 0x1.aa5ffd6c83420p-51, -0x1.0402213f65105p+28, 0x1.0130518040860p+1}},
+};
+
+// The rows of `pred`: each is examined as a case of the corpus is, must not
+// come to stage B in the shipped flow, and must need the share of the bound
+// of stage B that is recorded with it. Returns the rows of which that does
+// not hold; *rows is the number of rows.
+long examine_near_the_bound(Totals& totals, Pred pred, long* rows) {
+  long failures = 0;
+  *rows = 0;
+  for (const NearTheBound& row : NEAR_THE_BOUND) {
+    if (row.pred != pred) continue;
+    (*rows)++;
+    if (!in_floating_point_domain(pred, row.coords)) failures++;
+    examine(totals, pred, row.coords, "near the bound");
+    const HookedCall shipped = hooked_call(pred, row.coords);
+    const HookedCall forced = hooked_call(pred, row.coords, PASS_ALL_ON);
+    FilterRow claim;
+    if (forced.saw(STAGE_B)) {
+      check_filter(claim, pred, STAGE_B, forced.estimate[STAGE_B], forced.bound[STAGE_B],
+                   exact_determinant(pred, row.coords), "near the bound", row.coords);
+    }
+    const bool as_recorded = claim.checked == 1 && claim.violations == 0 &&
+                             claim.largest_needed >= row.needs && !shipped.saw(STAGE_B);
+    std::printf("  %s stage B, %d bits wide: the estimate needs %.6f of the error bound (the row "
+                "records %.4f); the shipped flow decides the call in stage %s and %s: %s\n",
+                PRED_NAME[pred], width_of(row.coords, NUM_COORDS[pred]), claim.largest_needed,
+                row.needs, shipped.stage >= 0 ? STAGE_NAME[shipped.stage] : "none",
+                shipped.saw(STAGE_B) ? "BRINGS IT TO STAGE B" : "does not bring it to stage B",
+                as_recorded ? "as recorded" : "NOT AS RECORDED");
+    if (!as_recorded) failures++;
+  }
+  if (*rows == 0) std::printf("  none for %s\n", PRED_NAME[pred]);
   return failures;
 }
 
@@ -1086,7 +1208,10 @@ int main(int argc, char** argv) {
     Totals inside;
     inside.expansions.exact_period = corpus.expansions.exact_period;
     long outside = 0, outside_wrong[NUM_FORCED] = {}, outside_library_wrong = 0;
-    long outside_past_the_end = 0;
+    // Of the wrong decisions of stages B and C: on an estimate and an error
+    // bound that are both zero.
+    long outside_wrong_zeros[NUM_FORCED] = {};
+    Lengths outside_lengths;
     const std::vector<SliceCase> slice = corpus_slice(SLICE_CASES_PER_GENERATOR, pred);
     for_each_rescaled_case(slice, deep ? DEEP_ROTATION : QUICK_ROTATION,
                            [&](const SliceCase& one, const double* c, bool) {
@@ -1104,12 +1229,12 @@ int main(int argc, char** argv) {
         if (forced.saw(filter) && forced.certifies(stage) &&
             (!std::isfinite(value) || sign_of(value) != exact)) {
           outside_wrong[index]++;
+          if (value == 0.0 && forced.bound[filter] == 0.0) outside_wrong_zeros[index]++;
         }
       }
-      // An array is large enough for whatever the arithmetic computes.
-      for (int slot = 0; slot < forced.expansion_slots; slot++) {
-        if (forced.expansion_length[slot] > forced.expansion_capacity[slot]) outside_past_the_end++;
-      }
+      // An array is large enough for whatever the arithmetic computes: the
+      // lengths of this call, as those of a case inside the domain.
+      outside_lengths.add(pred, forced);
       // Where no stage is entitled, the library still is exact: in the
       // shipped flow, and in the call that all stages pass on.
       const HookedCall shipped = hooked_call(pred, c);
@@ -1128,14 +1253,35 @@ int main(int argc, char** argv) {
                 "oracle's:\n",
                 outside);
     for (int index = 2; index < NUM_FORCED; index++) {
-      std::printf("  %-3s %ld\n", FORCED_NAME[index], outside_wrong[index]);
+      std::printf("  %-3s %ld", FORCED_NAME[index], outside_wrong[index]);
+      if (FORCED[index] != STAGE_BX) {
+        std::printf(": %ld on an estimate and an error bound that are both zero (0 >= 0), %ld on "
+                    "an estimate that is not zero or not finite",
+                    outside_wrong_zeros[index], outside_wrong[index] - outside_wrong_zeros[index]);
+      }
+      std::printf("\n");
+    }
+    // FILLED OUTSIDE THE DOMAIN. A product that overflows has a roundoff
+    // that is a NaN, a NaN is not zero, and so no component of what follows
+    // is eliminated: the arrays are written to their last component.
+    std::printf("The arrays of stage B on those calls: the longest expansion written into each\n");
+    long outside_not_filled = 0;
+    for (int index = 0; index < ARRAYS[pred].count; index++) {
+      const bool filled = outside_lengths.longest[index] == ARRAYS[pred].capacity[index];
+      std::printf("  %-24s %5d of %4d%s\n", ARRAY_NAMES[pred][index], outside_lengths.longest[index],
+                  ARRAYS[pred].capacity[index], filled ? "" : "  NOT FILLED");
+      if (!filled) outside_not_filled++;
     }
     std::printf("\n");
 
-    // --- The constructed inputs: long expansions, and the ties.
+    // --- The constructed inputs: long expansions, an estimate near its
+    // bound, and the ties.
     std::printf("The arrays of stage B on inputs constructed to fill them:\n");
     Totals constructed;
     const long filler_failures = examine_fillers(constructed, pred);
+    std::printf("An input constructed to need most of the error bound of stage B:\n");
+    long near_rows = 0;
+    const long near_failures = examine_near_the_bound(constructed, pred, &near_rows);
     std::printf("Inputs on which an estimate equals its error bound (tests/filter_extremes.h):\n");
     const long tie_failures = examine_ties(constructed, pred);
     std::printf("\n");
@@ -1145,6 +1291,8 @@ int main(int argc, char** argv) {
     check_totals(inside);
     check_totals(constructed);
     CHECK(filler_failures == 0);
+    CHECK(near_failures == 0);
+    CHECK(near_rows > 0 || pred != ORIENT3D);
     CHECK(tie_failures == 0);
     // The point of the test: each stage decided many cases that never reach
     // it in the shipped flow, and stages B and C were seen on both sides of
@@ -1171,8 +1319,17 @@ int main(int argc, char** argv) {
     CHECK(outside >= 5000);
     CHECK(outside_wrong[2] * 10 >= outside);
     CHECK(outside_wrong[4] * 10 >= outside);
+    // ... and not only with a zero that `>=` certifies against a zero: also
+    // with an estimate that has a sign, or is not finite.
+    CHECK(outside_wrong[2] - outside_wrong_zeros[2] >= 100);
+    CHECK(outside_wrong[4] - outside_wrong_zeros[4] >= 100);
     CHECK(outside_library_wrong == 0);
-    CHECK(outside_past_the_end == 0);
+    // The arrays there: none is written past its end, each is one that the
+    // table of this test has, and each is written to its last component.
+    CHECK(outside_lengths.past_the_end == 0);
+    CHECK(outside_lengths.unknown_arrays == 0);
+    CHECK(outside_lengths.missing_arrays == 0);
+    CHECK(outside_not_filled == 0);
   }
   CHECK(examine_written_by_hand() == 0);
   return finish("orient3d, incircle, insphere: every stage, run on every case, decides only "
