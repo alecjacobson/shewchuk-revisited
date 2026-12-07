@@ -484,6 +484,14 @@ class Registers(unittest.TestCase):
         # x23: from the flags of the result. x27: through the conditional comparison. x28:
         # from the flags of the count, which no result reaches.
         self.assertEqual(self.registers(loop), ({23, 27}, {19}))
+        # A store writes no register: what it stores still waits for the result.
+        loop = ["mov\tx0, x19", "blr\tx22", "fmov\tx8, d0", "str\tx8, [x23]",
+                "add\tx21, x21, x8", "add\tx19, x19, #0x30", "subs\tx20, x20, #0x1", ("b.ne", 0)]
+        self.assertEqual(self.registers(loop), ({21}, {19}))
+        # A load of a pair writes two.
+        loop = ["mov\tx0, x19", "blr\tx22", "ldp\tx23, x24, [x0]", "add\tx19, x19, #0x30",
+                "subs\tx20, x20, #0x1", ("b.ne", 0)]
+        self.assertEqual(self.registers(loop), ({23, 24}, {19}))
         self.assertEqual(check.registers_of("add x21, x21, w1, sxtw"),
                          [(True, 21), (True, 21), (True, 1)])
         self.assertEqual(check.registers_of("fcmpe d0, #0.0"), [(False, 0)])

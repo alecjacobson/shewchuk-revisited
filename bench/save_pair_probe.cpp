@@ -58,7 +58,7 @@ typedef long long (*Loop)(Callee, const double*, std::size_t);
 
 #define FUNCTION(name, body)                                                               \
   extern "C" double name(const double*, const double*, const double*, const double*);      \
-  __asm__(".text\n.p2align 6\n.globl " SYM(name) "\n" SYM(name) ":\n" body);
+  __asm__(".text\n.p2align 6\n.globl " SYM(name) "\n" SYM(name) ":\n" body)
 
 // The sign of the comparison in `reg`, and a branch that is never taken (a
 // first filter has one to the stages behind it).
@@ -70,12 +70,12 @@ typedef long long (*Loop)(Callee, const double*, std::size_t);
 #define LIGHT_WORK(N)                                                                      \
   "ldp d0, d1, [x0]\nldr d2, [x0, #16]\n.rept " #N "\nfmul d0, d0, d1\n.endr\nfcmpe d0, d2\n"
 #define LIGHT(N)                                                                           \
-  FUNCTION(light_none_##N, LIGHT_WORK(N) SIGN("w8") "scvtf d0, w8\nret\n" NEVER)           \
+  FUNCTION(light_none_##N, LIGHT_WORK(N) SIGN("w8") "scvtf d0, w8\nret\n" NEVER);          \
   FUNCTION(light_single_##N, "sub sp, sp, #32\nstr x19, [sp, #16]\nstr x20, [sp, #24]\n"   \
            LIGHT_WORK(N) SIGN("w19") "scvtf d0, w19\nldr x19, [sp, #16]\nldr x20, [sp, #24]\n" \
-           "add sp, sp, #32\nret\n" NEVER)                                                 \
+           "add sp, sp, #32\nret\n" NEVER);                                                \
   FUNCTION(light_down_##N, "sub sp, sp, #32\nstp x20, x19, [sp, #16]\n" LIGHT_WORK(N)      \
-           SIGN("w19") "scvtf d0, w19\nldp x20, x19, [sp, #16]\nadd sp, sp, #32\nret\n" NEVER) \
+           SIGN("w19") "scvtf d0, w19\nldp x20, x19, [sp, #16]\nadd sp, sp, #32\nret\n" NEVER); \
   FUNCTION(light_up_##N, "sub sp, sp, #32\nstp x19, x20, [sp, #16]\n" LIGHT_WORK(N)        \
            SIGN("w19") "scvtf d0, w19\nldp x19, x20, [sp, #16]\nadd sp, sp, #32\nret\n" NEVER)
 
@@ -107,27 +107,27 @@ typedef long long (*Loop)(Callee, const double*, std::size_t);
            "add x5, x2, #8\nmov x4, x2\nadd x3, x1, #8\nmov x2, x1\nadd x1, x0, #8\n"      \
            "bl " SYM(core) "\nscvtf d0, w0\nldp x29, x30, [sp], #16\nret\n")
 #define FILTER(tag, LOADS, SERIES, BESIDES)                                                \
-  FILTER_CORE(tag##_none_core, "", "", "w8", FILTER_WORK(LOADS, SERIES, BESIDES))          \
+  FILTER_CORE(tag##_none_core, "", "", "w8", FILTER_WORK(LOADS, SERIES, BESIDES));         \
   FILTER_CORE(tag##_single_core, "str x19, [sp, #0x10]\nstr x20, [sp, #0x18]\n",           \
               "ldr x19, [sp, #0x10]\nldr x20, [sp, #0x18]\n", "w19",                       \
-              FILTER_WORK(LOADS, SERIES, BESIDES))                                         \
+              FILTER_WORK(LOADS, SERIES, BESIDES));                                        \
   FILTER_CORE(tag##_down_core, "stp x20, x19, [sp, #0x10]\n", "ldp x20, x19, [sp, #0x10]\n", \
-              "w19", FILTER_WORK(LOADS, SERIES, BESIDES))                                  \
+              "w19", FILTER_WORK(LOADS, SERIES, BESIDES));                                 \
   FILTER_CORE(tag##_up_core, "stp x19, x20, [sp, #0x10]\n", "ldp x19, x20, [sp, #0x10]\n", \
-              "w19", FILTER_WORK(LOADS, SERIES, BESIDES))                                  \
-  FILTER_WRAPPER(tag##_none, tag##_none_core)                                              \
-  FILTER_WRAPPER(tag##_single, tag##_single_core)                                          \
-  FILTER_WRAPPER(tag##_down, tag##_down_core)                                              \
+              "w19", FILTER_WORK(LOADS, SERIES, BESIDES));                                 \
+  FILTER_WRAPPER(tag##_none, tag##_none_core);                                             \
+  FILTER_WRAPPER(tag##_single, tag##_single_core);                                         \
+  FILTER_WRAPPER(tag##_down, tag##_down_core);                                             \
   FILTER_WRAPPER(tag##_up, tag##_up_core)
 
 // Every filter has 50 multiplications: the 7 of the tree, of which 3 are in
 // series, and the two counts given here.
-LIGHT(10)
-LIGHT(20)
-FILTER(eight_6, LOADS8, 3, 40)
-FILTER(eight_16, LOADS8, 13, 30)
-FILTER(eight_26, LOADS8, 23, 20)
-FILTER(two_16, LOADS2, 13, 30)
+LIGHT(10);
+LIGHT(20);
+FILTER(eight_6, LOADS8, 3, 40);
+FILTER(eight_16, LOADS8, 13, 30);
+FILTER(eight_26, LOADS8, 23, 20);
+FILTER(two_16, LOADS2, 13, 30);
 
 // --- the loops: the summing loop of the harness with its four variables in
 // named registers. x0: the callee, x1: the inputs (64 bytes a call), x2: the
@@ -145,10 +145,10 @@ FILTER(two_16, LOADS2, 13, 30)
           "add " SUM ", " SUM ", w0, sxtw\nsubs " COUNT ", " COUNT ", #1\n"                \
           "add " POINTER ", " POINTER ", #64\nb.ne 1b\n"                                   \
           "mov x0, " SUM "\nldp x19, x20, [sp, #16]\nldp x21, x22, [sp, #32]\n"            \
-          "ldp x23, x24, [sp, #48]\nldp x29, x30, [sp], #64\nret\n");
-LOOP(loop_apart, "x21", "x19", "x20", "x22")
-LOOP(loop_next, "x19", "x20", "x21", "x22")
-LOOP(loop_next_other_way, "x20", "x19", "x21", "x22")
+          "ldp x23, x24, [sp, #48]\nldp x29, x30, [sp], #64\nret\n")
+LOOP(loop_apart, "x21", "x19", "x20", "x22");
+LOOP(loop_next, "x19", "x20", "x21", "x22");
+LOOP(loop_next_other_way, "x20", "x19", "x21", "x22");
 
 namespace {
 
