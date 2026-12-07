@@ -477,9 +477,9 @@ things do:
 
 It is tested where a test can see it: the same family compares the sign of
 the 1996 code's value with the oracle's on every one of its cases, at every
-width the family has (up to the edge of the domain for `insphere`, 384 bits;
-up to 501 of 506 bits for `orient3d`, 422 of 430 for `incircle` and 654 of
-659 for `orient2d`), and requires that the 1996 code decides at least 50 of
+width the family has (up to the edge of the domain of each predicate: 384
+bits for `insphere`, 506 for `orient3d`, 430 for `incircle` and 659 for
+`orient2d`), and requires that the 1996 code decides at least 50 of
 them in its stage D at every number of limbs
 ([testing.md](../testing.md)); the checksum of a benchmark row is compared
 with the sum of the library's signs in every run.
@@ -532,14 +532,39 @@ components, each sum with a 4-component operand.
 
 What a test can see of this: the builds with AddressSanitizer run the corpus
 through these functions, and a write past `fin1` is a stack-buffer overflow
-there. No test fills an array: on the 920,000 cases of the quick corpus, in
-the build without the integer stage in front (where stage B sees every case
-the first filter leaves open), the longest expansion of stage B has 15
-components of the 24 for `orient3d`, 39 of the 96 for `incircle` and 116 of
-the 1152 for `insphere`. So an array that is one component too small passes
-every test (the two mutants `capacity.*` of [mutation.md](../mutation.md)),
-and the capacity is justified by the lemma and held by the `static_assert`s,
-not by what was observed.
+there; and the test-only build records, for every array that one of the two
+routines fills, how many components were written, which
+`library.forced_stages.<predicate>` compares with the capacity on every
+case. **No input is known that fills the last array of a predicate.** On the
+920,000 cases of the quick corpus, in the build without the integer stage
+in front (where stage B sees every case the first filter leaves open), the
+longest expansion of stage B has 15 components of the 24 for `orient3d`, 39
+of the 96 for `incircle` and 116 of the 1152 for `insphere`; with stage B
+forced onto every case of the corpus, also the ones the first filter
+decides, 21, 49 and 116; and a search for long expansions that the test can
+run again ends at 23, 66 and 265, which are fixed inputs of that test
+([testing.md](../testing.md#the-stages-of-1996-behind-the-integer-stage)).
+The arrays of the first scalings are filled (8 of 8), the first sum of
+`orient3d` comes to 15 of 16.
+
+Why the sums stay below Lemma L, as far as it is understood: an array is
+full only if none of the additions that filled it, or its operands, left a
+zero roundoff. `scale_expansion_zeroelim` adds, at every second step, the
+high part of one product and the low part of the next, two values of about
+the same size, whose sum is inexact by a single bit at most; where it is,
+that bit is a component of its own. `fast_expansion_sum_zeroelim` then adds
+such a bit to its neighbour exactly, unless the two do not fit into one
+double. So the lemma's count, which lets every addition leave a roundoff,
+is not reached by the sums of sums in anything that was tried; that it
+cannot be reached is not proved, and how far below the capacities the
+longest expansion is, is not known. No capacity is smaller than the
+lemma's on that ground. An array that is one component too small still
+passes every test for `orient3d` (two too small: the search's input writes
+past it, which the record of the lengths and AddressSanitizer both see);
+for `incircle` and `insphere` the tests see an array that is 31 and 888
+components too small, and nothing nearer (the two mutants `capacity.*` of
+[mutation.md](../mutation.md)). The capacity is justified by the lemma and
+held by the `static_assert`s, not by what was observed.
 
 ### Behind stage C: the wide tier in the place of stage D
 

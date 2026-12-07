@@ -540,7 +540,10 @@ constexpr double iccerrboundC =
 constexpr double isperrboundB = (SHEWCHUK_PREDICATES_LOOSENED_ISPERRBOUNDB + 72.0 * epsilon) * epsilon;
 constexpr double isperrboundC =
     (SHEWCHUK_PREDICATES_LOOSENED_ISPERRBOUNDC + 1408.0 * epsilon) * epsilon * epsilon;
-// Too small, each of them, and still of the size of the constant it replaces.
+// Too small, each of them, and still of the size of the constant it replaces
+// (stage C of orient3d, incircle and insphere: more than an eighth of it. The
+// inputs that the test has for those three need less than a third of their
+// bounds).
 static_assert(ccwerrboundA < shewchuk::detail::ccwerrboundA &&
               ccwerrboundA > 0.5 * shewchuk::detail::ccwerrboundA);
 static_assert(ccwerrboundB < shewchuk::detail::ccwerrboundB &&
@@ -556,15 +559,15 @@ static_assert(isperrboundA < shewchuk::detail::isperrboundA &&
 static_assert(o3derrboundB < shewchuk::detail::o3derrboundB &&
               o3derrboundB > 0.5 * shewchuk::detail::o3derrboundB);
 static_assert(o3derrboundC < shewchuk::detail::o3derrboundC &&
-              o3derrboundC > 0.5 * shewchuk::detail::o3derrboundC);
+              o3derrboundC > 0.125 * shewchuk::detail::o3derrboundC);
 static_assert(iccerrboundB < shewchuk::detail::iccerrboundB &&
               iccerrboundB > 0.5 * shewchuk::detail::iccerrboundB);
 static_assert(iccerrboundC < shewchuk::detail::iccerrboundC &&
-              iccerrboundC > 0.5 * shewchuk::detail::iccerrboundC);
+              iccerrboundC > 0.125 * shewchuk::detail::iccerrboundC);
 static_assert(isperrboundB < shewchuk::detail::isperrboundB &&
               isperrboundB > 0.5 * shewchuk::detail::isperrboundB);
 static_assert(isperrboundC < shewchuk::detail::isperrboundC &&
-              isperrboundC > 0.5 * shewchuk::detail::isperrboundC);
+              isperrboundC > 0.125 * shewchuk::detail::isperrboundC);
 }  // namespace loosened
 #define ccwerrboundA loosened::ccwerrboundA
 #define ccwerrboundB loosened::ccwerrboundB

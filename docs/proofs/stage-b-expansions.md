@@ -217,8 +217,12 @@ sum from the first is -2^-1 (the third addition is a tie), their value is
 -2^-1 - 2^-53 - 2^-55 + 2^-108, and the difference is `(2.5 - 2^-54) ε`
 times the sum: a unit and a quarter in the last place. So the constant of
 the lemma is between 2.5 and 20/7, and `2ε`, which (C) has, cannot be
-derived from the shape of the expansion alone. On the expansions that stage
-B computes, the largest value seen is `1.5 ε |det|`.
+derived from the shape of the expansion alone. (In formats of 4 and of 5
+significand bits, every expansion of the shape (S) with up to four
+components and bits in a range of 12 and 13 positions was summed, 93,851
+and 283,707 expansions: the largest value is 5/2 in both. That was a script
+outside the repository, not a test of it.) On the expansions that stage B
+computes, the largest value seen is `1.5 ε |det|`.
 
 ## 4. From the lemma to the sign
 
@@ -252,10 +256,13 @@ and `m` the largest number of rounded operations on the way from a term of
     |det - D| <= (20/7) ε |det| + γ errbound.
 
 If `|det| >= (1 + kε) errbound`, the right side is below `|det|` as soon as
-`γ < (1 - (20/7) ε)(1 + kε)`, which holds for `k` = 1, 1 and 4 (to first
-order the right side is `1 - (13/7) ε`, `1 - (13/7) ε` and `1 + (8/7) ε`;
-the terms of second order are below `200 ε²`). Then `det` and `D` have the
-same sign and neither is zero. ∎
+`γ < (1 - (20/7) ε)(1 + kε)`, which holds for `k` = 1, 1 and 4: to first
+order the right side is `1 - (13/7) ε`, `1 - (13/7) ε` and `1 + (8/7) ε`
+against the `1 - (7/3) ε`, `1 - (5/2) ε` and `1 + (3/5) ε` of γ, and with
+ε = 2^-53 the inequality between the two rational numbers was evaluated
+exactly for each predicate (the smallest `k` for which it holds is between
+1/2 and 5/8, between 1/4 and 3/8, and between 27/8 and 7/2). Then `det` and
+`D` have the same sign and neither is zero. ∎
 
 The doubles from `errbound` up are more than `ε errbound` apart, so `[errbound,
 (1 + ε) errbound)` holds `errbound` alone, and `[errbound, (1 + 4ε)

@@ -63,8 +63,12 @@
 //   * the constructed inputs of filter_extremes.h: per filter, inputs on
 //     which the rounding errors of the estimate are about as large as they
 //     can be and add up (search_filter_extremes.cpp found them). The corpus
-//     needs at most 0.32 to 0.97 of a bound; these need 0.81 to 0.9999999
-//     of each. Every row must still need at least the share recorded with it,
+//     needs at most 0.32 to 0.97 of a bound of the first filters and of
+//     orient2d; these need 0.81 to 0.9999999 of each. (The rows for stages B
+//     and C of orient3d, incircle and insphere are what a search reached
+//     from the corpus's own cases: 0.57 to 0.75 of the bounds of stage B and
+//     0.15 to 0.20 of those of stage C.) Every row must still need at least
+//     the share recorded with it,
 //     and at most all of the bound. The rows for the first test of orient2d
 //     are run a second time scaled by 2^-300, where the call is outside the
 //     window of the first test and the second evaluation decides;

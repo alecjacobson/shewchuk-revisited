@@ -3,6 +3,9 @@
 // capacities of the arrays.
 //
 //   test_forced_stages [quick|deep] [--predicate NAME]
+//   test_forced_stages --search-fillers PREDICATE EVALUATIONS SEED [RESTARTS]
+//                              no checks: the search that printed the inputs
+//                              with long expansions (FILLERS, below)
 //
 // In the shipped flow stages B, Bx and C of these three predicates see only
 // the calls that the first filter leaves open AND that are more than 317
@@ -70,10 +73,11 @@
 //
 // THE CAPACITIES. The test-only build records how many components each
 // array of stage B was filled with. No array may be written past its end, on
-// any case. And constructed inputs make the expansions as long as the
-// arithmetic lets them (see `fillers` below): the test requires the lengths
-// recorded there, so that the arrays are exercised, with the sanitizers of
-// the CI, as near to their capacities as a call can come.
+// any case. And constructed inputs make the expansions as long as a search
+// found inputs to (FILLERS, below): the test requires the lengths recorded
+// there, so that the arrays are written, with the sanitizers of the CI, as
+// near to their capacities as any known call comes. None fills the last
+// array of its predicate.
 //
 // ENTITLEMENT. Inside the floating-point domain the stages of 1996 that the
 // library has are valid at every width (docs/proofs/input-domain.md, Theorem
@@ -419,7 +423,7 @@ void examine_expansion(ExpansionTotals& totals, Pred pred, const double* c,
   const ExactNumber size = magnitude_of(exact_estimate);
   if (compare(times(off, 7), times(size, ExactNumber{BigInt(20), -53})) > 0 &&
       totals.beyond_the_lemma++ < 3) {
-    report("THE DERIVATION IS WRONG: the estimate is further from the sum than Lemma S allows");
+    report("(E3) DOES NOT HOLD: the estimate is further from the sum than Lemma S allows");
   }
   // Observed: in units of eps |estimate|.
   const double ulps = quotient(off, times(size, ExactNumber{BigInt(1), -53}));
@@ -440,7 +444,7 @@ void examine_expansion(ExpansionTotals& totals, Pred pred, const double* c,
   const ExactNumber from_differences = distance(b, determinant);
   const ExactNumber allowed = times(factor, p);
   if (compare(from_differences, allowed) > 0 && totals.beyond_the_differences++ < 3) {
-    report("THE DERIVATION IS WRONG: B is further from the determinant than the rounding of "
+    report("(E4) DOES NOT HOLD: B is further from the determinant than the rounding of "
            "the differences allows");
   }
   const double difference_share = quotient(from_differences, allowed);
@@ -452,7 +456,7 @@ void examine_expansion(ExpansionTotals& totals, Pred pred, const double* c,
     const ExactNumber scaled_bound =
         times(one_plus_epsilon_to(ROUNDINGS_TO_THE_BOUND[pred]), exact_of(bound));
     if (compare(scaled_permanent, scaled_bound) > 0 && totals.beyond_the_permanent++ < 3) {
-      report("THE DERIVATION IS WRONG: the error bound is smaller than the rounding of the "
+      report("(E4) DOES NOT HOLD: the error bound is smaller than the rounding of the "
              "permanent allows");
     }
     // How much of the factor (1 + eps)^(m + 1) the evaluation uses:

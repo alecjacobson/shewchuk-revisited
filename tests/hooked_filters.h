@@ -68,8 +68,9 @@
 //                              2 eps on everything the suite has.)
 //   stage B of orient3d,       2 eps as well: the paper's value, CHECKED AND
 //   incircle and insphere      NOT DERIVED. The expansion that these stages
-//                              sum is strongly nonoverlapping and not
-//                              nonadjacent, and for such an expansion the
+//                              sum is not nonadjacent (the paper says that
+//                              it is strongly nonoverlapping, and it is not
+//                              always that either), and for such an expansion the
 //                              sum from the smallest component can be off by
 //                              2.5 eps of itself: 2^-108 - 2^-55,
 //                              2^-1 - 2^-53, 1 and -2 add up to -2^-1 that
@@ -79,7 +80,7 @@
 //                              these stages have room for
 //                              (docs/proofs/stage-b-expansions.md, which
 //                              also says what was observed: no evaluation of
-//                              the suite is off by more than one eps of
+//                              the suite is off by more than 1.5 eps of
 //                              itself). test_forced_stages.cpp checks the
 //                              parts of the derivation one by one.
 //   stage C, every predicate   0: its bound has the term resulterrbound * |det|

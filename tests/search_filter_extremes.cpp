@@ -365,6 +365,25 @@ Score evaluate(const Filter& filter, Objective objective, const double* c) {
     return score;
   }
   if (!usable(filter.stage)) return score;
+  if (wide_range && filter.stage == STAGE_C) {
+    // Stage C of orient3d, incircle or insphere: the estimate of the stage
+    // B in front of it has to be below 1/32 of its bound. For two reasons,
+    // both from the negative control of test_filter_soundness.cpp, whose
+    // constants are too small. Its bound of stage B is too small as well,
+    // and a row that its stage B decides says nothing about stage C there.
+    // And the bound of stage C is its constant times the permanent PLUS
+    // resulterrbound times the estimate of stage B, a term that the control
+    // leaves as it is: on a row with a large estimate of stage B that term
+    // is most of the bound, and a constant that is too small does not show.
+    const double share_b = usable(STAGE_B)
+                               ? std::fabs(call.estimate[STAGE_B]) / call.bound[STAGE_B]
+                               : 1.0;
+    if (share_b >= 0.03125) {
+      score.tier = 1;
+      score.value = -share_b;
+      return score;
+    }
+  }
   score.estimate = call.estimate[filter.stage];
   score.bound = call.bound[filter.stage];
   score.certifies = recorded_values_certify(filter.pred, filter.stage, score.estimate, score.bound);

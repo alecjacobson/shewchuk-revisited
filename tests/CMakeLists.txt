@@ -1402,14 +1402,33 @@ foreach(symbol pass_on expansion_slots expansion_capacity expansion_length
     shewchuk_hooked_${symbol}=shewchuk_hooked_other_form_${symbol})
 endforeach()
 # The loosened build of negative_control.filter_soundness (above) has the
-# constants of these six filters too: PLACEHOLDER
+# constants of these six filters too. The factors are chosen as those of the
+# block above are: each is the true factor times a number just below the
+# largest share that a row of tests/filter_extremes.h needs of the bound.
+# Those rows are of the shipped flow, where a call reaches these stages only
+# if the first filter leaves it open, and need less of their bounds than the
+# rows of the first filters do: the control shows for these six that the
+# check can fail, and how small a constant has to be for it to. The rows
+# for stage C have an estimate of stage B below 1/32 of its bound: a row
+# that the stage B of this build decided would say nothing about stage C,
+# and the bound of stage C has a term that this build leaves as it is,
+# resulterrbound times that estimate, which is why the factors of stage C
+# are a little further below the shares than the others (the bound is too
+# small by less than its constant is).
+#   constant        true  here    the rows need up to
+#   o3derrboundB    3     1.99    0.666666667 of the bound
+#   o3derrboundC    26    4.8     0.196346697
+#   iccerrboundB    4     2.99    0.750000000
+#   iccerrboundC    44    6.1     0.147652785
+#   isperrboundB    5     2.84    0.568603458
+#   isperrboundC    71    10.6    0.156013048
 target_compile_definitions(shewchuk_predicates_hooked_loosened PUBLIC
-  SHEWCHUK_PREDICATES_LOOSENED_O3DERRBOUNDB=2.9
-  SHEWCHUK_PREDICATES_LOOSENED_O3DERRBOUNDC=25
-  SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDB=3.9
-  SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDC=43
-  SHEWCHUK_PREDICATES_LOOSENED_ISPERRBOUNDB=4.9
-  SHEWCHUK_PREDICATES_LOOSENED_ISPERRBOUNDC=70)
+  SHEWCHUK_PREDICATES_LOOSENED_O3DERRBOUNDB=1.99
+  SHEWCHUK_PREDICATES_LOOSENED_O3DERRBOUNDC=4.8
+  SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDB=2.99
+  SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDC=6.1
+  SHEWCHUK_PREDICATES_LOOSENED_ISPERRBOUNDB=2.84
+  SHEWCHUK_PREDICATES_LOOSENED_ISPERRBOUNDC=10.6)
 add_executable(test_forced_stages test_forced_stages.cpp)
 target_link_libraries(test_forced_stages PRIVATE shewchuk_test_support)
 foreach(predicate orient3d incircle insphere)
