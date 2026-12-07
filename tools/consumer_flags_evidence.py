@@ -3,6 +3,7 @@
 two trees of the project with the compiler at hand (issue #125).
 
     tools/consumer_flags_evidence.py --base DIR --head DIR --work DIR
+                                     [--control DIR]
                                      [--cmake-arg ARG]... [--build-types A,B,...]
                                      [--skip-objects] [--skip-rows] [--markdown FILE]
 
@@ -11,6 +12,15 @@ with it. Both are copied, one after the other, to the same directory under
 --work and built in the same build directory, so that an object file that
 names the place of its source or of its compilation names the same place in
 both.
+
+--control is a tree of the project WITHOUT the remedy of issue #125, for the
+second question: the tree that the test of the remedy must fail on. It is
+the base unless it is given. On the pull request that brought the remedy
+the base was such a tree. Since that pull request is merged, every base has
+the remedy, and the test passes on it as it passes on the head: a pull
+request then names a tree from before the remedy here (the workflow
+`Consumer flags` takes the commit in front of the one that brought it), so
+that the negative control stays one.
 
 1. THE OBJECTS OF A BUILD THAT HAS NO SUCH FLAG ARE WHAT THEY WERE. For each
    build type (Release, RelWithDebInfo, Debug unless told otherwise) the
@@ -33,12 +43,13 @@ both.
    of library.consumer_flags, tests/consumer_flags/Check.cmake). The head is
    configured, the command of that test is read from ctest, and it is run
    twice: as it is, which must succeed, and with the tree it consumes
-   replaced by the base, where every row of the three kinds of flag and
-   the row of a unity build (the rows named "pair-...", "xclang-...",
-   "include-..." and "unity-...") must be reported as WRONG. Fails
-   otherwise. (The rows named "group-..." are about the remedy itself: a
-   consumer's own group of the project's options never made a tree without
-   the remedy drop anything, and that row passes there.)
+   replaced by the control (--control; the base if none is given), where
+   every row of the three kinds of flag and the row of a unity build (the
+   rows named "pair-...", "xclang-...", "include-..." and "unity-...") must
+   be reported as WRONG. Fails otherwise. (The rows named "group-..." are
+   about the remedy itself: a consumer's own group of the project's options
+   never made a tree without the remedy drop anything, and that row passes
+   there.)
 
 Prints what it found as Markdown (also to --markdown). Exit status 0 if both
 hold, 1 if not, 2 if a step could not be run.
@@ -296,13 +307,15 @@ def run_rows(args, lines):
     configure(tree, build, "Release", args.cmake_arg)
     command = test_command(build)
     base = os.path.join(args.work, "base-tree")
-    copy_tree(args.base, base)
+    copy_tree(args.control or args.base, base)
+    control_name = ("a tree without the remedy (the negative control)" if args.control
+                    else "base (the negative control)")
     holds = True
     lines.append("| the tree whose library the consumer projects take | exit status | rows of "
                  "the three kinds of flag and of a unity build | of them as they must be | of "
                  "them WRONG | other rows as they must be | refused at configure time |")
     lines.append("|---|--:|--:|--:|--:|--:|--:|")
-    for name, root in (("head", None), ("base (the negative control)", base)):
+    for name, root in (("head", None), (control_name, base)):
         this = list(command)
         if root:
             this = ["-DROOT=" + root if argument.startswith("-DROOT=") else argument
@@ -329,7 +342,8 @@ def run_rows(args, lines):
             if done.returncode == 0 or of_a_kind != rows_of_the_head or of_a_kind & right:
                 holds = False
             lines.append("")
-            lines.append("What the test says of the base:")
+            lines.append("What the test says of %s:" % ("that tree" if args.control
+                                                         else "the base"))
             lines.append("")
             lines.append("```")
             lines.extend(line.replace(args.work, "WORK") for line in text.splitlines()
@@ -344,6 +358,7 @@ def main():
     parser.add_argument("--base", required=True)
     parser.add_argument("--head", required=True)
     parser.add_argument("--work", required=True)
+    parser.add_argument("--control")
     parser.add_argument("--cmake-arg", action="append", default=[])
     parser.add_argument("--build-types", default="Release,RelWithDebInfo,Debug")
     parser.add_argument("--skip-objects", action="store_true")
@@ -352,6 +367,8 @@ def main():
     args = parser.parse_args()
     args.base, args.head, args.work = (os.path.abspath(path)
                                        for path in (args.base, args.head, args.work))
+    if args.control:
+        args.control = os.path.abspath(args.control)
     os.makedirs(args.work, exist_ok=True)
     lines = []
     holds = True
@@ -362,7 +379,8 @@ def main():
             lines.append("")
             holds = compare_objects(args, lines) and holds
         if not args.skip_rows:
-            lines.append("**`library.consumer_flags`**, on the head and on the base:")
+            lines.append("**`library.consumer_flags`**, on the head and on %s:" % (
+                "a tree without the remedy" if args.control else "the base"))
             lines.append("")
             holds = run_rows(args, lines) and holds
     except StepFailed as failure:
