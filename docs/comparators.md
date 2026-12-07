@@ -344,15 +344,15 @@ thousands of cycles where the library's integer stage takes 70 to 720.
   CGAL's 93.4 to 93.7. With GCC, GeometricPredicates' `orient2d` reads
   whole cycles more or less from one link to the next and from one
   process to the next (7.0 to 10.0 on the inputs of stage A0 over nine
-  links).
+  links). Issue #143 has the tables.
 - With GCC, Indirect_Predicates' `incircle` and `insphere` are not inlined
   into their wrapper: the wrapper calls them. Their first filters read
   13.6 and 29.7 cycles on random points here, and read 39.8 and 59.1 in
   the files of 26 November 2026, with the same retired instructions per
   call and another harness. What the program of those files did was not
-  found. The program of these files reads the two rows at 13.62 to 13.64
-  and 29.3 to 29.7 cycles at 28 places of its stack, 8 of its inputs, and
-  in 42 links that move its code.
+  found (issue #143). The program of these files reads the two rows at
+  13.62 to 13.64 and 29.3 to 29.7 cycles at 28 places of its stack, 8 of
+  its inputs, and in 42 links that move its code.
 - GMP rationals are measured at one twentieth of the calls
   (`--scale 0.05`): a full pass takes seven minutes.
 - One machine, one architecture (Apple M4). x86-64, where
