@@ -1658,15 +1658,20 @@ bits. A call that took that route was counted nowhere and held the
 property. Now the property also requires that the route of a call is one
 the table has for its predicate, so a route that the table leaves out is a
 violation on the first call that takes it. The fuzzer reaches that route
-from nothing: in the hosted run of the pull request that added it, 60
-seconds per process, the first process of each of the three jobs that start
-from an empty corpus had taken all 190 routes, this one after 14, 48 and 19
-seconds.) A second part of the table
+from nothing, and it is the slowest of the table to reach: a call takes it
+at three widths only, inside the domain, where the 1996 code needs its
+stage D. In the two hosted runs of the pull request that added it (60
+seconds per process), of the six first processes of the jobs that start
+from an empty corpus four had taken it, after 14, 19, 20 and 48 seconds,
+and two had not when their 60 seconds ended, with the other 189 routes
+taken. The seeds have it.) A second part of the table
 counts the calls that the guard of the first test stopped, and those among
 them on which that test had passed a wrong sign.
 
-From an empty corpus the fuzzer takes every route within a minute, in most
-processes within seconds. On hosted
+From an empty corpus the fuzzer takes every route but one within a minute,
+in most processes within seconds; the one is the seven limbs of `insphere`
+inside the domain (above), which the runs of this paragraph did not have
+as a route. On hosted
 runners (x86-64, clang 21, a pull-request run of 60 seconds per process) each
 of the 12 processes that started from nothing had taken all 186 routes after
 3 to 17 seconds. Per group of routes, the seconds until the last route of
