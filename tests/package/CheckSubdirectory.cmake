@@ -26,7 +26,10 @@
 #                configuration Debug, where it compiles fastest (what is
 #                asked does not depend on the optimization level), and
 #                `cmake --install` installs the consumer's file and the six
-#                files of the package.
+#                files of the package. The consumer of this row also asks
+#                for shared libraries (-DBUILD_SHARED_LIBS=ON): the library
+#                is a static library all the same, and what is installed is
+#                its archive.
 include("${CMAKE_CURRENT_LIST_DIR}/Common.cmake")
 
 set(failures 0)
@@ -49,7 +52,7 @@ foreach(row default install-on)
   set(arguments ${toolchain_arguments} -DCMAKE_BUILD_TYPE=Debug "-DSHEWCHUK_ROOT=${ROOT}"
     "-DCMAKE_C_FLAGS=${C_FLAGS}" "-DCMAKE_CXX_FLAGS=${CXX_FLAGS}")
   if(row STREQUAL "install-on")
-    list(APPEND arguments -DSHEWCHUK_INSTALL=ON)
+    list(APPEND arguments -DSHEWCHUK_INSTALL=ON -DBUILD_SHARED_LIBS=ON)
   endif()
   execute_process(
     COMMAND ${package_environment} "${CMAKE_COMMAND}" -S "${package_source}/subdirectory"

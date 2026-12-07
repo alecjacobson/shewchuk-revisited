@@ -2025,8 +2025,10 @@ no build sees: its include directory is written inside
 
 ### A static library, and position-independent code
 
-The library is a static library whatever `BUILD_SHARED_LIBS` says. A shared
-library would be another link of the same objects that nothing tests: which
+The library is a static library whatever `BUILD_SHARED_LIBS` says
+(`library.package_subdirectory` builds it for a consumer that sets it). A
+shared library would be another link of the same objects that nothing
+tests: which
 symbols it exports and how (the budget gate holds the nine exported
 functions of the archive), and whether a call from one of its functions to
 another can be taken over by a function of that name in the program (the
