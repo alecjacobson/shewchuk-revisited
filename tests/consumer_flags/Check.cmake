@@ -23,7 +23,10 @@
 #       consumer's second had the last word.
 #   (B) an option for clang's compiler proper, -Xclang -ffp-contract=fast
 #       (=on, =fast-honor-pragmas), which the driver puts behind every option
-#       of its own, the project's -ffp-contract=off among them.
+#       of its own, the project's -ffp-contract=off among them. The rows have
+#       the mode "fast", by each route: the other two are taken back by a
+#       pragma of the source too, and would not show whether the project's
+#       option arrived.
 #
 #   (C) a file that a flag includes in front of every source (-include;
 #       /FI with MSVC and clang-cl), with a pragma that sets the state the
@@ -343,12 +346,17 @@ if(KIND STREQUAL "gnu")
     "pair-ffp-contract@options@-ffp-contract=off,-ffp-contract=fast@same@contraction"
     "pair-fno-fast-math@options@-fno-fast-math,-ffast-math@same@")
   if(is_clang)
+    # Kind (B) by each of the five routes, and always the mode "fast": the
+    # one that nothing but the project's -Xclang -ffp-contract=off takes
+    # back. "on" and "fast-honor-pragmas" are taken back by the pragma of the
+    # source as well (src/pragma_state.h), so a row with one of them passes
+    # with the project's option taken out, and says nothing about the route.
     list(APPEND rows
       "pair-xclang-ffp-contract@options@-Xclang|-ffp-contract=off,SHELL:-Xclang -ffp-contract=fast@same@contraction"
       "xclang-fast-in-flags@flags@-Xclang -ffp-contract=fast@same@contraction"
-      "xclang-on-in-config-flags@config@-Xclang -ffp-contract=on@same@contraction"
-      "xclang-fast-honor-pragmas-in-env@env@-Xclang -ffp-contract=fast-honor-pragmas@same@contraction"
-      "xclang-on-in-toolchain-file@toolchain@-Xclang -ffp-contract=on@same@contraction"
+      "xclang-fast-in-config-flags@config@-Xclang -ffp-contract=fast@same@contraction"
+      "xclang-fast-in-env@env@-Xclang -ffp-contract=fast@same@contraction"
+      "xclang-fast-in-toolchain-file@toolchain@-Xclang -ffp-contract=fast@same@contraction"
       "xclang-fast-in-options@options@-Xclang|-ffp-contract=fast@same@contraction")
     list(APPEND rows "group-as-typed@options@SHELL:${STRICT},-ffast-math@same@")
     list(APPEND rows
@@ -375,9 +383,9 @@ elseif(KIND STREQUAL "clang-cl")
     "pair-fno-fast-math@options@/clang:-fno-fast-math,/clang:-ffast-math@same@"
     "pair-xclang-ffp-contract@options@-Xclang|-ffp-contract=off,SHELL:-Xclang -ffp-contract=fast@same@contraction"
     "xclang-fast-in-flags@flags@-Xclang -ffp-contract=fast@same@contraction"
-    "xclang-on-in-config-flags@config@-Xclang -ffp-contract=on@same@contraction"
-    "xclang-fast-honor-pragmas-in-env@env@-Xclang -ffp-contract=fast-honor-pragmas@same@contraction"
-    "xclang-on-in-toolchain-file@toolchain@-Xclang -ffp-contract=on@same@contraction"
+    "xclang-fast-in-config-flags@config@-Xclang -ffp-contract=fast@same@contraction"
+    "xclang-fast-in-env@env@-Xclang -ffp-contract=fast@same@contraction"
+    "xclang-fast-in-toolchain-file@toolchain@-Xclang -ffp-contract=fast@same@contraction"
     "xclang-fast-in-options@options@-Xclang|-ffp-contract=fast@same@contraction"
     "group-as-typed@options@SHELL:${STRICT},/clang:-ffast-math@same@"
     "include-contract-fast-in-flags@include-flags@clang fp contract(fast)@same@contraction"
