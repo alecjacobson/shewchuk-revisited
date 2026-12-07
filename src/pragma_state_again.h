@@ -11,11 +11,15 @@
 // stdint.h of such a directory is read where the standard library's is
 // asked for, behind the first read of pragma_state.h. A pragma that it leaves
 // in force reached the library's code that way (pragma_state.h, "THE
-// HAZARD", has what was measured). So the state is put back, or refused,
-// again behind every such file: no line of the library's code and no
-// declaration of it stands between a file that is not the library's and a
-// read of pragma_state.h. fp_environment.cpp reads it itself where it
-// includes such files; this file is for the headers, which other translation
+// HAZARD", has what was measured). The same directory is searched in front
+// of the project's own "include", so the file that is read where a header of
+// the library asks for the public header, "shewchuk/predicates.h", can be
+// the consumer's too: fp_environment_bits.h includes this file a second
+// time, behind that include. So the state is put back, or refused, again
+// behind every file that the include path decides on: no line of the
+// library's code stands between such a file and a read of pragma_state.h.
+// fp_environment.cpp and predicates.cpp read it themselves where they
+// include such files; this file is for the headers, which other translation
 // units include too.
 //
 // In those (a test, the benchmark harness) it does nothing: they have not

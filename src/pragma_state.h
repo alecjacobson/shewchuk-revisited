@@ -4,9 +4,13 @@
 // is not the library's own: by fp_environment.cpp where it includes such
 // files, and by the headers of the library (constants.h, filter_guard.h,
 // integer_stage.h, fp_environment_bits.h) behind theirs, through
-// pragma_state_again.h. So no line of the library's code and no declaration
-// of it stands between a file that is not the library's and a read of this
-// one. Nothing else reads it.
+// pragma_state_again.h. And behind the one file of the library that the
+// sources do not find next to themselves: the public header,
+// "shewchuk/predicates.h", which the compiler looks for on the include path,
+// where a file of that name in a directory of a consuming project is found
+// first (predicates.cpp and fp_environment_bits.h, each behind its include
+// of it). So no line of the library's code stands between a file that the
+// include path decides on and a read of this one. Nothing else reads it.
 //
 // Not a header in the usual sense. It has no include guard, because it must
 // act each time it is read; it declares one name for a type and nothing
@@ -111,14 +115,45 @@
 // lines of the clang branch for the value-safe model. (GCC's line puts
 // every option back, and MSVC's branch had its line for the model.)
 //
+// And the reads have to stand behind EVERY file that the include path
+// decides on, the library's own public header among them: the sources name
+// it "shewchuk/predicates.h", no file of that name stands next to them, and
+// a directory of a consuming project is searched in front of the project's
+// "include". predicates.cpp reads it last, behind the read of this file in
+// integer_stage.h and in front of the code of the predicates. Measured with
+// the reads behind the headers of the standard library and none behind that
+// one: a shewchuk/predicates.h of "#include_next <shewchuk/predicates.h>"
+// and "#pragma GCC optimize("fp-contract=fast")" gave the fused
+// multiply-adds and the wrong sign of the first row again (GCC 16.2; with
+// "fast-math" in that place a wrong sign on 1,512 of 20,000 near-degenerate
+// calls), and one with "#pragma float_control(precise, off)" the same 1,512
+// and -1 in the place of SHEWCHUK_SIGN_NOT_FINITE (Apple clang 21 for
+// arm64). Such a file needs no declaration and no macro of its own. Hence
+// the read behind that include, in predicates.cpp and in
+// fp_environment_bits.h.
+//
 // PUT BACK, by the lines marked so below. Each undoes what such a file may
 // have set and changes nothing where there was no such file: the objects of
 // a build without one are, byte for byte, what they are without these lines.
 // They hold to the end of the translation unit. In the project's own build
 // nothing stands behind a source of the library there (its target is never
-// a unity build); in an amalgamation of another build, a file behind this
-// one is compiled without contraction and with the options of the command
-// line.
+// a unity build). In an amalgamation of another build, code that is not the
+// library's and stands behind a source of it is compiled in the state that
+// these lines leave, whatever the command line asked for it. With GCC that
+// is the command line's (with MSVC it was not measured: its lines set the
+// value-safe model without contraction). With a clang it is not: no
+// contraction within an expression; the value-safe model (under
+// -ffast-math, "a / c + b / c" is two divisions again); and math functions
+// that set errno, which "#pragma float_control(precise, on)" says too, so
+// that std::fma and std::lrint are calls of the C library where the
+// platform's default made them instructions, and std::sqrt as well under
+// -frounding-math or -ffp-model=strict (Apple clang 21 for arm64, -O2).
+// Nothing that the command line asked to be stricter is loosened by it:
+// under -ffp-model=strict, -frounding-math, -ftrapping-math and
+// -ffp-exception-behavior=maytrap the additions, multiplications and
+// divisions of that code are what they were with the lines for contraction
+// alone. The library's own
+// code calls no such function, and its objects do not change.
 //
 // REFUSED, by the typedef below: a rounding direction other than to nearest,
 // and with it an evaluation of double arithmetic in extended precision
@@ -151,13 +186,25 @@
 // header and puts the options back: GCC keeps the optimization options of
 // the first declaration of a function, and the predicates are then compiled
 // with them (GCC 16.2, "fp-contract=fast": fused multiply-adds in the
-// object). Nor the code of the standard library's own headers behind a file
+// object). A clang does the same with the attributes of a "#pragma clang
+// attribute push" around that header ("optnone": fused multiply-adds, Apple
+// clang 21). A header of a consumer's directory can be that file as well as
+// one that a flag includes, and so can a shewchuk/predicates.h of the
+// consumer's that sets its state IN FRONT of the library's header, which it
+// then reads: every read of this file comes behind those declarations. Nor
+// the code of the standard library's own headers behind a file
 // of a consumer's directory, which is compiled in the state that the file
 // left (the library calls std::fabs and std::memcpy: no object differed
 // for it where it was tried, and GCC stops where glibc's inline memcpy is
 // then of another target than the library's). Nor what a pragma does that
-// is not about how arithmetic is compiled ("#pragma pack", "#pragma GCC
-// visibility"). The lines below put back the state that a pragma leaves and
+// is not about how arithmetic is compiled, each of which gives another
+// object in a build that does not stop: "#pragma pack", "#pragma GCC visibility",
+// "#pragma clang section", "#pragma function(fabs, memcpy)" where a clang
+// has Microsoft's extensions (the library's code then calls the C library
+// for the two; "#pragma intrinsic" behind it does not take that back with a
+// clang), and a "#pragma clang attribute push" that one header leaves open
+// and a later one pops, which no source can pop for it. The lines below put
+// back the state that a pragma leaves about how arithmetic is compiled and
 // that a source can put back, for the library's own code.
 //
 // SHEWCHUK_PRAGMA_STATE_AS_FOUND (test only) leaves all of this out. With a

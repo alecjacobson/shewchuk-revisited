@@ -431,8 +431,15 @@ x86-64, found by the review of that work; and wrong signs with a clang
 under `#pragma float_control(precise, off)` in such a header, found by a
 second review: the guard of `src/predicates.cpp`, which refuses that
 pragma in a file that a flag includes, is read in front of every header,
-and the lines that put state back had none for it). What a file in front
-does with macros and declarations is not defended against
+and the lines that put state back had none for it). And behind the
+library's own public header, which the sources find on the include path
+as they find a header of the standard library, so that a
+`shewchuk/predicates.h` of a consumer's directory is read in its place
+(wrong signs with GCC and with a clang under a pragma that such a file
+leaves behind the library's header, found by a third review: nothing
+read the state again behind that include). What a file in front
+does with macros and declarations is not defended against, nor is what a
+pragma does that is not about how arithmetic is compiled
 ([building.md](building.md#pragma-state-from-a-forced-include)).
 
 Observed on arm64 with GCC 16, LLVM 22 and Apple clang (thin and full LTO),
