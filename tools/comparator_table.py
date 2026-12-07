@@ -2,8 +2,11 @@
 """Write the comparator chart and table of docs/benchmarking.md from committed result files.
 
     tools/comparator_table.py            # rewrite the chart and the tables
-    tools/comparator_table.py --check    # fail if either is out of date
-    tools/comparator_table.py --losses   # list the benchmarks where a comparator beats the library
+    tools/comparator_table.py --check    # fail if one of them is out of date
+    tools/comparator_table.py --losses   # print the benchmarks where a comparator beats the library
+
+The list of --losses is also written, and checked, between the
+comparator-losses markers of docs/comparators.md.
 
 The chart summarizes the first compiler of the table: for every
 implementation, how many times fewer CPU cycles per call than the 1996 code,
@@ -53,6 +56,9 @@ COLUMNS = [
 WORKLOADS = ["uniform", "mix_easy", "mix_surface", "stage_D", "wide_exponents"]
 PREDICATES = ["orient2d", "orient3d", "incircle", "insphere"]
 BEGIN, END = "<!-- comparator-table:begin -->", "<!-- comparator-table:end -->"
+# The list of --losses, in the page about the comparators.
+LOSSES_FILE = os.path.join("docs", "comparators.md")
+LOSSES_BEGIN, LOSSES_END = "<!-- comparator-losses:begin -->", "<!-- comparator-losses:end -->"
 # A comparator is reported as faster than the library only beyond this margin
 # (the acceptance rule of docs/benchmarking.md calls anything closer neutral).
 MARGIN = 0.98
@@ -271,11 +277,11 @@ def chart(theme, variant="wide"):
     return "\n".join(out) + "\n"
 
 
-def with_table(document, text):
-    start, end = document.find(BEGIN), document.find(END)
-    if start < 0 or end < 0:
-        sys.exit(f"{TABLE_FILE} has no comparator-table markers")
-    return document[:start + len(BEGIN)] + "\n" + text + document[end:]
+def with_table(document, text, begin=BEGIN, end=END, name=TABLE_FILE):
+    start, stop = document.find(begin), document.find(end)
+    if start < 0 or stop < 0:
+        sys.exit(f"{name} has no {begin[5:-10]} markers")
+    return document[:start + len(begin)] + "\n" + text + document[stop:]
 
 
 def main():
@@ -285,7 +291,11 @@ def main():
         return
     with open(os.path.join(ROOT, TABLE_FILE), encoding="utf-8") as file:
         document = file.read()
-    wanted = {TABLE_FILE: with_table(document, table())}
+    with open(os.path.join(ROOT, LOSSES_FILE), encoding="utf-8") as file:
+        losses_document = file.read()
+    wanted = {TABLE_FILE: with_table(document, table()),
+              LOSSES_FILE: with_table(losses_document, losses(), LOSSES_BEGIN, LOSSES_END,
+                                      LOSSES_FILE)}
     for (variant, theme), path in CHART_FILES.items():
         text = chart(theme, variant)
         if text is not None:

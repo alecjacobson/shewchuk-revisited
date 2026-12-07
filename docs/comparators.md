@@ -247,6 +247,7 @@ more than 2% (`tools/comparator_table.py --losses`). The comparators' numbers
 and the library's are medians of separate sessions; the paired same-session
 comparisons made for an earlier version of the library were not repeated:
 
+<!-- comparator-losses:begin -->
 | compiler | predicate | workload | comparator | its cycles | this library | library / comparator |
 |---|---|---|---|--:|--:|--:|
 | Apple clang 21 | `orient2d` | `wide_exponents` | Indirect_Predicates | 6.4 | 8.8 | 1.37x |
@@ -264,6 +265,7 @@ comparisons made for an earlier version of the library were not repeated:
 | GCC 16 | `orient2d` | `degenerate_53bit` | GeometricPredicates | 52.6 | 63.1 | 1.20x |
 | GCC 16 | `orient2d` | `stage_B` | GeometricPredicates | 15.3 | 18.4 | 1.20x |
 | GCC 16 | `orient3d` | `degenerate_lattice` | GeometricPredicates | 92.9 | 102 | 1.10x |
+<!-- comparator-losses:end -->
 
 What the comparators do differently there, as far as their code was read
 (none of this was confirmed by profiling):

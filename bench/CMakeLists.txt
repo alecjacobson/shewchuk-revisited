@@ -646,3 +646,13 @@ if(Python3_FOUND)
   set_tests_properties(bench.stack_scan_unit PROPERTIES TIMEOUT 120)
   set_tests_properties(bench.placement_smoke PROPERTIES TIMEOUT 600)
 endif()
+
+# The table of the sign-returning functions (docs/benchmarking.md, "The
+# sign-returning functions") is what tools/sign_table.py makes of the
+# committed result files, and those files are of one revision, of an
+# unmodified checkout, and measured as their names say. A block of its own.
+if(Python3_FOUND)
+  add_test(NAME bench.sign_table COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/sign_table.py" --check)
+  set_tests_properties(bench.sign_table PROPERTIES TIMEOUT 60)
+endif()

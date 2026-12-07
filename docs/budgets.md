@@ -614,10 +614,10 @@ CPU cycles per call (median of the runs of the committed result files, `bench/re
 
 | predicate | Apple clang 21: library | 1996 code | GCC 16: library | 1996 code | LLVM 22: library | 1996 code |
 |---|--:|--:|--:|--:|--:|--:|
-| `orient2d` | 76 (`stage_D`) | 219 (`stage_D`) | 112 (`stage_D`) | 225 (`stage_D`) | 77 (`stage_D`) | 219 (`stage_D`) |
-| `orient3d` | 204 (`stage_D`) | 3,396 (`stage_D`) | 239 (`stage_D`) | 3,421 (`stage_D`) | 204 (`stage_D`) | 3,403 (`stage_D`) |
-| `incircle` | 201 (`stage_D`) | 15,437 (`stage_D`) | 257 (`stage_D`) | 15,749 (`stage_D`) | 202 (`stage_D`) | 15,404 (`stage_D`) |
-| `insphere` | 630 (`stage_D`) | 31,697 (`stage_D`) | 722 (`stage_D`) | 32,409 (`stage_D`) | 632 (`stage_D`) | 31,759 (`stage_D`) |
+| `orient2d` | 76 (`stage_D`) | 220 (`stage_D`) | 113 (`stage_D`) | 225 (`stage_D`) | 76 (`stage_D`) | 219 (`stage_D`) |
+| `orient3d` | 196 (`stage_D`) | 3,398 (`stage_D`) | 238 (`stage_D`) | 3,423 (`stage_D`) | 201 (`stage_D`) | 3,413 (`stage_D`) |
+| `incircle` | 201 (`stage_D`) | 15,438 (`stage_D`) | 258 (`stage_D`) | 15,829 (`stage_D`) | 201 (`stage_D`) | 15,508 (`stage_D`) |
+| `insphere` | 616 (`stage_D`) | 31,798 (`stage_D`) | 715 (`stage_D`) | 32,472 (`stage_D`) | 618 (`stage_D`) | 31,891 (`stage_D`) |
 <!-- budgets-worst:end -->
 
 These are the worst rows that were measured, not the worst possible calls.
