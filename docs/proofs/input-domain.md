@@ -831,7 +831,7 @@ the `insphere` guard, the wide tier with 32 limbs).
 | `orient2d`: two zero products trusted without a zero factor | **yes** | route check |
 | `orient2d` stage B: estimate not tested for NaN | **yes** (NaN for finite input) | |
 | floating-point domain: every input counts as inside | **yes** | route check |
-| floating-point domain: largest exponent 210 or 260 instead of 201 | **yes** (not finite) | route check |
+| floating-point domain: largest exponent 210 or 260 instead of 201 | **yes** (not finite) when the table was made; **no** since issue #81 | route check. (The wrong results came out of stage D of `orient3d`, `incircle` and `insphere`, whose expansions had overflowed. Stages B and C certify nothing on an estimate that is a NaN, and the wide tier behind them is exact for any exponents. That is what the inputs of these tests do; an estimate that overflowed to an infinity would still be certified, so this is no argument for a wider domain) |
 | floating-point domain: `d L >= -1200` instead of -914 | **yes** | route check |
 | wide tier replaced by tier 3 | **yes** | |
 | wide tier with 32 limbs in place of 33 | **yes**, or a crash before a test sees one | the mutant writes past its storage, so what it returns is not a property of the mutant: which tests see a wrong sign and which die depends on the build and has changed with the code around it ([mutation.md](../mutation.md)) |
@@ -841,6 +841,10 @@ the `insphere` guard, the wide tier with 32 limbs).
 | `orient2d` window floor 2^-800, 2^-1000 or 2^-1022 instead of 2^-600 | **no** | the route check of `library.orient2d_first_test`, which restates the window; for the last two also a count |
 | `orient2d` window ceiling 2^1024 instead of 2^950 | **no** | the same route check |
 | floating-point domain: `d L >= -1074` instead of -914 (no margin for the error-bound constants) | **no** | the route check against the independent statement of the domain in `tests/width.h` |
+| `orient3d`, `incircle`, `insphere` behind stage C: the handoff to the wide tier dropped (the estimate of stage C is returned although its bound did not certify it); the wide tier given two points exchanged; the integer stage asked with a request that it refuses | **yes** | (added with issue #81; these rows are from the run of the whole list, not from the table made by hand) |
+| the same three: stages B, Bx and C skipped, the wide tier asked as soon as the integer stage declines | **no** (the wide tier is exact) | the value and the stage of every such call are compared with the 1996 code's: `library.stages`, `differential.library`, `differential.library_expansion_only`, `library.input_domain`, `fuzz.seed_corpus` |
+| the wide tier behind stage C wrong only for coordinates below those of the corpus (2^-200, 2^-150) | **yes** | seen by `library.input_domain` (its family of slivers up to the widest width of each domain), by the metamorphic tests and by `library.filter_soundness`; by no test of the corpus, which has no such case, and by no seed of the fuzz target |
+| the array of stage B's expansion one component too small (`orient3d`, `incircle`) | **no** | nothing: no input of the tests fills the array. Does not compile (the `static_assert` on the capacities) |
 
 So the tests have teeth where a mechanism is missing or misdirected: every
 part of the guard and of the routing is needed for the suite to pass (the

@@ -1,9 +1,9 @@
 {
  "format": 4,
  "run": {
-  "commit": "87e26ecd55f39a166725e144eb8eeaadb7872aa8",
+  "commit": "4835e153dba192bbb2ad0be11b91e446f57171a6",
   "uncommitted_changes": false,
-  "tree": "0e23581198ee29663218a10c11af50c5cd64f545887e6c5876d543a7428d17e0",
+  "tree": "bdfbebb741e11f4414d4c3db186bc69ceb23dcafd90e65c8f9b07cc1bde2a339",
   "compiler": "Clang 21.1.8",
   "system": "Linux x86_64",
   "build": "Release",
@@ -64,6 +64,7 @@
    "library.fp_environment_function.lto_fast_math_caller_portable",
    "library.fp_environment_function.fast_math_start_up",
    "library.symbols",
+   "library.row_alignment_tool",
    "library.entry_alignment",
    "library.entry_alignment_lto",
    "library.no_fma",
@@ -109,9 +110,14 @@
    "negative_control.tests_draw_order",
    "library.filter_guard",
    "negative_control.filter_guard",
+   "build.lto_caller_scan_unit",
+   "ci.scripts",
    "negative_control.budgets",
    "budgets.report",
    "budgets.tool",
+   "library.refuses_finite_math",
+   "library.refuses_finite_math.windows_target",
+   "library.refuses_reassociation",
    "fuzz.seed_corpus",
    "negative_control.fuzz_property",
    "fuzz.planted_tool"
@@ -119,11 +125,13 @@
   "skipped": [
    "negative_control.default_flags",
    "library.fp_environment_function.alternate_handling",
+   "library.row_alignment",
+   "negative_control.row_alignment",
    "library.refuses_x87"
   ],
   "object_code_reproducible": true,
-  "date": "2026-12-04",
-  "url": "https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47266867678"
+  "date": "2026-12-07",
+  "url": "https://github.com/alecjacobson/shewchuk-revisited/actions/runs/47729552447"
  },
  "mutants": [
   {
@@ -148,6 +156,7 @@
      "library.constants",
      "library.stages",
      "library.orient2d_first_test",
+     "library.input_domain",
      "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
@@ -223,6 +232,7 @@
     "failed": [
      "library.constants",
      "library.stages",
+     "library.input_domain",
      "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
@@ -332,6 +342,7 @@
     "failed": [
      "library.constants",
      "library.stages",
+     "library.input_domain",
      "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
@@ -444,6 +455,7 @@
     "failed": [
      "library.constants",
      "library.stages",
+     "library.input_domain",
      "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
@@ -498,6 +510,7 @@
     "failed": [
      "library.stages",
      "library.orient2d_first_test",
+     "library.input_domain",
      "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
@@ -582,6 +595,7 @@
     "outcome": "killed",
     "failed": [
      "library.stages",
+     "library.input_domain",
      "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
@@ -664,6 +678,7 @@
     "outcome": "killed",
     "failed": [
      "library.stages",
+     "library.input_domain",
      "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
@@ -812,6 +827,7 @@
     "outcome": "killed",
     "failed": [
      "library.stages",
+     "library.input_domain",
      "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
@@ -1109,6 +1125,7 @@
     "outcome": "killed",
     "failed": [
      "library.stages",
+     "library.input_domain",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -1467,6 +1484,7 @@
     "outcome": "killed",
     "failed": [
      "library.stages",
+     "library.input_domain",
      "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
@@ -1501,7 +1519,11 @@
     "outcome": "killed",
     "failed": [
      "library.stages",
-     "differential.library_expansion_only"
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller"
     ],
     "wrong_results": [],
     "crashed": [],
@@ -1520,6 +1542,7 @@
     "outcome": "killed",
     "failed": [
      "library.stages",
+     "library.input_domain",
      "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
@@ -1561,6 +1584,7 @@
     "outcome": "killed",
     "failed": [
      "library.stages",
+     "library.input_domain",
      "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
@@ -1590,6 +1614,616 @@
      "differential.library_portable",
      "library.lto_fast_math_caller"
     ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "handoff.orient3d.dropped",
+   "group": "handoff",
+   "description": "`orient3d` behind stage C: the handoff to the wide tier is dropped, and the estimate of stage C is returned although its error bound did not certify it",
+   "edits": "f1d9b6ed0cbb2d1f",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.stages",
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "delaunay.triangulators",
+     "library.lto_fast_math_caller",
+     "library.fp_environment.default",
+     "library.fp_environment.round_up",
+     "library.fp_environment.round_down",
+     "library.fp_environment.round_toward_zero",
+     "library.fp_environment.flush_to_zero",
+     "library.fp_environment.denormals_are_zero",
+     "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "handoff.orient3d.swapped",
+   "group": "handoff",
+   "description": "`orient3d` behind stage C: the wide tier gets two points exchanged",
+   "edits": "616894e7b7c871a3",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "delaunay.triangulators",
+     "library.lto_fast_math_caller",
+     "library.fp_environment.default",
+     "library.fp_environment.round_up",
+     "library.fp_environment.round_down",
+     "library.fp_environment.round_toward_zero",
+     "library.fp_environment.flush_to_zero",
+     "library.fp_environment.denormals_are_zero",
+     "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "handoff.orient3d.may-refuse",
+   "group": "handoff",
+   "description": "`orient3d` behind stage C: the integer stage is asked with the default request, which refuses these inputs, and the refusal is returned as a value",
+   "edits": "55015ac4ffefa11a",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.stages",
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
+     "library.fp_environment.default",
+     "library.fp_environment.round_up",
+     "library.fp_environment.round_down",
+     "library.fp_environment.round_toward_zero",
+     "library.fp_environment.flush_to_zero",
+     "library.fp_environment.denormals_are_zero",
+     "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "handoff.orient3d.stages-skipped",
+   "group": "handoff",
+   "description": "`orient3d`: what the integer stage refuses goes to the wide tier at once, and stages B, Bx and C never run (exact, other values and another route)",
+   "edits": "acf2a87aa7d12927",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.stages",
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "handoff.incircle.dropped",
+   "group": "handoff",
+   "description": "`incircle` behind stage C: the handoff to the wide tier is dropped, and the estimate of stage C is returned although its error bound did not certify it",
+   "edits": "fd57e6a9bb35fa06",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.stages",
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
+     "library.fp_environment.default",
+     "library.fp_environment.round_up",
+     "library.fp_environment.round_down",
+     "library.fp_environment.round_toward_zero",
+     "library.fp_environment.flush_to_zero",
+     "library.fp_environment.denormals_are_zero",
+     "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.incircle",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
+     "library.metamorphic.incircle",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "handoff.incircle.swapped",
+   "group": "handoff",
+   "description": "`incircle` behind stage C: the wide tier gets two points exchanged",
+   "edits": "0d860a1cd9b575fc",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
+     "library.fp_environment.default",
+     "library.fp_environment.round_up",
+     "library.fp_environment.round_down",
+     "library.fp_environment.round_toward_zero",
+     "library.fp_environment.flush_to_zero",
+     "library.fp_environment.denormals_are_zero",
+     "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.incircle",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
+     "library.metamorphic.incircle",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "handoff.incircle.may-refuse",
+   "group": "handoff",
+   "description": "`incircle` behind stage C: the integer stage is asked with the default request, which refuses these inputs, and the refusal is returned as a value",
+   "edits": "d14f1fbde42ec6ff",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.stages",
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
+     "library.fp_environment.default",
+     "library.fp_environment.round_up",
+     "library.fp_environment.round_down",
+     "library.fp_environment.round_toward_zero",
+     "library.fp_environment.flush_to_zero",
+     "library.fp_environment.denormals_are_zero",
+     "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.incircle",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
+     "library.metamorphic.incircle",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "handoff.incircle.stages-skipped",
+   "group": "handoff",
+   "description": "`incircle`: what the integer stage refuses goes to the wide tier at once, and stages B, Bx and C never run (exact, other values and another route)",
+   "edits": "03ff41ac4a6bf1bb",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.stages",
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "handoff.insphere.dropped",
+   "group": "handoff",
+   "description": "`insphere` behind stage C: the handoff to the wide tier is dropped, and the estimate of stage C is returned although its error bound did not certify it",
+   "edits": "6b8367f3d8073260",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.stages",
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "delaunay.triangulators",
+     "library.lto_fast_math_caller",
+     "library.fp_environment.default",
+     "library.fp_environment.round_up",
+     "library.fp_environment.round_down",
+     "library.fp_environment.round_toward_zero",
+     "library.fp_environment.flush_to_zero",
+     "library.fp_environment.denormals_are_zero",
+     "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "handoff.insphere.swapped",
+   "group": "handoff",
+   "description": "`insphere` behind stage C: the wide tier gets two points exchanged",
+   "edits": "319dd873b05f6916",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "delaunay.triangulators",
+     "library.lto_fast_math_caller",
+     "library.fp_environment.default",
+     "library.fp_environment.round_up",
+     "library.fp_environment.round_down",
+     "library.fp_environment.round_toward_zero",
+     "library.fp_environment.flush_to_zero",
+     "library.fp_environment.denormals_are_zero",
+     "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "handoff.insphere.may-refuse",
+   "group": "handoff",
+   "description": "`insphere` behind stage C: the integer stage is asked with the default request, which refuses these inputs, and the refusal is returned as a value",
+   "edits": "3f914c0c08518c56",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.stages",
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
+     "library.fp_environment.default",
+     "library.fp_environment.round_up",
+     "library.fp_environment.round_down",
+     "library.fp_environment.round_toward_zero",
+     "library.fp_environment.flush_to_zero",
+     "library.fp_environment.denormals_are_zero",
+     "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "handoff.insphere.stages-skipped",
+   "group": "handoff",
+   "description": "`insphere`: what the integer stage refuses goes to the wide tier at once, and stages B, Bx and C never run (exact, other values and another route)",
+   "edits": "308db63a31497602",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.stages",
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
+     "fuzz.seed_corpus"
+    ],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "handoff.orient3d.wrong-below-the-corpus",
+   "group": "handoff",
+   "description": "`orient3d` behind stage C: the sign of the wide tier is flipped where the first coordinate is below 2^-200 in magnitude: smaller than any coordinate of the corpus (2^-142 and more), and inside the floating-point domain of `orient3d`, which admits a lowest set bit of 2^-304",
+   "edits": "a44d6b50ee06e113",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.input_domain",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness"
+    ],
+    "wrong_results": [
+     "library.input_domain",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.filter_soundness"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "handoff.incircle.wrong-below-the-corpus",
+   "group": "handoff",
+   "description": "`incircle` behind stage C: the sign of the wide tier is flipped where the first coordinate is below 2^-150 in magnitude: smaller than any coordinate of the corpus (2^-142 and more), and inside the floating-point domain of `incircle`, which admits a lowest set bit of 2^-228",
+   "edits": "bee0a20633ed830a",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "killed",
+    "failed": [
+     "library.input_domain",
+     "library.metamorphic.incircle",
+     "library.filter_soundness"
+    ],
+    "wrong_results": [
+     "library.input_domain",
+     "library.metamorphic.incircle",
+     "library.filter_soundness"
+    ],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "handoff.orient3d.not-finite-unchecked",
+   "group": "handoff",
+   "description": "`orient3d` behind stage C: the answer `not_finite` of the integer stage is not tested for, and would be returned as a value",
+   "edits": "955c4d98b6497a8b",
+   "compile": null,
+   "object_changed": true,
+   "tests": {
+    "build": "normal",
+    "outcome": "survives",
+    "failed": [],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "capacity.orient3d.fin1",
+   "group": "handoff",
+   "description": "`orient3d` stage B: the array of its expansion has 23 components in place of 24",
+   "edits": "4985b1b1a4f90c2a",
+   "compile": {
+    "asserts": [
+     {
+      "file": "src/predicates.cpp",
+      "expression": "sizeof abdet == sizeof adet + sizeof bdet && sizeof fin1 == sizeof abdet + sizeof cdet, \"a sum has at most the components of its two operands toget..."
+     }
+    ],
+    "count": 1
+   },
+   "object_changed": false,
+   "tests": {
+    "build": "static_asserts_off",
+    "outcome": "survives",
+    "failed": [],
+    "wrong_results": [],
+    "crashed": [],
+    "timed_out": []
+   }
+  },
+  {
+   "id": "capacity.incircle.fin1",
+   "group": "handoff",
+   "description": "`incircle` stage B: the array of its expansion has 95 components in place of 96",
+   "edits": "e818a3f4cdb61489",
+   "compile": {
+    "asserts": [
+     {
+      "file": "src/predicates.cpp",
+      "expression": "sizeof adet == sizeof axxbc + sizeof ayybc && sizeof bdet == sizeof bxxca + sizeof byyca && sizeof cdet == sizeof cxxab + sizeof cyyab && sizeof ab..."
+     }
+    ],
+    "count": 1
+   },
+   "object_changed": false,
+   "tests": {
+    "build": "static_asserts_off",
+    "outcome": "survives",
+    "failed": [],
     "wrong_results": [],
     "crashed": [],
     "timed_out": []
@@ -2645,16 +3279,10 @@
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
-     "library.metamorphic.insphere",
-     "library.filter_soundness",
      "library.orient2d_forced_stages",
      "fuzz.seed_corpus"
     ],
-    "wrong_results": [
-     "library.input_domain",
-     "library.metamorphic.insphere",
-     "library.filter_soundness"
-    ],
+    "wrong_results": [],
     "crashed": [],
     "timed_out": []
    }
@@ -2683,19 +3311,10 @@
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
-     "library.metamorphic.incircle",
-     "library.metamorphic.insphere",
-     "negative_control.metamorphic_negated",
-     "library.filter_soundness",
      "library.orient2d_forced_stages",
      "fuzz.seed_corpus"
     ],
-    "wrong_results": [
-     "library.input_domain",
-     "library.metamorphic.incircle",
-     "library.metamorphic.insphere",
-     "library.filter_soundness"
-    ],
+    "wrong_results": [],
     "crashed": [],
     "timed_out": []
    }
@@ -3086,6 +3705,7 @@
     "outcome": "killed",
     "failed": [
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -3112,6 +3732,7 @@
     ],
     "wrong_results": [
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -3147,6 +3768,7 @@
     "failed": [
      "library.stages",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -3173,6 +3795,7 @@
     ],
     "wrong_results": [
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -3245,6 +3868,7 @@
     "failed": [
      "library.stages",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -3271,6 +3895,7 @@
     ],
     "wrong_results": [
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -3336,6 +3961,7 @@
      "library.stages",
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -3368,6 +3994,7 @@
     "wrong_results": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -3454,6 +4081,7 @@
     "outcome": "killed",
     "failed": [
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -3485,6 +4113,7 @@
     ],
     "wrong_results": [
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -3512,6 +4141,7 @@
     "outcome": "killed",
     "failed": [
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -3538,6 +4168,7 @@
     ],
     "wrong_results": [
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -3565,6 +4196,7 @@
     "outcome": "killed",
     "failed": [
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -3591,6 +4223,7 @@
     ],
     "wrong_results": [
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -3619,6 +4252,7 @@
     "failed": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -3646,6 +4280,7 @@
     "wrong_results": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -3674,6 +4309,7 @@
     "failed": [
      "library.stages",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -3689,9 +4325,27 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
+     "library.filter_soundness",
      "fuzz.seed_corpus"
     ],
-    "wrong_results": [],
+    "wrong_results": [
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "library.filter_soundness"
+    ],
     "crashed": [],
     "timed_out": []
    }
@@ -3708,6 +4362,7 @@
     "outcome": "killed",
     "failed": [
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -3732,6 +4387,7 @@
     ],
     "wrong_results": [
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -3807,6 +4463,7 @@
     "build": "static_asserts_off",
     "outcome": "killed",
     "failed": [
+     "library.stages",
      "library.orient2d_first_test",
      "library.input_domain",
      "integer_stage.unit",
@@ -3850,10 +4507,15 @@
     "failed": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
+     "library.lto_fast_math_caller",
      "library.fp_environment.default",
      "library.fp_environment.round_up",
      "library.fp_environment.round_down",
@@ -3874,6 +4536,11 @@
     "wrong_results": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
      "library.metamorphic.orient2d",
      "library.metamorphic.orient3d",
      "library.metamorphic.incircle",
@@ -4147,6 +4814,7 @@
     "failed": [
      "library.stages",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -4162,13 +4830,31 @@
      "library.fp_environment.flush_to_zero",
      "library.fp_environment.denormals_are_zero",
      "library.fp_environment.flush_to_zero_and_denormals_are_zero",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "negative_control.metamorphic_negated",
      "library.filter_soundness",
      "library.orient2d_forced_stages",
      "negative_control.filter_soundness",
      "float_filter.soundness.insphere",
      "fuzz.seed_corpus"
     ],
-    "wrong_results": [],
+    "wrong_results": [
+     "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
+     "library.metamorphic.orient2d",
+     "library.metamorphic.orient3d",
+     "library.metamorphic.incircle",
+     "library.metamorphic.insphere",
+     "library.filter_soundness",
+     "fuzz.seed_corpus"
+    ],
     "crashed": [],
     "timed_out": []
    }
@@ -4468,6 +5154,7 @@
     "outcome": "killed",
     "failed": [
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "delaunay.triangulators",
@@ -4496,6 +5183,7 @@
     ],
     "wrong_results": [
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "library.lto_fast_math_caller",
@@ -4523,6 +5211,7 @@
     "failed": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "delaunay.triangulators",
@@ -4553,6 +5242,7 @@
     "wrong_results": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "library.lto_fast_math_caller",
@@ -4580,6 +5270,7 @@
     "failed": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "delaunay.triangulators",
@@ -4610,6 +5301,7 @@
     "wrong_results": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "library.lto_fast_math_caller",
@@ -4637,6 +5329,7 @@
     "failed": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "delaunay.triangulators",
@@ -4667,6 +5360,7 @@
     "wrong_results": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "library.lto_fast_math_caller",
@@ -4819,6 +5513,7 @@
     "failed": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -4852,6 +5547,7 @@
     "wrong_results": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -4880,6 +5576,7 @@
     "failed": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -4913,6 +5610,7 @@
     "wrong_results": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -4941,6 +5639,7 @@
     "failed": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -4974,6 +5673,7 @@
     "wrong_results": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -5002,6 +5702,7 @@
     "failed": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -5035,6 +5736,7 @@
     "wrong_results": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -5063,6 +5765,7 @@
     "failed": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -5093,6 +5796,7 @@
     "wrong_results": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -5122,6 +5826,7 @@
      "library.api",
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -5155,6 +5860,7 @@
     "wrong_results": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -5183,6 +5889,7 @@
     "failed": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -5216,6 +5923,7 @@
     "wrong_results": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -5243,6 +5951,7 @@
     "outcome": "killed",
     "failed": [
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -5271,6 +5980,7 @@
     ],
     "wrong_results": [
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -5299,6 +6009,7 @@
     "failed": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -5332,6 +6043,7 @@
     "wrong_results": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -5361,6 +6073,7 @@
      "library.stages",
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -5390,6 +6103,7 @@
     "wrong_results": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -5488,10 +6202,15 @@
     "failed": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
+     "library.lto_fast_math_caller",
      "library.fp_environment.default",
      "library.fp_environment.round_up",
      "library.fp_environment.round_down",
@@ -5512,6 +6231,11 @@
     "wrong_results": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
      "library.metamorphic.orient2d",
      "library.metamorphic.orient3d",
      "library.metamorphic.incircle",
@@ -5536,10 +6260,15 @@
     "failed": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
+     "library.lto_fast_math_caller",
      "library.fp_environment.default",
      "library.fp_environment.round_up",
      "library.fp_environment.round_down",
@@ -5560,6 +6289,11 @@
     "wrong_results": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
      "library.metamorphic.orient2d",
      "library.metamorphic.orient3d",
      "library.metamorphic.incircle",
@@ -5584,10 +6318,15 @@
     "failed": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
+     "library.lto_fast_math_caller",
      "library.fp_environment.default",
      "library.fp_environment.round_up",
      "library.fp_environment.round_down",
@@ -5607,6 +6346,11 @@
     "wrong_results": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
      "library.metamorphic.orient2d",
      "library.metamorphic.orient3d",
      "library.metamorphic.incircle",
@@ -5631,10 +6375,15 @@
     "failed": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
+     "library.lto_fast_math_caller",
      "library.fp_environment.default",
      "library.fp_environment.round_up",
      "library.fp_environment.round_down",
@@ -5654,6 +6403,11 @@
     "wrong_results": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
      "library.metamorphic.orient2d",
      "library.metamorphic.orient3d",
      "library.metamorphic.incircle",
@@ -5677,10 +6431,15 @@
     "outcome": "killed",
     "failed": [
      "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
+     "library.lto_fast_math_caller",
      "library.fp_environment.default",
      "library.fp_environment.round_up",
      "library.fp_environment.round_down",
@@ -5698,6 +6457,11 @@
     ],
     "wrong_results": [
      "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
      "library.metamorphic.orient2d",
      "library.metamorphic.orient3d",
      "library.metamorphic.incircle",
@@ -5722,10 +6486,15 @@
     "failed": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
+     "library.lto_fast_math_caller",
      "library.fp_environment.default",
      "library.fp_environment.round_up",
      "library.fp_environment.round_down",
@@ -5746,6 +6515,11 @@
     "wrong_results": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
      "library.metamorphic.orient2d",
      "library.metamorphic.orient3d",
      "library.metamorphic.incircle",
@@ -5769,10 +6543,15 @@
     "outcome": "killed",
     "failed": [
      "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
+     "library.lto_fast_math_caller",
      "library.fp_environment.default",
      "library.fp_environment.round_up",
      "library.fp_environment.round_down",
@@ -5791,6 +6570,11 @@
     ],
     "wrong_results": [
      "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
      "library.metamorphic.orient2d",
      "library.metamorphic.orient3d",
      "library.metamorphic.incircle",
@@ -5815,10 +6599,15 @@
     "failed": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
+     "library.lto_fast_math_caller",
      "library.fp_environment.default",
      "library.fp_environment.round_up",
      "library.fp_environment.round_down",
@@ -5839,6 +6628,11 @@
     "wrong_results": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
      "library.metamorphic.orient2d",
      "library.metamorphic.orient3d",
      "library.metamorphic.incircle",
@@ -5863,10 +6657,15 @@
     "failed": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
+     "library.lto_fast_math_caller",
      "library.fp_environment.default",
      "library.fp_environment.round_up",
      "library.fp_environment.round_down",
@@ -5887,6 +6686,11 @@
     "wrong_results": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
      "library.metamorphic.orient2d",
      "library.metamorphic.orient3d",
      "library.metamorphic.incircle",
@@ -5932,10 +6736,15 @@
     "failed": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
+     "library.lto_fast_math_caller",
      "library.fp_environment.default",
      "library.fp_environment.round_up",
      "library.fp_environment.round_down",
@@ -5956,6 +6765,11 @@
     "wrong_results": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
      "library.metamorphic.orient2d",
      "library.metamorphic.orient3d",
      "library.metamorphic.incircle",
@@ -5980,10 +6794,15 @@
     "failed": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
+     "library.lto_fast_math_caller",
      "library.fp_environment.default",
      "library.fp_environment.round_up",
      "library.fp_environment.round_down",
@@ -6004,6 +6823,11 @@
     "wrong_results": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
      "library.metamorphic.orient2d",
      "library.metamorphic.orient3d",
      "library.metamorphic.incircle",
@@ -6028,10 +6852,15 @@
     "failed": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
+     "library.lto_fast_math_caller",
      "library.fp_environment.default",
      "library.fp_environment.round_up",
      "library.fp_environment.round_down",
@@ -6051,6 +6880,11 @@
     "wrong_results": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
      "library.metamorphic.orient2d",
      "library.metamorphic.orient3d",
      "library.metamorphic.incircle",
@@ -6075,10 +6909,15 @@
     "failed": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
      "integer_stage.unit",
      "integer_stage.portable",
      "integer_stage.checked",
      "integer_stage.checked_portable",
+     "library.lto_fast_math_caller",
      "library.fp_environment.default",
      "library.fp_environment.round_up",
      "library.fp_environment.round_down",
@@ -6099,6 +6938,11 @@
     "wrong_results": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
+     "differential.library",
+     "differential.library_hooked",
+     "differential.library_portable",
+     "library.lto_fast_math_caller",
      "library.metamorphic.orient2d",
      "library.metamorphic.orient3d",
      "library.metamorphic.incircle",
@@ -6176,6 +7020,7 @@
      "library.api",
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -6209,6 +7054,7 @@
     "wrong_results": [
      "library.orient2d_first_test",
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -6236,6 +7082,7 @@
     "outcome": "killed",
     "failed": [
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -6264,6 +7111,7 @@
     ],
     "wrong_results": [
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -6291,6 +7139,7 @@
     "outcome": "killed",
     "failed": [
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -6317,6 +7166,7 @@
     ],
     "wrong_results": [
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -6341,6 +7191,7 @@
     "outcome": "killed",
     "failed": [
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -6368,6 +7219,7 @@
     ],
     "wrong_results": [
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -6393,6 +7245,7 @@
     "outcome": "killed",
     "failed": [
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -6420,6 +7273,7 @@
     ],
     "wrong_results": [
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -6445,6 +7299,7 @@
     "outcome": "killed",
     "failed": [
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -6471,6 +7326,7 @@
     ],
     "wrong_results": [
      "library.input_domain",
+     "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
      "differential.library_portable",
@@ -6855,6 +7711,7 @@
     "build": "normal",
     "outcome": "killed",
     "failed": [
+     "library.input_domain",
      "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
@@ -6867,6 +7724,7 @@
      "fuzz.seed_corpus"
     ],
     "wrong_results": [
+     "library.input_domain",
      "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
@@ -7400,6 +8258,7 @@
     "outcome": "killed",
     "failed": [
      "library.stages",
+     "library.input_domain",
      "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
@@ -7445,6 +8304,7 @@
     "outcome": "killed",
     "failed": [
      "library.stages",
+     "library.input_domain",
      "differential.library_expansion_only",
      "differential.library",
      "differential.library_hooked",
