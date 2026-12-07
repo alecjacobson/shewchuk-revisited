@@ -207,7 +207,8 @@ if(KIND STREQUAL "gnu" AND is_clang)
     # The three with ${unsafe_math} are, in a file that a flag includes,
     # answered by the guard of src/predicates.cpp, which is read in front of
     # src/pragma_state.h: clang's error for the float_control pragma of the
-    # guard.
+    # guard. Where clang ignores that pragma for the target, the first is
+    # put back and the other two change no object.
     list(APPEND rows
       "x-contract-on@same@contraction@clang fp contract(on)"
       "x-exceptions-strict@left@@clang fp exceptions(strict)"

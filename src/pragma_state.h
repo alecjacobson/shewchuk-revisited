@@ -43,6 +43,23 @@
 //                                                pragmas at file scope say.
 //                                                641 fused multiply-adds in
 //                                                predicates.cpp;
+//   "#pragma float_control(precise, off)"        reassociation, and
+//   (clang)                                      arithmetic that may ignore
+//                                                the sign of a zero, a NaN
+//                                                and an infinity: wrong
+//                                                signs, and no
+//                                                SHEWCHUK_SIGN_NOT_FINITE;
+//   "#pragma clang fp reassociate(on)"           reassociation alone: other
+//                                                values. In a file that a
+//                                                flag includes, the guard
+//                                                of predicates.cpp, which
+//                                                is read first, refuses
+//                                                these two (clang's error
+//                                                for the float_control
+//                                                pragma there). A header
+//                                                that the source asks for
+//                                                is read behind the guard
+//                                                (below);
 //   "#pragma GCC optimize("fast-math")" and      GCC 13 to 15 compile them
 //   its relatives                                and show them by no macro:
 //                                                wrong signs. GCC 16 changes
@@ -80,6 +97,20 @@
 // the same (Apple clang 21 for x86-64-v3). Hence the reads behind every such
 // file.
 //
+// And what a read puts back has to be all that such a header can leave, the
+// state that the guard of predicates.cpp answers among it: the guard is read
+// once, in front of every header. Measured with this file read behind every
+// such file, and with a clang branch that had the lines for optimization,
+// for contraction and for the rounding direction and no other: a float.h of
+// "#pragma float_control(precise, off)" and "#include_next <float.h>" gave
+// the library, without a message, an object whose shewchuk_orient2d returns
+// 0 and -0x1p-46 for two inputs with the exact sign +1, a wrong sign on
+// 1,473 of 20,000 near-degenerate calls, and -1 in the place of
+// SHEWCHUK_SIGN_NOT_FINITE (Apple clang 21 and LLVM clang 22 for arm64); one
+// of "#pragma clang fp reassociate(on)" another object too. Hence the two
+// lines of the clang branch for the value-safe model. (GCC's line puts
+// every option back, and MSVC's branch had its line for the model.)
+//
 // PUT BACK, by the lines marked so below. Each undoes what such a file may
 // have set and changes nothing where there was no such file: the objects of
 // a build without one are, byte for byte, what they are without these lines.
@@ -104,7 +135,13 @@
 // And with GCC 13 to 15 one kind of pragma that is put back incompletely:
 // behind "#pragma GCC optimize("O0")", and with two of them behind "O1", the
 // object is another one in spite of the line below, without a fused
-// multiply-add ("O3" and "Ofast" are put back whole).
+// multiply-add ("O3" and "Ofast" are put back whole). And with a clang for a
+// target for which it has no strict floating-point semantics (WebAssembly,
+// 32-bit Arm), "#pragma clang fp reciprocal(on)": clang ignores the line
+// that puts the value-safe model back there, and a clang older than 18 does
+// not know the pragma that would take this one back alone. The library has
+// no division: its object is the same under that pragma (Apple clang 21 for
+// arm64, without the line for the model).
 //
 // NOT DEFENDED: what a file in front does with macros and declarations. It
 // can define a macro that the guard of predicates.cpp tests, or one over a
@@ -142,6 +179,7 @@
 #pragma float_control(precise, on)  // put back: no reassociation, no arithmetic that may ignore the sign of a zero, a NaN or an infinity, no reciprocal in the place of a division, whatever "#pragma float_control(precise, off)", "#pragma clang fp reassociate(on)" or "#pragma clang fp reciprocal(on)" said. It allows contraction within an expression, which the line for contraction below takes back: that line has to stand behind this one. For a target for which clang has no strict floating-point semantics (WebAssembly, 32-bit Arm) it ignores this line, as it ignores "#pragma float_control(precise, off)" there, with a warning that is switched off above
 #pragma clang diagnostic pop
 #pragma clang optimize on  // put back: ends a region of "#pragma clang optimize off"
+#pragma clang fp reassociate(off)  // put back: no reassociation, whatever "#pragma clang fp reassociate(on)" said, also for a target for which clang ignores the float_control line above. (There it has nothing to put back for "#pragma float_control(precise, off)", which it ignores as well)
 #pragma clang fp contract(off)  // put back: no contraction, whatever a pragma said ("clang fp contract(fast)" or "(on)", "STDC FP_CONTRACT ON", "float_control(precise, on)", the one above among them)
 typedef char shewchuk_refuses_fenv_round_or_eval_method[(1.0 + 0x1p-53 == 1.0 && 1.0 + 0x1.8p-53 > 1.0) ? 1 : -1];  // refused: the compiler does not compute these two sums as binary64 arithmetic that rounds to nearest does. A rounding direction other than to nearest is in force ("#pragma STDC FENV_ROUND FE_UPWARD", FE_DOWNWARD or FE_TOWARDZERO in a file included in front of this one), or an evaluation in extended precision ("#pragma clang fp eval_method(extended)"). Clang computes the constants of the library that way, and its error bounds are then not the proven ones. Take the pragma away
 #elif defined(__GNUC__)
