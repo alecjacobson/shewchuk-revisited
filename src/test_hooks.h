@@ -10,6 +10,11 @@
  *     filter it evaluates;
  *   - has a switch that makes stages of orient2d pass a call on instead of
  *     deciding it, and exports stage D of orient2d on its own;
+ *   - has such a switch for the first filter, the integer stage and stages
+ *     B, Bx and C of orient3d, incircle and insphere;
+ *   - records how many components the expansions of the stages of 1996 had,
+ *     against the capacities of their arrays, and keeps the expansion that
+ *     stage B of orient3d, incircle or insphere estimated;
  *   - exports the internal expansion routines for component-level tests,
  *     and the conversion of a predicate's value to the int of the
  *     sign-returning interface.
@@ -69,14 +74,13 @@ extern int shewchuk_hooked_last_path;
  * 1 to 5 for the fast tiers, 33 for the wide tier. */
 extern int shewchuk_hooked_last_integer_tier;
 
-/* The floating-point filters: stage A of every predicate (for orient2d its
- * first test, which is A0 and A in one), and stages B and C of orient2d.
+/* The floating-point filters: stages A, B and C of every predicate (for
+ * orient2d stage A is its first test, which is A0 and A in one).
  * Each time one of them is evaluated, whether or not it then certifies, it
  * stores its estimate of the determinant and the error bound it compares the
  * estimate with at the index of its stage (SHEWCHUK_STAGE_A, _B, _C), and
  * sets the bit `1 << stage` of shewchuk_hooked_filters_evaluated. Nothing
- * clears the bits: a test zeroes them before a call. The filters of the
- * other stages of orient3d, incircle and insphere are not recorded.
+ * clears the bits: a test zeroes them before a call.
  *
  * The values are what the filter computed, not what it may be trusted with:
  * outside the conditions under which the library uses a filter (its guard,
@@ -90,8 +94,7 @@ extern int shewchuk_hooked_last_integer_tier;
  * index SHEWCHUK_FILTER_A_RECHECK, with its own bit, so that every
  * comparison of a filter has a record. That index is a slot of the record,
  * not a stage: it is above every stage number, so that it cannot be taken
- * for one. (The arrays have unused slots at the stages without a recorded
- * filter.) */
+ * for one. (The arrays have unused slots at the stages without a filter.) */
 enum {
   SHEWCHUK_FILTER_A_RECHECK = SHEWCHUK_STAGE_I + 1,
   SHEWCHUK_NUM_FILTER_STAGES = SHEWCHUK_STAGE_I + 2
@@ -135,6 +138,79 @@ extern const int shewchuk_hooked_first_filter_form;
  * clears the bits: a test zeroes them before a call. */
 extern int shewchuk_hooked_orient2d_pass_on;
 extern int shewchuk_hooked_stages_certified;
+
+/* The force-stage switch of orient3d, incircle and insphere, as the one of
+ * orient2d above: a stage whose bit `1 << stage` is set in
+ * shewchuk_hooked_pass_on runs as usual but does not decide, and sets its
+ * bit in shewchuk_hooked_stages_certified where it would have decided.
+ * Stages:
+ *   SHEWCHUK_STAGE_A   the first filter. Its bit in
+ *                      shewchuk_hooked_stages_certified says that the
+ *                      comparison of the filter certified; the guard of the
+ *                      filter is not part of it. Passed on, the call goes to
+ *                      the integer stage, as a call that the filter does not
+ *                      certify.
+ *   SHEWCHUK_STAGE_I   the integer stage where it is asked first, behind the
+ *                      first filter. It is asked, and if it returns a sign
+ *                      the call goes on to stage B all the same.
+ *   SHEWCHUK_STAGE_B, _BX, _C
+ *                      the adaptive stages of 1996. What all three pass on is
+ *                      decided by the integer stage, asked with the request
+ *                      it cannot refuse, as in the shipped flow.
+ * Zero, the default, is the shipped behaviour. With A and I set, stage B
+ * sees every finite call; with B set as well, stage Bx does; and so on.
+ *
+ * UNLIKE THE SWITCH OF ORIENT2D, THIS ONE CHANGES WHERE A CALL MAY GO: with
+ * SHEWCHUK_STAGE_I set, stages B, Bx and C run on input outside the
+ * floating-point domain, which the library never lets them see. The proofs
+ * do not entitle them to decide such a call, and they return wrong signs
+ * there (the negative control of tests/test_forced_stages.cpp). Inside the
+ * floating-point domain they are entitled at every width, also on the calls
+ * that the shipped flow decides in front of them, and the returned value has
+ * the exact sign.
+ *
+ * A coordinate that is not finite gives a NaN whatever the switch says. */
+extern int shewchuk_hooked_pass_on;
+
+/* The expansions of the stages of 1996 (stages B of orient3d, incircle and
+ * insphere, stage D of orient2d). fast_expansion_sum_zeroelim() and
+ * scale_expansion_zeroelim() write each of them into a local array of a
+ * fixed capacity, and an array that is too small is written past its end
+ * (docs/proofs/input-domain.md, section 5, "The capacities of the arrays").
+ * Each time a predicate has had one of the two fill an array, the test-only
+ * build looks for the capacity of that array in
+ * shewchuk_hooked_expansion_capacity[0 .. shewchuk_hooked_expansion_slots),
+ * appends it if it is not there, and keeps at the same index of
+ * shewchuk_hooked_expansion_length the largest number of components that an
+ * array of that capacity was filled with. Nothing sets the number of slots
+ * back: a test zeroes it before a call. Within one predicate no two arrays
+ * that are filled from different operands have the same capacity:
+ *   orient3d   8 (adet, bdet, cdet), 16 (abdet), 24 (fin1)
+ *   incircle   8 (axbc ...), 16 (axxbc ...), 32 (adet, bdet, cdet),
+ *              64 (abdet), 96 (fin1)
+ *   insphere   8 (temp8a, temp8b, temp8c), 16 (temp16), 24 (temp24),
+ *              48 (temp48), 96 (xdet, ydet, zdet), 192 (xydet),
+ *              288 (adet ... ddet), 576 (abdet, cddet), 1152 (fin1)
+ *   orient2d   8 (C1), 12 (C2), 16 (D), stage D
+ * The record is made after the array was written: a length above the
+ * capacity says that the stack was written past the array. (The exported
+ * routines below are called with pointers and record nothing.) */
+enum { SHEWCHUK_MAX_EXPANSION_SLOTS = 12 };
+extern int shewchuk_hooked_expansion_slots;
+extern int shewchuk_hooked_expansion_capacity[SHEWCHUK_MAX_EXPANSION_SLOTS];
+extern int shewchuk_hooked_expansion_length[SHEWCHUK_MAX_EXPANSION_SLOTS];
+
+/* The expansion that stage B of orient3d, incircle or insphere summed last:
+ * the components of fin1, in the order of the array, and their number. Its
+ * estimate is what the filter of stage B recorded. The claim of the 1996
+ * paper is that the components add up to the determinant of the rounded
+ * coordinate differences, exactly, and that they are in order of increasing
+ * magnitude and strongly nonoverlapping (docs/proofs/stage-b-expansions.md).
+ * Zero components: no call has reached such a stage B since the test set the
+ * number to zero. */
+enum { SHEWCHUK_MAX_STAGE_B_COMPONENTS = 1152 };
+extern int shewchuk_hooked_stage_b_length;
+extern double shewchuk_hooked_stage_b_expansion[SHEWCHUK_MAX_STAGE_B_COMPONENTS];
 
 double shewchuk_hooked_orient2d(const double *pa, const double *pb, const double *pc);
 double shewchuk_hooked_orient3d(const double *pa, const double *pb, const double *pc,

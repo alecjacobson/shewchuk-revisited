@@ -300,10 +300,17 @@ Outcome check_calls(const Case& one) {
   outcome.guard_saved = outcome.guard_stopped && passed_comparison &&
                         sign_of(call.estimate[STAGE_A]) != exact;
   if (!call.saw(STAGE_A)) violation(outcome, "the first filter was not evaluated");
-  if ((call.saw(STAGE_B) || call.saw(STAGE_C)) &&
-      (pred != ORIENT2D || !(outcome.in_domain || in_orient2d_window(call.bound[STAGE_A])))) {
-    violation(outcome, "stage B or C of orient2d was evaluated where the proof does not admit "
-                       "orient2dadapt()");
+  if (call.saw(STAGE_B) || call.saw(STAGE_C)) {
+    // orient2d: under the window of its first test, or inside the
+    // floating-point domain. The other three: inside the domain, on a call
+    // that the integer stage has refused (more than 317 bits wide).
+    const bool admitted =
+        pred == ORIENT2D ? outcome.in_domain || in_orient2d_window(call.bound[STAGE_A])
+                         : outcome.in_domain && outcome.width > INTEGER_STAGE_MAX_WIDTH;
+    if (!admitted) {
+      violation(outcome, "stage B or C was evaluated where the proofs do not admit the adaptive "
+                         "stages of the predicate");
+    }
   }
   static const int RECORDED[NUM_RECORDED_FILTERS] = {STAGE_A, STAGE_B, STAGE_C};
   bool determinant_known = false;
@@ -490,15 +497,12 @@ void print_routes(const Tally& tally, std::FILE* out, bool with_first) {
   }
   std::fprintf(out, "\n  filter evaluations checked against the exact determinant, and the "
                     "largest share of its error bound that one needed\n");
-  static const char* const FILTER_NAME[NUM_RECORDED_FILTERS] = {"A", "B (orient2d)",
-                                                                "C (orient2d)"};
+  static const char* const FILTER_NAME[NUM_RECORDED_FILTERS] = {"A", "B", "C"};
   for (int index = 0; index < NUM_RECORDED_FILTERS; index++) {
     for (const bool share : {false, true}) {
       std::fprintf(out, "  %-20s", share ? "  largest share" : FILTER_NAME[index]);
       for (int p = 0; p < NUM_PREDS; p++) {
-        if (index > 0 && p != ORIENT2D) {
-          std::fprintf(out, " %12s", "-");
-        } else if (share) {
+        if (share) {
           // Rounded down: a share just below 1 is not printed as 1.
           std::fprintf(out, " %12.6f", std::floor(tally.largest_needs[p][index] * 1e6) / 1e6);
         } else {

@@ -55,10 +55,12 @@
 //                 to a few bits short of the widest that the floating-point
 //                 domain of each predicate admits (501 of 506 bits for
 //                 orient3d, 422 of 430 for incircle, 376 of 384 for
-//                 insphere, 654 of 659 for orient2d), and for insphere, whose
-//                 last three widths alone take a seventh limb in the wide
-//                 tier, once more with the bands at the edge of the domain
-//                 itself (380 to 384 bits). The library decides
+//                 insphere, 654 of 659 for orient2d), and once more with the
+//                 bands at the edge of the domain itself, where a case is up
+//                 to 506, 430, 384 and 659 bits wide: the largest exponents
+//                 that the domain admits and the lowest set bits that it
+//                 admits. (For insphere the last three widths alone take a
+//                 seventh limb in the wide tier.) The library decides
 //                 them in its stages B, Bx and C of 1996, and what those
 //                 leave open in the wide tier of its integer stage (orient2d:
 //                 in its stage D). Required on every case: the oracle's sign,
@@ -69,9 +71,12 @@
 //                 the run: each of B, Bx, C and the wide tier decides cases
 //                 at every number of limbs that the domain admits (6, 7 and 8
 //                 for orient3d, 6 and 7 for incircle, 6 and 7 for insphere),
-//                 and the wide tier at each of the widths 382, 383 and 384 of
-//                 insphere. The corpus reaches the wide tier with six limbs
-//                 only.
+//                 and at each of the three widest widths of every domain the
+//                 stage that the widest cases end in decides cases: the wide
+//                 tier (382, 383 and 384 bits for insphere; 504 to 506 for
+//                 orient3d; 428 to 430 for incircle), and stage D of orient2d
+//                 (657 to 659). The corpus reaches the wide tier with six
+//                 limbs only.
 //
 // Scaling by a power of two is exact as long as no coordinate overflows or
 // loses a bit, and cannot change the sign; all other inputs are simply
@@ -615,12 +620,12 @@ struct SliverTotals {
   long decided[NUM_PREDS][NUM_LIBRARY_STAGES][MAX_SLIVER_LIMBS + 1] = {};
   // The edge family: the cases it generated outside the floating-point
   // domain, and its cases at the widest width of the domain and at the two
-  // widths below it (index 0: the widest), all and those that the wide tier
-  // decided.
+  // widths below it (index 0: the widest), all and those that the last stage
+  // decided: the wide tier, and for orient2d its stage D.
   long edge_outside_domain = 0;
   long wider_than_the_domain = 0;  // cases inside the domain above WIDEST_WIDTH: there are none
   long edge_cases[NUM_PREDS][EDGE_WIDTHS] = {};
-  long edge_wide_tier[NUM_PREDS][EDGE_WIDTHS] = {};
+  long edge_last_stage[NUM_PREDS][EDGE_WIDTHS] = {};
 };
 
 // The low exponent band of the corpus's "wide_span" families starts 122
@@ -636,20 +641,28 @@ const int WIDEST_LOW_MIN[NUM_PREDS] = {396, 243, 167, 121};
 // The edge family. The families above stop short of the edge of the domain:
 // their widest cases are 654, 501, 422 and 376 bits wide where the domains
 // admit 659, 506, 430 and 384, because the bands leave room for what the
-// configurations and the perturbations do to an exponent. For orient2d,
-// orient3d and incircle that changes nothing in what runs: 501 bits take the
-// eight limbs per coordinate difference that 506 take, and 422 the seven of
-// 430. For insphere it does. Its widths up to 381 bits take six limbs, and
-// the last three widths of its domain, 382, 383 and 384, take seven; no case
-// above has them. So insphere has the same five families once more with the
-// bands at the edge itself: exponents 199 to 201, the largest that the
-// domain admits, and -130 to -128, where a full significand has its lowest
-// bit at 2^-182 to 2^-180. A case with a value of each band is 380 to 384
-// bits wide, less the trailing zeros of its lowest value. There is no room
+// configurations and the perturbations do to an exponent. For insphere that
+// changes what runs: its widths up to 381 bits take six limbs per
+// coordinate difference in the wide tier, and the last three widths of its
+// domain, 382, 383 and 384, take seven; no case above has them. For
+// orient2d, orient3d and incircle it does not (501 bits take the eight
+// limbs that 506 take, and 422 the seven of 430), but the widest cases that
+// the domain admits are the ones nearest to underflow and to overflow, and
+// the proof of the domain is about them. So every predicate has the same
+// five families once more with the bands at the edge itself: exponents 199
+// to 201, the largest that the domain admits, and the three exponents at
+// which a full significand has its lowest bit at the lowest admitted
+// position or one of the two above it: -405 to -403 for orient2d (2^-457 to
+// 2^-455), -252 to -250 for orient3d (2^-304 to 2^-302), -176 to -174 for
+// incircle (2^-228 to 2^-226), -130 to -128 for insphere (2^-182 to
+// 2^-180). A case with a value of each band is up to the widest width of
+// the domain, less the trailing zeros of its lowest value. There is no room
 // here: a perturbation that carries a value into the next binade leaves the
-// domain, and such a case is counted and not used. 0: the predicate has no
-// edge family.
-const int EDGE_LOW_MAX[NUM_PREDS] = {0, 0, 0, 130};
+// domain, and such a case is counted and not used.
+constexpr int EDGE_LOW_MAX[NUM_PREDS] = {405, 252, 176, 130};
+static_assert(EDGE_LOW_MAX[ORIENT2D] == 457 - 52 && EDGE_LOW_MAX[ORIENT3D] == 304 - 52 &&
+                  EDGE_LOW_MAX[INCIRCLE] == 228 - 52 && EDGE_LOW_MAX[INSPHERE] == 182 - 52,
+              "the lowest exponent of a full significand inside each floating-point domain");
 const int EDGE_HIGH_MAX = 201;
 // The edge family has this many times the cases per generator of each of
 // the other steps: about three in five of its cases have one of the three
@@ -669,10 +682,8 @@ void sliver(const Subjects& subjects, SliverTotals& totals, long per_generator) 
     for (int low_min = WIDEST_LOW_MIN[p]; low_min >= 75; low_min -= 10) {
       steps.push_back({"sliver_" + std::to_string(low_min), low_min, low_min + 5, 190, 197, false});
     }
-    if (EDGE_LOW_MAX[p] != 0) {
-      steps.push_back({"sliver_edge", EDGE_LOW_MAX[p] - 2, EDGE_LOW_MAX[p], EDGE_HIGH_MAX - 2,
-                       EDGE_HIGH_MAX, true});
-    }
+    steps.push_back({"sliver_edge", EDGE_LOW_MAX[p] - 2, EDGE_LOW_MAX[p], EDGE_HIGH_MAX - 2,
+                     EDGE_HIGH_MAX, true});
     for (const SliverBands& step : steps) {
       const std::vector<Generator> generators = span_generators(
           pred, step.name, step.low_min, step.low_max, step.high_min, step.high_max);
@@ -764,7 +775,9 @@ void sliver(const Subjects& subjects, SliverTotals& totals, long per_generator) 
           const int below_widest = WIDEST_WIDTH[p] - width;
           if (step.edge && below_widest >= 0 && below_widest < EDGE_WIDTHS) {
             totals.edge_cases[p][below_widest]++;
-            if (stage == STAGE_I) totals.edge_wide_tier[p][below_widest]++;
+            if (stage == (p == ORIENT2D ? STAGE_D : STAGE_I)) {
+              totals.edge_last_stage[p][below_widest]++;
+            }
           }
         }
       }
@@ -813,15 +826,16 @@ void check_sliver(const SliverTotals& totals) {
       }
     }
     // The edge family: cases at the widest width of the domain and at the
-    // two below it, and the wide tier deciding at each of the three.
-    if (EDGE_LOW_MAX[p] != 0) {
+    // two below it, and the last stage (the wide tier; stage D of orient2d)
+    // deciding at each of the three.
+    {
       std::printf("  at the edge:");
       for (int below = EDGE_WIDTHS - 1; below >= 0; below--) {
-        std::printf("  %d bits: %ld cases, %ld in the wide tier%s", WIDEST_WIDTH[p] - below,
-                    totals.edge_cases[p][below], totals.edge_wide_tier[p][below],
-                    below == 0 ? "\n" : ";");
+        std::printf("  %d bits: %ld cases, %ld in %s%s", WIDEST_WIDTH[p] - below,
+                    totals.edge_cases[p][below], totals.edge_last_stage[p][below],
+                    p == ORIENT2D ? "stage D" : "the wide tier", below == 0 ? "\n" : ";");
         CHECK(totals.edge_cases[p][below] >= 200);
-        CHECK(totals.edge_wide_tier[p][below] >= 50);
+        CHECK(totals.edge_last_stage[p][below] >= 50);
       }
     }
   }

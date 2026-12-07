@@ -158,8 +158,15 @@ const Filter FILTERS[] = {
     {"orient2d.A", ORIENT2D, STAGE_A}, {"orient2d.B", ORIENT2D, STAGE_B},
     {"orient2d.C", ORIENT2D, STAGE_C}, {"orient3d.A", ORIENT3D, STAGE_A},
     {"incircle.A", INCIRCLE, STAGE_A}, {"insphere.A", INSPHERE, STAGE_A},
+    // Stages B and C of the three predicates behind the integer stage: only
+    // with --refine, from the rows of the table. A call reaches them only if
+    // its coordinates are more than 317 bits wide and the first filter does
+    // not certify, which no skeleton is.
+    {"orient3d.B", ORIENT3D, STAGE_B}, {"orient3d.C", ORIENT3D, STAGE_C},
+    {"incircle.B", INCIRCLE, STAGE_B}, {"incircle.C", INCIRCLE, STAGE_C},
+    {"insphere.B", INSPHERE, STAGE_B}, {"insphere.C", INSPHERE, STAGE_C},
 };
-const int NUM_FILTERS = 6;
+const int NUM_FILTERS = 12;
 
 enum Objective { NEEDS = 0, UNDECIDED = 1, WRONG_SIGN = 2 };
 const int NUM_OBJECTIVES = 3;
@@ -253,13 +260,22 @@ const Skeleton SKELETONS[] = {
 // ---------------------------------------------------------------------------
 // The search stays inside the exponent range of the corpus, with room.
 const int MAX_EXPONENT = 100, MIN_EXPONENT = -125;
+// For stages B and C of orient3d, incircle and insphere: the range of the
+// 1996 paper, which is what test_filter_soundness.cpp requires of a row. A
+// call reaches those stages only with coordinates more than 317 bits wide,
+// and the range above holds 279.
+const int WIDE_MAX_EXPONENT = 201, WIDE_MIN_EXPONENT = -142;
+bool wide_range = false;  // set per filter, in main()
 
 bool allowed(Pred pred, const double* c) {
   for (int i = 0; i < NUM_COORDS[pred]; i++) {
     if (!std::isfinite(c[i])) return false;
     if (c[i] == 0.0) continue;
     const int e = std::ilogb(c[i]);
-    if (e > MAX_EXPONENT || e < MIN_EXPONENT) return false;
+    if (e > (wide_range ? WIDE_MAX_EXPONENT : MAX_EXPONENT) ||
+        e < (wide_range ? WIDE_MIN_EXPONENT : MIN_EXPONENT)) {
+      return false;
+    }
   }
   return in_floating_point_domain(pred, c);
 }
@@ -351,7 +367,7 @@ Score evaluate(const Filter& filter, Objective objective, const double* c) {
   if (!usable(filter.stage)) return score;
   score.estimate = call.estimate[filter.stage];
   score.bound = call.bound[filter.stage];
-  score.certifies = recorded_values_certify(filter.pred, score.estimate, score.bound);
+  score.certifies = recorded_values_certify(filter.pred, filter.stage, score.estimate, score.bound);
   score.estimate_share = std::fabs(score.estimate) / score.bound;
   if (objective != NEEDS && score.certifies) {
     score.tier = 2;
@@ -868,6 +884,7 @@ int main(int argc, char** argv) {
   for (int f = 0; f < NUM_FILTERS; f++) {
     const Filter& filter = FILTERS[f];
     if (only_filter && std::strcmp(filter.name, only_filter) != 0) continue;
+    wide_range = filter.pred != ORIENT2D && filter.stage != STAGE_A;
     for (int o = 0; o < NUM_OBJECTIVES; o++) {
       if (only_objective >= 0 && o != only_objective) continue;
       const Objective objective = static_cast<Objective>(o);
