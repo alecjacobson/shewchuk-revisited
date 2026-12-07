@@ -170,7 +170,16 @@ set(unsafe_math "is illegal when precise is disabled")
 # climits is a header that two headers of the library name again, behind
 # the sources' own includes, and such a file, which has no include guard,
 # is read each time; xmmintrin.h is what src/fp_environment.cpp includes
-# for x86, behind a header of the library.
+# for x86, behind a header of the library. The row with a climits has a
+# pragma that changes every function behind it ("clang optimize off";
+# GCC's "align-functions=64"; MSVC's "optimize("", off)"), because what
+# the read of src/pragma_state.h in integer_stage.h protects is the code
+# of that header: the code of the predicates behind it is protected a
+# second time since src/predicates.cpp reads src/pragma_state.h behind
+# the public header, and a row with a contraction pragma there passes
+# without the read in integer_stage.h (it had "clang fp contract(fast)"
+# and MSVC's "fp_contract(on)" until then, and with a clang no row needed
+# that read any more).
 #
 # With a clang two rows have, in a float.h, a pragma that only the guard at
 # the top of src/predicates.cpp answered, and that a clang shows by no
@@ -205,8 +214,10 @@ set(unsafe_math "is illegal when precise is disabled")
 #
 # With GCC a "directory-..." row that asks for contraction does not ask for
 # the instruction in its file, as the other rows of GCC do with "GCC
-# target("fma")": it is run where the flags of the build have a fused
-# multiply-add (field "fma"), and not elsewhere. Behind a header with that
+# target("fma")": it is run where the build is known to have a fused
+# multiply-add with its flags (field "fma"; -DHAS_FMA, which the project
+# sets for arm64, s390x and 32-bit Arm with VFPv4 and for no x86 target,
+# also not for x86-64-v3, which has one), and not elsewhere. Behind a header with that
 # pragma the C library's own memcpy is a function for that target (glibc
 # defines it inline where _FORTIFY_SOURCE is on, in <string.h>, which the
 # headers of the library read behind every other). GCC does not inline it
@@ -242,7 +253,7 @@ if(KIND STREQUAL "gnu" AND is_clang)
     "directory-float-h-contract-fast@same@contraction@clang fp contract(fast)@float.h"
     "directory-float-h-float-control-precise-off@same-or-ignored@@float_control(precise, off)@float.h"
     "directory-float-h-reassociate-on@same@@clang fp reassociate(on)@float.h"
-    "directory-climits-contract-fast@same@contraction@clang fp contract(fast)@climits"
+    "directory-climits-optimize-off@same@@clang optimize off@climits"
     "directory-stdint-h-fenv-round-upward@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_UPWARD@stdint.h"
     "directory-stdint-h-optimize-off@same@@clang optimize off@stdint.h"
     "directory-xmmintrin-h-optimize-off@same@x86@clang optimize off@xmmintrin.h"
@@ -333,7 +344,7 @@ elseif(KIND STREQUAL "clang-cl")
     "directory-float-h-contract-fast@same@contraction@clang fp contract(fast)@float.h"
     "directory-float-h-float-control-precise-off@same-or-ignored@@float_control(precise, off)@float.h"
     "directory-float-h-reassociate-on@same@@clang fp reassociate(on)@float.h"
-    "directory-climits-contract-fast@same@contraction@clang fp contract(fast)@climits"
+    "directory-climits-optimize-off@same@@clang optimize off@climits"
     "directory-stdint-h-fenv-round-upward@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_UPWARD@stdint.h"
     "directory-stdint-h-optimize-off@same@@clang optimize off@stdint.h"
     "directory-xmmintrin-h-optimize-off@same@x86@clang optimize off@xmmintrin.h"
@@ -351,7 +362,7 @@ elseif(KIND STREQUAL "msvc")
     "fenv-access-on@left@@fenv_access(on)"
     "float-control-except-on@left@@float_control(except, on)"
     "directory-float-h-fp-contract-on@same@contraction@fp_contract(on)@float.h"
-    "directory-climits-fp-contract-on@same@contraction@fp_contract(on)@climits"
+    "directory-climits-optimize-off@same@@optimize(\"\", off)@climits"
     "directory-stdint-h-optimize-off@same@@optimize(\"\", off)@stdint.h"
     "directory-xmmintrin-h-optimize-off@same@x86@optimize(\"\", off)@xmmintrin.h"
     "directory-public-header-optimize-off@same@@optimize(\"\", off)@shewchuk/predicates.h@behind")
@@ -571,8 +582,9 @@ foreach(row IN LISTS rows)
     math(EXPR rows_not_run "${rows_not_run} + 1")
     continue()
   elseif(needs STREQUAL "fma" AND NOT HAS_FMA)
-    message(STATUS "${name}: not run: the flags of the build ('${FLAGS}') have no fused "
-      "multiply-add, and this row does not ask for one in its file: ${shown}")
+    message(STATUS "${name}: not run: the build is not known to have a fused multiply-add "
+      "with its flags ('${FLAGS}'; known for arm64, s390x and 32-bit Arm with VFPv4, and not "
+      "asked for x86), and this row does not ask for one in its file: ${shown}")
     math(EXPR rows_not_run "${rows_not_run} + 1")
     continue()
   elseif(needs STREQUAL "x86" AND NOT is_x86)

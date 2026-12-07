@@ -607,7 +607,8 @@ two forms of a row of the test, in the legs `linux gcc -O2` and `linux gcc
 i386 sse2`). A build that does not build, at a message of GCC's own that
 names neither the header nor the pragma. The rows of GCC that ask for
 contraction in such a header therefore ask for no instruction in their
-file, and are run where the flags of the build have one.
+file, and are run where the build is known to have one with its flags
+(arm64, s390x, 32-bit Arm with VFPv4; not for x86).
 
 **The library's own public header, found on the include path.** One file
 of the library is found as a header of the standard library is. The
@@ -831,7 +832,7 @@ was run with such objects.
 - `#pragma function(fabs, memcpy)`, where a clang has Microsoft's
   extensions (`-fms-extensions`; clang-cl always has them): the compiler
   no longer treats the two as built in, and the object of the predicates
-  has 28 calls of `fabs` and 75 of `memcpy` where the project's has none,
+  has 28 calls of `fabs` and 78 of `memcpy` where the project's has none,
   without a message (Apple clang 21 and LLVM clang 22 for arm64 with
   `-fms-extensions`, at `-O1`; without that option the pragma is an
   unknown one, ignored with a warning). `#pragma intrinsic(fabs, memcpy)` behind it does not take that
@@ -1028,25 +1029,25 @@ changes only if that file was read in the header's place.
 | `fp_contract(on)`, `optimize("", off)`, `float_control(precise, off)` | MSVC | the reference objects, and the control's is not; for the third, where the model is `/fp:strict`, MSVC's own refusal of the pragma |
 | `STDC FENV_ACCESS ON`; `fenv_access(on)` with clang-cl and MSVC, `float_control(except, on)` with MSVC | all but GCC | nothing: printed |
 | `directory-`: `clang fp contract(fast)` in a `float.h` | clang, clang-cl | the reference objects, and the control's is not: the consumer of the review |
-| `directory-`: `clang fp contract(fast)` in a `climits` | clang, clang-cl | the same. Two headers of the library name `<climits>` behind the sources' own includes, and the file, which has no include guard, is read each time: the row needs the read of `src/pragma_state.h` behind the last of them, in `integer_stage.h` |
+| `directory-`: `clang optimize off` in a `climits` | clang, clang-cl | the same. Two headers of the library name `<climits>` behind the sources' own includes, and the file, which has no include guard, is read each time: the row needs the read of `src/pragma_state.h` behind the last of them, in `integer_stage.h`, which is there for the code of that header. Until the third review the row had `clang fp contract(fast)` and needed that read for the code of the predicates behind the header. Since `src/predicates.cpp` reads `src/pragma_state.h` behind the public header that code is protected a second time, and the row with contraction passed without the read in `integer_stage.h` (planted, Apple clang 21): hence a pragma that changes every function. With it the row fails without that read (Apple clang 21 for arm64 and x86-64-v3, LLVM clang 22), and also without the one in `filter_guard.h`, which no row needed before |
 | `directory-`: `float_control(precise, off)` in a `float.h` | clang, clang-cl | the reference objects, and the control's is not: the consumer of the second review, and the row that needs `#pragma float_control(precise, on)`. Or, where clang ignores every `float_control` pragma for the target (WebAssembly), the control's object and the library's are the reference objects. A file that was not read gives that too, so the header is the one of the next row, whose control must change |
 | `directory-`: `clang fp reassociate(on)` in a `float.h` | clang, clang-cl | the reference objects, and the control's is not. Where clang ignores `float_control` for the target, the row needs `#pragma clang fp reassociate(off)`; elsewhere either of the two lines is enough for it |
 | `lines-left-out`: no pragma; the file defines `SHEWCHUK_PRAGMA_STATE_AS_FOUND`, which leaves the lines of `src/pragma_state.h` out | clang, clang-cl | the reference objects, and the control's is not (it has a function behind that macro). The lines change nothing where no file left anything to put back. This is the row that needs `#pragma clang fp contract(off)`, and needs it behind `float_control(precise, on)`: that pragma allows contraction within an expression in every compilation, so without the line for contraction the reference objects contract like the objects of every row, and the rows that ask for contraction, which compare with the reference, pass |
 | `directory-`: `STDC FENV_ROUND FE_UPWARD` in a `stdint.h` | clang, clang-cl | refused at the line that names the cause, or ignored for the target: the refusal holds behind a header as it holds behind a file that a flag includes. In the header of the next row, whose control shows that such a file is read: a row that may be "ignored" shows nothing if its file is not read at all, and a `math.h` is not read where the standard library is libstdc++, whose `<cmath>` asks for it with `#include_next` |
 | `directory-`: `clang optimize off` in a `stdint.h`, and for x86 in an `xmmintrin.h` | clang, clang-cl | the reference objects, and the control's is not. Both sources read `<cstdint>`, so the first asks `src/fp_environment.cpp` too, whose object the pragmas about arithmetic do not change; the second is the header that this source includes for x86 behind a header of the library, and needs the read behind it |
-| `directory-`: `GCC optimize("fp-contract=fast")` in a `float.h` and in a `climits`, where the flags of the build have a fused multiply-add (arm64, s390x, 32-bit Arm with VFPv4, x86-64-v3; not baseline x86-64 and 32-bit x86); `GCC optimize("align-functions=64")` in a `stdint.h`, in a `climits` and, for x86, in an `xmmintrin.h` | GCC | the reference objects, and the control's is not. The row with `align-functions=64` in a `climits` is run on every leg: it needs the read of `src/pragma_state.h` in `integer_stage.h`, which for baseline x86-64 and 32-bit x86 no row needed while the contraction row was the only one with that header |
-| `directory-`: `fp_contract(on)` in a `float.h` and in a `climits`; `optimize("", off)` in a `stdint.h` and in an `xmmintrin.h` | MSVC | the reference objects, and the control's is not |
+| `directory-`: `GCC optimize("fp-contract=fast")` in a `float.h` and in a `climits`, where the build is known to have a fused multiply-add with its flags (arm64, s390x, 32-bit Arm with VFPv4; for x86 the test does not ask, so these rows are not run there, also not for x86-64-v3, which has one); `GCC optimize("align-functions=64")` in a `stdint.h`, in a `climits` and, for x86, in an `xmmintrin.h` | GCC | the reference objects, and the control's is not. The row with `align-functions=64` in a `climits` is run on every leg: it needs the read of `src/pragma_state.h` in `integer_stage.h`, which for baseline x86-64 and 32-bit x86 no row needed while the contraction row was the only one with that header |
+| `directory-`: `fp_contract(on)` in a `float.h`; `optimize("", off)` in a `stdint.h`, in a `climits` and in an `xmmintrin.h` | MSVC | the reference objects, and the control's is not. The row with a `climits` had `fp_contract(on)` until the third review, and has the pragma that changes every function for the reason of the row of a clang (not planted with MSVC) |
 | `directory-public-header-`: a `shewchuk/predicates.h` that reads the library's header and then has `clang optimize off` (clang, clang-cl), `GCC optimize("align-functions=64")` (GCC) or `optimize("", off)` (MSVC) | all | the reference objects, and the control's is not: the file of the third review. A pragma that changes every function behind it, so that the row asks both sources on every target: it needs the read of `src/pragma_state.h` behind the public header in `src/predicates.cpp` (the object of the predicates) and the second one in `fp_environment_bits.h` (the object of the other source, where the target has a control register that it reads). The pragmas that gave wrong signs in that place (`GCC optimize("fp-contract=fast")` and `("fast-math")`, `float_control(precise, off)`, `clang fp contract(fast)`) and a rounding direction are rows of the long list, which the workflow `Consumer flags` runs |
 
-It runs in every leg (62 to 107 seconds with a clang on Linux, 108 and 75
-in the two sanitizer legs and 28 with Apple clang, 37 to 81 with GCC, 81
-to 104 with MSVC, 60 with clang-cl; run 47881472731, with the rows of
-the three reviews: four or five files more for a header of a consumer's
-directory, since the second review three more with a clang and one more
-with GCC, and since the third one more with every compiler, each a file
-to compile the three sources under. For WebAssembly it was 33 and 65
-seconds in two runs before the third review's row; in that run the leg
-did not get to its tests, its compiler's installation hung).
+It runs in every leg (51 to 99 seconds with a clang on Linux, 56 and 66
+in the two sanitizer legs and 46 with Apple clang, 43 to 89 with GCC, 85
+to 117 with MSVC, 83 with clang-cl, 50 for WebAssembly; run 47888124062,
+with the rows of the three reviews: four or five files more for a header
+of a consumer's directory, since the second review three more with a
+clang and one more with GCC, and since the third one more with every
+compiler, each a file to compile the three sources under. The runners
+differ by more than a row adds: in the run before it, with the same rows,
+it was 62 to 107 seconds with a clang on Linux and 28 with Apple clang).
 Where the target
 has no fused multiply-add
 (WebAssembly) the rows that need one are not run, and the test says so.
