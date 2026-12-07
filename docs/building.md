@@ -386,10 +386,10 @@ behind the front end. (Read in the LLVM IR of a function of one line,
 `-S -emit-llvm`, with Apple clang 21 and LLVM clang 22: `call double
 @llvm.fmuladd.f64` in the function with the attribute, `fmul` and `fadd`
 in the one without. The 641 are the expressions of that shape in
-`src/predicates.cpp`: the count is the same for arm64 and x86-64 and for
-the three clangs, where the counts of the contraction modes differ.) So
-the remedy is to end the region, and forbidding contraction does not
-help.
+`src/predicates.cpp`: the count is the same with Apple clang 21 for arm64
+and with clang 21.1 for x86-64, where the counts of the contraction modes
+differ.) So the remedy is to end the region, and forbidding contraction
+does not help.
 
 **The remedy is in the sources.** Both include `src/pragma_state.h` in
 front of every other file, in the place of a blank line, so that no line of
@@ -475,8 +475,10 @@ Linux, MSVC 19.52 and clang-cl 22.1 the Release objects are byte for byte
 debug information and in no other (`.debug_line`; `.debug$S`, `.debug$T`
 and MSVC's `.chks64`, which holds a checksum of every other section):
 these compilers record a checksum of every source file there, and a
-comment of `src/predicates.cpp` changed. The sections of code and of data
-and their relocations are the same, one by one.
+comment of `src/predicates.cpp` changed (clang-cl also records its command
+line, which has one more option since the remedy for kind (B)). The
+sections of code and of data and their relocations are the same, one by
+one.
 
 **What it changes besides.** Three things, each wanted:
 

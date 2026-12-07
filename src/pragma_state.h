@@ -25,17 +25,18 @@
 //   "#pragma STDC FP_CONTRACT ON",               fused multiply-adds, other
 //   "#pragma clang fp contract(on)",             values;
 //   "#pragma float_control(precise, on)"
-//   "#pragma clang optimize off"                 the same: clang gives every
-//                                                function of such a region
-//                                                the attribute optnone, and
-//                                                in a function with that
-//                                                attribute its front end
-//                                                contracts within an
-//                                                expression (llvm.fmuladd)
-//                                                whatever the options and
-//                                                the pragmas at file scope
-//                                                say. 641 fused
-//                                                multiply-adds in
+//   "#pragma clang optimize off"                 the same, with a clang
+//                                                newer than 18: clang gives
+//                                                every function of such a
+//                                                region the attribute
+//                                                optnone, and in a function
+//                                                with that attribute its
+//                                                front end contracts within
+//                                                an expression
+//                                                (llvm.fmuladd) whatever
+//                                                the options and the
+//                                                pragmas at file scope say.
+//                                                641 fused multiply-adds in
 //                                                predicates.cpp;
 //   "#pragma GCC optimize("fast-math")" and      GCC 13 to 15 compile them
 //   its relatives                                and show them by no macro:
@@ -47,10 +48,11 @@
 //   FE_TOWARDZERO, FE_UPWARD                     support the pragma, and
 //                                                rounds the constants of the
 //                                                source in that direction;
-//   "#pragma fp_contract(on)" (MSVC)             fused multiply-adds and
-//                                                wrong signs, as under
-//                                                /fp:contract, also where
-//                                                the model is /fp:strict;
+//   "#pragma fp_contract(on)" (MSVC)             fused multiply-adds, also
+//                                                where the model is
+//                                                /fp:strict, and wrong
+//                                                signs, as under
+//                                                /fp:contract;
 //   "#pragma float_control(precise, off)"        wrong signs and no
 //   (MSVC)                                       SHEWCHUK_SIGN_NOT_FINITE,
 //                                                as under /fp:fast. MSVC
@@ -82,10 +84,10 @@
 // FENV_ACCESS ON", "#pragma float_control(except, on)"; MSVC's "#pragma
 // fenv_access(on)"). They give the object of the option of that meaning,
 // which the project does not undo either, and under which no result differs.
-// And with GCC 13 to 15 one pragma that is put back incompletely: behind
-// "#pragma GCC optimize("O0")" the object is another one in spite of the
-// line below (without a fused multiply-add; "O1", "O3" and "Ofast" are put
-// back whole).
+// And with GCC 13 to 15 one kind of pragma that is put back incompletely:
+// behind "#pragma GCC optimize("O0")", and with two of them behind "O1", the
+// object is another one in spite of the line below, without a fused
+// multiply-add ("O3" and "Ofast" are put back whole).
 //
 // NOT DEFENDED: what a file in front can do with macros and declarations. It
 // can define a macro that the guard of predicates.cpp tests, or one over a
@@ -97,10 +99,14 @@
 //
 // SHEWCHUK_PRAGMA_STATE_AS_FOUND (test only) leaves all of this out. With a
 // clang the line that takes contraction back is a pragma of the source, and
-// such a pragma has the last word, also over -ffp-contract=fast behind every
-// other option: a clang no longer contracts this source for any option. The
-// negative controls that build it with contraction on purpose are compiled
-// with this macro (tests/CMakeLists.txt).
+// it has the last word over the command line wherever the front end
+// decides: over contraction within an expression (-ffp-contract=on, clang's
+// default), and over -ffp-contract=fast where the code is generated at link
+// time. (Not where the code generator is told to fuse whatever the source
+// says: -ffp-contract=fast in a build without link-time optimization still
+// contracts.) The negative control that builds this source with contraction
+// and link-time optimization on purpose is compiled with this macro, and so
+// is every build of the flag scan (tests/CMakeLists.txt, tests/build_flags).
 #if defined(SHEWCHUK_PRAGMA_STATE_AS_FOUND)
 #elif defined(__clang__)
 #pragma clang diagnostic push
