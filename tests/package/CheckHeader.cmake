@@ -24,8 +24,9 @@
 # The standards: C++11, 14, 17, 20, 23 and 26, and C99, 11, 17 and 23. A
 # standard that the compiler does not know is not run, and the script says
 # so (MSVC has no C++11 and no C99: its rows start at C++14, and its C rows
-# are its own default, C11 and C17). Required of every row: the compiler
-# succeeds and says nothing.
+# are its own default, C11 and C17; C++23 is asked of MSVC and clang-cl by
+# both names it has had, the one of the preview and the final one).
+# Required of every row: the compiler succeeds and says nothing.
 #
 # The sources include no header of the standard library, so the compiler is
 # started as it is, with no environment of a build.
@@ -77,14 +78,15 @@ if(KIND STREQUAL "gnu")
   set(quiet "")
 elseif(KIND STREQUAL "msvc")
   set(cxx_standards "C++14@/std:c++14@yes" "C++17@/std:c++17@" "C++20@/std:c++20@"
-    "C++23 (preview)@/std:c++23preview@" "the latest C++@/std:c++latest@")
+    "C++23@/std:c++23@" "C++23 (preview)@/std:c++23preview@" "the latest C++@/std:c++latest@")
   set(c_standards "MSVC's own C@@" "C11@/std:c11@" "C17@/std:c17@")
   set(only_syntax /Zs)
   set(include_option /I)
   set(quiet /nologo)
 elseif(KIND STREQUAL "clang-cl")
   set(cxx_standards "C++11@/clang:-std=c++11@yes" "C++14@/std:c++14@yes" "C++17@/std:c++17@"
-    "C++20@/std:c++20@" "C++23 (preview)@/std:c++23preview@" "the latest C++@/std:c++latest@")
+    "C++20@/std:c++20@" "C++23@/std:c++23@" "C++23 (preview)@/std:c++23preview@"
+    "the latest C++@/std:c++latest@")
   set(c_standards "C99@/clang:-std=c99@" "C11@/std:c11@" "C17@/std:c17@")
   set(only_syntax /Zs)
   set(include_option /I)

@@ -46,6 +46,13 @@ string(APPEND facts
   "set(versioned_request_considered [==[${shewchuk_revisited_CONSIDERED_CONFIGS}]==])\n"
   "set(versioned_request_versions [==[${shewchuk_revisited_CONSIDERED_VERSIONS}]==])\n")
 
+# And a request for a component. The package has none: not found, with the
+# reason.
+find_package(shewchuk_revisited CONFIG QUIET COMPONENTS exact)
+string(APPEND facts
+  "set(component_request_found [==[${shewchuk_revisited_FOUND}]==])\n"
+  "set(component_request_reason [==[${shewchuk_revisited_NOT_FOUND_MESSAGE}]==])\n")
+
 file(WRITE "${CMAKE_BINARY_DIR}/facts.cmake" "${facts}")
 file(GENERATE OUTPUT "${CMAKE_BINARY_DIR}/facts-$<CONFIG>.cmake" CONTENT
 "set(consumer_cxx_program [==[$<TARGET_FILE:shewchuk_package_consumer_cxx>]==])

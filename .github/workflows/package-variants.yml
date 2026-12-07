@@ -1,0 +1,125 @@
+name: Package variants
+
+# What two requests of whoever builds the library do to the objects that an
+# installation would ship (issue #29; docs/building.md, "The installed
+# package"): position-independent code, and link-time optimization. A
+# measurement, started by hand: nothing here is a test, and no job fails for
+# what it finds. The library alone is built four times with the compiler of
+# the job, in Release:
+#
+#   plain   as the project builds it;
+#   pic     with -DCMAKE_POSITION_INDEPENDENT_CODE=ON;
+#   flto    with -flto among the flags;
+#   ipo     with -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON.
+#
+# Each job prints, for each of the four, the command line of
+# src/predicates.cpp, the SHA-256 and the sizes of the two objects, and what
+# kind of file each member of the installed archive is (machine code, LLVM
+# bitcode, GCC's link-time representation). For Linux it also says what
+# differs between the plain and the position-independent object: the
+# relocations by type, and how many instructions each of the four
+# shewchuk_<name>_sign() has (with -fPIC, GCC makes each of them a call of
+# shewchuk_<name>() and a conversion).
+#
+# With MSVC only the first two: CMake has no option for position-independent
+# code there, and the job shows that the objects are the same. Both builds
+# in one directory, one after the other, and with /Brepro: an object of MSVC
+# names the place and the time of its compilation.
+on:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  unix:
+    name: variants, ${{ matrix.target.name }}
+    runs-on: ${{ matrix.target.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        target:
+          - {name: gcc x86-64, os: ubuntu-latest, cc: gcc, cxx: g++, flags: "-march=x86-64"}
+          - {name: gcc x86-64-v3, os: ubuntu-latest, cc: gcc, cxx: g++, flags: "-march=x86-64-v3"}
+          - {name: clang x86-64, os: ubuntu-latest, cc: clang, cxx: clang++, flags: "-march=x86-64"}
+          - {name: clang x86-64-v3, os: ubuntu-latest, cc: clang, cxx: clang++, flags: "-march=x86-64-v3"}
+          - {name: gcc arm64, os: ubuntu-24.04-arm, cc: gcc, cxx: g++, flags: ""}
+          - {name: clang arm64, os: ubuntu-24.04-arm, cc: clang, cxx: clang++, flags: ""}
+          - {name: apple-clang arm64, os: macos-latest, cc: clang, cxx: clang++, flags: ""}
+    steps:
+      - uses: actions/checkout@v4
+      # The compilers of the Linux images make position-independent
+      # executables unless told otherwise: the macros say which kind of code
+      # the plain build is.
+      - name: Compiler
+        run: |
+          ${{ matrix.target.cxx }} --version | head -1
+          cmake --version | head -1
+          echo "what the compiler says of position-independent code, with the flags of the job:"
+          : > empty.cpp
+          ${{ matrix.target.cxx }} ${{ matrix.target.flags }} -dM -E empty.cpp | grep -E "__PIC__|__PIE__|__pic__|__pie__" || echo "(no such macro)"
+      - name: The four builds of the library
+        run: |
+          set -e
+          for variant in plain pic flto ipo; do
+            case $variant in
+              plain) flags="${{ matrix.target.flags }}"; extra="" ;;
+              pic) flags="${{ matrix.target.flags }}"; extra="-DCMAKE_POSITION_INDEPENDENT_CODE=ON" ;;
+              flto) flags="${{ matrix.target.flags }} -flto"; extra="" ;;
+              ipo) flags="${{ matrix.target.flags }}"; extra="-DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON" ;;
+            esac
+            cmake -S . -B build-$variant -DCMAKE_BUILD_TYPE=Release -DSHEWCHUK_BUILD_TESTS=OFF \
+              -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+              -DCMAKE_C_COMPILER=${{ matrix.target.cc }} -DCMAKE_CXX_COMPILER=${{ matrix.target.cxx }} \
+              "-DCMAKE_C_FLAGS=$flags" "-DCMAKE_CXX_FLAGS=$flags" $extra > configure-$variant.log 2>&1 || { cat configure-$variant.log; exit 1; }
+            cmake --build build-$variant -j 4 --target shewchuk_predicates > build-$variant.log 2>&1 || { cat build-$variant.log; exit 1; }
+            cmake --install build-$variant --prefix "$PWD/prefix-$variant" > install-$variant.log 2>&1 || { cat install-$variant.log; exit 1; }
+            echo "=== $variant"
+            grep -o '"command": "[^"]*predicates.cpp.o [^"]*"' build-$variant/compile_commands.json | sed "s|$PWD|<tree>|g"
+            (cd build-$variant/src/CMakeFiles/shewchuk_predicates.dir && { sha256sum *.o 2>/dev/null || shasum -a 256 *.o; } && { size *.o 2>/dev/null || true; })
+            mkdir members-$variant
+            (cd members-$variant && ar x ../prefix-$variant/lib/libshewchuk_predicates.a && for member in *.o; do printf '%s: ' "$member"; file -b "$member"; if grep -q -a -E "__GNU_LTO|[.]gnu[.]lto_" "$member"; then echo "   holds GCC's link-time representation"; fi; done)
+          done
+      - name: What differs between the plain and the position-independent object
+        if: runner.os == 'Linux'
+        run: |
+          for variant in plain pic; do
+            object=build-$variant/src/CMakeFiles/shewchuk_predicates.dir/predicates.cpp.o
+            echo "=== $variant: relocations by type"
+            readelf -r -W $object | awk 'NF >= 5 && $3 ~ /^R_/ {print $3}' | sort | uniq -c | sort -rn | head -20
+            echo "=== $variant: the sign-returning functions"
+            for name in orient2d orient3d incircle insphere; do
+              objdump -dr --no-show-raw-insn $object | awk -v f="<shewchuk_${name}_sign>:" '$2 == f {on = 1; next} on && /^[0-9a-f]+ </ {on = 0} on' > sign-$variant-$name.txt
+              printf '%s_sign: %s instructions; of them calls of or jumps to a predicate: %s\n' "$name" \
+                "$(grep -c -E '^ +[0-9a-f]+:' sign-$variant-$name.txt)" \
+                "$(grep -c -E '(call|jmp|bl?)[a-z]* .*<shewchuk_[a-z0-9]+(@plt)?>|R_[A-Z0-9_]+ +shewchuk_[a-z0-9]+([-+]|$)' sign-$variant-$name.txt)"
+            done
+          done
+
+  windows:
+    name: variants, msvc
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      # The options with a dash: the shell of the step takes one with a
+      # slash for a path.
+      - name: The two builds of the library
+        shell: bash
+        run: |
+          set -e
+          for variant in plain pic; do
+            extra=""
+            if [ $variant = pic ]; then extra="-DCMAKE_POSITION_INDEPENDENT_CODE=ON"; fi
+            rm -rf build
+            cmake -S . -B build -DSHEWCHUK_BUILD_TESTS=OFF "-DCMAKE_C_FLAGS=-Brepro" "-DCMAKE_CXX_FLAGS=-Brepro -EHsc" $extra > configure-$variant.log 2>&1 || { cat configure-$variant.log; exit 1; }
+            cmake --build build --config Release --target shewchuk_predicates > build-$variant.log 2>&1 || { cat build-$variant.log; exit 1; }
+            echo "=== $variant"
+            grep -o "<AdditionalOptions>[^<]*" build/src/shewchuk_predicates.vcxproj | sort | uniq -c
+            find build/src -name "*.obj" -exec sha256sum {} \;
+          done

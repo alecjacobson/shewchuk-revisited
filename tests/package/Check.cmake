@@ -51,7 +51,8 @@
 #      as system headers (CMAKE_NO_SYSTEM_FROM_IMPORTED), so that a warning
 #      in them is not silenced. Required: it builds; what CMake knows of the
 #      imported target has no option, definition, feature or library; a
-#      request for a version is not accepted; the two programs return the
+#      request for a version is not accepted, and one for a component is
+#      not found, with the reason; the two programs return the
 #      exact sign on twelve near-degenerate inputs each, in both forms of
 #      every predicate, and an exact oracle in another language agrees with
 #      every printed sign (exact_signs.py, where Python is found).
@@ -285,7 +286,9 @@ function(package_inspect tree prefix out)
       endif()
       if(file STREQUAL "${LIBDIR}/${ARCHIVE_NAME}" AND ARCHIVE_NAMES_PATHS
           AND NOT needle IN_LIST prefix_needles)
-        message(STATUS "  the installed archive names ${needle}: ${ARCHIVE_NAMES_PATHS}")
+        if(NOT package_inspect_a_control)
+          message(STATUS "  the installed archive names ${needle}: ${ARCHIVE_NAMES_PATHS}")
+        endif()
       else()
         list(APPEND findings "the installed file ${file} contains the absolute path ${needle}")
       endif()
@@ -452,6 +455,7 @@ endif()
 # Each is a copy of the installed tree with one thing wrong, which the
 # inspection above must report.
 set(package_directory "${LIBDIR}/cmake/${package_name}")
+set(package_inspect_a_control ON)
 foreach(control file-too-many interface-option prefix-in-config)
   set(copy "${WORK_DIR}/control-${control}")
   file(COPY "${prefix}/" DESTINATION "${copy}")
@@ -610,6 +614,15 @@ else()
   message(STATUS "ok: find_package(${package_name} 1.0 CONFIG QUIET) is not accepted: "
     "${package_name}_FOUND '${versioned_request_found}', considered "
     "'${versioned_request_considered}', version '${versioned_request_versions}'")
+endif()
+
+if(component_request_found OR NOT component_request_reason MATCHES "has no components")
+  wrong("find_package(${package_name} CONFIG COMPONENTS exact) was answered with FOUND "
+    "'${component_request_found}' and the reason '${component_request_reason}': the package "
+    "has no components, and must say so")
+else()
+  message(STATUS "ok: find_package(${package_name} CONFIG QUIET COMPONENTS exact) is not "
+    "found: ${package_name}_FOUND '${component_request_found}', \"${component_request_reason}\"")
 endif()
 
 # The two programs.

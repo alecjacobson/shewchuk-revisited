@@ -1827,6 +1827,379 @@ compiler says so. Only the test suite, run on that build, would.
   values a caller gets, which `tools/lto_caller_scan.py` measures for a
   library that it compiles itself.
 
+## The installed package
+
+Everything above is about a consumer that takes the library into its own
+build, where the consumer's flags, forced includes and include directories
+stand on the command line of the library's two sources and have to be
+taken back or refused one by one. An installed library does not have that
+problem. It is compiled once, in a tree of the project itself, by the
+project's own CMake files, and a project that consumes it compiles nothing
+of it: there is no command line of `src/predicates.cpp` in the consumer's
+build for a flag to stand on. That is the strongest form of "the library
+must be built by its own CMake files" that the project has, so what is
+installed has to be the objects of the project's build and nothing that a
+consumer compiles (issue #29; `cmake/InstallPackage.cmake`).
+
+```sh
+cmake -S shewchuk-revisited -B build -DSHEWCHUK_BUILD_TESTS=OFF
+cmake --build build
+cmake --install build --prefix <prefix>
+```
+
+```cmake
+find_package(shewchuk_revisited CONFIG REQUIRED)   # with -DCMAKE_PREFIX_PATH=<prefix>
+target_link_libraries(my_target PRIVATE shewchuk::predicates)
+```
+
+The target has the name it has with `add_subdirectory()`, so a project can
+change from one way to the other without touching its targets. The package
+has the name of the project, `shewchuk_revisited`, which is also the name
+that the README gives `FetchContent_Declare()`: with `FIND_PACKAGE_ARGS`
+(CMake 3.24) that declaration takes an installed package where there is one
+and fetches the repository where there is none.
+
+### What is installed
+
+Six files for one configuration, in the directories of `GNUInstallDirs`
+(`lib` and `include` below the prefix unless the platform or the user says
+otherwise), and nothing else:
+
+| File | What it is |
+|---|---|
+| `<libdir>/libshewchuk_predicates.a` (`shewchuk_predicates.lib`) | the archive of the build tree: the objects of `src/predicates.cpp` and `src/fp_environment.cpp` |
+| `<includedir>/shewchuk/predicates.h` | the public header |
+| `<includedir>/shewchuk/predicates_1996.h` | the names of 1996, for a file that asks for them |
+| `<libdir>/cmake/shewchuk_revisited/shewchuk_revisited-config.cmake` | what `find_package()` reads |
+| `<libdir>/cmake/shewchuk_revisited/shewchuk_revisited-targets.cmake` | the target `shewchuk::predicates` |
+| `<libdir>/cmake/shewchuk_revisited/shewchuk_revisited-targets-<config>.cmake` | where its archive is, one file per installed configuration |
+
+Not installed: the 1996 file and its library, the test and benchmark
+programs, the test-only builds of the library, and everything under `src/`
+(`pragma_state.h` and the other headers there are not public). No other
+directory of the project has an install rule, and `library.package` fails
+on a seventh file as on a missing one.
+
+The members of the installed archive are the object files of the build
+tree, byte for byte. The test reads the archive member by member to hold
+that, and does not compare the two archive files: on macOS `cmake
+--install` runs `ranlib` on the copy, which writes its table of symbols
+again, and an archive has a time stamp for every member with some tools.
+
+There is no version. The project has none to state, and nothing is
+released, so the package has no version file, and a `find_package()` that
+asks for one (`find_package(shewchuk_revisited 1.0 CONFIG)`) finds the
+configuration file and does not accept it: CMake reports the file with
+"version: unknown". There are no components either; a request for one is
+answered with "not found", and with the reason.
+
+There is no pkg-config file. All such a file could say is where the archive
+and the headers are, and a build that reads it does not learn that the
+archive is C++ and has to be linked by the C++ compiler; and a `Cflags:`
+line is where an option would end up one day, which is what this package
+must never hand a consumer.
+
+### What the installed target carries
+
+The archive, the language it is in, and the include directory:
+
+```cmake
+add_library(shewchuk::predicates STATIC IMPORTED)
+
+set_target_properties(shewchuk::predicates PROPERTIES
+  INTERFACE_INCLUDE_DIRECTORIES "${_IMPORT_PREFIX}/include"
+)
+```
+
+```cmake
+set_property(TARGET shewchuk::predicates APPEND PROPERTY IMPORTED_CONFIGURATIONS RELEASE)
+set_target_properties(shewchuk::predicates PROPERTIES
+  IMPORTED_LINK_INTERFACE_LANGUAGES_RELEASE "CXX"
+  IMPORTED_LOCATION_RELEASE "${_IMPORT_PREFIX}/lib/libshewchuk_predicates.a"
+  )
+```
+
+(the lines of the two files of the export that say anything about the
+target; installed from a Release tree of Apple clang 21). No compile
+option, no definition, no compile feature, no link option and no library
+to link. The floating-point options are those of the two compiled objects
+and are of no use to the code that calls them, which may be compiled with
+any flags; a C++20 requirement would be wrong too, since the headers need
+C++11.
+
+In the build tree the library gets its options from three INTERFACE
+libraries that it links privately (`shewchuk_strict_fp`,
+`shewchuk_sanitize`, `shewchuk_kept_out_of_callers`; `src/CMakeLists.txt`).
+For a static library CMake writes a private dependency into the link
+interface as well, as `$<LINK_ONLY:...>`, and an export then has to name
+those targets and install them. They are nothing to link: sets of compile
+options for two sources that are compiled by the time anything is
+installed. So `cmake/InstallPackage.cmake` puts the three entries of the
+link interface inside one `$<BUILD_INTERFACE:...>`: in the build tree the
+link interface is what it was, entry for entry, and the export has none.
+The lines that link the three libraries are untouched, and so is the
+command line of the two sources: in Release the two objects are byte for
+byte those of `main` at 40f540c with every compiler that was asked (below,
+"What it changes for a build that takes the library as before"). Any other
+entry in the link interface stops the configuration, with the entry named:
+a dependency that a consumer of the package really needs must not be
+dropped by a line that was written for three sets of options.
+
+`IMPORTED_LINK_INTERFACE_LANGUAGES` is CMake's own: it makes a project that
+has enabled C++ link a C program that uses the library with the C++
+compiler. A project that has enabled C alone links with the C compiler,
+which works where the objects ask nothing of the C++ run-time library
+(with Apple clang 21, LLVM clang 22 and GCC 16 for arm64 they ask for
+`bzero` or `memset` and the symbols of the stack protector, and for nothing
+else); that is not promised.
+
+By default CMake hands a consumer the include directory of an imported
+target as a system directory (`-isystem`, `/external:I`), where compilers
+report no warning. `library.package` builds its consumer with
+`CMAKE_NO_SYSTEM_FROM_IMPORTED`, so that a warning in a public header would
+stop it.
+
+### Moving the installed tree
+
+The files of the package name each other relative to themselves
+(`${_IMPORT_PREFIX}`, `${CMAKE_CURRENT_LIST_DIR}`), so the installed tree
+can be moved, and an installation with `DESTDIR` in front of a prefix gives
+the same files as one to another prefix. `library.package` holds both: it
+moves the prefix before its consumer is configured, compares the files of
+an installation with `DESTDIR` with those of the installation to a prefix,
+and searches every installed file for the path of the build tree, of the
+source tree, of the prefix and of the prefix that the tree was configured
+with. The three files of the package and the two headers have none. The
+archive has what its objects have: nothing in a build without debug
+information with GCC or a clang, the directory of the compilation and the
+names of the sources with debug information, the name of the source in
+LLVM bitcode, and with MSVC and clang-cl the path of each object file in
+every configuration. Those are the objects' own, which the comparison of
+the members holds, and the test prints them and does not require them.
+
+This is so for relative destinations, which are `GNUInstallDirs`' own. An
+absolute `CMAKE_INSTALL_LIBDIR` or `CMAKE_INSTALL_INCLUDEDIR` is written
+into the files as it is given, and such a tree is where it is.
+
+### What is not installed at all
+
+- **A sanitizer build** (`SHEWCHUK_SANITIZE`). Its objects are
+  instrumented, need the sanitizer's run-time library, which the package
+  does not name, and are not the code that the project measures. `cmake
+  --install` of such a tree stops in front of the first file, with a
+  message that says so. The tree still configures and builds: the refusal
+  is a rule of the installation, not of the configuration.
+- **A tree whose library would give a consumer an option.** When the tree
+  is generated, `cmake/InstallPackage.cmake` asks the target for its
+  `INTERFACE_COMPILE_OPTIONS`, `INTERFACE_COMPILE_DEFINITIONS`,
+  `INTERFACE_COMPILE_FEATURES` and `INTERFACE_LINK_OPTIONS`, and `cmake
+  --install` stops in front of the first file if one of them is not empty,
+  naming it. A coverage tree (`SHEWCHUK_COVERAGE`) is such a tree, and a
+  test configuration like the first: its instrumented library tells what
+  links it to link clang's profile run-time (`INTERFACE_LINK_OPTIONS`).
+  So is a tree in which a later change of the project, or a consumer that
+  has the project as a subdirectory, has given the target an interface
+  option: the package of such a tree would hand it to every consumer.
+
+`library.package` runs in the two sanitizer legs and in the coverage leg of
+the CI, where it requires exactly that: the message, and no file below the
+prefix.
+
+### As a subdirectory
+
+A project that takes the library with `add_subdirectory()` or
+`FetchContent` and installs itself does not find this library among its
+installed files: the install rules are created only where the project is
+the top-level one. `-DSHEWCHUK_INSTALL=ON` creates them in a subdirectory
+too (the option is ON by default at the top level and OFF below), and the
+consumer's `cmake --install` then installs the six files next to its own.
+A consumer that exports a static library of its own which links
+`shewchuk::predicates` needs that: CMake requires every target that such a
+library links to be in an export, and says so when the tree is generated.
+`library.package_subdirectory` installs a consumer's tree both ways.
+
+With the option OFF, which is what every consumer has had so far, the
+target is what it was before the package existed, but for two things that
+no build sees: its include directory is written inside
+`$<BUILD_INTERFACE:...>`, and it has a name for an export.
+
+### A static library, and position-independent code
+
+The library is a static library whatever `BUILD_SHARED_LIBS` says. A shared
+library would be another link of the same objects that nothing tests: which
+symbols it exports and how (the budget gate holds the nine exported
+functions of the archive), and whether a call from one of its functions to
+another can be taken over by a function of that name in the program (the
+table below shows what GCC makes of that question for an archive already).
+A consumer whose own libraries are shared links the archive into them, and
+for that the objects have to be position-independent on most ELF targets.
+
+That is not what the project builds unless it is asked.
+`-DCMAKE_POSITION_INDEPENDENT_CODE=ON`, given when the library's tree is
+configured, makes CMake put `-fPIC` on the command line of the two sources,
+in front of the project's options. What that does to the objects (the
+library alone, in Release; on hosted runners, runs 47926258090 and
+47926755146 of a workflow that is not in the tree, and on the development
+machine):
+
+| Compiler | The objects with `-fPIC` |
+|---|---|
+| clang 21.1 for x86-64 (baseline and x86-64-v3) and clang 18.1 for arm64, on Linux; Apple clang 21, LLVM clang 22 and GCC 16 for arm64 on macOS, where all code is position-independent; MSVC 19.52, for which CMake has no option of that meaning | byte for byte those without |
+| GCC 15.2 for x86-64 (baseline; x86-64-v3) and GCC 13.3 for arm64, on Linux | another object of `src/predicates.cpp`: 289,402 bytes of code for 291,656 (295,650 for 297,614; 172,660 for 174,348). The four `shewchuk_<name>_sign()` are no longer the code of the predicate with the conversion behind it (83, 119, 153 and 198 instructions for baseline x86-64) but a call of `shewchuk_<name>()` and the conversion (16, 16, 16 and 14 instructions): under `-fPIC` GCC does not inline a function that a program could replace by one of its own into its neighbour. The object of `src/fp_environment.cpp` is the same |
+
+So position-independent code is not the default: with GCC on Linux it is
+other code than the project measures and tests (the benchmarks, the budget
+gate and the value hashes of the CI are those of the default build), most
+of all in the functions that return the sign. A consumer that needs it asks
+for it when it configures the library's tree, and runs the test suite of
+that tree. With a clang the objects are the same either way. (The compilers
+of these Linux images make position-independent executables by default,
+`-fPIE`, and the default objects are of that kind; whether an archive of
+them links into a shared library depends on the target and on the linker,
+and was not tried.)
+
+### What the package does not cover
+
+A consumer of the package compiles nothing of the library but the inline
+functions of the two headers, and what it does to its own program is its
+own. Three things are left where they were:
+
+- **The inline functions of the headers** are compiled by the caller, with
+  the caller's flags: the nine of the namespace `shewchuk`, and the five
+  names of 1996. Each is one call of the library's function of its name
+  with its own parameters, and `exactinit()` is empty: no operator, no
+  constant and no conversion that a floating-point flag could change.
+  `library.header_standards` reads that in the text of the headers, in
+  every leg. Measured once besides: an object that holds all fourteen (a
+  table of their addresses makes the compiler emit them) is byte for byte
+  the same with and without `-ffast-math -ffp-contract=fast`, at `-O0`,
+  `-O2` and `-O3`, with Apple clang 21, LLVM clang 22 and GCC 16 for arm64,
+  and in it each is one branch to the library's function.
+- **A caller that links with link-time optimization.** With GCC the
+  installed archive holds machine code and nothing else, whatever the
+  build of the library was asked for: the project's `-fno-lto` stands
+  behind a `-flto` among the flags and behind what
+  `CMAKE_INTERPROCEDURAL_OPTIMIZATION` adds (issue #126; with either, GCC
+  15.2 for x86-64, GCC 13.3 for arm64 and GCC 16.2 make byte for byte the
+  objects of a build without). A consumer's link has nothing of the library
+  to inline, and `library.package` fails on an installed object that holds
+  GCC's link-time representation. With a clang the project lets whoever
+  builds the library ask for link-time optimization (a copy of a predicate
+  that clang inlines into a caller keeps the library's arithmetic:
+  [exactness.md](exactness.md#callers-flags-and-link-time-optimization)),
+  and the installed archive is then no machine code: with `-flto` among the
+  flags of the library's build, or with
+  `CMAKE_INTERPROCEDURAL_OPTIMIZATION=ON`, clang 18.1, clang 21.1, Apple
+  clang 21 and LLVM clang 22 install an archive of two files of LLVM
+  bitcode (`library.package` prints what it finds), which also name the
+  source file they were made from. The machine code of such a library is
+  made when a program is linked, by the consumer's linker, with the options
+  of that link: an installation of that kind does not have the property
+  that this section started with. What the project has tested of it is what
+  `library.lto_fast_math_caller` tests in the build tree, and once here:
+  the consumer of `library.package`, compiled and linked with `-ffast-math
+  -ffp-contract=fast` against such an archive (Apple clang 21), gets the
+  exact sign on its twelve inputs. A back-end option on the link line of
+  such a program is in the list of
+  [what nothing detects](#unsupported-and-nothing-detects-it). The default
+  build has no link-time optimization, and that is the build to install.
+  (MSVC's `/GL` was not tried.)
+- **The floating-point environment of the calling thread.** The consumer of
+  `library.package` is compiled and linked with `-ffast-math`, and on some
+  platforms a program linked that way starts with flush-to-zero enabled.
+  The signs are exact only in the default environment
+  ([exactness.md](exactness.md#the-floating-point-environment)); an
+  installed library changes nothing about that, and the inputs of the
+  test's consumer have nothing near the subnormal range. The programs
+  print what `shewchuk_fp_environment()` returns: 2, subnormal numbers
+  replaced by zero, in the Linux legs for x86 and for arm64, where the
+  start-up code of such a program enables that; 0 on macOS and on Windows;
+  and 8, "cannot tell", for s390x, 32-bit Arm and WebAssembly, where the
+  function reads no control register.
+
+### The standard a caller needs
+
+The library is built as C++20. A caller's translation unit is compiled in
+the standard of the caller's project, and reads the headers in that
+standard. They are for **C99 and C++11, and every later standard of
+either** (issue #150): `<shewchuk/predicates.h>` and
+`<shewchuk/predicates_1996.h>` compile without a message under the
+strictest warnings of GCC, clang, MSVC and clang-cl in every standard that
+the compilers of the CI have, from C++11 (MSVC: C++14, the oldest it has)
+to C++26 and from C99 to C23 (`library.header_standards`).
+
+Until then the C++ part of the public header declared its five constants,
+`shewchuk::sign_not_finite` and the four `shewchuk::fp_*`, as `inline
+constexpr int`, and inline variables are C++17. In a standard before that
+(Apple clang's own default is C++14), GCC and the clangs warned five times
+in every file that included the header (GCC 16 and Apple clang 21, on
+`main`'s header, with `-std=c++11` and `-std=c++14`), and refused it where
+warnings are errors; MSVC, whose own default is C++14 too, did not compile
+such a file at all (`error C7525: inline variables require at least
+'/std:c++17'`, MSVC 19.52: what the control of the test gets). Three forms
+were possible, and they differ in what a constant is for a caller:
+
+| Form | In which standards | Type | Address |
+|---|---|---|---|
+| `inline constexpr int` | C++17 on | `const int` | one object in the whole program |
+| `constexpr int` at namespace scope | C++11 on | `const int` | one object per translation unit (internal linkage) |
+| an enumerator of an unnamed `enum` | every C++ | the enumeration | none: not an object |
+
+The header now has the first where the compiler has inline variables (by
+the feature-test macro `__cpp_inline_variables`) and the second elsewhere.
+For a caller in C++17 or later nothing changes: the header is, token for
+token, what it was. A caller in C++11 or C++14 gets constants of the same
+name, type and value, usable wherever a constant expression is asked for;
+what they lack is a single address, which shows to code that takes the
+address of a constant or binds a reference to it (and is why such code in
+an inline function of two translation units is, by the letter of the
+standard, two definitions that differ: the reason the language got inline
+variables). The enumerator would have that problem in no standard, but it
+changes the type of every constant, for the callers of C++17 too:
+`std::max(sign, shewchuk::sign_not_finite)` no longer compiles (GCC 16,
+Apple clang 21: no function matches an `int` and an enumeration), and
+`auto` and a template deduce an enumeration. `library.header_standards`
+holds the type (`const int`) and that the address can be taken, in every
+standard.
+
+The macros of the C part (`SHEWCHUK_SIGN_NOT_FINITE`, `SHEWCHUK_FP_...`)
+are what they were, in C and in C++.
+
+### What it changes for a build that takes the library as before
+
+Nothing in the library's code. `src/CMakeLists.txt` has two changes, the
+include directory inside `$<BUILD_INTERFACE:...>` and the name of the
+exported target, and neither reaches a command line; the header is, in the
+standard the library is built in, the tokens it was. The command line of
+`src/predicates.cpp` is the same text, option for option, and in Release
+the objects of the shipped library, of its three test-only builds and of
+the 1996 file are byte for byte those of `main` at 40f540c: with Apple
+clang 21, LLVM clang 22 and GCC 16.2 on the development machine, and with
+GCC 13.3, 14.2 and 15.2, clang 18.1 and 21.1, Apple clang 21, MSVC 19.52
+and clang-cl 22.1 on hosted runners (the workflow `Consumer flags`, run
+47927038139). With debug information (RelWithDebInfo, Debug) they are the
+same files with the clangs. With GCC and with MSVC some of them differ in
+their sections of debug information and in no other: one object of six
+with GCC 13.3 to 15.2 (`.debug_info`), four with MSVC (`.debug$S` and
+`.chks64`), and the two of the shipped library with GCC 16.2 for macOS, by
+five and six bytes of `__debug_info`. The five constants of the namespace
+stand on other lines of the header than they did, which GCC records for
+each, and MSVC records a checksum of every file it read.
+
+### The tests
+
+| Test | What it holds |
+|---|---|
+| `library.package` | the six files and no seventh; the members of the installed archive are the objects of the tree; the installed target has the include directory and nothing else; no path of the machine in the files of the package and in the headers; `DESTDIR`; a consumer of the moved tree, in C++ and in C, compiled with the strictest warnings as errors and with `-ffast-math -ffp-contract=fast` (`/fp:fast`), gets the exact signs; a request for a version is not accepted and one for a component is not found; in a sanitizer build and in a coverage tree, the refusal |
+| `library.package_subdirectory` | as a subdirectory the target is what it was and nothing of the library is installed; with `SHEWCHUK_INSTALL=ON` the six files are |
+| `library.header_standards`, `negative_control.header_standards` | the two headers in every standard a caller can have, with the strictest warnings as errors; the inline functions only forward; and `inline constexpr` in every standard is refused before C++17 |
+
+They run in every leg of the CI ([testing.md](testing.md) has what each
+requires and the controls). The consumer's two programs are programs for
+the leg's target: under the emulator in the legs for s390x and 32-bit Arm,
+under Node.js for WebAssembly. A cross-compiling tree that names no
+emulator builds them and says that they were not run.
+
 ## What the library costs a program
 
 Besides the time of its calls, a program pays for the library with code to
