@@ -71,6 +71,12 @@ jobs:
         run: |
           base="${{ github.event.pull_request.base.sha }}"
           if [ -z "$base" ]; then base=$(git -C head rev-parse origin/main); fi
+          # FOR ONE RUN, taken out again by the next commit: the pull request
+          # as it was before its review, which read src/pragma_state.h once.
+          # Asked: do the rows named "directory-" fail there with every
+          # compiler? (The second step then fails, as it must: the rows of
+          # the earlier remedies pass on that tree. The third still runs.)
+          base=22bf078d68e44fc1fc11e4ac02a2a800f4612be0
           echo "base: $base"
           git -C head worktree add --detach ../base "$base"
           git -C head log -1 --format='head: %H %s'
@@ -153,6 +159,12 @@ jobs:
         run: |
           base="${{ github.event.pull_request.base.sha }}"
           if [ -z "$base" ]; then base=$(git -C head rev-parse origin/main); fi
+          # FOR ONE RUN, taken out again by the next commit: the pull request
+          # as it was before its review, which read src/pragma_state.h once.
+          # Asked: do the rows named "directory-" fail there with every
+          # compiler? (The second step then fails, as it must: the rows of
+          # the earlier remedies pass on that tree. The third still runs.)
+          base=22bf078d68e44fc1fc11e4ac02a2a800f4612be0
           echo "base: $base"
           git -C head worktree add --detach ../base "$base"
           git -C head log -1 --format='head: %H %s'
