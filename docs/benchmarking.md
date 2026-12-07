@@ -3837,52 +3837,52 @@ ratios understate the difference between the predicates themselves.
 
 | triangulation | predicate calls per point | no predicate | 1996 code | this library | times faster | share of the predicates: 1996 code | this library | cycles per call inside: 1996 code | this library |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| `delaunay2d_uniform` | 17.9 | 1,022 | 1,361 | 1,230 | **1.11x** | 25% | 17% | 18.9 | 11.6 |
-| `delaunay2d_grid` | 15.2 | 837 | 1,845 | 1,164 | **1.58x** | 55% | 28% | 66.2 | 21.5 |
-| `delaunay2d_jittered_grid` | 17.6 | 984 | 1,280 | 1,157 | **1.11x** | 23% | 15% | 16.8 | 9.8 |
-| `delaunay2d_rotated_grid` | 17.6 | 977 | 1,567 | 1,188 | **1.32x** | 38% | 18% | 33.5 | 12.0 |
-| `delaunay2d_circle` | 13.4 | 686 | 1,474 | 830 | **1.78x** | 53% | 17% | 58.7 | 10.7 |
-| `delaunay2d_clusters` | 18.5 | 1,051 | 1,415 | 1,275 | **1.11x** | 26% | 18% | 19.7 | 12.1 |
-| `delaunay3d_uniform` | 59.6 | 5,604 | 7,255 | 6,887 | **1.05x** | 23% | 19% | 27.7 | 21.5 |
-| `delaunay3d_grid` | 42.1 | 3,696 | 14,222 | 7,041 | **2.02x** | 74% | 48% | 250 | 79.5 |
-| `delaunay3d_jittered_grid` | 59.1 | 5,531 | 7,081 | 6,728 | **1.05x** | 22% | 18% | 26.2 | 20.3 |
-| `delaunay3d_rotated_grid` | 55.3 | 5,090 | 89,621 | 9,992 | **8.97x** | 94% | 49% | 1,527 | 88.6 |
-| `delaunay3d_sphere` | 40.2 | 3,652 | 123,124 | 7,647 | **16.10x** | 97% | 52% | 2,970 | 99.3 |
-| `delaunay3d_clusters` | 60.5 | 5,600 | 7,953 | 6,954 | **1.14x** | 30% | 19% | 38.9 | 22.4 |
+| `delaunay2d_uniform` | 17.9 | 1,015 | 1,337 | 1,208 | **1.11x** | 24% | 16% | 17.9 | 10.8 |
+| `delaunay2d_grid` | 15.2 | 834 | 1,867 | 1,160 | **1.61x** | 55% | 28% | 67.8 | 21.4 |
+| `delaunay2d_jittered_grid` | 17.6 | 981 | 1,276 | 1,153 | **1.11x** | 23% | 15% | 16.7 | 9.8 |
+| `delaunay2d_rotated_grid` | 17.6 | 973 | 1,566 | 1,182 | **1.32x** | 38% | 18% | 33.7 | 11.9 |
+| `delaunay2d_circle` | 13.4 | 683 | 1,474 | 828 | **1.78x** | 54% | 18% | 58.9 | 10.8 |
+| `delaunay2d_clusters` | 18.5 | 1,038 | 1,381 | 1,249 | **1.11x** | 25% | 17% | 18.6 | 11.4 |
+| `delaunay3d_uniform` | 59.6 | 5,573 | 7,196 | 6,839 | **1.05x** | 23% | 19% | 27.2 | 21.2 |
+| `delaunay3d_grid` | 42.1 | 3,679 | 14,181 | 6,987 | **2.03x** | 74% | 47% | 250 | 78.6 |
+| `delaunay3d_jittered_grid` | 59.1 | 5,495 | 7,064 | 6,704 | **1.05x** | 22% | 18% | 26.6 | 20.5 |
+| `delaunay3d_rotated_grid` | 55.3 | 5,060 | 89,595 | 9,929 | **9.02x** | 94% | 49% | 1,527 | 88.0 |
+| `delaunay3d_sphere` | 40.2 | 3,659 | 123,072 | 7,650 | **16.09x** | 97% | 52% | 2,968 | 99.2 |
+| `delaunay3d_clusters` | 60.5 | 5,574 | 7,910 | 6,928 | **1.14x** | 30% | 20% | 38.6 | 22.4 |
 
 **GCC 16**, CPU cycles per inserted point:
 
 | triangulation | predicate calls per point | no predicate | 1996 code | this library | times faster | share of the predicates: 1996 code | this library | cycles per call inside: 1996 code | this library |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| `delaunay2d_uniform` | 17.9 | 1,068 | 1,441 | 1,309 | **1.10x** | 26% | 18% | 20.8 | 13.5 |
-| `delaunay2d_grid` | 15.2 | 877 | 1,822 | 1,243 | **1.47x** | 52% | 29% | 62.0 | 24.0 |
-| `delaunay2d_jittered_grid` | 17.6 | 1,031 | 1,358 | 1,231 | **1.10x** | 24% | 16% | 18.6 | 11.4 |
-| `delaunay2d_rotated_grid` | 17.6 | 1,021 | 1,636 | 1,265 | **1.29x** | 38% | 19% | 34.9 | 13.8 |
-| `delaunay2d_circle` | 13.4 | 731 | 1,519 | 895 | **1.70x** | 52% | 18% | 58.7 | 12.2 |
-| `delaunay2d_clusters` | 18.5 | 1,096 | 1,475 | 1,342 | **1.10x** | 26% | 18% | 20.5 | 13.3 |
-| `delaunay3d_uniform` | 59.6 | 5,731 | 7,911 | 7,085 | **1.12x** | 28% | 19% | 36.6 | 22.7 |
-| `delaunay3d_grid` | 42.1 | 3,788 | 15,224 | 7,478 | **2.04x** | 75% | 49% | 272 | 87.7 |
-| `delaunay3d_jittered_grid` | 59.1 | 5,639 | 7,732 | 6,928 | **1.12x** | 27% | 19% | 35.4 | 21.8 |
-| `delaunay3d_rotated_grid` | 55.3 | 5,199 | 92,345 | 10,679 | **8.65x** | 94% | 51% | 1,575 | 99.0 |
-| `delaunay3d_sphere` | 40.2 | 3,834 | 125,776 | 8,234 | **15.28x** | 97% | 53% | 3,031 | 109 |
-| `delaunay3d_clusters` | 60.5 | 5,730 | 8,601 | 7,177 | **1.20x** | 33% | 20% | 47.5 | 23.9 |
+| `delaunay2d_uniform` | 17.9 | 1,056 | 1,420 | 1,291 | **1.10x** | 26% | 18% | 20.3 | 13.1 |
+| `delaunay2d_grid` | 15.2 | 872 | 1,823 | 1,240 | **1.47x** | 52% | 30% | 62.4 | 24.1 |
+| `delaunay2d_jittered_grid` | 17.6 | 1,027 | 1,351 | 1,231 | **1.10x** | 24% | 17% | 18.4 | 11.6 |
+| `delaunay2d_rotated_grid` | 17.6 | 1,017 | 1,633 | 1,260 | **1.30x** | 38% | 19% | 35.0 | 13.8 |
+| `delaunay2d_circle` | 13.4 | 732 | 1,518 | 888 | **1.71x** | 52% | 18% | 58.5 | 11.6 |
+| `delaunay2d_clusters` | 18.5 | 1,089 | 1,459 | 1,332 | **1.10x** | 25% | 18% | 20.1 | 13.1 |
+| `delaunay3d_uniform` | 59.6 | 5,710 | 7,876 | 7,046 | **1.12x** | 28% | 19% | 36.4 | 22.4 |
+| `delaunay3d_grid` | 42.1 | 3,787 | 15,217 | 7,423 | **2.05x** | 75% | 49% | 272 | 86.4 |
+| `delaunay3d_jittered_grid` | 59.1 | 5,650 | 7,705 | 6,908 | **1.12x** | 27% | 18% | 34.8 | 21.3 |
+| `delaunay3d_rotated_grid` | 55.3 | 5,186 | 92,337 | 10,591 | **8.72x** | 94% | 51% | 1,575 | 97.7 |
+| `delaunay3d_sphere` | 40.2 | 3,837 | 125,894 | 8,228 | **15.30x** | 97% | 53% | 3,034 | 109 |
+| `delaunay3d_clusters` | 60.5 | 5,728 | 8,579 | 7,128 | **1.20x** | 33% | 20% | 47.1 | 23.1 |
 
 **LLVM 22**, CPU cycles per inserted point:
 
 | triangulation | predicate calls per point | no predicate | 1996 code | this library | times faster | share of the predicates: 1996 code | this library | cycles per call inside: 1996 code | this library |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| `delaunay2d_uniform` | 17.9 | 1,030 | 1,378 | 1,238 | **1.11x** | 25% | 17% | 19.5 | 11.7 |
-| `delaunay2d_grid` | 15.2 | 828 | 1,849 | 1,155 | **1.60x** | 55% | 28% | 67.0 | 21.5 |
-| `delaunay2d_jittered_grid` | 17.6 | 973 | 1,264 | 1,140 | **1.11x** | 23% | 15% | 16.5 | 9.5 |
-| `delaunay2d_rotated_grid` | 17.6 | 966 | 1,555 | 1,172 | **1.33x** | 38% | 18% | 33.4 | 11.7 |
-| `delaunay2d_circle` | 13.4 | 673 | 1,451 | 817 | **1.78x** | 54% | 18% | 57.9 | 10.7 |
-| `delaunay2d_clusters` | 18.5 | 1,047 | 1,432 | 1,286 | **1.11x** | 27% | 19% | 20.9 | 12.9 |
-| `delaunay3d_uniform` | 59.6 | 5,622 | 7,348 | 6,954 | **1.06x** | 23% | 19% | 29.0 | 22.4 |
-| `delaunay3d_grid` | 42.1 | 3,733 | 14,290 | 7,142 | **2.00x** | 74% | 48% | 251 | 81.0 |
-| `delaunay3d_jittered_grid` | 59.1 | 5,545 | 7,175 | 6,806 | **1.05x** | 23% | 19% | 27.6 | 21.3 |
-| `delaunay3d_rotated_grid` | 55.3 | 5,124 | 90,072 | 10,075 | **8.94x** | 94% | 49% | 1,535 | 89.5 |
-| `delaunay3d_sphere` | 40.2 | 3,725 | 123,168 | 7,743 | **15.91x** | 97% | 52% | 2,969 | 99.9 |
-| `delaunay3d_clusters` | 60.5 | 5,620 | 8,011 | 6,992 | **1.15x** | 30% | 20% | 39.5 | 22.7 |
+| `delaunay2d_uniform` | 17.9 | 999 | 1,316 | 1,193 | **1.10x** | 24% | 16% | 17.7 | 10.9 |
+| `delaunay2d_grid` | 15.2 | 821 | 1,849 | 1,146 | **1.61x** | 56% | 28% | 67.5 | 21.4 |
+| `delaunay2d_jittered_grid` | 17.6 | 972 | 1,256 | 1,132 | **1.11x** | 23% | 14% | 16.1 | 9.1 |
+| `delaunay2d_rotated_grid` | 17.6 | 960 | 1,545 | 1,165 | **1.33x** | 38% | 18% | 33.2 | 11.6 |
+| `delaunay2d_circle` | 13.4 | 673 | 1,452 | 819 | **1.77x** | 54% | 18% | 58.0 | 10.8 |
+| `delaunay2d_clusters` | 18.5 | 1,025 | 1,364 | 1,235 | **1.10x** | 25% | 17% | 18.4 | 11.4 |
+| `delaunay3d_uniform` | 59.6 | 5,581 | 7,205 | 6,840 | **1.05x** | 23% | 18% | 27.3 | 21.1 |
+| `delaunay3d_grid` | 42.1 | 3,709 | 14,188 | 7,068 | **2.01x** | 74% | 48% | 249 | 79.8 |
+| `delaunay3d_jittered_grid` | 59.1 | 5,507 | 7,073 | 6,709 | **1.05x** | 22% | 18% | 26.5 | 20.4 |
+| `delaunay3d_rotated_grid` | 55.3 | 5,066 | 89,838 | 9,997 | **8.99x** | 94% | 49% | 1,532 | 89.1 |
+| `delaunay3d_sphere` | 40.2 | 3,759 | 123,088 | 7,737 | **15.91x** | 97% | 51% | 2,966 | 98.9 |
+| `delaunay3d_clusters` | 60.5 | 5,586 | 7,912 | 6,894 | **1.15x** | 29% | 19% | 38.5 | 21.6 |
 <!-- delaunay-end-to-end:end -->
 
 "No predicate" is the triangulation with `--impl recorded`. The share of the
@@ -3962,32 +3962,32 @@ and `insphere`. (`orient2d` keeps its stages B and C in front of the integer
 stage; they decide 149,813 calls, the integer stage 117, stage D none.)
 
 **How much of a triangulation the predicates are.** In the plane and in
-general position (`uniform`, `jittered_grid`, `clusters`) they are 23% to 26%
-of the time with the 1996 code and 15% to 18% with the library (GCC: 24% to
-26% and 16% to 18%), and the whole triangulation is 1.11x faster (GCC:
-1.10x). In space they are 22% to 30% with the 1996 code and 18% to 19% with
+general position (`uniform`, `jittered_grid`, `clusters`) they are 23% to 25%
+of the time with the 1996 code and 15% to 17% with the library (GCC: 24% to
+26% and 17% to 18%), and the whole triangulation is 1.11x faster (GCC:
+1.10x). In space they are 22% to 30% with the 1996 code and 18% to 20% with
 the library. These shares grow when other programs compete for the caches:
 up to 31% and 24% were measured in the plane (see [Limits](#limits)). With
 ties the predicates dominate: 55% of the triangulation of the integer grid
 in the plane and 74% in space with the 1996 code (the library makes the
-whole triangulation 1.58x and 2.02x faster), and 94% and 97% of the rotated
+whole triangulation 1.61x and 2.03x faster), and 94% and 97% of the rotated
 grid and the sphere in space, which the library triangulates 9.0x and 16.1x
 faster and where its predicates are still half of the time.
 
 **In space and in general position the library makes this triangulator a
 twentieth faster with clang, and it did not before its `insphere` filter was
 rewritten.** `uniform` and `jittered_grid` take 1.05x fewer cycles with the
-library (LLVM 22: 1.06x and 1.05x; these numbers vary by 1% to 2% from run to
+library (LLVM 22 the same; these numbers vary by 1% to 2% from run to
 run),
 where the replayed `insphere` calls are 1.7x faster. The replay measures
 throughput. When each call waits for the result of the one before, the
 library's `insphere` filter takes 51.8 cycles against 53.7, and the
 triangulator takes a branch on every in-sphere result, so its calls overlap
 less than those of the replay loop (how much less was not measured). Inside
-the triangulation a predicate call costs 27.7 cycles with the 1996 code and
-21.5 with the library (LLVM 22: 29.0 and 22.4). With GCC, whose build of the
+the triangulation a predicate call costs 27.2 cycles with the 1996 code and
+21.2 with the library (LLVM 22: 27.3 and 21.1). With GCC, whose build of the
 1996 filter is slower both ways (64.0 against 24.9 for the replayed calls,
-80.5 against 51.9 from arguments to result), a call costs 36.6 and 22.7 and
+80.5 against 51.9 from arguments to result), a call costs 36.4 and 22.4 and
 the triangulation is 1.12x faster. What the library gains in an application
 on input without ties is therefore between what its filters gain from
 arguments to result and the ratio of the first filters, depending on how
@@ -4023,8 +4023,8 @@ numbers are not the same to the last digit):
 The tables of this section, measured since, agree with those comparisons:
 the replayed `insphere` calls of `delaunay3d_uniform` read 24.6, 24.6 and
 24.9 cycles, and the whole triangulation takes 0.95 times the cycles of the
-1996 code with Apple clang (6,887 against 7,255) and 0.90 with GCC (7,085
-against 7,911). `orient3d` (17 of the 60 predicate calls per point) is
+1996 code with Apple clang (6,839 against 7,196) and 0.89 with GCC (7,046
+against 7,876). `orient3d` (17 of the 60 predicate calls per point) is
 unchanged with the clangs.
 
 ### Limits
@@ -4056,16 +4056,36 @@ unchanged with the clangs.
   triangulations spend more of their time waiting for memory, and the share
   of the predicates is then smaller than here.
 - **A busy machine.** The files were measured on the shared Apple M4 at a
-  load average of 4 to 9 (7 December 2026; those they replace, of 2
+  load average of 2.5 to 9 (7 December 2026; those they replace, of 2
   December, at 5 to 28). The replayed calls do not mind (run-to-run
   variation at most 0.7% in the median over the benchmarks of a file).
   Whole triangulations do, those of the two largest random point sets in
-  the plane most. In the files here `delaunay2d_uniform` and
-  `delaunay2d_clusters` vary by 1% to 7% between the ten runs of an
-  implementation, where the median over the twelve triangulations is 0.6%
-  to 1.3%, and LLVM 22's read 1.7% to 3.0% more than in its files of 2
-  December, with either implementation; the triangulator alone (`recorded`)
-  varies by 3.0% in the median with Apple clang. In an earlier session
+  the plane most, and the load average does not say when. The whole
+  triangulations were measured twice on 7 December. The first files, at a
+  load average of 4.9 to 7.2, read `delaunay2d_uniform` and
+  `delaunay2d_clusters` 2.2% to 4.9% higher than the files here with
+  LLVM 22, 0.7% to 2.5% with Apple clang and 0.7% to 1.5% with GCC, with
+  the 1996 code, the library and no predicate alike; single runs of ten
+  were 18% above their median (24% with no predicate), and the cycles per
+  call inside those two triangulations came out at 19.5 and 20.9 with the
+  1996 code where the files here have 17.7 and 18.4 (LLVM 22). A review
+  that measured again found it, and the files here are of the same
+  evening, from sessions at a load average of 2.0 to 5.5: one with Apple
+  clang, with which the review's own measurement agrees within 0.4% on
+  these two triangulations, two with LLVM 22 and three with GCC, which
+  agree with each other within 0.9% on every row but one (the
+  triangulation of the sphere with no predicate and LLVM 22, 1.9%). One
+  session per compiler is committed. In it the two triangulations vary by
+  0.2% to 1.7% between the ten runs of an implementation, where the median
+  over the twelve triangulations is 0.4% to 1.5%: in each of the six
+  sessions one or two of these six rows have one run of ten that is 5% to
+  8% above the median of its row. Against the
+  files of 2 December the rows whose code is the same, those of the 1996
+  code and of the triangulator alone, read within 0.9% with Apple clang,
+  1.9% with LLVM 22 and 1.7% with GCC; with the 1996 code the two
+  triangulations read 1.9% less with LLVM 22 and 1.0% to 1.2% less with
+  GCC, whose files of 2 December were measured at a load average of 22 to
+  28. In an earlier session
   still, that of this section's first Apple clang files (load 16 to 21),
   those two took 14% to 17% more cycles per point than in the files of 2
   December, with either implementation (1,545 against 1,345 for the 1996

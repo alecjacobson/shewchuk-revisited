@@ -136,7 +136,7 @@ class OnlyKnownArguments(unittest.TestCase):
                      "delaunay_table.py", "float_filter_table.py", "sign_table.py"):
             for arguments, status in ((["--no-such-option"], 2), (["--help"], 0)):
                 process = subprocess.run([sys.executable, os.path.join(TOOLS, tool), *arguments],
-                                         capture_output=True, text=True)
+                                         capture_output=True, encoding="utf-8", errors="replace")
                 self.assertEqual(process.returncode, status, f"{tool} {arguments}: {process.stderr}")
                 if status == 0:
                     self.assertIn(tool, process.stdout)
