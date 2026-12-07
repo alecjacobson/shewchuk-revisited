@@ -3687,7 +3687,16 @@ new, reads 13.6 and 11.1). The three `orient2d` rows read 0.1 to 0.5
 cycles too many and `insphere` on `delaunay3d_clusters` 0.6 to 0.9. In
 latency mode `orient3d` on `delaunay3d_uniform` reads 3.4 to 4.6 cycles
 too many (a tenth), `insphere` on `delaunay3d_uniform` 0.8 to 1.6 and
-`orient2d` on `delaunay2d_uniform` 0.1 to 0.7. TODO-VNOTE
+`orient2d` on `delaunay2d_uniform` 0.1 to 0.7.
+
+A variant of the harness that writes a new buffer once when it takes it
+(not in the repository; Apple clang 21, the commands of this section with
+three processes instead of ten, load average 4 to 7) reads the six rows of
+this table at 22.8 → 4.3, 23.4 → 4.3 and 22.6 → 4.3 for `orient2d`, 13.6 →
+11.1 and 14.1 → 11.3 for `orient3d`, and 55.1 → 25.3 for `insphere`; the
+three rows of the next table at 36.6 → 23.7, 41.0 → 34.6 and 53.8 → 51.5;
+and every other row of the two tables within 1.6% of what the committed
+files have.
 
 The numbers above are throughput: a call can start before the one before it
 has finished. A triangulator branches on every result, so it also matters
@@ -3798,15 +3807,15 @@ library is 1.2x faster for `orient3d`, 1.3x for `incircle` and 1.7x for
 **The 1996 code is cheaper on a real stream than on independent points where
 it branches on its input.** Its `orient2d` costs 34 cycles on independent
 points and 23 on the calls of a triangulation: the two branches of its sign
-test are predictable along a walk. With GCC the same holds for its `incircle`
-(40 and 31 to 32) and `insphere` (70 and 63 to 64). The library has no such
-branch and costs the same on both, so its `orient2d` is 5.0x faster on the
-stream where independent points say 8.1x (LLVM 22: 5.0x and 8.2x; GCC: 6.5x
-and 10.5x; the row of the stream is one of the note's, and without what the
-note describes it is TODO-V2D). How much cheaper depends on the walk, and
-this triangulator's walk is short: with long walks the 1996 `orient2d` costs
-6 to 7 cycles and the library is 1.4x to 1.5x faster (see
-[Limits](#limits)).
+test are predictable along a walk. With GCC the same holds for its
+`incircle` (40 and 31 to 32) and `insphere` (70 and 63 to 64). The library
+has no such branch and costs the same on both, so its `orient2d` is 5.0x
+faster on the stream where independent points say 8.1x (LLVM 22: 5.0x and
+8.2x; GCC: 6.5x and 10.5x; the row of the stream is one of the note's, and
+without what the note describes it is 5.3x: 22.8 cycles against 4.3). How
+much cheaper depends on the walk, and this triangulator's walk is short:
+with long walks the 1996 `orient2d` costs 6 to 7 cycles and the library is
+1.4x to 1.5x faster (see [Limits](#limits)).
 
 **When each call has to wait for the one before, the gains are smaller.**
 In latency mode the library's `orient2d` is 1.5x faster on the stream (1.9x

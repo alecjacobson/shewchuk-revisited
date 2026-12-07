@@ -288,7 +288,7 @@ What the comparators do differently there, as far as their code was read
   of a cycle that the library's first test reads more in the summing loop
   the harness has now than in the one it had
   ([benchmarking.md](benchmarking.md#what-the-harness-reads-now));
-  Indirect_Predicates' reads the same in both. TODO-PAIR
+  Indirect_Predicates' reads the same in both.
 
 The slow sides of the comparators, for balance: Geogram's filters cost 40 to
 100 cycles on random input (their error bound needs the largest input
