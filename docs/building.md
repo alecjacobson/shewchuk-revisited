@@ -282,15 +282,31 @@ did not arrive, or that does nothing for the target, would show nothing).
 | `xclang-on-in-toolchain-file` | clang, clang-cl | `-Xclang -ffp-contract=on` in `CMAKE_CXX_FLAGS_INIT` of a toolchain file |
 | `xclang-fast-in-options` | clang, clang-cl | `add_compile_options(-Xclang -ffp-contract=fast)` |
 | `group-as-typed` | all | the project's options as a group of the consumer's own, in the usual spacing (with GCC also `SHELL:-fno-lto`), then their opposite |
+| `include-contract-fast-in-flags` | clang, clang-cl | a file with `#pragma clang fp contract(fast)`, included in front of every source by `-include <file>` (`/FI<file>`) in `CMAKE_CXX_FLAGS` |
+| `include-optimize-off-in-options` | clang; MSVC | a file with `#pragma clang optimize off` (MSVC: `#pragma optimize("", off)`), by `add_compile_options(-include <file>)` (`/FI<file>`) |
+| `include-microsoft-optimize-off-in-options` | clang-cl | a file with `#pragma optimize("", off)`, by `add_compile_options(/FI<file>)` |
+| `include-fenv-round-downward-in-flags` | clang, clang-cl | a file with `#pragma STDC FENV_ROUND FE_DOWNWARD`, in `CMAKE_CXX_FLAGS`: **refused** when the library is built, at the line of `src/pragma_state.h` that names it (for WebAssembly, where clang ignores the pragma: the library's objects) |
+| `include-fp-contract-fast-in-flags` | GCC | a file with `#pragma GCC optimize("fp-contract=fast")`, in `CMAKE_CXX_FLAGS` |
+| `include-fast-math-in-options` | GCC | a file with `#pragma GCC optimize("fast-math")`, by `add_compile_options()`: the library's objects with GCC 13.3 to 15.2; with GCC 16.2 **refused** when the library is built, at the `#error` for `__FAST_MATH__` |
+| `include-fp-contract-on-in-flags` | MSVC | a file with `#pragma fp_contract(on)`, by `/FI<file>` in `CMAKE_CXX_FLAGS` |
+| `unity-build` | all | no flag: `CMAKE_UNITY_BUILD=ON`. The library's target is never a unity build, and its objects are the two of the reference |
 | `group-copied`, `group-fno-lto-copied` | all; GCC | the text of the project's group, then the opposite: **refused** at configure time, with the entry named |
 
 Each of the three contraction modes stands in at least one row and each
-of the five ways in one; not every mode by every way. Where the target has no
+of the five ways in one; not every mode by every way. The file of an
+`include-` row is written by the test, and also defines a macro that the
+consumer's own source asks for, so that the consumer's own object changes
+wherever the file was read in front of it; that each pragma changes code
+that has not the lines of `src/pragma_state.h` is the control of
+`library.forced_include`, which has every pragma
+([Pragma state from a forced include](#pragma-state-from-a-forced-include)).
+MSVC's consumer projects are built with `/O2 /arch:AVX2`, without which
+its contraction pragma changes nothing. Where the target has no
 fused multiply-add (WebAssembly; 32-bit Arm without VFPv4) the rows that
 ask for contraction are not run, because no object could change, and the
 test says so. Given `main`'s tree in place of its own
-(`-DROOT=<directory>`), every row of the kinds (A) and (B) fails, with
-every compiler it was asked of (the workflow `Consumer flags`, which also
+(`-DROOT=<directory>`), every row of the kinds (A), (B) and (C) and the
+row of a unity build fails, with every compiler it was asked of (the workflow `Consumer flags`, which also
 compares the objects of a build without such a flag with `main`'s;
 [testing.md](testing.md) has the compilers and what the rows print). The
 row `group-as-typed` passes there, as it must: without the group nothing
@@ -319,6 +335,212 @@ given in the usual spacing.
   lists as left and as not defended: a pragma that asks for stricter
   exception semantics, GCC's pragma for an optimization level, and what a
   file in front does with macros and declarations.
+
+### Pragma state from a forced include
+
+The third kind of flag of issue #125 is no option. A flag can make the
+compiler read a file in front of every source (`-include <file>`;
+`/FI<file>` with MSVC and clang-cl), and a pragma of such a file sets the
+state in which the source is then compiled: whether the compiler may
+contract, which optimization options hold, in which direction it rounds
+the constants. Where the flag stands does not matter, and no option takes
+a pragma back, so the project's options behind a consumer's flags did
+nothing about it. A file earlier in a unity build does the same.
+
+**What it did** on `main` at 87b1975, each time in a build that ended
+without a message. The counts are fused multiply-adds in the object of
+`src/predicates.cpp`, which has none in the project's build, at `-O3`
+(MSVC: `/O2 /arch:AVX2`), from the hosted compilers of the workflow
+`Consumer flags` and from the development machine; what such a build
+returns on the corpus is in the table of
+[Options behind the project's own](#options-behind-the-projects-own),
+whose rows are these files.
+
+| Pragma of a file included in front of the sources | Compiler | The library |
+|---|---|---|
+| `clang fp contract(fast)` | every clang | fused multiply-adds: 609 (clang 18.1, arm64), 502 and 518 (clang 21.1, x86-64 with `-mfma` and x86-64-v3), 526 (Apple clang 21, arm64). **Wrong signs** with clang for x86-64 (502 of the 920,000 corpus cases with clang 21.1 for x86-64-v3; with Apple clang 21 for x86-64-v3, run under Rosetta, the `incircle` of kind (B) returns -0x1.3b8ec354ec74ap-235 where the determinant is zero) |
+| `clang fp contract(on)`, `STDC FP_CONTRACT ON`, `float_control(precise, on)` | every clang | one and the same object, contraction within an expression: 1,832 (clang 18.1), 575 and 579 (clang 21.1), 1,873 (Apple clang 21). Other values, no wrong sign |
+| `clang optimize off`; with clang-cl also Microsoft's spelling, `optimize("", off)` | clang 21.1, Apple clang 21, LLVM clang 22, clang-cl 22.1 | **641 fused multiply-adds** in an unoptimized object (663 with clang-cl), where `-O0` on the command line gives none. What such a build returns is what contraction within an expression returns: 94,416 other values on the corpus and no wrong sign (clang 21.1 for x86-64-v3, Apple clang 21). Clang 18.1 gives an unoptimized object without one. Below |
+| `STDC FENV_ROUND FE_DOWNWARD`, `FE_TOWARDZERO`, `FE_TONEARESTFROMZERO` | every clang | another object, with one warning in the included file ("pragma STDC FENV_ROUND is not supported"): clang does not make the program round that way, and does round in that direction what it computes itself, which is every constant of the source. No returned value differed on the inputs of the scan (clang 18.1, 21.1, Apple clang 21); what such a build loses is the proof, whose error bounds are constants rounded to nearest. `FE_UPWARD` gave another object with clang 18.1 and stopped the others, at a `static_assert` of `src/constants.h` that names an epsilon and not the cause |
+| `GCC optimize("fp-contract=fast")` | GCC 13.3 to 16.2 | 1,028 fused multiply-adds (13.3, 14.2, 15.2), **wrong signs** for 34,293 of the 920,000 corpus cases |
+| `GCC optimize` with `"fast-math"`, `"unsafe-math-optimizations"`, `"finite-math-only"` or the three options of reassociation | GCC 13.3, 14.2, 15.2 | compiled, with **wrong signs** for 67,194 to 68,594 (under `"finite-math-only"` no wrong sign, and no `SHEWCHUK_SIGN_NOT_FINITE`): these GCCs change no macro for the pragma where the guard, which refuses the option of that name, could test it. GCC 16.2 does, and the guard refused |
+| `GCC target("fpmath=387")`; `("fma")`, `("avx2")`, `("arch=x86-64-v3")` for a target without them | GCC for x86-64 | another object: x87 arithmetic behind a guard that had read `FLT_EVAL_METHOD` as 0; other instructions (no fused multiply-add: the project's `-ffp-contract=off` still held). Nothing was run with them |
+| `fp_contract(on)` | MSVC 19.52 | 790 fused multiply-adds (659 where the model is `/fp:strict`, under which MSVC takes the pragma too), and **wrong signs** for 42,151 of the corpus cases, the count of `/fp:contract`: `orient3d` of (0x1.70ce137c5dbc5p-125, 0x1.70ce137c5dbc5p-128, 0x1.1df92397d3824p-122), (-0x1.cc89f02fbcfc2p-126, -0x1.cc89f02fbcfc2p-129, -0x1.013ff07c7b7b1p+158), (0x1.2b374bac7b550p+147, 0x1.2b374bac7b550p+144, 0x1.7e4721993fee3p+155), (-0x1.2c3fa2fdb4cddp+152, -0x1.2c3fa2fdb4cddp+149, -0x1.013ff07c7b7b1p+158) returns -0x1.a5ef179d9edd9p+403 where the determinant is zero |
+| `float_control(precise, off)` | MSVC 19.52 | **wrong signs** for 47,963 of the corpus cases, and -1 in place of `SHEWCHUK_SIGN_NOT_FINITE` on every one of 5,256,724 calls with a coordinate that is not finite, as under `/fp:fast`: `orient2d` of (-0x1.4baa63aaa527bp-48, -0x1.d34fa325c8466p-65), (0x1.c4f1f5a1d0128p-77, -0x1.54c0ad805fbd1p-139), (-0x1.a9d4b585479a5p+131, 0x1.804c424f2a6c8p+78) returns 0 where the exact sign is +1. (Where the model is `/fp:strict` MSVC does not take the pragma: C3199) |
+| `optimize("", off)` | MSVC 19.52 | another object, and no result differs |
+
+MSVC changes none of its `_M_FP_` macros for a pragma (asked with an
+`#ifdef` behind each pragma), so the guard of `src/predicates.cpp`, which
+refuses `/fp:contract` and `/fp:fast`, saw neither of the two.
+
+**Why `clang optimize off` contracts.** The pragma gives every function
+that is defined behind it the attribute `optnone`, and in a function with
+that attribute the front end of a clang newer than 18 computes
+`a * b + c` as one `llvm.fmuladd`, which the code generator makes a fused
+multiply-add where the target has one. It does so whatever `-ffp-contract`
+says, to the driver or to the compiler proper, and whatever a contraction
+pragma at file scope says; only a pragma inside the function takes it
+back. A function written with `__attribute__((optnone))` gets the same,
+and `-O0` on the command line does not: there the attribute is added
+behind the front end. (Read in the LLVM IR of a function of one line,
+`-S -emit-llvm`, with Apple clang 21 and LLVM clang 22: `call double
+@llvm.fmuladd.f64` in the function with the attribute, `fmul` and `fadd`
+in the one without. The 641 are the expressions of that shape in
+`src/predicates.cpp`: the count is the same for arm64 and x86-64 and for
+the three clangs, where the counts of the contraction modes differ.) So
+the remedy is to end the region, and forbidding contraction does not
+help.
+
+**The remedy is in the sources.** Both include `src/pragma_state.h` in
+front of every other file, in the place of a blank line, so that no line of
+code has another number. It has, by compiler:
+
+| Compiler | Line | What it does |
+|---|---|---|
+| clang, clang-cl | `#pragma clang optimize on` | ends a region of `clang optimize off` |
+| | `#pragma optimize("", on)` | ends a region of Microsoft's `optimize("", off)`, which clang reads where it has Microsoft's extensions; elsewhere it ignores the line, and the warning for that is switched off around it |
+| | `#pragma clang fp contract(off)` | no contraction, whatever a pragma said: `clang fp contract(fast)` and `(on)`, `STDC FP_CONTRACT ON`, `float_control(precise, on)` |
+| | a `typedef` of an array type whose size is negative unless 1 + 2^-53 is 1 and 1 + 1.5·2^-53 is more than 1, as the compiler computes them | **refuses** a rounding direction other than to nearest: the first fails upward and to nearest with ties away from zero, the second downward and toward zero. With them it refuses `clang fp eval_method(extended)` for x86, under which the first fails too. The error names `shewchuk_refuses_fenv_round_or_eval_method`, and the line ends in a comment that says what to do. An error and no warning: `-w` and a system header do not lose it. Under `-frounding-math`, where the direction is the program's to set, the compiler computes both in the default direction, and the object is the one of `main` (Apple clang 21 and LLVM clang 22, arm64 and x86-64-v3) |
+| GCC | `#pragma GCC reset_options` | the options of the command line again, whatever `GCC optimize` and `GCC target` pragmas said |
+| MSVC | `#pragma float_control(precise, on)` | the value-safe model again, whatever `float_control(precise, off)` said |
+| | `#pragma fp_contract(off)` | no contraction, whatever `fp_contract(on)` said |
+| | `#pragma optimize("", on)` | ends a region of `optimize("", off)` |
+
+Each line undoes what a file in front may have set and does nothing where
+there was none. The rounding direction is refused and not put back: the
+pragma that would put it back, `STDC FENV_ROUND FE_DYNAMIC`, is one that
+clang itself reports as not supported, and `FE_TONEAREST` would take a
+user's `-frounding-math` away. For a target for which clang ignores
+`STDC FENV_ROUND` (WebAssembly; it says so in a warning) there is nothing
+to refuse, and the tests require that the objects are then those without
+the pragma. MSVC's three lines were chosen among five candidates on hosted
+runners, by what each took back; the other two, `float_control(except,
+off)` and `fenv_access(off)`, would take back what the project leaves.
+
+**With GCC 16 the guard comes first.** `src/predicates.cpp` reads its guard
+in front of `src/pragma_state.h`, and GCC 16 changes `__FAST_MATH__`,
+`__ASSOCIATIVE_MATH__` and `__FINITE_MATH_ONLY__` for an `optimize` pragma
+before the guard is read. So a file with `GCC optimize("fast-math")` (or
+one of the other three of that row) is refused there, by the `#error`
+that names the option of that meaning, as it was on `main`; with GCC 13.3
+to 15.2 the pragma is taken back and the object is the project's. Either
+way no such build is made without a word.
+
+**Left as they are.** Pragmas that ask for stricter exception semantics:
+`clang fp exceptions(strict)` and `(maytrap)`, `STDC FENV_ACCESS ON`,
+`float_control(except, on)`, MSVC's `fenv_access(on)`. They give another
+object, without a fused multiply-add, as the option of that meaning does
+(`-ffp-exception-behavior=strict`, `/fp:except`), which the project does
+not undo either and under which no result differs
+([Options behind the project's own](#options-behind-the-projects-own)).
+`STDC FENV_ROUND FE_DYNAMIC` and `FE_TONEAREST` give the project's object
+with these clangs.
+
+**Put back incompletely: GCC's pragma for a lower optimization level.**
+Behind `GCC optimize("O0")` the object is another one in spite of
+`reset_options` with GCC 13.3, 14.2 and 15.2, without a fused
+multiply-add. With GCC 15.2, and with 13.3 for arm64, it has the
+instructions of the project's object in their order and differs in where
+they stand. With GCC 13.3 and 14.2 for x86-64-v3 it has nearly half as
+many again (60,012 against 42,157 at `-O2`), behind `("O1")` as well: the
+code of neither level. `("O3")` and `("Ofast")` are put back whole by all
+of them, and GCC 16.2 puts back `("O0")` too. No way is known for the
+source to see such a pragma with these GCCs (they do not change the
+macros of the fast-math family for a pragma either), and nothing was run
+with such an object: it is one of
+[Flags enforced, but not tested](#flags-enforced-but-not-tested), like an
+optimization level among the flags, and the tests print it and do not
+require it.
+
+**Not defended.** A file in front of the source can hold any code. It can
+define a macro that the guard tests, or a macro over a name that the
+library uses, or declare a function of the library under the state it
+sets (GCC keeps the optimization options of the first declaration of a
+function). The line is: the library puts back, or refuses, the compiler
+state that a pragma leaves and that a source can put back or see. It does
+not defend against the macros and the declarations of a file in front,
+which is a file written to break it. `SHEWCHUK_PRAGMA_STATE_AS_FOUND` is
+such a macro, and the project's own: it leaves `src/pragma_state.h` out,
+for the scan and for one negative control (below).
+
+**What it changes for a build that has no such file: nothing.** The six
+objects of the shipped library and of its test-only builds are byte for
+byte those of `main`, in Release, RelWithDebInfo and Debug: with GCC 13.3
+(arm64, x86-64-v3), 14.2 and 15.2 (x86-64, x86-64-v3), clang 18.1 (arm64)
+and Apple clang 21 on hosted runners (the workflow `Consumer flags`), and
+with GCC 16.2, Apple clang 21 and LLVM clang 22 on the development machine
+(the clangs for arm64, baseline x86-64 and x86-64-v3). With clang 21.1 for
+Linux, MSVC 19.52 and clang-cl 22.1 the Release objects are byte for byte
+`main`'s, and those with debug information differ in their sections of
+debug information and in no other (`.debug_line`; `.debug$S`, `.debug$T`
+and MSVC's `.chks64`, which holds a checksum of every other section):
+these compilers record a checksum of every source file there, and a
+comment of `src/predicates.cpp` changed. The sections of code and of data
+and their relocations are the same, one by one.
+
+**What it changes besides.** Three things, each wanted:
+
+- *The lines hold to the end of the translation unit.* A source has no way
+  to put `optimize off` or a contraction mode back for a file behind it.
+  In the project's build nothing stands behind a source of the library:
+  the target `shewchuk_predicates` is never a unity build
+  (`UNITY_BUILD OFF`, `src/CMakeLists.txt`), also where a consumer sets
+  `CMAKE_UNITY_BUILD`. Until then such a consumer got the library as one
+  object of a unity file, which compiled without a warning to other
+  object code than the two (GCC 16.2, Apple clang 21). In an amalgamation
+  of another build, a file behind `src/predicates.cpp` is compiled
+  without contraction and with the options of the command line.
+- *With a clang, contraction within an expression can no longer be asked
+  for by an option either.* A pragma of the source has the last word over
+  the command line: `-Xclang -ffp-contract=on` and `=fast-honor-pragmas`
+  behind the project's options, which contracted, now give the project's
+  object, and the source compiled outside the project's build with clang's
+  default, which is `on`, has no fused multiply-add (it had 629 with Apple
+  clang 21 for arm64 at `-O2`). Not `fast`: `-Xclang -ffp-contract=fast`
+  behind the project's options, and `-ffp-contract=fast` in a build
+  without them, tell the code generator to fuse whatever the source says,
+  and still do (536 and 520 fused multiply-adds with Apple clang 21 for arm64 and x86-64-v3, 519 and 415 with LLVM clang 22, at `-O3`). GCC's line puts the command line back and
+  so takes back no option; nor do MSVC's take back `/fp:contract` or
+  `/fp:fast`, which the guard refuses.
+- *A copy of the library that is to contract needs the macro.*
+  `negative_control.lto_fast_math_caller` builds one with
+  `-ffp-contract=fast` and link-time optimization, where the code is
+  generated at link time from what the front end marked; with the pragma
+  nothing was marked, and the control failed in every clang leg that has
+  it until that copy was compiled with `SHEWCHUK_PRAGMA_STATE_AS_FOUND`.
+
+**Tests.** `library.forced_include` (`cmake/CheckForcedInclude.cmake`)
+compiles the two sources as the project does, with a file included in
+front of them by a flag that stands in front of the project's options:
+once empty, which gives the reference objects, and once per row. Every
+compilation has the same command line and the same file names; only the
+contents of the included file differ. A third source,
+`tests/forced_include/control.cpp`, has code without the lines of
+`src/pragma_state.h` and is compiled the same way: for a row that requires
+the reference objects, the control's object must NOT be its reference, or
+the pragma did nothing for the target and the row shows nothing.
+
+| Rows | Compilers | Required |
+|---|---|---|
+| `clang fp contract(fast)`, `STDC FP_CONTRACT ON`, `float_control(precise, on)`, `clang optimize off`; with clang-cl also `optimize("", off)` | clang, clang-cl | both objects of the library are the reference objects, byte for byte, and the control's is not |
+| `STDC FENV_ROUND FE_UPWARD`, `FE_DOWNWARD`, `FE_TOWARDZERO` | clang, clang-cl | `src/predicates.cpp` does not compile, at the line that names the cause; or, where clang ignores the pragma for the target, the control's object and the library's are the reference objects |
+| `GCC optimize("fp-contract=fast")` (for x86 with `GCC target("fma")` in front of it), `GCC target("fpmath=387")` (x86) | GCC | the reference objects, and the control's is not |
+| `GCC optimize` with `"fast-math"`, with the three options of reassociation, with `"finite-math-only"` | GCC | the reference objects (13.3 to 15.2), or the refusal of the guard that names the option (16.2) |
+| `fp_contract(on)`, `optimize("", off)`, `float_control(precise, off)` | MSVC | the reference objects, and the control's is not; for the third, where the model is `/fp:strict`, MSVC's own refusal of the pragma |
+| `STDC FENV_ACCESS ON`; `fenv_access(on)` with clang-cl and MSVC, `float_control(except, on)` with MSVC | all but GCC | nothing: printed |
+
+It runs in every leg (20 to 61 seconds with a clang, 29 to 65 with GCC, 50 to 74 with MSVC, 27 with clang-cl, 33 for WebAssembly). Where the target has no fused
+multiply-add (WebAssembly) the rows that need one are not run, and the
+test says so. `library.consumer_flags` has rows of this kind in a consumer
+project, built through the generator
+([above](#a-consumers-flags-in-front-of-the-projects-options)). Given
+`main`'s tree in place of its own (`-DROOT=<directory>`), every required
+row fails (`WRONG: not the reference object`, `NOT REFUSED`), with every
+compiler it was asked of: GCC 13.3, 14.2 and 15.2, clang 18.1 and 21.1,
+Apple clang 21, clang-cl 22.1 and MSVC 19.52 on hosted runners (the
+workflow `Consumer flags`: `tools/forced_include_evidence.py`, which runs
+a longer list of rows, at the test's optimization level and at `-O3`), and
+GCC 16.2, Apple clang 21 and LLVM clang 22 on the development machine.
 
 ### Supported: what CI builds and tests
 
@@ -538,6 +760,12 @@ the tested ones compute.
   target.
 - Optimization levels other than `-O0`, `-O2` and `-O3` (`-O1`, `-Os`,
   `-Og`, ...).
+- With GCC 13.3, 14.2 and 15.2, a file included in front of the sources
+  (`-include <file>`) with `#pragma GCC optimize("O0")`, and with 13.3
+  and 14.2 for x86-64 also with `("O1")`: `src/pragma_state.h` puts the
+  options of the command line back, and the object is another one all the
+  same, without a fused multiply-add
+  ([Pragma state from a forced include](#pragma-state-from-a-forced-include)).
 - With a clang, options of the compiler proper and of the code generator
   among the user's flags (`-Xclang <option>`, `-mllvm <option>`) that
   change how code is generated and not what the arithmetic means: an
@@ -758,20 +986,35 @@ it is the source as it is.
 `-dM -E` does not show what a pragma does to the macros, because the
 preprocessor alone does not act on it.
 
-| Pragma in front of the source | The source | What the build without the guard returns |
+"Taken back" in the middle column is since issue #125: the source compiles,
+and its object is the project's
+([Pragma state from a forced include](#pragma-state-from-a-forced-include);
+`library.forced_include` requires it). Until then each of those rows
+compiled to what the last column says.
+
+| Pragma in front of the source | The source as it is | What the build without `src/pragma_state.h` and without the guard returns |
 |---|---|---|
-| GCC: `GCC optimize("fp-contract=fast")` | **compiles** (13.3 to 16.2) | as `-ffp-contract=fast`: with FMA, **wrong signs** for 34,293 of the 920,000 corpus cases |
-| GCC: `GCC optimize("no-signed-zeros")` | compiles | as `-fno-signed-zeros`: 31 values are a zero of the other sign |
-| GCC: `GCC optimize` with `"finite-math-only"`, with `"associative-math", "no-signed-zeros", "no-trapping-math"`, with `"unsafe-math-optimizations"`, with `"fast-math"` | GCC 13.3, 14.2 and 15.2 (Linux): **compiles**, the `#error` that stops the option of that name does not stop the pragma. GCC 16.2 (macOS): **refused**, by that `#error` | as the option of that name: **wrong signs** for 67,194 (the second and the third) and for 67,230 to 68,594 (the fourth); never `SHEWCHUK_SIGN_NOT_FINITE` (the first and the fourth) |
-| GCC: `GCC optimize("Ofast")` | compiles | the same object code |
-| clang: `clang fp contract(fast)`; `STDC FP_CONTRACT ON` | **compiles** | as `-ffp-contract=fast` and `=on`: with FMA, 41,387 to 93,338 and 94,416 other values, and **wrong signs** for 502 under the first with clang 21.1 for x86-64-v3 |
+| GCC: `GCC optimize("fp-contract=fast")` | **taken back** (13.3 to 16.2) | as `-ffp-contract=fast`: with FMA, **wrong signs** for 34,293 of the 920,000 corpus cases |
+| GCC: `GCC optimize("fp-contract=on")` | taken back | as `-ffp-contract=on`: with FMA, 71,397 other values (14.2, 15.2); GCC 13.3 reads `on` as `off` |
+| GCC: `GCC optimize("no-signed-zeros")` | taken back | as `-fno-signed-zeros`: 31 values are a zero of the other sign |
+| GCC: `GCC optimize` with `"finite-math-only"`, with `"associative-math", "no-signed-zeros", "no-trapping-math"`, with `"unsafe-math-optimizations"`, with `"fast-math"` | GCC 13.3, 14.2 and 15.2 (Linux): **taken back**; they change no macro for the pragma where the guard could test it, and until issue #125 the source compiled. GCC 16.2 (macOS): **refused**, by the `#error` that stops the option of that name, which is read in front of `src/pragma_state.h` | as the option of that name: **wrong signs** for 67,194 (the second and the third) and for 67,230 to 68,594 (the fourth); never `SHEWCHUK_SIGN_NOT_FINITE` (the first and the fourth) |
+| GCC: `GCC optimize("Ofast")` | taken back | the same object code |
+| clang: `clang fp contract(fast)` | **taken back** | as `-ffp-contract=fast`: with FMA, 41,387 to 93,338 other values, and **wrong signs** for 502 with clang 21.1 for x86-64-v3 |
+| clang: `STDC FP_CONTRACT ON`, `clang fp contract(on)`, `float_control(precise, on)` | **taken back** | as `-ffp-contract=on`: with FMA, 94,416 other values, no wrong sign |
+| clang: `clang optimize off` | **taken back** | clang 21.1 for x86-64-v3 and Apple clang 21: 94,416 other values, the count of contraction within an expression, and no wrong sign (the front end contracts in a function of such a region whatever the options say). Clang 18.1, and clang 21.1 for baseline x86-64: other object code, and no result differs |
 | clang: `clang fp reassociate(on)` | **refused**, by clang's error | as `-Xclang -mreassociate`: 284 or 545 other values, no wrong sign |
 | clang: `float_control(precise, off)` | **refused**, by clang's error, and by its diagnostic for a NaN and for an infinity | much as `-ffast-math`: wrong signs for 67,648 to 91,220, and no `SHEWCHUK_SIGN_NOT_FINITE` on any call |
+| clang: `STDC FENV_ROUND FE_DOWNWARD`, `FE_TOWARDZERO` | **refused**, by the line of `src/pragma_state.h` for it (until issue #125: compiled, with one warning in the included file) | other object code, and no result differs (clang 18.1 and 21.1, Apple clang 21): clang rounds the constants of the source in that direction and not the program's arithmetic |
+| clang: `STDC FENV_ACCESS ON`, `clang fp exceptions(strict)` | compiles: stricter semantics, left | other object code, and no result differs |
+| MSVC: `fp_contract(on)` | **taken back** | as `/fp:contract`: with `/arch:AVX2`, **wrong signs** for 42,151 of the 920,000 corpus cases; without, no result differs |
+| MSVC: `float_control(precise, off)` | **taken back**; where the model is `/fp:strict`, MSVC does not take the pragma (C3199) | as `/fp:fast`: **wrong signs** for 47,963, and -1 in place of `SHEWCHUK_SIGN_NOT_FINITE` on all 5,256,724 calls |
+| MSVC: `optimize("", off)` | **taken back** | no result differs |
+| MSVC: `fenv_access(on)`, `float_control(except, on)` | compiles: stricter semantics, left | no result differs |
 
 The object code of `src/fp_environment.cpp` is the same under every one of
-these options and pragmas with GCC and clang: it has no floating-point
-operation, and it has no guard. (MSVC's objects are not compared: each
-carries the time and the place of its compilation.)
+these options and pragmas with GCC and clang but `clang optimize off`,
+under which it is unoptimized code: it has no floating-point operation,
+and it has no guard. (MSVC's objects are not compared in the scan.)
 
 **What the guards cannot see**, because the compiler shows it by no macro,
 no error and no diagnostic that the source could use:

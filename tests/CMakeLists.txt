@@ -1605,9 +1605,13 @@ set_tests_properties(library.consumer_flags PROPERTIES
 #                            the object of a control without the lines of
 #                            src/pragma_state.h is not (contraction in every
 #                            spelling, "clang optimize off", "GCC optimize"
-#                            and "GCC target"); or the source is refused,
-#                            with what was found named (a rounding
-#                            direction, with clang). Pragmas that ask for
+#                            and "GCC target", MSVC's "fp_contract(on)",
+#                            "float_control(precise, off)" and
+#                            "optimize("", off)"); or the source is
+#                            refused, with what was found named (a
+#                            rounding direction, with clang; where clang
+#                            ignores that pragma for the target, the row
+#                            has to show that). Pragmas that ask for
 #                            stricter exception semantics are printed and
 #                            not required (cmake/CheckForcedInclude.cmake).
 #                            One compilation at a time, in one directory.

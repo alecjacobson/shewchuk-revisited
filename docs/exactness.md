@@ -414,9 +414,14 @@ library's build. The project's options stand behind it and undo the
 fast-math family and contraction there, also where the flag asks clang's
 compiler proper to contract (`-Xclang -ffp-contract=fast`) and where the
 consumer has given one of the project's own options before its opposite,
-which made CMake drop the project's. One exception is open (issue #125):
-a pragma in a file included with `-include`
-([building.md](building.md#a-consumers-flags-in-front-of-the-projects-options)).
+which made CMake drop the project's. One kind of flag is no option, and
+the project's options do nothing about it: a flag that includes a file in
+front of the source (`-include`, `/FI`), whose pragmas set the state the
+source is compiled in. The sources put that state back themselves, or
+refuse it (`src/pragma_state.h`, issue #125): contraction, an
+optimization pragma, a rounding direction for constants. What a file in
+front does with macros and declarations is not defended against
+([building.md](building.md#pragma-state-from-a-forced-include)).
 
 Observed on arm64 with GCC 16, LLVM 22 and Apple clang (thin and full LTO),
 in the caller of the test named below: clang inlines `shewchuk_orient2d`

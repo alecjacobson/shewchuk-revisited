@@ -168,9 +168,9 @@
 //   on that build, notices (the value hashes, library.no_fma).
 //     Contraction asked behind the project's options: with GCC,
 //     -ffp-contract=fast and =on (a clang reads the project's own -Xclang
-//     -ffp-contract=off behind them, and behind its -ffp-model=precise);
-//     with clang, -Xclang -ffp-contract=fast, =on and =fast-honor-pragmas
-//     there. Where the target has a fused multiply-add: other values for
+//     -ffp-contract=off behind them); with clang, -Xclang
+//     -ffp-contract=fast (=on and =fast-honor-pragmas there are taken back
+//     by pragma_state.h). With a fused multiply-add: other values for
 //     41,387 to 140,490 of the 920,000 cases, and wrong signs with GCC
 //     (34,293) and with clang for x86-64 (502).
 //     Reassociation with clang for a target where it ignores the
@@ -179,10 +179,10 @@
 //   a file in front of this one leaves (a file that a flag includes first,
 //   -include or /FI, among a consumer's flags; a file earlier in a unity
 //   build). Contraction, "clang optimize off", "GCC optimize" with
-//   "fast-math" and its relatives, which GCC 13.3 to 15.2 show by no macro,
-//   a rounding direction: wrong signs and other values, as under the option
-//   of that meaning. pragma_state.h, included behind the guard, puts that
-//   state back or refuses it, and says what it leaves.
+//   "fast-math" and its relatives, MSVC's "fp_contract(on)" and
+//   "float_control(precise, off)", a rounding direction: wrong signs and
+//   other values, as under the option of that meaning. pragma_state.h,
+//   included behind the guard, puts that state back or refuses it.
 //   Seen and NOT refused: GCC's -fno-signed-zeros (__NO_SIGNED_ZEROS__),
 //   which changes no sign.
 //   The options that ask for stricter semantics or for nothing this file
