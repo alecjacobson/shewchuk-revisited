@@ -1159,11 +1159,12 @@ takes 0.50, 0.28 and 0.20 times the cycles of the 1996 stages of `orient3d`,
 times their cycles on the cases that stage B, Bx or C decides (for stage C
 of `insphere`: the same cycles), which is why those three stay. With them
 in front of it, as the library has it, a case that stage D decided takes
-0.64, 0.44 and 0.42 times the cycles it took; at the widest widths that the
-floating-point domains admit, 0.54 to 0.56 times for `incircle` (seven
-limbs), 0.43 for `insphere` (six) and as many cycles as before, or up to
-1.1% more, for `orient3d` (eight limbs: 1.004 to 1.011 times, by the
-compiler).
+0.64, 0.44 and 0.42 times the cycles it took; at the widest widths that
+were measured, 0.54 to 0.56 times for `incircle` (399 to 422 bits, seven
+limbs), 0.49 to 0.50 for `insphere` (382 to 384 bits, the last three widths
+of its domain, seven limbs) and as many cycles as before, or up to 1.1%
+more, for `orient3d` (479 to 501 bits, eight limbs: 1.004 to 1.011 times,
+by the compiler).
 `orient2d` keeps its stage D, which takes less than half the cycles of the
 wide tier.
 

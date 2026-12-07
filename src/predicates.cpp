@@ -1890,7 +1890,8 @@ namespace {
 // determinant again from the coordinates, in arrays of 214 KB), for the
 // reasons and under the conditions given at orient3d_wide_tier(). A call
 // that gets here takes about two fifths of the cycles it took with stage D
-// where the wide tier computes with six limbs per coordinate difference.
+// where the wide tier computes with six limbs per coordinate difference,
+// and half with seven.
 // Six limbs are NOT all that can arrive here: they hold widths up to 381
 // bits, and the floating-point domain of insphere admits 384 (the largest
 // exponent 201, the lowest set bit 2^-182), so its last three widths take

@@ -1657,7 +1657,11 @@ which the last three widths of its floating-point domain take, 382 to 384
 bits. A call that took that route was counted nowhere and held the
 property. Now the property also requires that the route of a call is one
 the table has for its predicate, so a route that the table leaves out is a
-violation on the first call that takes it.) A second part of the table
+violation on the first call that takes it. The fuzzer reaches that route
+from nothing: in the hosted run of the pull request that added it, 60
+seconds per process, the first process of each of the three jobs that start
+from an empty corpus had taken all 190 routes, this one after 14, 48 and 19
+seconds.) A second part of the table
 counts the calls that the guard of the first test stopped, and those among
 them on which that test had passed a wrong sign.
 

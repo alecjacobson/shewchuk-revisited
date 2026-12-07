@@ -436,7 +436,7 @@ and after.
 limbs for two of the predicates (eight for `orient3d`, seven for
 `incircle`; the cases of `insphere` are 358 to 376 bits wide there, which
 is still six limbs: the seven limbs that the last three widths of its
-domain take, 382 to 384 bits, are not among these cases) and costs
+domain take, 382 to 384 bits, are measured apart, below) and costs
 more, while the stages of 1996 cost
 no more than at six limbs (a case of stage D of `orient3d`: 4,090 cycles
 at six limbs, 3,720 at eight; of `incircle`: 11,400 and 11,360). The same
@@ -469,6 +469,36 @@ about the cycles that stage D took. For `incircle` a case of stage D takes
 0.43 at 358 to 376 bits, which are six limbs. Measured in these two tables
 were six limbs and the cases of `sliver_widest`; seven limbs of `orient3d`
 were not measured apart.
+
+**The worst case of `insphere`** is not in those tables: six limbs hold 381
+bits, and its floating-point domain admits 384, so at its last three widths
+the wide tier computes with seven. The same comparison on cases of 382 to
+384 bits (the bands of the edge family of `library.input_domain`: exponents
+199 to 201 and -130 to -128), by the stage of the reference, with a harness
+that has those rows (throwaway builds of both revisions with the same five
+rows added; they are not workloads of the tree), 12 rounds;
+`sliver_widest` is the row of the tables above, measured again as a
+control:
+
+| predicate | workload | AppleClang 21.0.0.21000101 (load 3.7) | GNU 16.2.0 (load 3.5) | Clang 22.1.5 (load 4.0 to 4.2) |
+|---|---|--:|--:|--:|
+| insphere | `sliver_edge` | 19,348 → 12,058 (0.623) | 19,202 → 11,868 (0.619) | 19,445 → 12,010 (0.618) |
+| insphere | `sliver_edge_B` | 3,249 → 3,273 (1.008) | 3,223 → 3,240 (1.003) | 3,253 → 3,268 (1.004) |
+| insphere | `sliver_edge_Bx` | 3,690 → 3,702 (1.003) | 3,722 → 3,707 (0.997) | 3,694 → 3,706 (1.003 slower) |
+| insphere | `sliver_edge_C` | 9,250 → 9,280 (1.003) | 9,195 → 9,169 (0.998) | 9,285 → 9,245 (0.996) |
+| insphere | `sliver_edge_D` | 44,546 → 22,243 (0.499) | 44,226 → 21,866 (0.494) | 44,754 → 22,185 (0.496) |
+| insphere | `sliver_widest` | 20,444 → 11,329 (0.554) | 20,348 → 11,260 (0.553) | 20,687 → 11,301 (0.547) |
+
+A call that goes through stages B and C and then the wide tier with seven
+limbs takes 21,870 to 22,240 cycles, where stage D took 44,230 to 44,750:
+0.49 to 0.50 times, against 0.42 at six limbs. That is the most expensive
+call of `insphere` inside its floating-point domain, before and after; the
+seventh limb costs the wide tier about 2,500 cycles. Over the mix of these
+bands the library takes 0.62 times the cycles. The one verdict that is not
+"faster" or "no difference" is `sliver_edge_Bx` with LLVM 22, 1.003
+[1.0003, 1.0128], which the rule calls slower for the upper end of its
+interval; the three rows of the kept stages measured again with 24 rounds
+read 1.003, 1.001 [0.993, 1.005] and 0.997, no difference each.
 
 **The rows of the kept stages moved, although their source did not.**
 Stages B, Bx and C are the text they were, but they are compiled as part of
