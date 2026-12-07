@@ -2038,9 +2038,10 @@ That is not what the project builds unless it is asked.
 `-DCMAKE_POSITION_INDEPENDENT_CODE=ON`, given when the library's tree is
 configured, makes CMake put `-fPIC` on the command line of the two sources,
 in front of the project's options. What that does to the objects (the
-library alone, in Release; on hosted runners, runs 47926258090 and
-47926755146 of a workflow that is not in the tree, and on the development
-machine):
+library alone, in Release; on hosted runners by the workflow `Package
+variants`, `.github/workflows/package-variants.yml`, which is started by
+hand: run 47931775782, made from a branch that starts those jobs by a
+push; and on the development machine):
 
 | Compiler | The objects with `-fPIC` |
 |---|---|
@@ -2089,10 +2090,13 @@ own. Three things are left where they were:
   [exactness.md](exactness.md#callers-flags-and-link-time-optimization)),
   and the installed archive is then no machine code: with `-flto` among the
   flags of the library's build, or with
-  `CMAKE_INTERPROCEDURAL_OPTIMIZATION=ON`, clang 18.1, clang 21.1, Apple
-  clang 21 and LLVM clang 22 install an archive of two files of LLVM
-  bitcode (`library.package` prints what it finds), which also name the
-  source file they were made from. The machine code of such a library is
+  `CMAKE_INTERPROCEDURAL_OPTIMIZATION=ON`, clang 18.1, clang 21.1 and Apple
+  clang 21 install an archive of two files of LLVM bitcode (the same
+  workflow; `library.package` prints what it finds), which also name the
+  source file they were made from. (LLVM clang 22 on the development
+  machine does with the second; with the first, the system's `ar` and
+  LLVM's `ranlib` made no archive of its bitcode there, on `main` as
+  here.) The machine code of such a library is
   made when a program is linked, by the consumer's linker, with the options
   of that link: an installation of that kind does not have the property
   that this section started with. What the project has tested of it is what
