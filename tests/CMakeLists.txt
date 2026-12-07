@@ -1617,9 +1617,10 @@ set_tests_properties(library.consumer_flags PROPERTIES
 #                            The same of a pragma in a header that the
 #                            sources read themselves: a file with the name
 #                            of a header of the standard library (float.h,
-#                            math.h, stdint.h, cstring) in a directory that
-#                            stands in front of the system's, where a
-#                            consumer's include_directories() stand. The
+#                            stdint.h, climits; xmmintrin.h for x86) in a
+#                            directory that stands in front of the
+#                            system's, where a consumer's
+#                            include_directories() stand. The
 #                            sources and the headers of the library read
 #                            src/pragma_state.h again behind every file
 #                            that is not the library's own.

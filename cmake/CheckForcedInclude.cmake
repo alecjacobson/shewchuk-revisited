@@ -26,7 +26,7 @@
 # gives every target (include_directories() in a directory above the
 # library's; -I among its flags) is searched in front of the system's, and a
 # file of such a directory with the name of a header of the standard library
-# (a float.h, a math.h, a cstring) is read where the source asks for that
+# (a float.h, a stdint.h, a climits) is read where the source asks for that
 # header. The rows named "directory-..." have the pragmas in such a file,
 # which then reads the header it stands in front of, in a directory that
 # every compilation of this script has on its command line where a
@@ -131,14 +131,31 @@ set(finite_math "the predicates lose their contract for a NaN or infinite coordi
 # With a fifth field, "@<header>", the pragmas are not in the file that the
 # flag includes but in a file of that name in the directory in front of the
 # system's, which then reads the header that it stands in front of. float.h
-# and math.h are what <cfloat> and <cmath> read, the first two files that
-# src/predicates.cpp includes; stdint.h is what <cstdint> reads, in both
-# sources, and with a pragma that changes how every function behind it is
-# compiled it asks src/fp_environment.cpp too, which has no arithmetic;
-# cstring is a header that two headers of the library name again, behind
+# is what <cfloat> reads, the first file that src/predicates.cpp includes;
+# stdint.h is what <cstdint> reads, in both sources, and with a pragma that
+# changes how every function behind it is compiled it asks
+# src/fp_environment.cpp too, which has no arithmetic. (Not math.h: the
+# <cmath> of libstdc++ asks for it with #include_next, which does not
+# search a directory in front of its own, so such a file is not read there
+# at all, and a row with it showed nothing: a row that may be "ignored"
+# has a header that a row with a control has too.)
+# climits is a header that two headers of the library name again, behind
 # the sources' own includes, and such a file, which has no include guard,
 # is read each time; xmmintrin.h is what src/fp_environment.cpp includes
 # for x86, behind a header of the library.
+#
+# Not cstring for the header that is named again, although the library's
+# headers name it in the same places: the row for GCC and x86 has "GCC
+# target("fma")" in its file, so that there is a fused multiply-add to
+# contract to, and behind a cstring with that pragma the C library's own
+# memcpy is a function for that target (glibc defines it inline where
+# _FORTIFY_SOURCE is on). GCC does not inline it into the library's code,
+# which is compiled for the target of the command line again, and stops:
+# "inlining failed in call to 'always_inline' 'void* memcpy(...)': target
+# specific option mismatch" (GCC 15.2 for baseline x86-64). That is the
+# standard library's code compiled in the state the file left, which the
+# library cannot put back (docs/building.md); <climits> defines no
+# function.
 set(extra_flags "")
 set(contraction_shows OFF)
 if(KIND STREQUAL "gnu" AND is_clang)
@@ -159,8 +176,8 @@ if(KIND STREQUAL "gnu" AND is_clang)
     "fenv-round-towardzero@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_TOWARDZERO"
     "fenv-access-on@left@@STDC FENV_ACCESS ON"
     "directory-float-h-contract-fast@same@contraction@clang fp contract(fast)@float.h"
-    "directory-cstring-contract-fast@same@contraction@clang fp contract(fast)@cstring"
-    "directory-math-h-fenv-round-upward@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_UPWARD@math.h"
+    "directory-climits-contract-fast@same@contraction@clang fp contract(fast)@climits"
+    "directory-stdint-h-fenv-round-upward@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_UPWARD@stdint.h"
     "directory-stdint-h-optimize-off@same@@clang optimize off@stdint.h"
     "directory-xmmintrin-h-optimize-off@same@x86@clang optimize off@xmmintrin.h")
   if(EXTENDED)
@@ -197,7 +214,7 @@ elseif(KIND STREQUAL "gnu")
     "target-fpmath-387@same@x86@GCC target(\"fpmath=387\")"
     "align-functions@same@@GCC optimize(\"align-functions=64\")"
     "directory-float-h-fp-contract-fast@same@contraction@${target_fma}GCC optimize(\"fp-contract=fast\")@float.h"
-    "directory-cstring-fp-contract-fast@same@contraction@${target_fma}GCC optimize(\"fp-contract=fast\")@cstring"
+    "directory-climits-fp-contract-fast@same@contraction@${target_fma}GCC optimize(\"fp-contract=fast\")@climits"
     "directory-stdint-h-align-functions@same@@GCC optimize(\"align-functions=64\")@stdint.h"
     "directory-xmmintrin-h-align-functions@same@x86@GCC optimize(\"align-functions=64\")@xmmintrin.h")
   if(EXTENDED)
@@ -234,8 +251,8 @@ elseif(KIND STREQUAL "clang-cl")
     "fenv-round-towardzero@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_TOWARDZERO"
     "fenv-access-on@left@@fenv_access(on)"
     "directory-float-h-contract-fast@same@contraction@clang fp contract(fast)@float.h"
-    "directory-cstring-contract-fast@same@contraction@clang fp contract(fast)@cstring"
-    "directory-math-h-fenv-round-upward@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_UPWARD@math.h"
+    "directory-climits-contract-fast@same@contraction@clang fp contract(fast)@climits"
+    "directory-stdint-h-fenv-round-upward@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_UPWARD@stdint.h"
     "directory-stdint-h-optimize-off@same@@clang optimize off@stdint.h"
     "directory-xmmintrin-h-optimize-off@same@x86@clang optimize off@xmmintrin.h")
 elseif(KIND STREQUAL "msvc")
@@ -251,7 +268,7 @@ elseif(KIND STREQUAL "msvc")
     "fenv-access-on@left@@fenv_access(on)"
     "float-control-except-on@left@@float_control(except, on)"
     "directory-float-h-fp-contract-on@same@contraction@fp_contract(on)@float.h"
-    "directory-cstring-fp-contract-on@same@contraction@fp_contract(on)@cstring"
+    "directory-climits-fp-contract-on@same@contraction@fp_contract(on)@climits"
     "directory-stdint-h-optimize-off@same@@optimize(\"\", off)@stdint.h"
     "directory-xmmintrin-h-optimize-off@same@x86@optimize(\"\", off)@xmmintrin.h")
 else()

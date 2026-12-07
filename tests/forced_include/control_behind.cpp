@@ -12,9 +12,8 @@
 // the file was read where the library's sources read it too, and its pragma
 // acts for this target with these flags.
 #include <cfloat>
-#include <cmath>
+#include <climits>
 #include <cstdint>
-#include <cstring>
 #if defined(__x86_64__) || defined(_M_X64) || (defined(__i386__) && defined(__SSE2_MATH__))
 #include <xmmintrin.h>  // where src/fp_environment.cpp includes it
 #endif
