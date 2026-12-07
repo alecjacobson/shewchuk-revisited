@@ -95,9 +95,9 @@ jobs:
             echo "=== $variant: the sign-returning functions"
             for name in orient2d orient3d incircle insphere; do
               objdump -dr --no-show-raw-insn $object | awk -v f="<shewchuk_${name}_sign>:" '$2 == f {on = 1; next} on && /^[0-9a-f]+ </ {on = 0} on' > sign-$variant-$name.txt
-              printf '%s_sign: %s instructions; of them calls of or jumps to a predicate: %s\n' "$name" \
+              printf '%s_sign: %s instructions; lines that name a value-returning predicate (a call, a jump or its relocation): %s\n' "$name" \
                 "$(grep -c -E '^ +[0-9a-f]+:' sign-$variant-$name.txt)" \
-                "$(grep -c -E '(call|jmp|bl?)[a-z]* .*<shewchuk_[a-z0-9]+(@plt)?>|R_[A-Z0-9_]+ +shewchuk_[a-z0-9]+([-+]|$)' sign-$variant-$name.txt)"
+                "$(grep -c -E '<shewchuk_(orient2d|orient3d|incircle|insphere)(@plt)?>|R_[A-Z0-9_]+[[:space:]]+shewchuk_(orient2d|orient3d|incircle|insphere)([-+]|$)' sign-$variant-$name.txt)"
             done
           done
 
