@@ -48,7 +48,11 @@
 #                              uses the constants where the language asks
 #                              for a constant expression (a case label, an
 #                              array bound, a template argument, an
-#                              enumerator) (CheckHeader.cmake, header/).
+#                              enumerator). And, read in the text of the
+#                              headers: every inline function, which a
+#                              caller compiles with its own flags, is one
+#                              call of the library's function of its name
+#                              or empty (CheckHeader.cmake, header/).
 #   negative_control.header_standards
 #                              the same rows on a copy of the headers in
 #                              which the constants are `inline constexpr`

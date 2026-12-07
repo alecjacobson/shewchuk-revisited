@@ -30,6 +30,12 @@
 # The sources include no header of the standard library, so the compiler is
 # started as it is, with no environment of a build.
 #
+# And one thing that is read and not compiled: the inline functions of the
+# two headers, which are what a caller compiles of the library, with the
+# caller's flags. Each must be one call of the library's function of its
+# name with its own parameters in their order, or empty (the part of this
+# script that reads them says why).
+#
 # -DPLANT=inline-constexpr is the negative control. It runs the same rows on
 # a copy of the headers in which the constants of the namespace are `inline
 # constexpr int` in every standard, as they were before issue #150: the C++
