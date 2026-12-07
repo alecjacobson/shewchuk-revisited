@@ -176,13 +176,13 @@
 //     Reassociation with clang for a target where it ignores the
 //     float_control pragma.
 //   NOT an option, and so not taken back by one: the state that a pragma of
-//   a file in front of this one leaves (a file that a flag includes first,
-//   -include or /FI, among a consumer's flags; a file earlier in a unity
-//   build). Contraction, "clang optimize off", "GCC optimize" with
-//   "fast-math" and its relatives, MSVC's "fp_contract(on)" and
-//   "float_control(precise, off)", a rounding direction: wrong signs and
-//   other values, as under the option of that meaning. pragma_state.h,
-//   included behind the guard, puts that state back or refuses it.
+//   a file read in front of this code leaves (a file that a flag includes
+//   first, -include or /FI; a header of a consumer's own directory, read
+//   in the place of one of the standard library's; a file earlier in a
+//   unity build): contraction, "clang optimize off", "GCC optimize",
+//   MSVC's "fp_contract(on)" and "float_control(precise, off)", a rounding
+//   direction. Wrong signs. pragma_state.h puts it back or refuses it:
+//   behind the guard, and again behind every file that is not the library's.
 //   Seen and NOT refused: GCC's -fno-signed-zeros (__NO_SIGNED_ZEROS__),
 //   which changes no sign.
 //   The options that ask for stricter semantics or for nothing this file

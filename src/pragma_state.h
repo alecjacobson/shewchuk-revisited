@@ -1,13 +1,18 @@
-// The pragma state that a file in front of a source of the library left:
-// put back, or refused. Included by predicates.cpp and by fp_environment.cpp
-// in front of every other file they include, and by nothing else.
+// The pragma state that a file read in front of the library's code left:
+// put back, or refused. Read by predicates.cpp and by fp_environment.cpp in
+// front of every other file they include, and again behind every file that
+// is not the library's own: by fp_environment.cpp where it includes such
+// files, and by the headers of the library (constants.h, filter_guard.h,
+// integer_stage.h, fp_environment_bits.h) behind theirs, through
+// pragma_state_again.h. So no line of the library's code and no declaration
+// of it stands between a file that is not the library's and a read of this
+// one. Nothing else reads it.
 //
 // Not a header in the usual sense. It has no include guard, because it must
-// act each time it is read (in a unity file both sources read it); it
-// declares one name for a type and nothing else; and what it does is meant
-// to outlast it: a compiler keeps the state that a pragma sets when the file
-// that has the pragma ends. That is the hazard this file is for, and the
-// means it uses.
+// act each time it is read; it declares one name for a type and nothing
+// else; and what it does is meant to outlast it: a compiler keeps the state
+// that a pragma sets when the file that has the pragma ends. That is the
+// hazard this file is for, and the means it uses.
 //
 // THE HAZARD (issue 125; docs/building.md, "Pragma state from a forced
 // include"). A flag can make the compiler read a file in front of the source
@@ -62,6 +67,18 @@
 //                                                predicates.cpp, which
 //                                                refuses both options, saw
 //                                                neither pragma.
+// The same state can come from a file that is read BEHIND the first line of
+// the source: a header that the source asks for. A directory that a
+// consuming project gives every target (include_directories() in a directory
+// above the library's, -I among its flags) is searched in front of the
+// system's, and a float.h, a math.h or a string.h of such a directory is
+// read where the standard library's is asked for. Measured with this file
+// read once, in front of the other files: a float.h of "#pragma GCC
+// optimize("fp-contract=fast")" and "#include_next <float.h>" in such a
+// directory gave the library the fused multiply-adds and the wrong sign of
+// the first row (GCC 16.2), and one with "#pragma clang fp contract(fast)"
+// the same (Apple clang 21 for x86-64-v3). Hence the reads behind every such
+// file.
 //
 // PUT BACK, by the lines marked so below. Each undoes what such a file may
 // have set and changes nothing where there was no such file: the objects of
@@ -89,13 +106,22 @@
 // object is another one in spite of the line below, without a fused
 // multiply-add ("O3" and "Ofast" are put back whole).
 //
-// NOT DEFENDED: what a file in front can do with macros and declarations. It
+// NOT DEFENDED: what a file in front does with macros and declarations. It
 // can define a macro that the guard of predicates.cpp tests, or one over a
-// name that the library uses, or declare a function of the library under
-// the state it sets (GCC keeps the optimization options of the first
-// declaration of a function). The lines below put back the state that a
-// pragma leaves and that a source can put back; they are no defence against
-// a file that is written to break the library.
+// name that the library uses. And it can declare a function of the library
+// under the state it sets, for which an ordinary prefix header is enough,
+// one that sets an option for its own code, includes the library's public
+// header and puts the options back: GCC keeps the optimization options of
+// the first declaration of a function, and the predicates are then compiled
+// with them (GCC 16.2, "fp-contract=fast": fused multiply-adds in the
+// object). Nor the code of the standard library's own headers behind a file
+// of a consumer's directory: it is compiled in the state that the file
+// left, which is not the library's to put back (the library calls
+// std::fabs and std::memcpy; with the compilers that were tried no object
+// differed for it). And not what a pragma does that is not about how
+// arithmetic is compiled ("#pragma pack", "#pragma GCC visibility"). The
+// lines below put back the state that a pragma leaves and that a source can
+// put back, for the library's own code.
 //
 // SHEWCHUK_PRAGMA_STATE_AS_FOUND (test only) leaves all of this out. With a
 // clang the line that takes contraction back is a pragma of the source, and
@@ -123,4 +149,7 @@ typedef char shewchuk_refuses_fenv_round_or_eval_method[(1.0 + 0x1p-53 == 1.0 &&
 #pragma float_control(precise, on)  // put back: the value-safe model, whatever "#pragma float_control(precise, off)" said
 #pragma fp_contract(off)  // put back: no contraction, whatever "#pragma fp_contract(on)" said
 #pragma optimize("", on)  // put back: ends a region of "#pragma optimize("", off)"
+#endif
+#if !defined(SHEWCHUK_PRAGMA_STATE_AS_FOUND) && !defined(SHEWCHUK_PRAGMA_STATE_IS_PUT_BACK)
+#define SHEWCHUK_PRAGMA_STATE_IS_PUT_BACK  // for pragma_state_again.h: in this translation unit the state is put back again behind every file that is not the library's own
 #endif

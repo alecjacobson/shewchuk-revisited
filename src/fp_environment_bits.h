@@ -13,7 +13,7 @@
 #define SHEWCHUK_FP_ENVIRONMENT_BITS_H
 
 #include <cstdint>
-
+#include "pragma_state_again.h"  // in a source of the library: the pragma state that the file above may have left is put back, or refused
 #include "shewchuk/predicates.h"
 
 // Everything here is in an unnamed namespace, as in integer_stage.h: nothing

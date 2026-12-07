@@ -19,8 +19,21 @@
 # options last), with a file included in front of them by a flag that stands
 # where a consumer's flags stand, in front of the project's options. Once
 # with an empty file, which gives the reference objects, and once per row
-# with a file that has the pragmas of the row. Required of a row, by its
-# kind:
+# with a file that has the pragmas of the row.
+#
+# A second place that such state comes from, behind the first line of the
+# source: a header that the source reads itself. A directory that a consumer
+# gives every target (include_directories() in a directory above the
+# library's; -I among its flags) is searched in front of the system's, and a
+# file of such a directory with the name of a header of the standard library
+# (a float.h, a math.h, a cstring) is read where the source asks for that
+# header. The rows named "directory-..." have the pragmas in such a file,
+# which then reads the header it stands in front of, in a directory that
+# every compilation of this script has on its command line where a
+# consumer's stand (empty but in those rows). The sources read
+# src/pragma_state.h again behind every file that is not the library's own.
+#
+# Required of a row, by its kind:
 #
 #   same      each object is, byte for byte (SHA-256), the reference object;
 #   refused   src/predicates.cpp does not compile, and the compiler's output
@@ -56,12 +69,16 @@
 # Required of a row "same": the control's object is NOT the one of the
 # reference. A pragma that did not reach the compiler, or that does nothing
 # for this target with these flags, would leave the library's objects alone
-# and show nothing.
+# and show nothing. For a "directory-..." row the control is
+# tests/forced_include/control_behind.cpp: the same functions behind the
+# headers of the standard library that those rows put a file in front of,
+# so that its object changes only if the directory is searched in front of
+# the system's.
 #
 # How it is compiled. Every compilation has the same command line, the same
 # file names and the same working directory, one after the other; a row
-# differs from the reference in the contents of the included file and in
-# nothing else. So an object that names its source, the directory of its
+# differs from the reference in the contents of the included file, or in
+# the one file that its directory has, and in nothing else. So an object that names its source, the directory of its
 # compilation or its command line (debug information; MSVC's objects) names
 # the same in every row. The optimization level is the lowest at which
 # contraction shows: -O1 for a clang, -O2 for GCC, /O2 for MSVC (LEVEL
@@ -96,7 +113,6 @@ get_filename_component(this_tree "${CMAKE_CURRENT_LIST_DIR}/.." ABSOLUTE)
 if(NOT ROOT)
   set(ROOT "${this_tree}")
 endif()
-set(control_source "${this_tree}/tests/forced_include/control.cpp")
 
 set(is_clang OFF)
 if(COMPILER_ID MATCHES "^(Clang|AppleClang)$")
@@ -112,6 +128,17 @@ set(fast_math "the predicates are not exact under fast-math style floating-point
 set(finite_math "the predicates lose their contract for a NaN or infinite coordinate")
 
 # --- The rows: "<name>@<kind>[:<text>||<text>...]@<needs>@<pragma>[|<pragma>...]" ---
+# With a fifth field, "@<header>", the pragmas are not in the file that the
+# flag includes but in a file of that name in the directory in front of the
+# system's, which then reads the header that it stands in front of. float.h
+# and math.h are what <cfloat> and <cmath> read, the first two files that
+# src/predicates.cpp includes; stdint.h is what <cstdint> reads, in both
+# sources, and with a pragma that changes how every function behind it is
+# compiled it asks src/fp_environment.cpp too, which has no arithmetic;
+# cstring is a header that two headers of the library name again, behind
+# the sources' own includes, and such a file, which has no include guard,
+# is read each time; xmmintrin.h is what src/fp_environment.cpp includes
+# for x86, behind a header of the library.
 set(extra_flags "")
 set(contraction_shows OFF)
 if(KIND STREQUAL "gnu" AND is_clang)
@@ -130,7 +157,12 @@ if(KIND STREQUAL "gnu" AND is_clang)
     "fenv-round-upward@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_UPWARD"
     "fenv-round-downward@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_DOWNWARD"
     "fenv-round-towardzero@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_TOWARDZERO"
-    "fenv-access-on@left@@STDC FENV_ACCESS ON")
+    "fenv-access-on@left@@STDC FENV_ACCESS ON"
+    "directory-float-h-contract-fast@same@contraction@clang fp contract(fast)@float.h"
+    "directory-cstring-contract-fast@same@contraction@clang fp contract(fast)@cstring"
+    "directory-math-h-fenv-round-upward@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_UPWARD@math.h"
+    "directory-stdint-h-optimize-off@same@@clang optimize off@stdint.h"
+    "directory-xmmintrin-h-optimize-off@same@x86@clang optimize off@xmmintrin.h")
   if(EXTENDED)
     list(APPEND rows
       "x-contract-on@same@contraction@clang fp contract(on)"
@@ -162,7 +194,12 @@ elseif(KIND STREQUAL "gnu")
     "fast-math@same-or-refused:${fast_math}@@GCC optimize(\"fast-math\")"
     "reassociation@same-or-refused:${fast_math}@@GCC optimize(\"associative-math\", \"no-signed-zeros\", \"no-trapping-math\")"
     "finite-math-only@same-or-refused:${finite_math}@@GCC optimize(\"finite-math-only\")"
-    "target-fpmath-387@same@x86@GCC target(\"fpmath=387\")")
+    "target-fpmath-387@same@x86@GCC target(\"fpmath=387\")"
+    "align-functions@same@@GCC optimize(\"align-functions=64\")"
+    "directory-float-h-fp-contract-fast@same@contraction@${target_fma}GCC optimize(\"fp-contract=fast\")@float.h"
+    "directory-cstring-fp-contract-fast@same@contraction@${target_fma}GCC optimize(\"fp-contract=fast\")@cstring"
+    "directory-stdint-h-align-functions@same@@GCC optimize(\"align-functions=64\")@stdint.h"
+    "directory-xmmintrin-h-align-functions@same@x86@GCC optimize(\"align-functions=64\")@xmmintrin.h")
   if(EXTENDED)
     list(APPEND rows
       "x-unsafe-math-optimizations@same-or-refused:${fast_math}@@GCC optimize(\"unsafe-math-optimizations\")"
@@ -195,7 +232,12 @@ elseif(KIND STREQUAL "clang-cl")
     "fenv-round-upward@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_UPWARD"
     "fenv-round-downward@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_DOWNWARD"
     "fenv-round-towardzero@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_TOWARDZERO"
-    "fenv-access-on@left@@fenv_access(on)")
+    "fenv-access-on@left@@fenv_access(on)"
+    "directory-float-h-contract-fast@same@contraction@clang fp contract(fast)@float.h"
+    "directory-cstring-contract-fast@same@contraction@clang fp contract(fast)@cstring"
+    "directory-math-h-fenv-round-upward@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_UPWARD@math.h"
+    "directory-stdint-h-optimize-off@same@@clang optimize off@stdint.h"
+    "directory-xmmintrin-h-optimize-off@same@x86@clang optimize off@xmmintrin.h")
 elseif(KIND STREQUAL "msvc")
   set(default_level /O2 /DNDEBUG)
   set(extra_flags /arch:AVX2 /Brepro)
@@ -207,7 +249,11 @@ elseif(KIND STREQUAL "msvc")
     "float-control-precise-off@same-or-refused:C3199@@float_control(precise, off)"
     "optimize-off@same@@optimize(\"\", off)"
     "fenv-access-on@left@@fenv_access(on)"
-    "float-control-except-on@left@@float_control(except, on)")
+    "float-control-except-on@left@@float_control(except, on)"
+    "directory-float-h-fp-contract-on@same@contraction@fp_contract(on)@float.h"
+    "directory-cstring-fp-contract-on@same@contraction@fp_contract(on)@cstring"
+    "directory-stdint-h-optimize-off@same@@optimize(\"\", off)@stdint.h"
+    "directory-xmmintrin-h-optimize-off@same@x86@optimize(\"\", off)@xmmintrin.h")
 else()
   message(STATUS "SKIPPED: no rows for a compiler of kind '${KIND}'")
   return()
@@ -229,13 +275,17 @@ endif()
 file(REMOVE_RECURSE "${WORK_DIR}")
 file(MAKE_DIRECTORY "${WORK_DIR}/objects")
 set(forced "${WORK_DIR}/forced_include.h")
+# The directory of the "directory-..." rows, where a consumer's stand: in
+# front of the system's. It has a file only while such a row is compiled.
+set(directory "${WORK_DIR}/directory")
+file(MAKE_DIRECTORY "${directory}")
 if(KIND STREQUAL "gnu")
-  set(in_front ${flags} ${extra_flags} -include "${forced}" ${level} -std=c++20)
+  set(in_front ${flags} ${extra_flags} "-I${directory}" -include "${forced}" ${level} -std=c++20)
   set(behind ${strict} "-I${ROOT}/include" "-I${ROOT}/src" -c)
   set(output_flag -o)
   set(object_suffix .o)
 else()
-  set(in_front /nologo ${flags} ${extra_flags} "/FI${forced}" ${level} /std:c++20)
+  set(in_front /nologo ${flags} ${extra_flags} "/I${directory}" "/FI${forced}" ${level} /std:c++20)
   set(behind ${strict} "/I${ROOT}/include" "/I${ROOT}/src" /c)
   set(output_flag "/Fo")
   set(object_suffix .obj)
@@ -291,21 +341,44 @@ function(compile_one source name)
   set(digest "${digest}" PARENT_SCOPE)
 endfunction()
 
-# compile_all(): the control and the two sources of the library, with the
-# included file as it is now. Sets <which>_result, <which>_output and
-# <which>_digest for control, predicates and fp_environment.
-macro(compile_all)
-  foreach(which control predicates fp_environment)
-    if(which STREQUAL "control")
-      compile_one("${control_source}" control)
-    else()
-      compile_one("${ROOT}/src/${which}.cpp" ${which})
-    endif()
+# compile_all(<control> <source>...): a control (control or control_behind)
+# and the given sources of the library (predicates, fp_environment), with
+# the included file and the directory as they are now. Sets control_result,
+# control_output and control_digest, and the same for each source.
+macro(compile_all control)
+  compile_one("${this_tree}/tests/forced_include/${control}.cpp" ${control})
+  set(control_result "${result}")
+  set(control_output "${output}")
+  set(control_digest "${digest}")
+  foreach(which ${ARGN})
+    compile_one("${ROOT}/src/${which}.cpp" ${which})
     set(${which}_result "${result}")
     set(${which}_output "${output}")
     set(${which}_digest "${digest}")
   endforeach()
 endmacro()
+
+# chain_line(<header>): sets `chain`, the line with which a file of that
+# name in the directory reads the header that it stands in front of. GCC and
+# clang have a directive for it. MSVC has none: the file names the header by
+# its full path, which the compiler is asked for (/showIncludes).
+function(chain_line header)
+  if(NOT KIND STREQUAL "msvc")
+    set(chain "#include_next <${header}>\n" PARENT_SCOPE)
+    return()
+  endif()
+  file(WRITE "${WORK_DIR}/asks.cpp" "#include <${header}>\n")
+  execute_process(COMMAND "${CXX}" /nologo ${flags} /std:c++20 /Zs /showIncludes "${WORK_DIR}/asks.cpp"
+    WORKING_DIRECTORY "${WORK_DIR}"
+    OUTPUT_VARIABLE standard_output ERROR_VARIABLE standard_error RESULT_VARIABLE status)
+  set(asked "${standard_output}${standard_error}")
+  if(NOT asked MATCHES "Note: including file:[ ]*([^\r\n]+)")
+    message(FATAL_ERROR "the compiler does not say which file <${header}> is (/showIncludes, "
+      "${status}):\n${asked}")
+  endif()
+  file(TO_CMAKE_PATH "${CMAKE_MATCH_1}" path)
+  set(chain "#include \"${path}\"\n" PARENT_SCOPE)
+endfunction()
 
 # --- The reference: an empty file in front -----------------------------------
 string(REPLACE ";" " " shown_in_front "${in_front}")
@@ -313,7 +386,7 @@ string(REPLACE ";" " " shown_behind "${behind}")
 message(STATUS "the tree whose sources are compiled: ${ROOT}")
 message(STATUS "every compilation: ${CXX} ${shown_in_front} ${shown_behind} <source>")
 file(WRITE "${forced}" "")
-compile_all()
+compile_all(control predicates fp_environment)
 if(NOT predicates_result EQUAL 0 AND KIND MATCHES "^(msvc|clang-cl)$"
     AND predicates_output MATCHES "C1083|file not found" AND "$ENV{INCLUDE}" STREQUAL "")
   string(REGEX MATCH "[^\r\n]*(C1083|file not found)[^\r\n]*" first "${predicates_output}")
@@ -330,6 +403,14 @@ foreach(which control predicates fp_environment)
   set(reference_${which} "${${which}_digest}")
   message(STATUS "reference:   ${which}${object_suffix}=${${which}_digest}")
 endforeach()
+# The control of the "directory-..." rows.
+compile_one("${this_tree}/tests/forced_include/control_behind.cpp" control_behind)
+if(NOT result EQUAL 0)
+  message(FATAL_ERROR "with an empty file included in front of it, control_behind.cpp does not "
+    "compile (${result}):\n${output}")
+endif()
+set(reference_control_behind "${digest}")
+message(STATUS "reference:   control_behind${object_suffix}=${digest}")
 # Kept, like the object of every row that is not this one, for whoever wants
 # to read them (tools/forced_include_evidence.py does).
 file(COPY "${WORK_DIR}/predicates${object_suffix}" DESTINATION "${WORK_DIR}/objects")
@@ -344,14 +425,15 @@ set(rows_left 0)
 set(rows_ignored 0)
 set(rows_not_run 0)
 foreach(row IN LISTS rows)
-  string(REGEX MATCH "^([^@]*)@([^@]*)@([^@]*)@(.*)$" matched "${row}")
+  string(REGEX MATCH "^([^@]*)@([^@]*)@([^@]*)@([^@]*)(@([^@]*))?$" matched "${row}")
   if(NOT matched)
-    message(FATAL_ERROR "a row of the table is not of four fields: ${row}")
+    message(FATAL_ERROR "a row of the table is not of four or five fields: ${row}")
   endif()
   set(name "${CMAKE_MATCH_1}")
   set(kind "${CMAKE_MATCH_2}")
   set(needs "${CMAKE_MATCH_3}")
   set(pragmas "${CMAKE_MATCH_4}")
+  set(header "${CMAKE_MATCH_6}")
   set(texts "")
   if(kind MATCHES "^([a-z-]+):(.*)$")
     set(kind "${CMAKE_MATCH_1}")
@@ -359,6 +441,9 @@ foreach(row IN LISTS rows)
   endif()
   string(REPLACE "|" "\n#pragma " contents "#pragma ${pragmas}\n")
   string(REPLACE "|" "; #pragma " shown "#pragma ${pragmas}")
+  if(header)
+    string(APPEND shown ", in a file ${header} of a directory in front of the system's")
+  endif()
   if(DEFINED ONLY AND NOT name MATCHES "${ONLY}")
     continue()
   endif()
@@ -369,13 +454,27 @@ foreach(row IN LISTS rows)
     math(EXPR rows_not_run "${rows_not_run} + 1")
     continue()
   elseif(needs STREQUAL "x86" AND NOT is_x86)
-    message(STATUS "${name}: not run: a pragma for x86 targets: ${shown}")
+    message(STATUS "${name}: not run: for x86 targets only: ${shown}")
     math(EXPR rows_not_run "${rows_not_run} + 1")
     continue()
   endif()
 
-  file(WRITE "${forced}" "${contents}")
-  compile_all()
+  # The file with the pragmas: the one that the flag includes, or one of the
+  # directory, which then reads the header that it stands in front of.
+  set(control control)
+  if(header)
+    set(control control_behind)
+    chain_line("${header}")
+    file(WRITE "${forced}" "")
+    file(WRITE "${directory}/${header}" "${contents}${chain}")
+  else()
+    file(WRITE "${forced}" "${contents}")
+  endif()
+  compile_all(${control} predicates fp_environment)
+  if(header)
+    file(REMOVE "${directory}/${header}")
+  endif()
+  set(row_reference_control "${reference_${control}}")
   # What became of the source of the predicates: same, another, refused
   # (stopped at one of the texts of the row) or stopped (elsewhere).
   set(named OFF)
@@ -417,7 +516,7 @@ foreach(row IN LISTS rows)
     math(EXPR rows_refused "${rows_refused} + 1")
     continue()
   elseif(kind STREQUAL "refused-or-ignored" AND outcome STREQUAL "same"
-      AND control_result EQUAL 0 AND control_digest STREQUAL reference_control
+      AND control_result EQUAL 0 AND control_digest STREQUAL row_reference_control
       AND fp_environment_result EQUAL 0
       AND fp_environment_digest STREQUAL reference_fp_environment)
     message(STATUS "${name}: ok: ignored: for this target the compiler does not act on the "
@@ -433,7 +532,7 @@ foreach(row IN LISTS rows)
   elseif(kind MATCHES "^(refused|refused-or-ignored)$")
     set(wrong "NOT REFUSED. src/predicates.cpp compiles under this pragma")
     if(outcome STREQUAL "same" AND control_result EQUAL 0
-        AND NOT control_digest STREQUAL reference_control)
+        AND NOT control_digest STREQUAL row_reference_control)
       string(APPEND wrong ", to the object without it, and the control's object changed: the "
         "compiler acts on the pragma")
     endif()
@@ -444,12 +543,12 @@ foreach(row IN LISTS rows)
     # same, or same-or-refused and not refused: the control, then the bytes.
     if(NOT control_result EQUAL 0)
       set(wrong "the control does not compile with this file in front of it:\n${control_output}")
-    elseif(control_digest STREQUAL reference_control AND kind STREQUAL "same-if-shown")
+    elseif(control_digest STREQUAL row_reference_control AND kind STREQUAL "same-if-shown")
       message(STATUS "${name}:   not shown: the control's object did not change with the pragma")
-    elseif(control_digest STREQUAL reference_control)
-      set(wrong "THE CONTROL FAILED. The object of tests/forced_include/control.cpp is the one "
-        "without the pragma: the pragma did not reach the compiler, or it changes nothing for "
-        "this target with these flags, and the row says nothing about the library")
+    elseif(control_digest STREQUAL row_reference_control)
+      set(wrong "THE CONTROL FAILED. The object of tests/forced_include/${control}.cpp is the "
+        "one without the pragma: the pragma did not reach the compiler, or it changes nothing "
+        "for this target with these flags, and the row says nothing about the library")
     else()
       message(STATUS "${name}:   ok: the control's object changed with the pragma")
     endif()
@@ -484,13 +583,17 @@ foreach(row IN LISTS rows)
   if(wrong)
     string(REPLACE ";" "" wrong "${wrong}")
     message(STATUS "${name}: WRONG: ${shown}")
-    message(SEND_ERROR "${name} (${shown} in a file included in front of the source): ${wrong}")
+    if(header)
+      message(SEND_ERROR "${name} (${shown}): ${wrong}")
+    else()
+      message(SEND_ERROR "${name} (${shown} in a file included in front of the source): ${wrong}")
+    endif()
     math(EXPR failures "${failures} + 1")
   endif()
 endforeach()
 
 if(failures EQUAL 0)
-  message(STATUS "the pragma state of a file included in front of the library's sources does not "
+  message(STATUS "the pragma state of a file read in front of the library's code does not "
     "reach the library: under ${rows_same} such files both objects are those without the file, "
     "byte for byte, while the control's object changed; ${rows_refused} are refused, with what "
     "was found named; ${rows_ignored} are pragmas that the compiler does not act on for this "

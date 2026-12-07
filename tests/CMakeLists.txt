@@ -1614,6 +1614,15 @@ set_tests_properties(library.consumer_flags PROPERTIES
 #                            has to show that). Pragmas that ask for
 #                            stricter exception semantics are printed and
 #                            not required (cmake/CheckForcedInclude.cmake).
+#                            The same of a pragma in a header that the
+#                            sources read themselves: a file with the name
+#                            of a header of the standard library (float.h,
+#                            math.h, stdint.h, cstring) in a directory that
+#                            stands in front of the system's, where a
+#                            consumer's include_directories() stand. The
+#                            sources and the headers of the library read
+#                            src/pragma_state.h again behind every file
+#                            that is not the library's own.
 #                            One compilation at a time, in one directory.
 #                            library.consumer_flags has rows with such a
 #                            flag among a consumer's flags, built through

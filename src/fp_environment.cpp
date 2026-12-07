@@ -102,10 +102,10 @@
 #else
 #define SHEWCHUK_FP_ENVIRONMENT_READS_NOTHING 1
 #endif
-
+#include "pragma_state.h"  // again: behind the files above that are not the library's own
 #if defined(SHEWCHUK_FP_ENVIRONMENT_READS_NOTHING)
 #include <cfenv>
-
+#include "pragma_state.h"  // again: behind <cfenv>
 namespace {
 
 #if defined(FE_TONEAREST)
