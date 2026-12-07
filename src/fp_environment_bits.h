@@ -15,7 +15,7 @@
 #include <cstdint>
 #include "pragma_state_again.h"  // in a source of the library: the pragma state that the file above may have left is put back, or refused
 #include "shewchuk/predicates.h"
-
+#include "pragma_state_again.h"  // again: the public header is found on the include path, where a directory of a consuming project stands in front of the project's own
 // Everything here is in an unnamed namespace, as in integer_stage.h: nothing
 // of it may become a symbol of the library. Without it, a build that does
 // not inline (Debug) puts the two functions into the library's object code

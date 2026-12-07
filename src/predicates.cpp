@@ -178,11 +178,11 @@
 //   NOT an option, and so not taken back by one: the state that a pragma of
 //   a file read in front of this code leaves (a file that a flag includes
 //   first, -include or /FI; a header of a consumer's own directory, read
-//   in the place of one of the standard library's; a file earlier in a
-//   unity build): contraction, "clang optimize off", "GCC optimize",
-//   MSVC's "fp_contract(on)" and "float_control(precise, off)", a rounding
-//   direction. Wrong signs. pragma_state.h puts it back or refuses it:
-//   behind the guard, and again behind every file that is not the library's.
+//   in the place of one of the standard library's or of the public header;
+//   a file earlier in a unity build): contraction, "clang optimize off",
+//   "GCC optimize", MSVC's "fp_contract(on)" and "float_control(precise,
+//   off)", a rounding direction. Wrong signs. pragma_state.h puts it back
+//   or refuses it, behind the guard and again behind every such header.
 //   Seen and NOT refused: GCC's -fno-signed-zeros (__NO_SIGNED_ZEROS__),
 //   which changes no sign.
 //   The options that ask for stricter semantics or for nothing this file
@@ -304,7 +304,7 @@ int shewchuk_hooked_orient2d_pass_on = 0;
 // Nothing: the `return` that follows is unconditional.
 #define SHEWCHUK_UNLESS_PASSED_ON(stage)
 #endif
-
+#include "pragma_state.h"  // again: behind the public header, which is found on the include path, where a directory of a consuming project stands in front of the project's own
 // The first filter of a predicate decides almost every call, so it should be
 // a small function: no saved registers, no large stack frame, a tail call to
 // what follows when the filter fails. The functions behind the filter have

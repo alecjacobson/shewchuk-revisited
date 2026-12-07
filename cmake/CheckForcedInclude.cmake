@@ -31,7 +31,16 @@
 # which then reads the header it stands in front of, in a directory that
 # every compilation of this script has on its command line where a
 # consumer's stand (empty but in those rows). The sources read
-# src/pragma_state.h again behind every file that is not the library's own.
+# src/pragma_state.h again behind every file that is not the library's own,
+# and behind the one file of the library that they do not find next to
+# themselves: the public header, "shewchuk/predicates.h", which is searched
+# for on the include path, where such a directory stands in front of the
+# project's own. The rows named "directory-public-header-..." have a file of
+# that name there, which reads the library's header and has the pragmas
+# BEHIND it (a third review found that route, with wrong signs; in front of
+# the header the pragmas would hold for the declarations of the library, and
+# GCC compiles a function with the options of its first declaration: not
+# defended, docs/building.md).
 #
 # Required of a row, by its kind:
 #
@@ -147,7 +156,9 @@ set(unsafe_math "is illegal when precise is disabled")
 # --- The rows: "<name>@<kind>[:<text>||<text>...]@<needs>@<pragma>[|<pragma>...]" ---
 # With a fifth field, "@<header>", the pragmas are not in the file that the
 # flag includes but in a file of that name in the directory in front of the
-# system's, which then reads the header that it stands in front of. float.h
+# system's, which then reads the header that it stands in front of. With a
+# sixth, "@behind", that file reads the header first and has the pragmas
+# behind it. float.h
 # is what <cfloat> reads, the first file that src/predicates.cpp includes;
 # stdint.h is what <cstdint> reads, in both sources, and with a pragma that
 # changes how every function behind it is compiled it asks
@@ -168,6 +179,16 @@ set(unsafe_math "is illegal when precise is disabled")
 # flag includes they stop at the guard, which is read once, in front of
 # every other line; a header stands behind the guard, and
 # src/pragma_state.h has to put that state back.
+#
+# One row of every compiler has its file in the place of the library's own
+# public header (the fifth field is "shewchuk/predicates.h"), with a pragma
+# that changes how every function behind it is compiled, so that it asks
+# both sources on every target: src/predicates.cpp includes that header
+# behind every other file, in front of the code of the predicates, and
+# src/fp_environment.cpp through fp_environment_bits.h, in front of the code
+# of that header. Each needs a read of src/pragma_state.h behind it. (The
+# long list has the pragmas of the third review's consumers in that place:
+# those that gave wrong signs.)
 #
 # And with a clang one row has no pragma at all ("lines-left-out"): its file
 # defines SHEWCHUK_PRAGMA_STATE_AS_FOUND, the macro (test only) that leaves
@@ -224,7 +245,8 @@ if(KIND STREQUAL "gnu" AND is_clang)
     "directory-climits-contract-fast@same@contraction@clang fp contract(fast)@climits"
     "directory-stdint-h-fenv-round-upward@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_UPWARD@stdint.h"
     "directory-stdint-h-optimize-off@same@@clang optimize off@stdint.h"
-    "directory-xmmintrin-h-optimize-off@same@x86@clang optimize off@xmmintrin.h")
+    "directory-xmmintrin-h-optimize-off@same@x86@clang optimize off@xmmintrin.h"
+    "directory-public-header-optimize-off@same@@clang optimize off@shewchuk/predicates.h@behind")
   if(EXTENDED)
     # The three with ${unsafe_math} are, in a file that a flag includes,
     # answered by the guard of src/predicates.cpp, which is read in front of
@@ -245,7 +267,10 @@ if(KIND STREQUAL "gnu" AND is_clang)
       "x-eval-method-extended@left@@clang fp eval_method(extended)"
       "x-eval-method-double@left@@clang fp eval_method(double)"
       "x-optimize-off-and-contract-fast@same@contraction@clang optimize off|clang fp contract(fast)"
-      "x-microsoft-optimize-off@same-if-shown@@optimize(\"\", off)")
+      "x-microsoft-optimize-off@same-if-shown@@optimize(\"\", off)"
+      "x-directory-public-header-float-control-precise-off@same-or-ignored@@float_control(precise, off)@shewchuk/predicates.h@behind"
+      "x-directory-public-header-contract-fast@same@contraction@clang fp contract(fast)@shewchuk/predicates.h@behind"
+      "x-directory-public-header-fenv-round-upward@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_UPWARD@shewchuk/predicates.h@behind")
   endif()
 elseif(KIND STREQUAL "gnu")
   set(default_level -O2 -DNDEBUG)
@@ -267,7 +292,8 @@ elseif(KIND STREQUAL "gnu")
     "directory-climits-fp-contract-fast@same@fma@GCC optimize(\"fp-contract=fast\")@climits"
     "directory-climits-align-functions@same@@GCC optimize(\"align-functions=64\")@climits"
     "directory-stdint-h-align-functions@same@@GCC optimize(\"align-functions=64\")@stdint.h"
-    "directory-xmmintrin-h-align-functions@same@x86@GCC optimize(\"align-functions=64\")@xmmintrin.h")
+    "directory-xmmintrin-h-align-functions@same@x86@GCC optimize(\"align-functions=64\")@xmmintrin.h"
+    "directory-public-header-align-functions@same@@GCC optimize(\"align-functions=64\")@shewchuk/predicates.h@behind")
   if(EXTENDED)
     list(APPEND rows
       "x-unsafe-math-optimizations@same-or-refused:${fast_math}@@GCC optimize(\"unsafe-math-optimizations\")"
@@ -285,7 +311,9 @@ elseif(KIND STREQUAL "gnu")
       "x-target-x86-64-v3@same-if-shown@x86@GCC target(\"arch=x86-64-v3\")"
       "x-target-fma-and-fast-math@same-or-refused:${fast_math}@x86@GCC target(\"fma\")|GCC optimize(\"fast-math\")"
       "x-stdc-fp-contract-on@same-if-shown@@STDC FP_CONTRACT ON"
-      "x-stdc-fenv-round-upward@same-if-shown@@STDC FENV_ROUND FE_UPWARD")
+      "x-stdc-fenv-round-upward@same-if-shown@@STDC FENV_ROUND FE_UPWARD"
+      "x-directory-public-header-fp-contract-fast@same@fma@GCC optimize(\"fp-contract=fast\")@shewchuk/predicates.h@behind"
+      "x-directory-public-header-fast-math@same@@GCC optimize(\"fast-math\")@shewchuk/predicates.h@behind")
   endif()
 elseif(KIND STREQUAL "clang-cl")
   set(default_level /clang:-O1 /DNDEBUG)
@@ -308,7 +336,8 @@ elseif(KIND STREQUAL "clang-cl")
     "directory-climits-contract-fast@same@contraction@clang fp contract(fast)@climits"
     "directory-stdint-h-fenv-round-upward@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_UPWARD@stdint.h"
     "directory-stdint-h-optimize-off@same@@clang optimize off@stdint.h"
-    "directory-xmmintrin-h-optimize-off@same@x86@clang optimize off@xmmintrin.h")
+    "directory-xmmintrin-h-optimize-off@same@x86@clang optimize off@xmmintrin.h"
+    "directory-public-header-optimize-off@same@@clang optimize off@shewchuk/predicates.h@behind")
 elseif(KIND STREQUAL "msvc")
   set(default_level /O2 /DNDEBUG)
   set(extra_flags /arch:AVX2 /Brepro)
@@ -324,7 +353,8 @@ elseif(KIND STREQUAL "msvc")
     "directory-float-h-fp-contract-on@same@contraction@fp_contract(on)@float.h"
     "directory-climits-fp-contract-on@same@contraction@fp_contract(on)@climits"
     "directory-stdint-h-optimize-off@same@@optimize(\"\", off)@stdint.h"
-    "directory-xmmintrin-h-optimize-off@same@x86@optimize(\"\", off)@xmmintrin.h")
+    "directory-xmmintrin-h-optimize-off@same@x86@optimize(\"\", off)@xmmintrin.h"
+    "directory-public-header-optimize-off@same@@optimize(\"\", off)@shewchuk/predicates.h@behind")
 else()
   message(STATUS "SKIPPED: no rows for a compiler of kind '${KIND}'")
   return()
@@ -432,10 +462,15 @@ endmacro()
 # chain_line(<header>): sets `chain`, the line with which a file of that
 # name in the directory reads the header that it stands in front of. GCC and
 # clang have a directive for it. MSVC has none: the file names the header by
-# its full path, which the compiler is asked for (/showIncludes).
+# its full path, which the compiler is asked for (/showIncludes), and which
+# for the library's own public header is the one of the tree.
 function(chain_line header)
   if(NOT KIND STREQUAL "msvc")
     set(chain "#include_next <${header}>\n" PARENT_SCOPE)
+    return()
+  endif()
+  if(header STREQUAL "shewchuk/predicates.h")
+    set(chain "#include \"${ROOT}/include/${header}\"\n" PARENT_SCOPE)
     return()
   endif()
   file(WRITE "${WORK_DIR}/asks.cpp" "#include <${header}>\n")
@@ -496,15 +531,16 @@ set(rows_left 0)
 set(rows_ignored 0)
 set(rows_not_run 0)
 foreach(row IN LISTS rows)
-  string(REGEX MATCH "^([^@]*)@([^@]*)@([^@]*)@([^@]*)(@([^@]*))?$" matched "${row}")
+  string(REGEX MATCH "^([^@]*)@([^@]*)@([^@]*)@([^@]*)(@([^@]*)(@(behind))?)?$" matched "${row}")
   if(NOT matched)
-    message(FATAL_ERROR "a row of the table is not of four or five fields: ${row}")
+    message(FATAL_ERROR "a row of the table is not of four, five or six fields: ${row}")
   endif()
   set(name "${CMAKE_MATCH_1}")
   set(kind "${CMAKE_MATCH_2}")
   set(needs "${CMAKE_MATCH_3}")
   set(pragmas "${CMAKE_MATCH_4}")
   set(header "${CMAKE_MATCH_6}")
+  set(where "${CMAKE_MATCH_8}")
   set(texts "")
   if(kind MATCHES "^([a-z-]+):(.*)$")
     set(kind "${CMAKE_MATCH_1}")
@@ -519,7 +555,10 @@ foreach(row IN LISTS rows)
     set(shown "#${pragmas}")
     set(what "macro")
   endif()
-  if(header)
+  if(header STREQUAL "shewchuk/predicates.h")
+    string(APPEND shown ", in a file ${header} of a directory in front of the project's own, "
+      "behind the library's header, which that file reads first")
+  elseif(header)
     string(APPEND shown ", in a file ${header} of a directory in front of the system's")
   endif()
   if(DEFINED ONLY AND NOT name MATCHES "${ONLY}")
@@ -543,19 +582,25 @@ foreach(row IN LISTS rows)
   endif()
 
   # The file with the pragmas: the one that the flag includes, or one of the
-  # directory, which then reads the header that it stands in front of.
+  # directory, which then reads the header that it stands in front of (or
+  # reads it first, where the row says "behind").
   set(control control)
   if(header)
     set(control control_behind)
     chain_line("${header}")
     file(WRITE "${forced}" "")
-    file(WRITE "${directory}/${header}" "${contents}${chain}")
+    if(where STREQUAL "behind")
+      file(WRITE "${directory}/${header}" "${chain}${contents}")
+    else()
+      file(WRITE "${directory}/${header}" "${contents}${chain}")
+    endif()
   else()
     file(WRITE "${forced}" "${contents}")
   endif()
   compile_all(${control} predicates fp_environment)
   if(header)
-    file(REMOVE "${directory}/${header}")
+    file(REMOVE_RECURSE "${directory}")
+    file(MAKE_DIRECTORY "${directory}")
   endif()
   set(row_reference_control "${reference_${control}}")
   # What became of the source of the predicates: same, another, refused
