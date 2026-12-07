@@ -1822,10 +1822,13 @@ them by one instruction (GCC's by 32 bytes):
 | | the closing branch in the middle of a line | 3 | 4.23 | 4.23 | 4.23 to 4.24 |
 | | a 4 KiB boundary in front of the closing branch, in front of the call | 2 | 5.03 | 5.03 | 5.03 |
 
-So the committed results of the library with GCC contain a tenth of a
-cycle of the harness on these rows (4.3 where the loop costs 4.2 at
-another place), and any change of the harness could have added a whole
-cycle with any of the three compilers.
+So a result of the library with GCC measured with that harness contained
+a tenth of a cycle of the harness on these rows (4.3 where the loop costs
+4.2 at another place), and any change of the harness could have added a
+whole cycle with any of the three compilers. (The files of the library that
+were committed then were of an earlier revision, 27 November 2026, and read
+4.22 with GCC; those committed now read 4.21 with each of the three
+compilers.)
 
 The loops of the sign-returning functions
 ([The sign-returning functions](#the-sign-returning-functions)) the same
@@ -2771,37 +2774,36 @@ three, the clangs' four. The table of
 [What the two forms cost](#what-the-two-forms-cost) is of those loops as
 they are.
 
-**The first batch of a replayed Delaunay stream behind a new buffer**
-(issue #141; found when the results were measured again, and not fixed:
-the committed files are of the harness as it is). `PlacedBuffer` does not
-write to the memory it takes, where the `std::vector` of the harness
-before wrote zeros, and it takes new memory only for a workload that needs
-more than every workload before it in the process. A Delaunay stream times
-batches of up to 32 chunks, up to 64 MB of inputs that the generator has
-written once. Where the buffer is new, chunks of the first batch are timed
-with work in them that is not the predicate's: with Apple clang 21, 15 of
-the first 27 chunks of `orient3d` on `delaunay3d_uniform` read 81.7 to
-99.4 retired instructions per call where the predicate executes 80.0 on
-every call, 100 to 3,300 instructions more per 16 KiB page of a chunk's
-inputs, and the row reads 16.2 cycles per call where its median chunk
-reads 13.7 (one process). The batches behind the first, written to the
-same memory a second time, read 80.0. **Measured:** which rows it reaches
-follows from the sizes of the buffers in the order of a process (the six
-rows and the three of the latency table that
-[Cycles per call](#cycles-per-call) names; a process with another
+**The first batch of a replayed Delaunay stream behind a new buffer** (issue
+#141; found when the results were measured again, and not fixed: the
+committed files are of the harness as it is). `PlacedBuffer` does not write
+to the memory it takes, where the `std::vector` of the harness before wrote
+zeros, and it takes new memory only for a workload that needs more than
+every workload before it in the process. A Delaunay stream times batches of
+up to 32 chunks, up to 64 MB of inputs that the generator has written once.
+Where the buffer is new, chunks of the first batch are timed with work in
+them that is not the predicate's: with Apple clang 21, 15 of the first 27
+chunks of `orient3d` on `delaunay3d_uniform` read 81.7 to 99.4 retired
+instructions per call where the predicate executes 80.0 on every call, 100
+to 3,300 instructions more per 16 KiB page of a chunk's inputs, and the row
+reads 16.2 cycles per call where its median chunk reads 13.7 (one process).
+The batches behind the first, written to the same memory a second time, read
+80.0. **Measured:** which rows it reaches follows from the sizes of the
+buffers in the order of a process (the six rows and the three of the latency
+table that [Cycles per call](#cycles-per-call) names; a process with another
 selection of workloads moves it to another row); the standard suite, whose
 buffer is one chunk of 1.5 to 4 MB that is read right after it is written,
 does not show it (its retired instructions per call are those of the files
 before plus the loop's one); and a variant of the harness that writes the
 block once when it takes it (not in the repository) reads 80.0 to 80.3 in
-every chunk and 13.65 cycles. **Not found:** what that work is. The counters are those of
-`proc_pid_rusage()`, which count what the system does on behalf of the
-process, so work of the system on pages that were written once is the
+every chunk and 13.65 cycles. **Not found:** what that work is. The counters
+are those of `proc_pid_rusage()`, which count what the system does on behalf
+of the process, so work of the system on pages that were written once is the
 candidate; but the process takes as many page faults with the write at
-allocation as without it (9,518 to 9,552 page reclaims in three processes
-of the harness as it is, 9,735 to 9,759 in three of the variant), the
-system's count of reactivated pages does not move, nothing was compressed
-meanwhile, and `MallocPreScribble=1` changes nothing. The files of the harness before
+allocation as without it (9,518 to 9,552 page reclaims in three processes of
+the harness as it is, 9,735 to 9,759 in three of the variant), the system's
+count of reactivated pages does not move, nothing was compressed meanwhile,
+and `MallocPreScribble=1` changes nothing. The files of the harness before
 have it in single processes of ten (a maximum of 15.57 cycles where the
 median is 13.65), so zeros written at allocation made it rare; that they
 make it impossible was not shown.
@@ -3369,51 +3371,51 @@ caveats of the comparison are in [comparators.md](comparators.md); read its
 
 | predicate | workload | 1996 | this library | Indirect_Predicates | Geogram PCK | CGAL EPICK | GeometricPredicates | GMP rationals |
 |---|---|--:|--:|--:|--:|--:|--:|--:|
-| `orient2d` | `uniform` | 34.2 | **4.1** | **4.1** | 43.9 | 27.8 | 25.5 | 9,151 |
-| `orient2d` | `mix_easy` | 34.9 | **5.5** | 5.8 | 48.6 | 37.9 | 26.6 | 9,298 |
-| `orient2d` | `mix_surface` | 55.9 | **39.1** | 45.8 | 161 | 313 | 54.8 | 9,406 |
-| `orient2d` | `stage_D` | 219 | **76.2** | 260 | 313 | 662 | 153 | 10,750 |
-| `orient2d` | `wide_exponents` | 38.9 | 8.8 | **6.4** | 166 | 73.0 | 30.6 | 12,960 |
-| `orient3d` | `uniform` | 13.6 | **11.0** | 11.1 | 56.3 | 65.3 | 19.1 | 36,217 |
-| `orient3d` | `mix_easy` | 26.5 | **14.2** | 22.6 | 77.5 | 103 | 29.9 | 36,290 |
-| `orient3d` | `mix_surface` | 378 | **81.2** | 331 | 651 | 1,154 | 334 | 36,186 |
-| `orient3d` | `stage_D` | 3,396 | **204** | 2,871 | 1,951 | 2,090 | 3,931† | 39,451 |
-| `orient3d` | `wide_exponents` | 107 | **52.2** | 77.2 | 2,192 | 278 | 126† | 50,619 |
-| `incircle` | `uniform` | 15.3 | 11.9 | 16.1 | 96.0‡ | 53.4 | **11.5** | 46,249 |
-| `incircle` | `mix_easy` | 55.1 | **14.2** | 76.0 | 273‡ | 79.1 | 50.7 | 46,664 |
-| `incircle` | `mix_surface` | 1,173 | **70.3** | 1,721 | 5,206‡ | 750 | 1,094 | 46,611 |
-| `incircle` | `stage_D` | 15,437 | **201** | 8,641 | 30,203‡ | 1,635 | 8,603 | 52,710 |
-| `incircle` | `wide_exponents` | 1,726 | **145** | 22,302 | 147,149‡ | 333 | 722 | 60,621 |
-| `insphere` | `uniform` | 40.8 | 31.6 | **28.7** | 53.1‡ | 96.3 | 35.9 | 203,726 |
-| `insphere` | `mix_easy` | 203 | **37.3** | 157 | 212‡ | 180 | 211 | 205,021 |
-| `insphere` | `mix_surface` | 4,720 | **174** | 3,741 | 4,565‡ | 2,400 | 5,079 | 204,018 |
-| `insphere` | `stage_D` | 31,697 | **630** | 6,441 | 17,858‡ | 5,933 | 34,604 | 218,368 |
-| `insphere` | `wide_exponents` | 853 | **131** | 7,888 | 22,306‡ | 745 | 931 | 250,512 |
+| `orient2d` | `uniform` | 34.2 | 4.2 | **4.1** | 44.9 | 27.8 | 25.5 | 9,152 |
+| `orient2d` | `mix_easy` | 35.0 | **5.5** | 5.9 | 49.4 | 37.8 | 26.5 | 9,255 |
+| `orient2d` | `mix_surface` | 56.1 | **39.0** | 45.9 | 163 | 312 | 54.8 | 9,251 |
+| `orient2d` | `stage_D` | 220 | **76.0** | 262 | 313 | 665 | 153 | 10,555 |
+| `orient2d` | `wide_exponents` | 39.1 | 8.8 | **6.4** | 170 | 73.2 | 30.7 | 12,664 |
+| `orient3d` | `uniform` | 13.6 | **11.0** | 11.1 | 56.2 | 65.8 | 19.1 | 35,973 |
+| `orient3d` | `mix_easy` | 26.6 | **14.1** | 22.7 | 77.3 | 104 | 29.8 | 35,912 |
+| `orient3d` | `mix_surface` | 379 | **80.8** | 332 | 647 | 1,155 | 335 | 35,871 |
+| `orient3d` | `stage_D` | 3,398 | **196** | 2,889 | 1,948 | 2,082 | 3,936† | 39,072 |
+| `orient3d` | `wide_exponents` | 107 | **51.9** | 77.2 | 2,194 | 278 | 125† | 50,228 |
+| `incircle` | `uniform` | 15.3 | 11.8 | 16.2 | 95.9‡ | 53.3 | **11.5** | 46,007 |
+| `incircle` | `mix_easy` | 55.3 | **14.4** | 76.2 | 273‡ | 78.3 | 50.6 | 46,324 |
+| `incircle` | `mix_surface` | 1,179 | **70.4** | 1,721 | 5,211‡ | 748 | 1,093 | 46,289 |
+| `incircle` | `stage_D` | 15,438 | **201** | 8,624 | 30,256‡ | 1,639 | 8,576 | 52,102 |
+| `incircle` | `wide_exponents` | 1,730 | **144** | 22,300 | 147,169‡ | 332 | 721 | 60,230 |
+| `insphere` | `uniform` | 40.8 | **24.5** | 29.9 | 53.0‡ | 93.5 | 36.0 | 202,959 |
+| `insphere` | `mix_easy` | 204 | **29.8** | 161 | 211‡ | 179 | 211 | 203,310 |
+| `insphere` | `mix_surface` | 4,738 | **162** | 3,734 | 4,559‡ | 2,398 | 5,084 | 203,137 |
+| `insphere` | `stage_D` | 31,798 | **616** | 6,472 | 17,851‡ | 5,913 | 34,623 | 216,732 |
+| `insphere` | `wide_exponents` | 856 | **122** | 7,869 | 22,292‡ | 744 | 931 | 248,573 |
 
 **GCC 16**, CPU cycles per call:
 
 | predicate | workload | 1996 | this library | Indirect_Predicates | Geogram PCK | CGAL EPICK | GeometricPredicates | GMP rationals |
 |---|---|--:|--:|--:|--:|--:|--:|--:|
-| `orient2d` | `uniform` | 44.3 | **4.2** | 5.0 | 40.7 | 29.4 | 25.4 | 9,490 |
-| `orient2d` | `mix_easy` | 45.1 | **5.6** | 6.4 | 45.4 | 38.2 | 26.2 | 9,497 |
-| `orient2d` | `mix_surface` | 58.0 | **38.9** | 45.7 | 158 | 280 | 50.1 | 9,590 |
-| `orient2d` | `stage_D` | 225 | **112** | 191 | 316 | 570 | 143 | 10,867 |
-| `orient2d` | `wide_exponents` | 49.7 | 9.4 | **6.9** | 168 | 69.0 | 29.6 | 13,189 |
-| `orient3d` | `uniform` | 39.8 | **11.0** | 11.1 | 54.3 | 61.2 | 15.2 | 37,278 |
-| `orient3d` | `mix_easy` | 52.0 | **14.7** | 22.1 | 74.7 | 96.1 | 24.6 | 37,232 |
-| `orient3d` | `mix_surface` | 371 | **100** | 311 | 631 | 1,075 | 296 | 37,275 |
-| `orient3d` | `stage_D` | 3,421 | **239** | 4,068 | 1,977 | 1,889 | 3,682† | 40,374 |
-| `orient3d` | `wide_exponents` | 133 | **52.6** | 88.4 | 2,246 | 262 | 102† | 51,983 |
-| `incircle` | `uniform` | 39.8 | **12.1** | 39.8 | 81.3‡ | 39.1 | 16.4 | 47,465 |
-| `incircle` | `mix_easy` | 78.9 | **15.2** | 87.3 | 263‡ | 61.1 | 52.0 | 47,664 |
-| `incircle` | `mix_surface` | 1,143 | **85.8** | 1,354 | 5,285‡ | 671 | 1,018 | 47,745 |
-| `incircle` | `stage_D` | 15,749 | **257** | 7,633 | 31,363‡ | 1,533 | 7,627 | 53,305 |
-| `incircle` | `wide_exponents` | 1,758 | **154** | 18,978 | 152,996‡ | 290 | 652 | 61,596 |
-| `insphere` | `uniform` | 70.8 | **32.9** | 59.0 | 56.1‡ | 80.1 | 33.9 | 210,198 |
-| `insphere` | `mix_easy` | 235 | **38.9** | 252 | 215‡ | 167 | 193 | 209,356 |
-| `insphere` | `mix_surface` | 4,812 | **195** | 5,607 | 4,594‡ | 2,499 | 4,646 | 209,920 |
-| `insphere` | `stage_D` | 32,409 | **722** | 9,486 | 18,318‡ | 5,907 | 31,344 | 222,115 |
-| `insphere` | `wide_exponents` | 900 | **138** | 10,982 | 23,240‡ | 729 | 852 | 255,923 |
+| `orient2d` | `uniform` | 44.1 | **4.2** | 5.0 | 40.7 | 29.4 | 26.4 | 9,427 |
+| `orient2d` | `mix_easy` | 45.0 | **5.6** | 6.4 | 45.3 | 38.2 | 27.3 | 9,305 |
+| `orient2d` | `mix_surface` | 58.2 | **38.9** | 45.8 | 158 | 277 | 51.1 | 9,450 |
+| `orient2d` | `stage_D` | 225 | **113** | 191 | 313 | 572 | 147 | 10,761 |
+| `orient2d` | `wide_exponents` | 49.5 | 9.4 | **6.9** | 165 | 69.2 | 30.6 | 13,024 |
+| `orient3d` | `uniform` | 39.9 | **11.0** | 11.1 | 54.5 | 60.9 | 15.2 | 36,895 |
+| `orient3d` | `mix_easy` | 52.1 | **14.7** | 22.0 | 74.6 | 95.9 | 24.6 | 36,958 |
+| `orient3d` | `mix_surface` | 372 | **99.7** | 310 | 627 | 1,076 | 297 | 36,821 |
+| `orient3d` | `stage_D` | 3,423 | **238** | 4,097 | 1,960 | 1,882 | 3,688† | 40,178 |
+| `orient3d` | `wide_exponents` | 134 | **52.5** | 88.2 | 2,237 | 262 | 103† | 51,690 |
+| `incircle` | `uniform` | 39.7 | **12.0** | 13.6 | 81.5‡ | 38.5 | 16.4 | 46,830 |
+| `incircle` | `mix_easy` | 78.8 | **15.1** | 61.3 | 262‡ | 60.5 | 51.9 | 46,821 |
+| `incircle` | `mix_surface` | 1,145 | **86.3** | 1,358 | 5,273‡ | 674 | 1,017 | 46,993 |
+| `incircle` | `stage_D` | 15,829 | **258** | 7,682 | 31,326‡ | 1,520 | 7,651 | 52,623 |
+| `incircle` | `wide_exponents` | 1,761 | **154** | 18,981 | 152,682‡ | 289 | 651 | 61,090 |
+| `insphere` | `uniform` | 70.4 | **24.8** | 29.7 | 55.9‡ | 80.8 | 33.9 | 207,560 |
+| `insphere` | `mix_easy` | 234 | **31.1** | 220 | 216‡ | 167 | 193 | 208,011 |
+| `insphere` | `mix_surface` | 4,814 | **192** | 5,570 | 4,604‡ | 2,504 | 4,647 | 207,894 |
+| `insphere` | `stage_D` | 32,472 | **715** | 9,469 | 18,313‡ | 5,908 | 31,251 | 219,894 |
+| `insphere` | `wide_exponents` | 900 | **131** | 10,943 | 23,212‡ | 735 | 854 | 253,130 |
 <!-- comparator-table:end -->
 
 † the comparator's sign checksum differs from the reference's on this
@@ -3434,8 +3436,10 @@ The chart's two files follow the rule of [Figures](#figures).
 `tools/comparator_table.py --losses` lists every benchmark, of all
 workloads, on which a comparator is faster than the library; the same tool
 writes that list into [comparators.md](comparators.md#speed), and the same
-test fails if it is out of date there. Regenerate a
-file with a second build directory per compiler, configured as in
+test fails if it is out of date there, or if `README.md` does not have the
+three numbers of its sentences about the comparators as the files give
+them (`tools/comparator_table.py --readme` prints the phrases). Regenerate
+a file with a second build directory per compiler, configured as in
 [The baseline](#the-baseline) with `-DSHEWCHUK_BUILD_COMPARATORS=ON` in
 addition:
 
@@ -5156,7 +5160,8 @@ such period was seen, and two).
 `bench.sign_table` check that the generated charts and tables agree with
 the committed result files (`bench.comparator_table` also the list of
 [comparators.md](comparators.md#speed) of the benchmarks on which a
-comparator is faster than the library; `bench.sign_table` also that the
+comparator is faster than the library, and the three numbers of the
+README's sentences about the comparators; `bench.sign_table` also that the
 files of its table are of one revision and were measured as their names
 say). Nothing in CI judges performance; the
 workflow of the [x86-64](#x86-64) section is separate and started by hand.

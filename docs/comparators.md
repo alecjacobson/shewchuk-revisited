@@ -232,15 +232,18 @@ The table for the main workloads is in
   compilers. On `stage_D` the margin over the best comparator is 1.3x to 2.0x
   for `orient2d` and 6x to 10x for the other three predicates.
 - **On uniform random input it is level with the best or ahead, with two
-  exceptions.** With Apple clang, Indirect_Predicates' first filter is 9%
-  faster for `insphere` and GeometricPredicates is 3% faster for `incircle`.
-  `orient2d` is level with Indirect_Predicates with Apple clang and 19% ahead
-  with GCC.
+  exceptions, both with Apple clang and both small.** GeometricPredicates
+  is 3% faster for `incircle`, and Indirect_Predicates is 2% faster for
+  `orient2d` (4.12 cycles against 4.21, a tenth of a cycle; with GCC the
+  library is 19% ahead there). For `insphere` the library is 1.2x ahead of
+  the best comparator with both compilers since its first filter works on
+  pairs of doubles; before, Indirect_Predicates' was 9% faster with Apple
+  clang.
 - **On inputs whose coordinates have very different exponents
   (`wide_exponents`) it is the fastest for `orient3d`, `incircle` and
-  `insphere`** (1.5x to 5.7x over the best comparator) since the integer
+  `insphere`** (1.5x to 6.1x over the best comparator) since the integer
   stage has tiers up to 317 bits, **and loses for `orient2d`**, where
-  Indirect_Predicates is 1.37x faster.
+  Indirect_Predicates is 1.37x to 1.38x faster.
 
 Every benchmark, of all workloads, on which a comparator beats the library by
 more than 2% (`tools/comparator_table.py --losses`). The comparators' numbers
@@ -250,21 +253,23 @@ comparisons made for an earlier version of the library were not repeated:
 <!-- comparator-losses:begin -->
 | compiler | predicate | workload | comparator | its cycles | this library | library / comparator |
 |---|---|---|---|--:|--:|--:|
+| Apple clang 21 | `orient2d` | `uniform` | Indirect_Predicates | 4.1 | 4.2 | 1.02x |
 | Apple clang 21 | `orient2d` | `wide_exponents` | Indirect_Predicates | 6.4 | 8.8 | 1.37x |
-| Apple clang 21 | `orient2d` | `degenerate_lattice` | Indirect_Predicates | 21.3 | 25.4 | 1.19x |
-| Apple clang 21 | `orient2d` | `stage_Bx` | Indirect_Predicates | 21.4 | 23.3 | 1.09x |
-| Apple clang 21 | `insphere` | `uniform` | Indirect_Predicates | 28.7 | 31.6 | 1.10x |
-| Apple clang 21 | `orient2d` | `degenerate_lattice` | GeometricPredicates | 22.9 | 25.4 | 1.11x |
+| Apple clang 21 | `orient2d` | `degenerate_lattice` | Indirect_Predicates | 21.4 | 25.6 | 1.20x |
+| Apple clang 21 | `orient2d` | `stage_A0` | Indirect_Predicates | 4.1 | 4.2 | 1.02x |
+| Apple clang 21 | `orient2d` | `stage_A` | Indirect_Predicates | 4.1 | 4.2 | 1.02x |
+| Apple clang 21 | `orient2d` | `stage_Bx` | Indirect_Predicates | 21.5 | 23.2 | 1.08x |
+| Apple clang 21 | `orient2d` | `degenerate_lattice` | GeometricPredicates | 22.6 | 25.6 | 1.13x |
 | Apple clang 21 | `orient2d` | `stage_B` | GeometricPredicates | 17.2 | 19.4 | 1.13x |
-| Apple clang 21 | `incircle` | `uniform` | GeometricPredicates | 11.5 | 11.9 | 1.03x |
-| GCC 16 | `orient2d` | `wide_exponents` | Indirect_Predicates | 6.9 | 9.4 | 1.37x |
+| Apple clang 21 | `incircle` | `uniform` | GeometricPredicates | 11.5 | 11.8 | 1.03x |
+| GCC 16 | `orient2d` | `wide_exponents` | Indirect_Predicates | 6.9 | 9.4 | 1.38x |
 | GCC 16 | `orient2d` | `degenerate_lattice` | Indirect_Predicates | 21.2 | 25.0 | 1.18x |
 | GCC 16 | `orient2d` | `stage_Bx` | Indirect_Predicates | 21.3 | 22.3 | 1.05x |
-| GCC 16 | `orient2d` | `stage_C` | Indirect_Predicates | 25.2 | 27.6 | 1.09x |
-| GCC 16 | `orient2d` | `degenerate_lattice` | GeometricPredicates | 23.2 | 25.0 | 1.08x |
-| GCC 16 | `orient2d` | `degenerate_53bit` | GeometricPredicates | 52.6 | 63.1 | 1.20x |
-| GCC 16 | `orient2d` | `stage_B` | GeometricPredicates | 15.3 | 18.4 | 1.20x |
-| GCC 16 | `orient3d` | `degenerate_lattice` | GeometricPredicates | 92.9 | 102 | 1.10x |
+| GCC 16 | `orient2d` | `stage_C` | Indirect_Predicates | 25.2 | 27.5 | 1.09x |
+| GCC 16 | `orient2d` | `degenerate_lattice` | GeometricPredicates | 23.4 | 25.0 | 1.07x |
+| GCC 16 | `orient2d` | `degenerate_53bit` | GeometricPredicates | 53.0 | 59.3 | 1.12x |
+| GCC 16 | `orient2d` | `stage_B` | GeometricPredicates | 16.0 | 18.4 | 1.15x |
+| GCC 16 | `orient3d` | `degenerate_lattice` | GeometricPredicates | 93.2 | 101 | 1.09x |
 <!-- comparator-losses:end -->
 
 What the comparators do differently there, as far as their code was read
@@ -275,17 +280,22 @@ What the comparators do differently there, as far as their code was read
   and C first and then scales the coordinates for its integer stage.
 - `orient2d` on exactly degenerate lattice inputs and on the inputs of
   stages B, Bx and C (Indirect_Predicates, GeometricPredicates): their
-  expansion evaluation behind the filter costs 15 to 25 cycles, less than
+  expansion evaluation behind the filter costs 16 to 25 cycles, less than
   the library's path through its own stages (18 to 28).
-- `insphere` on uniform input (Indirect_Predicates): a first filter with
-  fewer operations; the library's also carries the input-domain guard.
+- `orient2d` on uniform input and on the inputs of stages A0 and A
+  (Indirect_Predicates, Apple clang): nothing that was found in the code.
+  Both do a handful of operations there, and the difference is the tenth
+  of a cycle that the library's first test reads more in the summing loop
+  the harness has now than in the one it had
+  ([benchmarking.md](benchmarking.md#what-the-harness-reads-now));
+  Indirect_Predicates' reads the same in both. TODO-PAIR
 
 The slow sides of the comparators, for balance: Geogram's filters cost 40 to
 100 cycles on random input (their error bound needs the largest input
 difference, found with data-dependent branches, which never-repeated inputs
-make unpredictable); CGAL's static filter costs 28 to 96 cycles; and
+make unpredictable); CGAL's static filter costs 28 to 94 cycles; and
 everything behind the first filter costs each comparator hundreds to tens of
-thousands of cycles where the library's integer stage takes 80 to 720.
+thousands of cycles where the library's integer stage takes 70 to 720.
 
 ## Fairness
 
