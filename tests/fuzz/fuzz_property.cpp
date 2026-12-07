@@ -60,6 +60,7 @@ int route_of(Pred pred, const HookedCall& call, int tier, int width, bool in_dom
       }
       if (tier == INTEGER_STAGE_WIDE_TIER) {
         const int limbs = wide_tier_limbs_at(width);
+        if (in_domain) return limbs >= 6 && limbs <= 8 ? ROUTE_WIDE_IN_6 + limbs - 6 : -1;
         return limbs >= 6 && limbs <= 33 ? ROUTE_WIDE_6 + limbs - 6 : -1;
       }
       if (tier < 1 || tier > 5) return -1;
@@ -87,10 +88,23 @@ bool route_is_allowed(Pred pred, const double* c, const HookedCall& call, int ti
                       bool in_domain, int exact) {
   const int stage = call.stage, path = call.path;
   if (stage == STAGE_I) {
-    // A fast tier by width, the wide tier only outside the domain. The
-    // integer stage is asked behind the first filter; for orient2d, also
-    // behind the window of the first test.
-    return tier != 0 && tier == expected_integer_tier(pred, c) &&
+    // A fast tier by width; the wide tier outside the domain, and inside it
+    // for orient3d, incircle and insphere, behind their stage C: there the
+    // stages of 1996 are valid and the library's B, Bx and C are the 1996
+    // code's, so the wide tier gets what the 1996 code decides in its stage
+    // D, and nothing else. The integer stage is asked behind the first
+    // filter; for orient2d, also behind the window of the first test.
+    // The witness is the 1996 code itself, with its stages recorded: the one
+    // place where this property asks it. (It is asked inside the domain
+    // only, where it is valid, and it needs its exactinit(), which no other
+    // part of the property does.)
+    if (tier == INTEGER_STAGE_WIDE_TIER && in_domain) {
+      initialize_implementations();
+      int reference_stage = -1;
+      staged_reference_call(pred, c, &reference_stage);
+      if (reference_stage != STAGE_D) return false;
+    }
+    return tier != 0 && tier == expected_library_tier(pred, c) &&
            (path == SHEWCHUK_PATH_AFTER || (pred == ORIENT2D && path == SHEWCHUK_PATH_LEAF));
   }
   if (path == SHEWCHUK_PATH_RECHECKED) {
@@ -102,8 +116,10 @@ bool route_is_allowed(Pred pred, const double* c, const HookedCall& call, int ti
   if (stage == STAGE_B || stage == STAGE_BX || stage == STAGE_C || stage == STAGE_D) {
     // Behind the first filter, floating-point arithmetic only inside the
     // domain. orient2d's stages B, Bx and C may also run under the window
-    // of its first test (path LEAF); its stage D may not.
-    return in_domain || (pred == ORIENT2D && stage != STAGE_D && path == SHEWCHUK_PATH_LEAF);
+    // of its first test (path LEAF); its stage D may not. The other three
+    // predicates have no stage D.
+    return library_has_stage(pred, stage) &&
+           (in_domain || (pred == ORIENT2D && stage != STAGE_D && path == SHEWCHUK_PATH_LEAF));
   }
   return path == SHEWCHUK_PATH_LEAF &&
          (stage == STAGE_A || (stage == STAGE_A0 && pred == ORIENT2D));
@@ -175,9 +191,12 @@ const char* route_name(int route) {
     } else if (route <= ROUTE_TIER_5_OUT) {
       std::snprintf(names[route], sizeof names[route], "tier %d, outside",
                     route - ROUTE_TIER_1_OUT + 1);
-    } else {
+    } else if (route <= ROUTE_WIDE_33) {
       std::snprintf(names[route], sizeof names[route], "wide, %d limbs",
                     route - ROUTE_WIDE_6 + 6);
+    } else {
+      std::snprintf(names[route], sizeof names[route], "wide in dom., %d l.",
+                    route - ROUTE_WIDE_IN_6 + 6);
     }
   }
   return names[route];
@@ -190,7 +209,13 @@ bool route_exists(Pred pred, int route) {
     case ROUTE_B_WINDOW:
     case ROUTE_BX_WINDOW:
     case ROUTE_C_WINDOW:
-    case ROUTE_EXACT_AFTER_B: return pred == ORIENT2D;
+    case ROUTE_EXACT_AFTER_B:
+    case ROUTE_D: return pred == ORIENT2D;
+    // The wide tier inside the floating-point domain: behind stage C of the
+    // three predicates without a stage D, at the widths their domains admit.
+    case ROUTE_WIDE_IN_6: return pred != ORIENT2D;
+    case ROUTE_WIDE_IN_6 + 1: return pred == ORIENT3D || pred == INCIRCLE;
+    case ROUTE_WIDE_IN_8: return pred == ORIENT3D;
     default: return route >= 0 && route < NUM_ROUTES;
   }
 }

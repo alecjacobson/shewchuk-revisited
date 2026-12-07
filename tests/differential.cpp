@@ -6,7 +6,10 @@
 //   3. its value equals the reference's bit for bit (informational, and
 //      mandatory for changes declared refactor-only: --require-identical);
 //   4. with --integer-stage, the value contract of the library's exact integer
-//      stage (see integer_stage_value() below).
+//      stage (see integer_stage_value() below);
+//   5. with --stages-of-1996, the value contract of the library built without
+//      the integer stage in front of its stages of 1996 (see
+//      stages_of_1996_value() below).
 // With --comparator (third-party code, docs/comparators.md) the wrong signs are
 // also broken down by kind and by generator family, and a nonzero sign for an
 // exactly degenerate input is counted separately, not as wrong, for the
@@ -54,8 +57,16 @@ void usage() {
       "                           every value decided before the integer stage equals\n"
       "                           the reference's, every other value of a case narrow\n"
       "                           enough for the integer stage is exactly -1, 0 or +1,\n"
-      "                           and every remaining value equals the reference's; with\n"
+      "                           every other value of a case that the reference decides\n"
+      "                           in a stage the library has not (stage D of orient3d,\n"
+      "                           incircle, insphere) is exactly -1, 0 or +1 as well, and\n"
+      "                           every remaining value equals the reference's; with\n"
       "                           --check-golden the value hash must be the recorded one\n"
+      "  --stages-of-1996         the library built without the integer stage in front of\n"
+      "                           its stages of 1996 and without the guard: fail unless\n"
+      "                           every value equals the reference's, except where the\n"
+      "                           reference decides in a stage the library has not, where\n"
+      "                           it must be exactly -1, 0 or +1, the exact sign\n"
       "  --expect-mismatch        negative control: pass only if the implementation\n"
       "                           DISAGREES with the oracle at least once\n"
       "  --comparator             third-party code: break the wrong signs down by kind and\n"
@@ -87,8 +98,9 @@ struct Totals {
   long oracle_mismatches = 0;     // wrong or non-finite result
   long reference_mismatches = 0;  // sign differs from the reference
   long value_differences = 0;     // value bits differ from the reference
-  long contract_violations = 0;   // --integer-stage: not the value the contract fixes
-  long integer_stage_cases = 0;   // --integer-stage: cases the integer stage must decide
+  long contract_violations = 0;   // --integer-stage, --stages-of-1996: not the contract's value
+  long integer_stage_cases = 0;   // the same: cases the integer stage must decide
+  long wide_tier_cases = 0;       // of those: behind stage C, in the place of a stage D
   // --comparator: the wrong results by kind, and the perturbed zeros.
   long opposite_sign = 0;      // exact sign nonzero, the opposite returned
   long zero_for_nonzero = 0;   // exact sign nonzero, zero returned
@@ -114,18 +126,46 @@ struct FamilyTotals {
 //     for bit. Which stage decides is found with the stage-instrumented
 //     reference;
 //   * any other call whose coordinates are narrow enough (width.h) is decided
-//     by the integer stage and returns exactly -1.0, +0.0 or +1.0, the exact
-//     sign;
-//   * any other call falls through to the 1996 stages and returns the
-//     reference's value, bit for bit.
-// `*by_integer_stage` reports whether the second rule applied.
+//     by the integer stage, in a fast tier, and returns exactly -1.0, +0.0 or
+//     +1.0, the exact sign;
+//   * any other call falls through to the stages of 1996 that the library has
+//     (B, Bx and C; for orient2d, D). If the reference decides it in one of
+//     them, the library returns the reference's value, bit for bit;
+//   * what is left, a wide call of orient3d, incircle or insphere that the
+//     reference decides in its stage D, is decided by the wide tier of the
+//     integer stage and returns exactly -1.0, +0.0 or +1.0, the exact sign.
+// (expected_library_stage() in width.h is this rule.) `*by_integer_stage`
+// reports whether the second or the fourth rule applied, `*by_wide_tier`
+// whether the fourth did. The corpus is inside the floating-point domain;
+// outside it this is not the contract.
 double integer_stage_value(Pred pred, const double* c, double reference_value, int exact_sign,
-                           bool* by_integer_stage) {
+                           bool* by_integer_stage, bool* by_wide_tier) {
   int reference_stage = -1;
   staged_reference_call(pred, c, &reference_stage);
   const int width = width_of(c, NUM_COORDS[pred]);
-  *by_integer_stage = integer_stage_precedes(pred, reference_stage) && width >= 0 &&
-                      width <= INTEGER_STAGE_MAX_WIDTH;
+  *by_integer_stage = expected_library_stage(pred, reference_stage, width) == STAGE_I;
+  *by_wide_tier = *by_integer_stage && !(width >= 0 && width <= INTEGER_STAGE_MAX_WIDTH);
+  return *by_integer_stage ? static_cast<double>(exact_sign) : reference_value;
+}
+
+// The value the library must return when it is built without the integer
+// stage in front of its stages of 1996 and without the input-domain guard
+// (--stages-of-1996; SHEWCHUK_PREDICATES_NO_INTEGER_STAGE). That build is the
+// 1996 code as far as the library has it:
+//   * a call that the reference decides in a stage the library has returns
+//     the reference's value, bit for bit. That is every call of orient2d and
+//     every call of the other three predicates that the reference decides in
+//     A, B, Bx or C, whatever its width: here every case the first filter
+//     leaves open reaches those stages, not only the wide ones;
+//   * a call of orient3d, incircle or insphere that the reference decides in
+//     its stage D returns exactly -1.0, +0.0 or +1.0, the exact sign: behind
+//     stage C that build asks the integer stage, as the library does.
+// `*by_integer_stage` reports whether the second rule applied.
+double stages_of_1996_value(Pred pred, const double* c, double reference_value, int exact_sign,
+                            bool* by_integer_stage) {
+  int reference_stage = -1;
+  staged_reference_call(pred, c, &reference_stage);
+  *by_integer_stage = !library_has_stage(pred, reference_stage);
   return *by_integer_stage ? static_cast<double>(exact_sign) : reference_value;
 }
 
@@ -136,7 +176,7 @@ int main(int argc, char** argv) {
   const Tier* tier = find_tier("quick");
   long custom_cases = 0;
   bool check_golden = false, require_identical = false, expect_mismatch = false;
-  bool integer_stage = false;
+  bool integer_stage = false, stages_of_1996 = false;
   bool comparator = false, known_wrong = false;
   bool dump_sample = false;
 
@@ -163,6 +203,8 @@ int main(int argc, char** argv) {
       require_identical = true;
     } else if (arg == "--integer-stage") {
       integer_stage = true;
+    } else if (arg == "--stages-of-1996") {
+      stages_of_1996 = true;
     } else if (arg == "--expect-mismatch") {
       expect_mismatch = true;
     } else if (arg == "--comparator") {
@@ -187,17 +229,17 @@ int main(int argc, char** argv) {
       return 2;
     }
   }
-  if (integer_stage && require_identical) {
-    std::printf("--integer-stage and --require-identical exclude each other\n");
+  if (integer_stage + stages_of_1996 + require_identical > 1) {
+    std::printf("--integer-stage, --stages-of-1996 and --require-identical exclude each other\n");
     return 2;
   }
   if (known_wrong && !comparator) {
     std::printf("--known-wrong needs --comparator\n");
     return 2;
   }
-  if (comparator && (require_identical || integer_stage || expect_mismatch)) {
-    std::printf("--comparator excludes --require-identical, --integer-stage and "
-                "--expect-mismatch\n");
+  if (comparator && (require_identical || integer_stage || stages_of_1996 || expect_mismatch)) {
+    std::printf("--comparator excludes --require-identical, --integer-stage, --stages-of-1996 "
+                "and --expect-mismatch\n");
     return 2;
   }
   if (custom_cases && check_golden) {
@@ -290,11 +332,16 @@ int main(int argc, char** argv) {
     }
     if (sign_of(value) != sign_of(reference_value)) t.reference_mismatches++;
     if (bits_of(value) != bits_of(reference_value)) t.value_differences++;
-    if (integer_stage) {
-      bool by_integer_stage;
+    if (integer_stage || stages_of_1996) {
+      bool by_integer_stage, by_wide_tier;
       const double contract =
-          integer_stage_value(pred, c, reference_value, expected, &by_integer_stage);
+          integer_stage
+              ? integer_stage_value(pred, c, reference_value, expected, &by_integer_stage,
+                                    &by_wide_tier)
+              : stages_of_1996_value(pred, c, reference_value, expected, &by_integer_stage);
+      if (!integer_stage) by_wide_tier = by_integer_stage;
       if (by_integer_stage) t.integer_stage_cases++;
+      if (by_wide_tier) t.wide_tier_cases++;
       if (bits_of(value) != bits_of(contract)) {
         t.contract_violations++;
         if (reports < max_reports) {
@@ -325,6 +372,7 @@ int main(int argc, char** argv) {
     sum.value_differences += t.value_differences;
     sum.contract_violations += t.contract_violations;
     sum.integer_stage_cases += t.integer_stage_cases;
+    sum.wide_tier_cases += t.wide_tier_cases;
   }
   std::printf("%-9s %10ld %16ld %18ld %19ld\n", "total", sum.cases, sum.oracle_mismatches,
               sum.reference_mismatches, sum.value_differences);
@@ -367,8 +415,22 @@ int main(int argc, char** argv) {
   std::printf("value hash:  %016" PRIx64 "\n", value_hash.value());
   if (integer_stage) {
     std::printf("integer-stage value contract: %ld violations; the integer stage decides %ld "
-                "of the %ld cases\n",
+                "of the %ld cases, %ld of them behind stage C, where the reference needs a "
+                "stage D that the library has not\n",
+                sum.contract_violations, sum.integer_stage_cases, sum.cases, sum.wide_tier_cases);
+    for (int p = 0; p < NUM_PREDS; p++) {
+      std::printf("  %-9s %8ld by the integer stage, %7ld of them behind stage C\n", PRED_NAME[p],
+                  totals[p].integer_stage_cases, totals[p].wide_tier_cases);
+    }
+  }
+  if (stages_of_1996) {
+    std::printf("value contract of the stages of 1996: %ld violations; %ld of the %ld cases are "
+                "decided by the integer stage behind stage C, where the reference needs a stage "
+                "D that the library has not\n",
                 sum.contract_violations, sum.integer_stage_cases, sum.cases);
+    for (int p = 0; p < NUM_PREDS; p++) {
+      std::printf("  %-9s %8ld\n", PRED_NAME[p], totals[p].integer_stage_cases);
+    }
   }
 
   bool ok = true;
@@ -395,9 +457,17 @@ int main(int argc, char** argv) {
       ok = false;
     }
   }
-  if (integer_stage && sum.contract_violations != 0) {
-    std::printf("FAIL: %ld values are not the ones the integer-stage contract fixes\n",
-                sum.contract_violations);
+  if ((integer_stage || stages_of_1996) && sum.contract_violations != 0) {
+    std::printf("FAIL: %ld values are not the ones the %s fixes\n", sum.contract_violations,
+                integer_stage ? "integer-stage contract" : "contract of the stages of 1996");
+    ok = false;
+  }
+  // The contract says something only if both of its kinds of value occur.
+  if (stages_of_1996 && !custom_cases &&
+      (sum.integer_stage_cases == 0 || sum.integer_stage_cases == sum.cases)) {
+    std::printf("FAIL: the contract of the stages of 1996 was not exercised: %ld of %ld cases "
+                "behind stage C\n",
+                sum.integer_stage_cases, sum.cases);
     ok = false;
   }
   if (require_identical && sum.value_differences != 0) {

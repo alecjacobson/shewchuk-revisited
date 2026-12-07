@@ -32,11 +32,13 @@
 //     the same call;
 //   * every route the library has is taken by at least one seed, for every
 //     predicate (the routes of fuzz_property.h: the first test, the recheck,
-//     each stage of 1996, each fast integer tier inside and outside the
-//     floating-point domain, a coordinate that is not finite). Of the wide
-//     tier: every predicate with the smallest and with the largest number
-//     of limbs, 6 and 33, and every second number between them (7, 9, ...,
-//     31) for some predicate;
+//     each stage of 1996 that the library has, each fast integer tier inside
+//     and outside the floating-point domain, the wide tier behind stage C
+//     inside the domain with each number of limbs the domain of the
+//     predicate admits, a coordinate that is not finite). Of the wide tier
+//     outside the domain: every predicate with the smallest and with the
+//     largest number of limbs, 6 and 33, and every second number between
+//     them (7, 9, ..., 31) for some predicate;
 //   * the guard at work, for every predicate: a seed on which the guard of
 //     the first test (orient2d: its window) stops a test that had passed a
 //     WRONG sign through its comparison; and a seed that the guard stopped
@@ -163,10 +165,12 @@ bool wide_route_has_seed(int pred, int route) {
 
 // The routes with two seeds, of different exact signs where the files have
 // them: the stages of 1996, the exact route of orient2d behind an overflowed
-// stage B, and the fast integer tiers.
+// stage B, the fast integer tiers, and the wide tier behind stage C inside
+// the floating-point domain.
 bool route_has_second_seed(int route) {
   return (route >= ROUTE_B && route <= ROUTE_EXACT_AFTER_B) ||
-         (route >= ROUTE_TIER_1_IN && route <= ROUTE_TIER_5_OUT);
+         (route >= ROUTE_TIER_1_IN && route <= ROUTE_TIER_5_OUT) ||
+         (route >= ROUTE_WIDE_IN_6 && route <= ROUTE_WIDE_IN_8);
 }
 
 // --select: what a seed corpus is made of. Where several files qualify, the

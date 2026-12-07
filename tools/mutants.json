@@ -16,6 +16,11 @@
       "text": "The filters behind the first one of these three predicates (stages B and C of 1996), which the shipped library reaches only when its integer stage declines a call. The test-only build records no estimate for them, so no test compares one of their estimates with its bound: a bound that is too small shows as a wrong sign on an input that needs more of it, or as a call that is decided one stage earlier than the 1996 code decides it."
     },
     {
+      "id": "handoff",
+      "title": "Behind stage C of orient3d, incircle and insphere: the wide tier, and the capacities of stage B",
+      "text": "Where the 1996 code has its stage D for these three predicates, the library asks its integer stage with the request `always_exact` (`*_wide_tier()` in `src/predicates.cpp`), and the array that stage B sums into has the capacity stage B needs. A call gets there only with coordinates more than 317 bits wide inside the floating-point domain. The corpus has such calls with six limbs per coordinate difference; `library.input_domain` has them with seven and eight."
+    },
+    {
       "id": "guard",
       "title": "The guard of the first filter",
       "text": "Floors, ceilings and the mechanism of `src/filter_guard.h`, and where `src/predicates.cpp` applies them."
@@ -597,6 +602,204 @@
           "file": "src/predicates.cpp",
           "find": "errbound = isperrboundC * permanent + resulterrbound * std::fabs(det);",
           "replace": "errbound = 0.5 * (isperrboundC * permanent + resulterrbound * std::fabs(det));"
+        }
+      ]
+    },
+    {
+      "id": "handoff.orient3d.dropped",
+      "group": "handoff",
+      "description": "`orient3d` behind stage C: the handoff to the wide tier is dropped, and the estimate of stage C is returned although its error bound did not certify it",
+      "from": "issue #81",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return orient3d_wide_tier(pa, pb, pc, pd);",
+          "replace": "return det;"
+        }
+      ]
+    },
+    {
+      "id": "handoff.orient3d.swapped",
+      "group": "handoff",
+      "description": "`orient3d` behind stage C: the wide tier gets two points exchanged",
+      "from": "issue #81",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return orient3d_wide_tier(pa, pb, pc, pd);",
+          "replace": "return orient3d_wide_tier(pb, pa, pc, pd);"
+        }
+      ]
+    },
+    {
+      "id": "handoff.orient3d.may-refuse",
+      "group": "handoff",
+      "description": "`orient3d` behind stage C: the integer stage is asked with the default request, which refuses these inputs, and the refusal is returned as a value",
+      "from": "issue #81",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "integer_stage::orient3d(pa, pb, pc, pd, integer_stage::Request::always_exact);",
+          "replace": "integer_stage::orient3d(pa, pb, pc, pd, integer_stage::Request::exact_or_floating_point);"
+        }
+      ]
+    },
+    {
+      "id": "handoff.orient3d.stages-skipped",
+      "group": "handoff",
+      "description": "`orient3d`: what the integer stage refuses goes to the wide tier at once, and stages B, Bx and C never run (exact, other values and another route)",
+      "from": "issue #81",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return orient3dadapt(pa, pb, pc, pd, permanent);",
+          "replace": "return orient3d_wide_tier(pa, pb, pc, pd);"
+        }
+      ]
+    },
+    {
+      "id": "handoff.incircle.dropped",
+      "group": "handoff",
+      "description": "`incircle` behind stage C: the handoff to the wide tier is dropped, and the estimate of stage C is returned although its error bound did not certify it",
+      "from": "issue #81",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return incircle_wide_tier(pa, pb, pc, pd);",
+          "replace": "return det;"
+        }
+      ]
+    },
+    {
+      "id": "handoff.incircle.swapped",
+      "group": "handoff",
+      "description": "`incircle` behind stage C: the wide tier gets two points exchanged",
+      "from": "issue #81",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return incircle_wide_tier(pa, pb, pc, pd);",
+          "replace": "return incircle_wide_tier(pb, pa, pc, pd);"
+        }
+      ]
+    },
+    {
+      "id": "handoff.incircle.may-refuse",
+      "group": "handoff",
+      "description": "`incircle` behind stage C: the integer stage is asked with the default request, which refuses these inputs, and the refusal is returned as a value",
+      "from": "issue #81",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "integer_stage::incircle(pa, pb, pc, pd, integer_stage::Request::always_exact);",
+          "replace": "integer_stage::incircle(pa, pb, pc, pd, integer_stage::Request::exact_or_floating_point);"
+        }
+      ]
+    },
+    {
+      "id": "handoff.incircle.stages-skipped",
+      "group": "handoff",
+      "description": "`incircle`: what the integer stage refuses goes to the wide tier at once, and stages B, Bx and C never run (exact, other values and another route)",
+      "from": "issue #81",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return incircleadapt(pa, pb, pc, pd, permanent);",
+          "replace": "return incircle_wide_tier(pa, pb, pc, pd);"
+        }
+      ]
+    },
+    {
+      "id": "handoff.insphere.dropped",
+      "group": "handoff",
+      "description": "`insphere` behind stage C: the handoff to the wide tier is dropped, and the estimate of stage C is returned although its error bound did not certify it",
+      "from": "issue #81",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return insphere_wide_tier(pa, pb, pc, pd, pe);",
+          "replace": "return det;"
+        }
+      ]
+    },
+    {
+      "id": "handoff.insphere.swapped",
+      "group": "handoff",
+      "description": "`insphere` behind stage C: the wide tier gets two points exchanged",
+      "from": "issue #81",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return insphere_wide_tier(pa, pb, pc, pd, pe);",
+          "replace": "return insphere_wide_tier(pb, pa, pc, pd, pe);"
+        }
+      ]
+    },
+    {
+      "id": "handoff.insphere.may-refuse",
+      "group": "handoff",
+      "description": "`insphere` behind stage C: the integer stage is asked with the default request, which refuses these inputs, and the refusal is returned as a value",
+      "from": "issue #81",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "integer_stage::insphere(pa, pb, pc, pd, pe, integer_stage::Request::always_exact);",
+          "replace": "integer_stage::insphere(pa, pb, pc, pd, pe, integer_stage::Request::exact_or_floating_point);"
+        }
+      ]
+    },
+    {
+      "id": "handoff.insphere.stages-skipped",
+      "group": "handoff",
+      "description": "`insphere`: what the integer stage refuses goes to the wide tier at once, and stages B, Bx and C never run (exact, other values and another route)",
+      "from": "issue #81",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "return insphereadapt(pa, pb, pc, pd, pe, permanent);",
+          "replace": "return insphere_wide_tier(pa, pb, pc, pd, pe);"
+        }
+      ]
+    },
+    {
+      "id": "handoff.orient3d.not-finite-unchecked",
+      "group": "handoff",
+      "description": "`orient3d` behind stage C: the answer `not_finite` of the integer stage is not tested for, and would be returned as a value",
+      "from": "issue #81",
+      "note": "Equivalent for the shipped library, by an argument: `orient3d_wide_tier()` is called only behind a first call of the integer stage that refused, and a refusal says that every coordinate is finite, so the second call on the same coordinates cannot answer `not_finite`. The build without the integer stage in front of the stages of 1996 does reach the test, with a coordinate that is not finite, and no test of the quick tier gives that build such a coordinate.",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "after": "integer_stage::orient3d(pa, pb, pc, pd, integer_stage::Request::always_exact);",
+          "before": "/* predicates.c lines 1886-2289: orient3dadapt(), stages B, Bx and C.",
+          "find": "if (sign == integer_stage::not_finite) {",
+          "replace": "if (false) {"
+        }
+      ]
+    },
+    {
+      "id": "capacity.orient3d.fin1",
+      "group": "handoff",
+      "description": "`orient3d` stage B: the array of its expansion has 23 components in place of 24",
+      "from": "issue #81",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "double fin1[24];",
+          "replace": "double fin1[23];"
+        }
+      ]
+    },
+    {
+      "id": "capacity.incircle.fin1",
+      "group": "handoff",
+      "description": "`incircle` stage B: the array of its expansion has 95 components in place of 96",
+      "from": "issue #81",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "double fin1[96];",
+          "replace": "double fin1[95];"
         }
       ]
     },

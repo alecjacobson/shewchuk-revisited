@@ -30,7 +30,7 @@ enum {
   SHEWCHUK_STAGE_B = 2,  /* second filter (errboundB) */
   SHEWCHUK_STAGE_BX = 3, /* all coordinate-difference tails are zero */
   SHEWCHUK_STAGE_C = 4,  /* third filter (errboundC) */
-  SHEWCHUK_STAGE_D = 5,  /* fully exact (expansions) */
+  SHEWCHUK_STAGE_D = 5,  /* fully exact (expansions); orient2d only */
   SHEWCHUK_STAGE_I = 6   /* exact integer stage (not in the 1996 code), any tier */
 };
 
@@ -48,7 +48,10 @@ enum {
    * was returned after all (stage A or A0). */
   SHEWCHUK_PATH_RECHECKED = 2,
   /* Everything else behind the first filter: the integer stage, or the
-   * adaptive floating-point stages inside the floating-point domain. */
+   * adaptive floating-point stages inside the floating-point domain, or,
+   * for orient3d, incircle and insphere, the wide tier of the integer stage
+   * behind those stages (then the stage is SHEWCHUK_STAGE_I and the tier is
+   * 33, as for a call the wide tier decides outside the domain). */
   SHEWCHUK_PATH_AFTER = 3,
   /* A coordinate is an infinity or a NaN; no stage is recorded. */
   SHEWCHUK_PATH_NOT_FINITE = 4

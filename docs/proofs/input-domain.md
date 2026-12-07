@@ -2,7 +2,8 @@
 
 Code: [`src/filter_guard.h`](../../src/filter_guard.h) (the guard of the first
 filter, and its derivation as code), [`src/predicates.cpp`](../../src/predicates.cpp)
-(where the guard and the routing are), [`src/integer_stage.h`](../../src/integer_stage.h)
+(where the guard and the routing are, the `*_wide_tier()` functions among
+them), [`src/integer_stage.h`](../../src/integer_stage.h)
 (`in_floating_point_domain()`, `Request`, the wide tier). Ledger:
 [`docs/exactness.md`](../exactness.md).
 
@@ -27,14 +28,15 @@ The claim rests on four things, and on nothing else:
 | | | status |
 |---|---|---|
 | R1 | Each `+ - *` of the library is one correctly rounded binary64 operation, round to nearest, ties to even, with gradual underflow (assumptions 1, 2 and 4 of the ledger). | assumed, as before |
-| R2 | The claims of the 1996 stages (ledger, "Stages") **for arithmetic with an unbounded exponent range**: that is what the paper analyses when it assumes that nothing overflows or underflows. | inherited from the paper, as before |
+| R2 | The claims of the 1996 stages that the library has (ledger, "Stages": A, B, Bx and C of every predicate, D of `orient2d`) **for arithmetic with an unbounded exponent range**: that is what the paper analyses when it assumes that nothing overflows or underflows. | inherited from the paper, as before |
 | R3 | The integer stage returns the exact sign of every finite input it is asked to decide ([integer-stage.md](integer-stage.md)). | proved there |
 | R4 | A premise about the structure of the 1996 code, used only in section 5 (which values it multiplies), and the paper's statement that nothing overflows for coordinates below 2^202. | by inspection, and inherited; tested (section 10) |
 
 Sections 2 to 4 are about the first tests, the code almost every call ends
-in. Section 5 is about the stages behind them. Section 6 puts the routing
-together. Section 10 says what is proved, what is only tested, and what the
-mutation tests showed.
+in. Section 5 is about the stages behind them, and about what stands where
+the 1996 code has stage D of `orient3d`, `incircle` and `insphere`. Section
+6 puts the routing together. Section 10 says what is proved, what is only
+tested, and what the mutation tests showed.
 
 ## 2. Two arithmetics, and clean values
 
@@ -366,8 +368,9 @@ integers `low` and `high` that `scale()` derives from the bit patterns;
 `orient2d`, `orient3d`, `incircle`, `insphere`.
 
 **Theorem 3.** For an input in the floating-point domain, no operation of
-stages A, B, C and D of the predicate overflows, and every value they compute
-is clean. Hence they decide as in F∞, and R2 applies to them as they are.
+the stages of 1996 that the library has overflows, and every value they
+compute is clean: stages A, B, Bx and C of every predicate and stage D of
+`orient2d`. Hence they decide as in F∞, and R2 applies to them as they are.
 
 *Proof, underflow.* Let `u = 2^min(L, 0)`. Every coordinate is an integer
 multiple of `u`. Give every value the stages compute a *degree*: the number
@@ -375,7 +378,7 @@ of coordinate factors in it (a coordinate, a difference or a tail has degree
 1; a product has the sum of the degrees of its factors; a sum has the larger
 degree of its operands). The premise R4 is:
 
-> every multiplication in stages A to D is (i) of two values whose degrees
+> every multiplication in those stages is (i) of two values whose degrees
 > add up to at most `d`, or (ii) of the splitter 2^27 + 1 or the constant 2
 > with a value, or (iii) of an error-bound constant with a value of degree at
 > most `d`, and a value that has an error-bound constant as a factor is never
@@ -400,20 +403,150 @@ this proof does not extend it. For the record, the bound behind it: every
 coordinate is below `X = 2^(H+1) <= 2^202`, every difference at most `2X`.
 Every double in a stage is a rounded partial sum of terms of the expanded
 determinant, or a part of one such term, and the sum of the magnitudes of
-all terms is at most `N (2X)^d` with `N = 2, 6, 12, 72` terms (for
-`insphereexact()`, which works on the coordinates: 360 terms of size `X^5`).
-For `insphere` that is `72 * 2^1015 < 2^1022`, and the largest value `Split`
-multiplies by `2^27 + 1` has degree `d - 1`. The buffer sizes of the code
-agree with these counts (16, 192, 1152 and 5760 components are the terms of
-the fully expanded determinants, with tails, times 2^(d-1)). ∎
+all terms is at most `N (2X)^d` with `N = 2, 6, 12, 72` terms. For
+`insphere` that is `72 * 2^1015 < 2^1022`, and the largest value `Split`
+multiplies by `2^27 + 1` has degree `d - 1`. ∎
 
 *Status.* The underflow half is a proof from R4. R4 itself is established by
 reading the code, not mechanically. The overflow half is the paper's
 statement with the supporting bound. Both halves are tested where a test can
 see them: at the corners of the domain no call that a floating-point stage
-decides raises the underflow or the overflow exception flag (section 10).
+decides, and no call that passes stages B and C and is decided behind them,
+raises the underflow or the overflow exception flag (section 10).
 Neither half is new risk: before this change the same stages ran on every
 input, and now they run only inside this domain.
+
+**What the theorem no longer has to cover.** Until issue #81 it was stated
+for stages A to D of all four predicates, and R4 was a premise about all of
+that code. Stage D of `orient3d`, `incircle` and `insphere` is not in the
+library any more (below), so the theorem, R2 and R4 are needed for less:
+
+| | needed for | no longer needed for |
+|---|---|---|
+| Theorem 3, R2, R4 | stage A of `orient3d`, `incircle`, `insphere` where its guard failed (case 2 of Theorem 4); their stages B, Bx and C; `orient2d` outside its window, and its stage D | the second half of `orient3dadapt()` and of `incircleadapt()` (the products of tails with expansions, `Two_One_Product`, `Square`, `Two_Two_Sum`), and `insphereexact()`, which multiplied the coordinates themselves: 360 terms of size `X^5`, in arrays of up to 5760 components |
+| the overflow bound | `N (2X)^d` with `N = 2, 6, 12, 72` | the 360 terms of `insphereexact()` |
+
+Nothing that remains rests on the deleted code: a return of stage B, Bx or C
+stands in front of every operation of stage D in the 1996 functions, so the
+values those three stages compute, compare and return never depended on it.
+
+### The capacities of the arrays
+
+The 1996 stages write their expansions into local arrays of fixed size, and
+an array that is too small is written past its end. The sizes are the 1996
+code's, with one exception that this section justifies.
+
+**Lemma L (lengths).** `fast_expansion_sum_zeroelim(elen, e, flen, f, h)`
+writes at most `elen + flen` components to `h`, and
+`scale_expansion_zeroelim(elen, e, b, h)` at most `2 elen`, for `elen`,
+`flen >= 1`.
+*Proof.* By reading the two functions. The first takes one component of
+`e` or `f` into `Q` without a write; every further component it takes (in
+its first `if`, in its main loop and in its two tail loops) is followed by
+at most one write, of `hh`; and at the end it writes `Q` at most once. It
+takes `elen + flen` components: at most `(elen + flen - 1) + 1` writes. The
+second writes at most one component for `e[0]`, at most two for each of the
+other `elen - 1` components, and `Q` at most once: at most
+`1 + 2 (elen - 1) + 1`. ∎
+
+So an array that takes a sum is large enough if it has the capacities of
+the two operands together, and one that takes a scaled expansion if it has
+twice the capacity of the operand. Stage B of each predicate, as the code
+has it:
+
+| | the 2x2 minors | scaled | summed | the expansion of stage B |
+|---|---|---|---|---|
+| `orient3d` | `bc`, `ca`, `ab`: 4 | `adet`, `bdet`, `cdet`: 8 | `abdet`: 16 | `fin1`: 24 |
+| `incircle` | `bc`, `ca`, `ab`: 4 | `axbc`: 8, `axxbc`: 16 (and likewise for y, b, c) | `adet`: 32, `abdet`: 64 | `fin1`: 96 |
+| `insphere` | `ab` ... `bd`: 4 | `temp8a`: 8; `temp48`: 48; `xdet`: 96 | `temp16`: 16, `temp24`: 24; `xydet`: 192, `adet`: 288, `abdet`: 576 | `fin1`: 1152 |
+
+Every size but two is the 1996 code's. **Not from 1996**: `fin1` of
+`orient3d` has 24 components where the 1996 code has 192, and `fin1` of
+`incircle` 96 where it has 1152. In the 1996 code those arrays also take
+the sums of stage D, which adds up to 168 and 1056 further components to
+the expansion of stage B; stage B itself writes one sum into `fin1`, of
+`abdet` and `cdet`, which by Lemma L has at most 16 + 8 and 64 + 32
+components. `static_assert`s in `orient3dadapt()` and `incircleadapt()`
+state each line of the table for those two predicates as an equation of
+array sizes, so a capacity that is not the sum, or the double, of what it is
+filled from does not compile. (`insphereadapt()` has its 1996 declarations,
+whose sizes follow the same two rules; its `fin1` was never shared with a
+stage D, which for `insphere` was a function of its own.) Stage D of
+`orient2d` is unchanged: `B`, `C1`, `C2`, `D` of 4, 8, 12 and 16
+components, each sum with a 4-component operand.
+
+What a test can see of this: the builds with AddressSanitizer run the corpus
+through these functions, and a write past `fin1` is a stack-buffer overflow
+there. The longest expansion of stage B in the quick corpus is far below the
+capacity, as issue #50 notes for the old sizes; the capacity is justified by
+the lemma, not by what was observed.
+
+### Behind stage C: the wide tier in the place of stage D
+
+For `orient3d`, `incircle` and `insphere` the 1996 code decides in stage D
+what its stages B, Bx and C leave open: exact expansion arithmetic, which
+goes on from the expansion of stage B (`orient3d`, `incircle`) or starts
+again from the coordinates (`insphereexact()`). The library does not have
+that code. Its `orient3dadapt()`, `incircleadapt()` and `insphereadapt()`
+are the 1996 functions up to and including the comparison of stage C, and
+then end in `orient3d_wide_tier()`, `incircle_wide_tier()` and
+`insphere_wide_tier()`, which ask the integer stage with the request
+`always_exact` and return its sign as -1.0, 0.0 or +1.0.
+
+**Theorem 3a (the handoff).** Let the coordinates be finite, more than 317
+bits wide and in the floating-point domain, as they are whenever
+`*_after_filter()` calls `*adapt()`. Then `*adapt()` returns a finite value
+with the sign of the determinant.
+
+*Proof.* (i) *A kept stage returns only when its bound certifies, as
+before.* The text of stages B, Bx and C is the 1996 text: the same
+operations on the same operands in the same order, the same constants
+(`o3derrboundB` ... `isperrboundC`, `resulterrbound`), the same comparisons
+`|det| >= errbound`, and the same test of the difference tails. By Theorem 3
+every value they compute is clean, so each returns exactly when it returns
+in F∞, and by R2 the value it returns then has the sign of the determinant.
+It is finite, because nothing overflows. The capacities of the arrays
+suffice (Lemma L and the table above).
+
+(ii) *The wide tier decides everything that can arrive.* If none of the
+three returns, `*_wide_tier()` asks the integer stage with `always_exact`.
+The stage reads the same coordinates again (`scale()` is a function of
+their bit patterns and of nothing else, so it finds what the first call
+found: finite, the same width `W > 317`). Under `always_exact` it returns
+`refused` for no input ([integer-stage.md](integer-stage.md), section 7);
+with `W > 317` no fast tier accepts the width, so it is the wide tier that
+runs, with `ceil((W + 3) / 64)` limbs per coordinate difference. That tier
+holds every intermediate of every finite input (same document, sections 3
+and 7: `W <= 2098 <= 64 * 33 - 3`), wherever the exponents of the
+coordinates lie: the stage scales by one power of two and computes on
+integers, and neither the floating-point domain nor any other exponent
+range is a condition of its proof. Inside the floating-point domain the
+widths that arrive are in fact at most 506, 430 and 384 bits (`H <= 201`
+and `L >= -304, -228, -182`, so `W = H + 1 - L`), that is 6 to 8, 6 to 7
+and 6 limbs, where the tier has room for 33. By R3 the sign is exact.
+`not_finite` cannot come back, since the first call found the coordinates
+finite; the functions test for it all the same and return a NaN, which is
+what a coordinate that is not finite must give, and not a number that could
+pass for a sign. ∎
+
+What the handoff does not need: R2 for stage D of these predicates, R4 for
+its code, the overflow bound for `insphereexact()`, and any property of the
+expansion of stage B beyond its estimate (stage D of `orient3d` and
+`incircle` relied on `fin1` being the exact determinant of the rounded
+differences as a nonoverlapping expansion; nothing reads `fin1` behind the
+estimate now).
+
+What a test can and cannot show here. That stages B, Bx and C still return
+when the 1996 code returns, with its values, is tested per case against the
+stage-instrumented 1996 code: on the corpus by `library.stages` and
+`differential.library` for the wide cases that reach those stages in the
+shipped library, by `differential.library_expansion_only` for every case
+the first filter leaves open (in the build without the integer stage in
+front), and by the sliver family of `library.input_domain` at every width
+the domain admits. That the wide tier is exact at those widths is tested
+against the oracle by the same family, with 6, 7 and 8 limbs. A test cannot
+show that an error bound of stage B or C is large enough: that is R2, as
+before.
 
 The domain is smaller than "exponents in [-142, 201]", the range of the
 paper, in one place: for `insphere` the paper's range allows `L` down to
@@ -445,8 +578,10 @@ if the input is in the floating-point domain (and, unless asked with
    certification (R2), and `det` is returned.
 3. `filter_certifies()` does not hold: `*_after_filter()` asks the integer
    stage with the default request. A sign is returned as it is. `refused`:
-   the adaptive stages B, C, D of 1996 run, on an input in the floating-point
-   domain (Theorem 3, R2).
+   the input is finite, wider than 317 bits and in the floating-point
+   domain, and `*adapt()` runs: the adaptive stages B, Bx and C of 1996
+   (Theorem 3, R2), and behind them the wide tier of the integer stage,
+   asked with `always_exact` (Theorem 3a, R3).
 
 `orient2d`:
 
@@ -477,7 +612,8 @@ or has the sign bit set), `errbound` is not +0, and the integer stage returns
 
 *Finite results.* Every returned value is `det` of a first test (finite by
 Theorems 1 and 2, or a zero), a sign from the integer stage, or a value of a
-1996 stage inside the floating-point domain, where nothing overflows. ∎
+1996 stage that the library has, inside the floating-point domain, where
+nothing overflows. ∎
 
 ## 7. The wide tier, and the stack
 
@@ -592,9 +728,19 @@ values, with these exceptions, none of which changes a sign:
   does not return under its guard is decided by the integer stage, which
   returns -1, 0 or +1 where a 1996 stage would have returned an estimate of
   the determinant.
+- **Different value, same sign, since issue #81.** `orient3d`, `incircle`
+  and `insphere` with coordinates more than 317 bits wide, on a call that
+  the 1996 code decides in its stage D: the wide tier of the integer stage
+  decides it and returns -1, 0 or +1, where stage D returned the largest
+  component of the determinant's expansion. On a call that the 1996 code
+  decides in stage B, Bx or C the value is the 1996 code's, as before.
 
-The test corpus is inside the paper's range and its recorded value hashes are
-unchanged.
+The test corpus is inside the paper's range. The recorded hash of the
+reference's values is what it was. The recorded hash of the library's values
+changed once for the last exception, and for nothing else: 37,855 of the
+920,000 cases of the quick corpus (758,406 of the 18.4 million of the deep
+corpus) are such calls, every other value has the bits it had, and the sign
+of every one of them is the oracle's ([testing.md](../testing.md)).
 
 ## 9. What is not claimed
 
