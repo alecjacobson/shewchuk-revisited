@@ -144,18 +144,19 @@ set(finite_math "the predicates lose their contract for a NaN or infinite coordi
 # is read each time; xmmintrin.h is what src/fp_environment.cpp includes
 # for x86, behind a header of the library.
 #
-# Not cstring for the header that is named again, although the library's
-# headers name it in the same places: the row for GCC and x86 has "GCC
-# target("fma")" in its file, so that there is a fused multiply-add to
-# contract to, and behind a cstring with that pragma the C library's own
-# memcpy is a function for that target (glibc defines it inline where
-# _FORTIFY_SOURCE is on). GCC does not inline it into the library's code,
-# which is compiled for the target of the command line again, and stops:
-# "inlining failed in call to 'always_inline' 'void* memcpy(...)': target
-# specific option mismatch" (GCC 15.2 for baseline x86-64). That is the
-# standard library's code compiled in the state the file left, which the
-# library cannot put back (docs/building.md); <climits> defines no
-# function.
+# With GCC a "directory-..." row that asks for contraction does not ask for
+# the instruction in its file, as the other rows of GCC do with "GCC
+# target("fma")": it is run where the flags of the build have a fused
+# multiply-add (field "fma"), and not elsewhere. Behind a header with that
+# pragma the C library's own memcpy is a function for that target (glibc
+# defines it inline where _FORTIFY_SOURCE is on, in <string.h>, which the
+# headers of the library read behind every other). GCC does not inline it
+# into the library's code, which is compiled for the target of the command
+# line again, and stops: "inlining failed in call to 'always_inline' 'void*
+# memcpy(...)': target specific option mismatch" (GCC 15.2 for baseline
+# x86-64 and for i386, with the pragma in a cstring and in a climits). That
+# is the standard library's code compiled in the state the file left, which
+# the library cannot put back (docs/building.md).
 set(extra_flags "")
 set(contraction_shows OFF)
 if(KIND STREQUAL "gnu" AND is_clang)
@@ -213,8 +214,8 @@ elseif(KIND STREQUAL "gnu")
     "finite-math-only@same-or-refused:${finite_math}@@GCC optimize(\"finite-math-only\")"
     "target-fpmath-387@same@x86@GCC target(\"fpmath=387\")"
     "align-functions@same@@GCC optimize(\"align-functions=64\")"
-    "directory-float-h-fp-contract-fast@same@contraction@${target_fma}GCC optimize(\"fp-contract=fast\")@float.h"
-    "directory-climits-fp-contract-fast@same@contraction@${target_fma}GCC optimize(\"fp-contract=fast\")@climits"
+    "directory-float-h-fp-contract-fast@same@fma@GCC optimize(\"fp-contract=fast\")@float.h"
+    "directory-climits-fp-contract-fast@same@fma@GCC optimize(\"fp-contract=fast\")@climits"
     "directory-stdint-h-align-functions@same@@GCC optimize(\"align-functions=64\")@stdint.h"
     "directory-xmmintrin-h-align-functions@same@x86@GCC optimize(\"align-functions=64\")@xmmintrin.h")
   if(EXTENDED)
@@ -468,6 +469,11 @@ foreach(row IN LISTS rows)
     message(STATUS "${name}: not run: this target has no fused multiply-add with the flags of "
       "the build ('${FLAGS}'), so a request to contract changes no object and the row could "
       "show nothing: ${shown}")
+    math(EXPR rows_not_run "${rows_not_run} + 1")
+    continue()
+  elseif(needs STREQUAL "fma" AND NOT HAS_FMA)
+    message(STATUS "${name}: not run: the flags of the build ('${FLAGS}') have no fused "
+      "multiply-add, and this row does not ask for one in its file: ${shown}")
     math(EXPR rows_not_run "${rows_not_run} + 1")
     continue()
   elseif(needs STREQUAL "x86" AND NOT is_x86)

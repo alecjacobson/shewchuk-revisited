@@ -503,7 +503,13 @@ points of kind (B), where the determinant is zero. With `#pragma clang fp
 contract(fast)` in that file, Apple clang 21 for x86-64-v3 gave 518 (424
 scalar, 94 packed), and -0x1.3b8ec354ec74ap-235 for that `incircle`. The
 objects are those that `main` made under the same pragma in a file
-included by a flag.
+included by a flag. Every compiler of the CI did the same on that tree
+(the workflow `Consumer flags`, run once against it; `-O3`): 1,028 fused
+multiply-adds with GCC 13.3, 14.2 and 15.2, 609 with clang 18.1 for
+arm64, 502 and 518 with clang 21.1 for x86-64 with `-mfma` and for
+x86-64-v3, 526 with Apple clang 21, 633 with clang-cl 22.1 (`-O1`), and
+with MSVC 19.52 and `#pragma fp_contract(on)` in that file 790 (659 where
+the model is `/fp:strict`), which are the counts of the table above.
 
 So the state is put back, or refused, again behind every file that is not
 the library's own. `src/fp_environment.cpp` reads `src/pragma_state.h`
@@ -545,10 +551,13 @@ function for that target (glibc defines it inline where
 code, which is compiled for the target of the command line: "inlining
 failed in call to 'always_inline' 'void* memcpy(void*, const void*,
 size_t) noexcept': target specific option mismatch" (GCC 15.2 for
-baseline x86-64 in the leg `linux gcc -O2`, with that pragma in a
-`cstring`: the first form of a row of the test). A build that does not
-build, at a message of GCC's own that names neither the header nor the
-pragma. And a file of such a directory can stand in the place of a file
+baseline x86-64 and for 32-bit x86, with that pragma in a `cstring` and
+in a `climits`: the first two forms of a row of the test, in the legs
+`linux gcc -O2` and `linux gcc i386 sse2`). A build that does not build,
+at a message of GCC's own that names neither the header nor the pragma.
+The rows of GCC that ask for contraction in such a header therefore ask
+for no instruction in their file, and are run where the flags of the
+build have one. And a file of such a directory can stand in the place of a file
 of the library itself: the directory is searched in front of the
 project's own `include`, so a `shewchuk/predicates.h` of the consumer's
 would be read for the library's public header. That is a file in front
@@ -723,7 +732,7 @@ system's.
 | `directory-`: `clang fp contract(fast)` in a `climits` | clang, clang-cl | the same. Two headers of the library name `<climits>` behind the sources' own includes, and the file, which has no include guard, is read each time: the row needs the read of `src/pragma_state.h` behind the last of them, in `integer_stage.h` |
 | `directory-`: `STDC FENV_ROUND FE_UPWARD` in a `stdint.h` | clang, clang-cl | refused at the line that names the cause, or ignored for the target: the refusal holds behind a header as it holds behind a file that a flag includes. In the header of the next row, whose control shows that such a file is read: a row that may be "ignored" shows nothing if its file is not read at all, and a `math.h` is not read where the standard library is libstdc++, whose `<cmath>` asks for it with `#include_next` |
 | `directory-`: `clang optimize off` in a `stdint.h`, and for x86 in an `xmmintrin.h` | clang, clang-cl | the reference objects, and the control's is not. Both sources read `<cstdint>`, so the first asks `src/fp_environment.cpp` too, whose object the pragmas about arithmetic do not change; the second is the header that this source includes for x86 behind a header of the library, and needs the read behind it |
-| `directory-`: `GCC optimize("fp-contract=fast")` in a `float.h` and in a `climits`; `GCC optimize("align-functions=64")` in a `stdint.h` and, for x86, in an `xmmintrin.h` | GCC | the reference objects, and the control's is not |
+| `directory-`: `GCC optimize("fp-contract=fast")` in a `float.h` and in a `climits`, where the flags of the build have a fused multiply-add (arm64, s390x, 32-bit Arm with VFPv4, x86-64-v3; not baseline x86-64 and 32-bit x86); `GCC optimize("align-functions=64")` in a `stdint.h` and, for x86, in an `xmmintrin.h` | GCC | the reference objects, and the control's is not |
 | `directory-`: `fp_contract(on)` in a `float.h` and in a `climits`; `optimize("", off)` in a `stdint.h` and in an `xmmintrin.h` | MSVC | the reference objects, and the control's is not |
 
 It runs in every leg (20 to 61 seconds with a clang, 29 to 65 with GCC, 50 to 74 with MSVC, 27 with clang-cl, 33 for WebAssembly). Where the target has no fused
