@@ -12,6 +12,10 @@
 //   reassociation, and    (a + b) - a becomes b;
 //   the unsafe math
 //   optimizations
+//   reassociation alone   (a * 3.0) * 5.0 becomes a * 15.0. With a clang,
+//                         "#pragma clang fp reassociate(on)" gives nothing
+//                         else, and the difference above is left as it is
+//                         where the sign of a zero still counts;
 //   no signed zeros       a + 0.0 becomes a;
 //   no NaN                a != a becomes false;
 //   another direction     the quotient of the constants is rounded by the
@@ -23,6 +27,7 @@
 // It includes nothing.
 double shewchuk_forced_include_control_muladd(double a, double b, double c) { return a * b + c; }
 double shewchuk_forced_include_control_reassociate(double a, double b) { return (a + b) - a; }
+double shewchuk_forced_include_control_reassociate_alone(double a) { return (a * 3.0) * 5.0; }
 double shewchuk_forced_include_control_signed_zero(double a) { return a + 0.0; }
 int shewchuk_forced_include_control_nan(double a) { return a != a; }
 double shewchuk_forced_include_control_rounding() { return 1.0 / 3.0; }

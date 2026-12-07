@@ -138,10 +138,11 @@
 #pragma clang diagnostic push
 #pragma clang diagnostic ignored "-Wunknown-pragmas"
 #pragma clang diagnostic ignored "-Wignored-pragmas"
-#pragma optimize("", on)  // put back: ends a region of "#pragma optimize("", off)", Microsoft's spelling of the next line, which clang reads where it has Microsoft's extensions. Elsewhere clang ignores this line, with a warning that is switched off above
+#pragma optimize("", on)  // put back: ends a region of "#pragma optimize("", off)", Microsoft's spelling of "#pragma clang optimize off", which clang reads where it has Microsoft's extensions. Elsewhere clang ignores this line, with a warning that is switched off above
+#pragma float_control(precise, on)  // put back: no reassociation, no arithmetic that may ignore the sign of a zero, a NaN or an infinity, no reciprocal in the place of a division, whatever "#pragma float_control(precise, off)", "#pragma clang fp reassociate(on)" or "#pragma clang fp reciprocal(on)" said. It allows contraction within an expression, which the line for contraction below takes back: that line has to stand behind this one. For a target for which clang has no strict floating-point semantics (WebAssembly, 32-bit Arm) it ignores this line, as it ignores "#pragma float_control(precise, off)" there, with a warning that is switched off above
 #pragma clang diagnostic pop
 #pragma clang optimize on  // put back: ends a region of "#pragma clang optimize off"
-#pragma clang fp contract(off)  // put back: no contraction, whatever a pragma said ("clang fp contract(fast)" or "(on)", "STDC FP_CONTRACT ON", "float_control(precise, on)")
+#pragma clang fp contract(off)  // put back: no contraction, whatever a pragma said ("clang fp contract(fast)" or "(on)", "STDC FP_CONTRACT ON", "float_control(precise, on)", the one above among them)
 typedef char shewchuk_refuses_fenv_round_or_eval_method[(1.0 + 0x1p-53 == 1.0 && 1.0 + 0x1.8p-53 > 1.0) ? 1 : -1];  // refused: the compiler does not compute these two sums as binary64 arithmetic that rounds to nearest does. A rounding direction other than to nearest is in force ("#pragma STDC FENV_ROUND FE_UPWARD", FE_DOWNWARD or FE_TOWARDZERO in a file included in front of this one), or an evaluation in extended precision ("#pragma clang fp eval_method(extended)"). Clang computes the constants of the library that way, and its error bounds are then not the proven ones. Take the pragma away
 #elif defined(__GNUC__)
 #pragma GCC reset_options  // put back: the options of the command line, whatever "#pragma GCC optimize" or "#pragma GCC target" said

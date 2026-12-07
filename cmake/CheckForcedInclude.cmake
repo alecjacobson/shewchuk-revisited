@@ -53,6 +53,14 @@
 #             src/pragma_state.h, refuses them where it sees them. And for
 #             MSVC's "float_control(precise, off)", which MSVC itself does
 #             not take where the model is /fp:strict;
+#   same-or-ignored
+#             as "same", or the compiler does not act on the pragma for this
+#             target: the control's object and both objects of the library
+#             are those of the reference. For "float_control(precise, off)"
+#             with a clang, which ignores every float_control pragma for a
+#             target for which it has no strict floating-point semantics
+#             (WebAssembly): the one of the row, and the line of
+#             src/pragma_state.h that puts it back;
 #   left      nothing: printed, never a failure. The pragmas that ask for
 #             stricter exception semantics, which the project leaves as it
 #             leaves the options of that meaning.
@@ -126,6 +134,7 @@ endif()
 set(fenv_round "'shewchuk_refuses_fenv_round_or_eval_method' declared as an array with a negative size")
 set(fast_math "the predicates are not exact under fast-math style floating-point flags")
 set(finite_math "the predicates lose their contract for a NaN or infinite coordinate")
+set(unsafe_math "is illegal when precise is disabled")
 
 # --- The rows: "<name>@<kind>[:<text>||<text>...]@<needs>@<pragma>[|<pragma>...]" ---
 # With a fifth field, "@<header>", the pragmas are not in the file that the
@@ -144,6 +153,14 @@ set(finite_math "the predicates lose their contract for a NaN or infinite coordi
 # is read each time; xmmintrin.h is what src/fp_environment.cpp includes
 # for x86, behind a header of the library.
 #
+# With a clang two rows have, in a float.h, a pragma that only the guard at
+# the top of src/predicates.cpp answered, and that a clang shows by no
+# macro: "float_control(precise, off)" (wrong signs, and no
+# SHEWCHUK_SIGN_NOT_FINITE) and "clang fp reassociate(on)". In a file that a
+# flag includes they stop at the guard, which is read once, in front of
+# every other line; a header stands behind the guard, and
+# src/pragma_state.h has to put that state back.
+#
 # With GCC a "directory-..." row that asks for contraction does not ask for
 # the instruction in its file, as the other rows of GCC do with "GCC
 # target("fma")": it is run where the flags of the build have a fused
@@ -156,7 +173,10 @@ set(finite_math "the predicates lose their contract for a NaN or infinite coordi
 # memcpy(...)': target specific option mismatch" (GCC 15.2 for baseline
 # x86-64 and for i386, with the pragma in a cstring and in a climits). That
 # is the standard library's code compiled in the state the file left, which
-# the library cannot put back (docs/building.md).
+# the library cannot put back (docs/building.md). So that every leg of GCC
+# has a row with a pragma in a climits, which is the row that needs the read
+# of src/pragma_state.h in integer_stage.h, one more has "GCC
+# optimize("align-functions=64")" there: it needs no instruction.
 set(extra_flags "")
 set(contraction_shows OFF)
 if(KIND STREQUAL "gnu" AND is_clang)
@@ -177,20 +197,26 @@ if(KIND STREQUAL "gnu" AND is_clang)
     "fenv-round-towardzero@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_TOWARDZERO"
     "fenv-access-on@left@@STDC FENV_ACCESS ON"
     "directory-float-h-contract-fast@same@contraction@clang fp contract(fast)@float.h"
+    "directory-float-h-float-control-precise-off@same-or-ignored@@float_control(precise, off)@float.h"
+    "directory-float-h-reassociate-on@same@@clang fp reassociate(on)@float.h"
     "directory-climits-contract-fast@same@contraction@clang fp contract(fast)@climits"
     "directory-stdint-h-fenv-round-upward@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_UPWARD@stdint.h"
     "directory-stdint-h-optimize-off@same@@clang optimize off@stdint.h"
     "directory-xmmintrin-h-optimize-off@same@x86@clang optimize off@xmmintrin.h")
   if(EXTENDED)
+    # The three with ${unsafe_math} are, in a file that a flag includes,
+    # answered by the guard of src/predicates.cpp, which is read in front of
+    # src/pragma_state.h: clang's error for the float_control pragma of the
+    # guard.
     list(APPEND rows
       "x-contract-on@same@contraction@clang fp contract(on)"
       "x-exceptions-strict@left@@clang fp exceptions(strict)"
       "x-fenv-round-tonearestfromzero@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_TONEARESTFROMZERO"
       "x-fenv-round-tonearest@same-if-shown@@STDC FENV_ROUND FE_TONEAREST"
       "x-fenv-round-dynamic@left@@STDC FENV_ROUND FE_DYNAMIC"
-      "x-reassociate-on@left@@clang fp reassociate(on)"
-      "x-reciprocal-on@left@@clang fp reciprocal(on)"
-      "x-float-control-precise-off@left@@float_control(precise, off)"
+      "x-reassociate-on@same-or-refused:${unsafe_math}@@clang fp reassociate(on)"
+      "x-reciprocal-on@refused-or-ignored:${unsafe_math}@@clang fp reciprocal(on)"
+      "x-float-control-precise-off@refused-or-ignored:${unsafe_math}@@float_control(precise, off)"
       "x-exceptions-maytrap@left@@clang fp exceptions(maytrap)"
       "x-float-control-except-on@left@@float_control(except, on)"
       "x-eval-method-extended@left@@clang fp eval_method(extended)"
@@ -216,6 +242,7 @@ elseif(KIND STREQUAL "gnu")
     "align-functions@same@@GCC optimize(\"align-functions=64\")"
     "directory-float-h-fp-contract-fast@same@fma@GCC optimize(\"fp-contract=fast\")@float.h"
     "directory-climits-fp-contract-fast@same@fma@GCC optimize(\"fp-contract=fast\")@climits"
+    "directory-climits-align-functions@same@@GCC optimize(\"align-functions=64\")@climits"
     "directory-stdint-h-align-functions@same@@GCC optimize(\"align-functions=64\")@stdint.h"
     "directory-xmmintrin-h-align-functions@same@x86@GCC optimize(\"align-functions=64\")@xmmintrin.h")
   if(EXTENDED)
@@ -252,6 +279,8 @@ elseif(KIND STREQUAL "clang-cl")
     "fenv-round-towardzero@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_TOWARDZERO"
     "fenv-access-on@left@@fenv_access(on)"
     "directory-float-h-contract-fast@same@contraction@clang fp contract(fast)@float.h"
+    "directory-float-h-float-control-precise-off@same-or-ignored@@float_control(precise, off)@float.h"
+    "directory-float-h-reassociate-on@same@@clang fp reassociate(on)@float.h"
     "directory-climits-contract-fast@same@contraction@clang fp contract(fast)@climits"
     "directory-stdint-h-fenv-round-upward@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_UPWARD@stdint.h"
     "directory-stdint-h-optimize-off@same@@clang optimize off@stdint.h"
@@ -564,10 +593,15 @@ foreach(row IN LISTS rows)
     endif()
   else()
     # same, or same-or-refused and not refused: the control, then the bytes.
+    set(not_acted_on OFF)
     if(NOT control_result EQUAL 0)
       set(wrong "the control does not compile with this file in front of it:\n${control_output}")
     elseif(control_digest STREQUAL row_reference_control AND kind STREQUAL "same-if-shown")
       message(STATUS "${name}:   not shown: the control's object did not change with the pragma")
+    elseif(control_digest STREQUAL row_reference_control AND kind STREQUAL "same-or-ignored")
+      # No failure by itself: the objects of the library are compared below,
+      # and must be the reference objects too.
+      set(not_acted_on ON)
     elseif(control_digest STREQUAL row_reference_control)
       set(wrong "THE CONTROL FAILED. The object of tests/forced_include/${control}.cpp is the "
         "one without the pragma: the pragma did not reach the compiler, or it changes nothing "
@@ -596,7 +630,12 @@ foreach(row IN LISTS rows)
       endif()
       string(APPEND wrong "the object of src/fp_environment.cpp is not the one without the pragma")
     endif()
-    if(NOT wrong)
+    if(NOT wrong AND not_acted_on)
+      message(STATUS "${name}: ok: ignored: for this target the compiler does not act on the "
+        "pragma (the control's object and both objects of the library are those without it): "
+        "${shown}")
+      math(EXPR rows_ignored "${rows_ignored} + 1")
+    elseif(NOT wrong)
       message(STATUS "${name}: ok: both objects of the library are those without the pragma, "
         "byte for byte: ${shown}")
       math(EXPR rows_same "${rows_same} + 1")
