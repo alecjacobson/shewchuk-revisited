@@ -688,6 +688,44 @@ if(loop_placement_arch MATCHES "^(aarch64|arm64|ARM64)$" AND NOT MSVC
   set_tests_properties(bench.save_pair_probe PROPERTIES TIMEOUT 60)
 endif()
 
+# tools/bench_suite.py, which writes the committed files, reads the timed
+# loops of the program before it measures it, refuses a program whose loops
+# tools/check_loop_placement.py refuses, and writes what it read into its file
+# ("loops_read"), which tools/check_results.py asks of every file measured
+# from now on (tools/test_suite_loops.py). Part of the same block.
+#   bench.suite_loops_unit   the two tools on made-up programs and made-up
+#                            files: every leg, no compiler, nothing measured.
+#   bench.suite_reads_loops  the tool on this build's harness, which it has
+#                            to measure, with the registers of the eight
+#                            summing loops in its file, and on the program of
+#                            negative_control.loop_registers, which it has to
+#                            refuse before it starts a process. Where
+#                            bench.loop_placement judges every point (macOS
+#                            for arm64) and the harness is not itself built
+#                            with the sum next to the pointer; elsewhere it
+#                            reports itself as skipped, with the reason.
+if(Python3_FOUND)
+  add_test(NAME bench.suite_loops_unit COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/test_suite_loops.py")
+  set_tests_properties(bench.suite_loops_unit PROPERTIES TIMEOUT 120)
+endif()
+set(suite_reads_loops_skipped "${loop_registers_skipped}")
+if(NOT suite_reads_loops_skipped AND SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER)
+  set(suite_reads_loops_skipped "this harness is built with the sum next to the pointer \
+(SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER): tools/bench_suite.py refuses it, as it has to")
+endif()
+if(suite_reads_loops_skipped)
+  add_test(NAME bench.suite_reads_loops
+    COMMAND "${CMAKE_COMMAND}" -E echo "SKIPPED: ${suite_reads_loops_skipped}")
+  set_tests_properties(bench.suite_reads_loops PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
+else()
+  add_test(NAME bench.suite_reads_loops COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/test_suite_loops.py" --programs
+    "$<TARGET_FILE:bench_predicates>" "$<TARGET_FILE:loop_registers_control>"
+    "${CMAKE_NM}" "${CMAKE_OBJDUMP}" "${CMAKE_CURRENT_BINARY_DIR}/suite_reads_loops")
+  set_tests_properties(bench.suite_reads_loops PROPERTIES TIMEOUT 600)
+endif()
+
 # The options and the tools of the placement (tools/test_harness_placement.py):
 #   bench.placement_smoke    bench_predicates says in every result where it
 #                            put its stack and its inputs, takes the two

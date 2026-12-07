@@ -37,6 +37,15 @@ git_dirty of each side). The check fails unless
     context.placement.timed_loops): the committed tables are of the harness
     whose sum and pointer lie in registers of different pairs
     (docs/benchmarking.md, "The registers of the summing loop");
+  - every such file says that tools/bench_suite.py read the timed loops of
+    the program before it measured it, and that tools/check_loop_placement.py
+    judged and passed them (context.loops_read, with the registers of the
+    summing loops as the check listed them). The option of the point before
+    is one way into the other condition; a compiler that gives the loop
+    other registers is the other, and no file would say so. The files of the
+    revision LOOPS_NOT_READ were measured before the tool read the loops and
+    have no such entry: for that revision alone it is not asked for (their
+    loops were read by hand, in pull request #146);
   - the section "The baseline" of docs/benchmarking.md names that revision
     (its first seven digits, as code), unless --dir names other files.
 
@@ -67,6 +76,12 @@ SECTION = "## The baseline"
 # What a harness built for the other condition of its summing loops says in
 # context.placement.timed_loops (bench/placement.h).
 OTHER_CONDITION = "SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER"
+# The revision whose files were measured before tools/bench_suite.py read the
+# timed loops of the program it measures and wrote what it read into the file
+# (context.loops_read). A file of any other revision has to have the entry:
+# the next measurement of the committed files brings it, and this constant
+# then names no file.
+LOOPS_NOT_READ = "5a51fb186194e37a07c2489eb7809547303fa980"
 
 
 def revisions_of(data):
@@ -118,6 +133,20 @@ def complaints_of(name, data):
             complaints.append(f"{name}: of a harness built with {OTHER_CONDITION}, whose "
                               "summing loops keep their sum next to their pointer: not the "
                               "condition of the committed tables")
+        loops = context.get("loops_read")
+        if loops is None:
+            if context.get("git_revision") != LOOPS_NOT_READ:
+                complaints.append(f"{name}: does not say that the timed loops of its program "
+                                  "were read (no context.loops_read): tools/bench_suite.py reads "
+                                  "them before it measures, and only the files of revision "
+                                  f"{LOOPS_NOT_READ[:7]} are from before it did")
+        elif loops.get("judged") is not True:
+            complaints.append(f"{name}: the timed loops of its program were not judged "
+                              f"(context.loops_read: {loops.get('reason', 'no reason given')})")
+        elif loops.get("passed") is not True:
+            complaints.append(f"{name}: tools/check_loop_placement.py refused the timed loops of "
+                              f"its program ({', '.join(loops.get('refused', [])) or 'unnamed'}): "
+                              "not the condition of the committed tables")
     return complaints
 
 
@@ -178,6 +207,12 @@ def main():
           "file of tools/bench_suite.py the stack of the timed calls and what the loops were "
           "handed lie where the harness puts them, and none is of a harness built with "
           f"{OTHER_CONDITION}")
+    print("the timed loops of the measured programs: "
+          + ("these files are of the revision before tools/bench_suite.py read them and say "
+             "nothing about them (read by hand: docs/benchmarking.md, \"The registers of the "
+             "summing loop\")" if revision == LOOPS_NOT_READ else
+             "read, judged and passed by tools/check_loop_placement.py before every file of "
+             "tools/bench_suite.py was measured"))
     print(f"not timed (no revision recorded): {', '.join(untimed) if untimed else 'none'}")
 
 

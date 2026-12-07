@@ -291,11 +291,15 @@ def pair_of(number):
     return f"x{first} and x{first + 1}"
 
 
-def check_function(name, instructions, out, structure_only=False, behind_the_call=None):
+def check_function(name, instructions, out, structure_only=False, behind_the_call=None,
+                   registers=None):
     """Whether the loop of one function lies as the script's text says. Prints one line for
     the function, and one for every reason it is refused and every thing it only lists.
 
     `behind_the_call` is the N of point 6, or None if the point is not judged.
+    `registers`, if given, is a dictionary that gets, for a summing loop
+    whose registers could be read, {name: {"sum": [...], "arguments_from":
+    [...]}}: the registers the line of the function lists, as text.
     """
     reasons, notes = [], []
     found = markers(instructions)
@@ -380,6 +384,9 @@ def check_function(name, instructions, out, structure_only=False, behind_the_cal
                 return ", ".join(f"x{number}" for number in sorted(numbers)) or "no saved register"
 
             behind += f"; sum in {listed(late)}, arguments from {listed(pointer)}"
+            if registers is not None:
+                registers[name] = {"sum": [f"x{number}" for number in sorted(late)],
+                                   "arguments_from": [f"x{number}" for number in sorted(pointer)]}
             both = late & pointer
             together = sorted((sum_register, argument) for sum_register in late
                               for argument in pointer if sum_register != argument
@@ -413,22 +420,45 @@ def check_function(name, instructions, out, structure_only=False, behind_the_cal
 
 
 def check(functions, disassemble, loops=LOOPS, out=print, structure_only=False,
-          behind_the_call=None):
+          behind_the_call=None, registers=None):
     """(whether every function with a timed loop passed, {name: whether it passed}).
 
     `disassemble(start, end)` returns the disassembly of that range (`end`
-    is None for the last function of the program).
+    is None for the last function of the program). `registers`: see
+    check_function().
     """
     verdicts = {}
     for address, end, name in timed_functions(functions):
         instructions = reading.parse_disassembly(disassemble(address, end))
-        verdicts[name] = check_function(name, instructions, out, structure_only, behind_the_call)
+        verdicts[name] = check_function(name, instructions, out, structure_only, behind_the_call,
+                                        registers)
     passed = all(verdicts.values())
     if len(verdicts) < loops:
         out(f"FAILED: the program has {len(verdicts)} functions with a timed loop, expected "
             f"{loops}: the check would check less than it is meant to")
         passed = False
     return passed, verdicts
+
+
+def disassembler(objdump, program):
+    """The `disassemble` of check() for a linked program."""
+
+    def disassemble(start, end):
+        stop = [] if end is None else [f"--stop-address={end:#x}"]
+        return reading.run([objdump, "-d", "--no-show-raw-insn", f"--start-address={start:#x}",
+                            *stop, program])
+    return disassemble
+
+
+def check_program(program, nm, objdump, **how):
+    """check() on a linked program, read with `nm` and `objdump`; `how` are the other
+    arguments of check(). Raises reading.CheckError if the program cannot be read.
+
+    For a tool that measures a program and reads its loops first
+    (tools/bench_suite.py).
+    """
+    functions = reading.parse_functions(reading.run([nm, "-n", program]))
+    return check(functions, disassembler(objdump, program), **how)
 
 
 def main(argv=None):
@@ -447,18 +477,13 @@ def main(argv=None):
     if options.refused and not options.must_fail:
         parser.error("--refused is for a negative control: it needs --must-fail")
 
-    def disassemble(start, end):
-        stop = [] if end is None else [f"--stop-address={end:#x}"]
-        return reading.run([options.objdump, "-d", "--no-show-raw-insn",
-                            f"--start-address={start:#x}", *stop, options.program])
-
     try:
         if options.run:
             print(reading.run([options.program]).strip())
         functions = reading.parse_functions(reading.run([options.nm, "-n", options.program]))
         print(f"the timed loops of {options.program}:")
-        passed, verdicts = check(functions, disassemble, options.loops,
-                                 structure_only=options.structure_only,
+        passed, verdicts = check(functions, disassembler(options.objdump, options.program),
+                                 options.loops, structure_only=options.structure_only,
                                  behind_the_call=options.behind_the_call)
     except reading.CheckError as error:
         print(f"ERROR: {error}", file=sys.stderr)
