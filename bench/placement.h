@@ -303,15 +303,16 @@ inline void note_lists(const void* first) {
 //
 // What happens otherwise, measured on macOS 26 on the Apple M4
 // (bench/page_aging.cpp). A page that a process touches for the first time is
-// a new page of the system's, and while the system is short of free memory
-// it takes the "referenced" state from such pages within a fraction of a
-// second. The next access to such a page, a read included, traps into the
-// kernel, which costs about 3,300 instructions that the counters of the
-// harness count with the process, and no page fault is counted for it. A
-// Delaunay stream is written a batch of up to 64 MB at a time and then read
-// chunk by chunk by the timed loops: with a block that was new, the first
-// write of a page was the generator's, and the trap was taken by the timed
-// read.
+// a new page of the system's, and the system takes the "referenced" state
+// from such pages within a fraction of a second: from a third to a half of
+// the pages of a new block of 64 MB in eight processes of eight on a busy
+// machine, and at other moments from none. The next access to such a page, a
+// read included, traps into the kernel, which costs about 3,300 instructions
+// that the counters of the harness count with the process, and no page fault
+// is counted for it. A Delaunay stream is written a batch of up to 64 MB at
+// a time and then read chunk by chunk by the timed loops: with a block that
+// was new, the first write of a page was the generator's, and the trap was
+// taken by the timed read.
 //
 // Writing the block when it is taken moves the first touch in front of the
 // generator, whose write then takes most of the traps. It does not take all

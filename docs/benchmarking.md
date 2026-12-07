@@ -132,6 +132,16 @@ it.
    compiler, flags, git revision, counter backend, load average, where the
    harness put its loops, its stack and its inputs (`placement`), the
    workload manifest and the raw per-chunk counts.
+10. **The memory of the inputs is the harness's, written and wired.** The
+    counters count what the system does on behalf of the process, and macOS
+    takes the "referenced" state from pages that a process has just touched
+    for the first time: the next access to such a page, a read by a timed
+    loop included, costs about 3,300 instructions of the kernel. With
+    buffers that the harness took without writing them, the first batch of
+    a Delaunay stream behind a new buffer read `orient3d` at 16 cycles per
+    call where it takes 13.7. So every buffer a timed loop reads or writes
+    is written whole when it is taken, and on macOS wired
+    ([The pages of the inputs](#the-pages-of-the-inputs)).
 
 ### Latency mode
 
@@ -474,7 +484,9 @@ more, while the stages of 1996 cost
 no more than at six limbs (a case of stage D of `orient3d`: 4,090 cycles
 at six limbs, 3,720 at eight; of `incircle`: 11,400 and 11,360). The same
 comparison on `sliver_widest`, split by the stage of the reference with a
-harness that has those rows (they are not workloads of the tree):
+harness that has those rows (they were not workloads of the tree then, and
+are since: [the table below](#the-widest-widths-from-the-tree) has them
+from the tree):
 
 | predicate | workload | AppleClang 21.0.0.21000101 (load 4.6 to 4.9) | GNU 16.2.0 (load 4.4 to 5.8) | Clang 22.1.5 (load 5.7 to 7.2) |
 |---|---|--:|--:|--:|
@@ -515,7 +527,7 @@ the wide tier computes with seven. The same comparison on cases of 382 to
 384 bits (the bands of the edge family of `library.input_domain`: exponents
 199 to 201 and -130 to -128), by the stage of the reference, with a harness
 that has those rows (throwaway builds of both revisions with the same five
-rows added; they are not workloads of the tree), 12 rounds;
+rows added; they were not workloads of the tree then), 12 rounds;
 `sliver_widest` is the row of the tables above, measured again as a
 control:
 
@@ -605,6 +617,61 @@ cycles; and it saves the calls that stage D decided 1,450 (`orient3d`),
 6,300 (`incircle`) and 27,000 cycles (`insphere`) at six limbs. Over the
 mix of the corpus's `wide_span` families (`sliver`) that is 27% to 30%
 (`orient3d`), 41% to 42% (`incircle`) and 46% (`insphere`) fewer cycles.
+
+#### The widest widths, from the tree
+
+The tables above for the widest widths (`sliver_widest_B` to `_D`,
+`sliver_edge` and `sliver_edge_B` to `_D`) were made with throwaway
+harnesses, because the tree had no such workloads. It has them since
+(the opt-in rows of [the table at the top](#the-sliver)), so the worst
+case inside the floating-point domain can be measured from the tree. The
+library of `5e0d165` in the harness of the pull request that added the
+rows (its commit `63ddb42`), measured once with each of the three compilers,
+five fresh processes each (`tools/bench_suite.py --build-dir B --impl
+library --runs 5 --workload` and the ten names; every sum of signs is the
+1996 code's, and all five processes of every row were valid). CPU cycles
+per call:
+
+| predicate | workload | Apple clang 21 (load 4.4 to 4.3) | GCC 16 (load 4.6 to 4.6) | LLVM 22 (load 4.3 to 4.6) | the tables above, the library with the handoff: Apple clang, GCC, LLVM | the tree against them |
+|---|---|--:|--:|--:|--:|--:|
+| orient3d | `sliver_widest` | 1,761 | 1,715 | 1,750 | 1,747, 1,705, 1,735 | +0.8%, +0.6%, +0.9% |
+| orient3d | `sliver_widest_B` | 493.8 | 460.3 | 493.1 | 498.6, 458.8, 491.2 | -1.0%, +0.3%, +0.4% |
+| orient3d | `sliver_widest_Bx` | 465.3 | 428.2 | 457.7 | 461.6, 430.8, 456.3 | +0.8%, -0.6%, +0.3% |
+| orient3d | `sliver_widest_C` | 696.3 | 678.6 | 701.9 | 695.9, 674.8, 696.1 | +0.1%, +0.6%, +0.8% |
+| orient3d | `sliver_widest_D` | 3,770 | 3,750 | 3,750 | 3,763, 3,718, 3,759 | +0.2%, +0.9%, -0.2% |
+| incircle | `sliver_widest` | 2,670 | 2,618 | 2,650 | 2,651, 2,623, 2,665 | +0.7%, -0.2%, -0.6% |
+| incircle | `sliver_widest_B` | 373.9 | 346.0 | 373.1 | 372.2, 347.5, 372.2 | +0.5%, -0.4%, +0.2% |
+| incircle | `sliver_widest_Bx` | 1,082 | 1,083 | 1,107 | 1,083, 1,084, 1,093 | -0.1%, -0.1%, +1.2% |
+| incircle | `sliver_widest_C` | 1,793 | 1,737 | 1,852 | 1,794, 1,752, 1,822 | -0.1%, -0.9%, +1.6% |
+| incircle | `sliver_widest_D` | 6,156 | 6,310 | 6,137 | 6,101, 6,314, 6,156 | +0.9%, -0.1%, -0.3% |
+| insphere | `sliver_widest` | 11,431 | 11,286 | 11,314 | 11,442, 11,271, 11,382 | -0.1%, +0.1%, -0.6% |
+| insphere | `sliver_widest_B` | 3,494 | 3,469 | 3,470 | 3,501, 3,472, 3,484 | -0.2%, -0.1%, -0.4% |
+| insphere | `sliver_widest_Bx` | 3,646 | 3,692 | 3,653 | 3,647, 3,643, 3,652 | -0.0%, +1.4%, +0.0% |
+| insphere | `sliver_widest_C` | 9,144 | 9,070 | 9,106 | 9,145, 9,066, 9,120 | -0.0%, +0.0%, -0.2% |
+| insphere | `sliver_widest_D` | 19,475 | 19,508 | 19,645 | 19,487, 19,432, 19,462 | -0.1%, +0.4%, +0.9% |
+| insphere | `sliver_edge` | 12,051 | 11,898 | 12,007 | 12,058, 11,868, 12,010 | -0.1%, +0.3%, -0.0% |
+| insphere | `sliver_edge_B` | 3,265 | 3,231 | 3,239 | 3,273, 3,240, 3,268 | -0.2%, -0.3%, -0.9% |
+| insphere | `sliver_edge_Bx` | 3,697 | 3,709 | 3,693 | 3,702, 3,707, 3,706 | -0.1%, +0.0%, -0.3% |
+| insphere | `sliver_edge_C` | 9,277 | 9,187 | 9,243 | 9,280, 9,169, 9,245 | -0.0%, +0.2%, -0.0% |
+| insphere | `sliver_edge_D` | 22,250 | 21,877 | 22,163 | 22,243, 21,866, 22,185 | +0.0%, +0.0%, -0.1% |
+
+**All 60 cells are within 2% of what the tables above have for the
+library with the handoff**, and 57 of them within 1%. The largest
+differences are `incircle/sliver_widest_C` with LLVM 22 (1.6%),
+`insphere/sliver_widest_Bx` with GCC 16 (1.4%) and
+`incircle/sliver_widest_Bx` with LLVM 22 (1.2%), rows of the kind that
+the comparisons above left undecided; the five processes of a row vary
+by 0.5% to 0.8% in the median over the rows of a compiler, and by 2.3%
+to 2.9% on the row that varies most (`incircle/sliver_widest_Bx` or
+`_C`). So the numbers of the throwaway harnesses are reproduced from the
+tree. Whether the streams are the same cases was not checked (the name
+of a workload seeds its stream, and those harnesses are not in the
+tree). The most expensive call of `insphere` inside its floating-point
+domain, a case of `sliver_edge_D`, takes 21,880 to 22,250 cycles; of
+`incircle`, a case of `sliver_widest_D`, 6,140 to 6,310; of `orient3d`,
+3,750 to 3,770. These rows are opt-in like the other `sliver` rows: no
+committed result file has them, and this table is not generated from
+one.
 
 ## Comparing two revisions
 
@@ -2089,7 +2156,10 @@ Three things that belong to the harness, and to no implementation, used to
 decide a part of what a row reads: where the linker put the timed loops
 (issue #106), where the stack of the process happened to lie (issue #124),
 and how long the recorded revision string was. `bench/placement.h` fixes
-all three, each with a check that reads a built harness, and this section
+all three, each with a check that reads a built harness. A fourth, what
+the system does with the pages of the inputs (issue #141), is not a
+placement and is fixed there too
+([The pages of the inputs](#the-pages-of-the-inputs)). This section
 has the measurements: what the harness of the revision before read
 (commit 57612a0, built as `tools/compare_revs.py` builds a revision), what
 decides it, and what the harness reads now (the harness of pull request
@@ -2564,6 +2634,290 @@ of one length, and it does not matter that `tools/placement_scan.py`
 names its copies `bench_predicates.padN` with one to four digits: for a
 harness that places its stack. For a build of a revision before, both
 still hold, and the note of the first tool stays for such a program.
+
+### The pages of the inputs
+
+A fourth thing of the harness's own, found when the results were measured
+again on 7 December 2026 (issue #141): what the system does with the pages
+of the memory that the timed loops read. It is fixed in the harness since;
+the committed files are of the harness before the fix
+([What is not fixed](#what-is-not-fixed)).
+
+**What was found.** Since pull request #129 the harness took its buffers
+with `PlacedBuffer` (`bench/placement.h`), which did not write to the memory
+it took, where the `std::vector` of the harness before wrote zeros; and it
+takes new memory only for a workload that needs more than every workload
+before it in the process. A Delaunay stream times batches of up to 32
+chunks, up to 64 MB of inputs that the generator has written once. Where
+the buffer was new, chunks of the first batch were timed with work in them
+that is not the predicate's: on `orient3d` of `delaunay3d_uniform`, whose
+calls the first filter decides and which therefore retires the same
+instructions on every call, 18 to 23 of the 27 chunks of the first batch
+read 1.6 to 20 instructions per call more than the chunks behind it, in
+each of eight processes (Apple clang 21, the harness of `5e0d165`, four
+processes of the 1996 code and four of the library; the table below), and
+the 1996 code's row read 15.9 to 18.0 cycles per call where it takes 13.6. Which rows
+it reached follows from the sizes of the buffers in the order of a process:
+with the documented commands the six rows and the three of the latency
+table that [Cycles per call](#cycles-per-call) marks, with each of the
+three compilers and both implementations, and another selection of
+workloads moved it to another row. The standard suite, whose buffer is one
+chunk of 1.5 to 4 MB that is read right after it is written, did not show
+it (its retired instructions per call are those of the files before plus
+the loop's one).
+
+**What the work is: the system takes the "referenced" state from new
+pages, and the next access to such a page traps.** `bench/page_aging.cpp`
+(an experiment for macOS; it counts, and times nothing) takes a block of
+4,096 pages of 16 KiB as `PlacedBuffer` does, writes every page as the
+generator of a stream writes a batch (over half a second), computes for
+300 ms, and then reads one double of every page, counting the retired
+instructions of each read with the counter the harness reads
+(`proc_pid_rusage`); before the read it asks the system which pages it
+calls referenced (`mach_vm_page_range_query`). It does that twice with one
+block. Eight fresh processes of each of three variants, in turn, at
+background priority beside builds (macOS 26.6.2, load average 10, 0.6 to
+1.0 GB of 32 GB free):
+
+| the block | pages of 4,096 that were not referenced when the first read began, per process | when the second read began (the block written a second time) | instructions more to read such a page | page reclaims of the process |
+|---|---|---|--:|--:|
+| as the allocator gave it (the harness before) | 1,890, 2,184, 1,329, 1,971, 2,152, 1,927, 1,441, 1,908 | 0 in six processes, 12 and 6 in two | 3,330 to 3,393 | 4,110 |
+| written once when it was taken | 0 in five, 96, 710 and 40 in three | 0 in seven, 126 in one | 3,316 to 3,335 | 4,110 (one: 4,109) |
+| wired when it was taken | 0 in all eight | 0 in all eight | | 4,110 |
+
+- **Measured:** a page that the system no longer calls referenced costs
+  about 3,300 instructions more to read than another, every one of them
+  (all 14,802 such pages of the first reads of the first variant read
+  more than 1,000 instructions above the usual page; of the pages that
+  were referenced, 1 to 6 per pass did, which is what interrupts cost),
+  and after the read the system calls it referenced again (in one of the
+  eight processes 50 pages were not, at the end of the read). The issue had
+  counted 100 to 3,300 instructions more per page of a chunk's inputs.
+  **No page fault is counted for it**: every process of every variant
+  takes 4,109 or 4,110 page reclaims, which is why the count of faults
+  did not show it.
+- **Measured:** the state is taken within a fraction of a second of the
+  first touch, here from a third to a half of the pages in eight
+  processes of eight. How many depends on what the system is doing: in
+  two other series of the same afternoon, 592 to 1,869 pages in seven
+  processes and none in the eighth, and 1,846 to 4,082 in eight of
+  eight; and in the three processes of a first try, 363 pages in one
+  and none in two.
+- **Measured:** a page from which the state was taken once is rarely
+  taken again soon (0 to 12 of 4,096 at the second read). So a block
+  that was written when it was taken has lost the state of those pages
+  before the generator writes them, and the generator's write, which is
+  not timed, takes the trap. Not of all: in three of the eight processes
+  that wrote the block first, 40 to 710 pages lost the state behind the
+  generator's write, and in a fourth 126 lost it behind the second
+  (another series: 11 to 170 pages in six processes of eight, and 507
+  behind the second write in one). That is what the harness before pull
+  request #129 had, whose `std::vector` wrote zeros: its files have the
+  effect in single processes of ten (a maximum of 15.57 cycles where the
+  median is 13.65).
+- **Measured:** wired pages do not lose the state: none of 4,096 in the
+  16 passes here, nor in 16 and 32 passes of two other series.
+- **Inferred:** that this is how the system finds out which pages are in
+  use: it takes the state away and sees whether it comes back, new pages
+  first. The processor's access flag is what tells it, and on this
+  system a cleared flag is a trap into the kernel, handled there without
+  the bookkeeping of a page fault. The kernel's source was not read for
+  this, what makes the system start or stop was not found, and no other
+  system was looked at.
+
+**What the harness does now.** A `PlacedBuffer` takes its memory through
+`take_block()` (`bench/buffers.cpp`), which
+
+- **wires the block** where the system ages pages this way and lets an
+  unprivileged process wire them: on macOS, with `mlock()`. If the system
+  refuses, the process stops with a message and measures nothing. On Linux
+  the harness wires nothing: its counters there count the instructions of
+  the process in user mode only, a processor that sets the access flag
+  itself is aged without a trap, and an unprivileged process may wire 8 MB
+  or less;
+- **writes every byte of it**, on every system, with a value that new
+  memory from the system does not have (0xA5), so that a test can read
+  back that the harness wrote it.
+
+Every result says so (`"buffers"` under `"placement"`: `written and wired
+when taken`, or `written when taken`); a result of a harness before says
+nothing there. What a timed loop is handed has then been written by the
+harness before the first timed batch, and on macOS the system does not
+touch the state of its pages while they are timed. The other memory a
+timed loop reads or writes, and whether it had the defect:
+
+| memory | how it is taken | had the defect |
+|---|---|---|
+| the inputs of a Delaunay stream (a batch of up to 64 MB) | `PlacedBuffer`, reused while it is large enough | yes: the first batch behind a new buffer, and by less, single chunks behind it (0 to 7 of 40 in a process) |
+| the inputs of a synthetic workload (one chunk and its warm-up slice, 1.5 to 4 MB) | the same buffer | in principle, in the first chunk behind a new buffer, which was read a moment after it was first written; the files do not show it |
+| the table of places of latency mode (4 bytes per call) | `PlacedBuffer` | yes, with the inputs: it is written with them and read by the timed loop (a twenty-fourth of the pages of the inputs of `orient3d`) |
+| the two lists of the branching loops (8 KiB) | `PlacedBuffer`, written when the process starts | no: one page, written by every chunk |
+| the per-chunk results | a `std::vector`, written behind the timed region | no: not read or written while a chunk is timed |
+| the buffers of `float_filter_bench` (two chunks per stream, up to 1 MB per array) | `std::vector`s, which are written when they are made | not this defect: written when taken, and read right after the generator wrote them. They are not wired, so single pages can lose the state between the two (not measured) |
+| a whole triangulation (`--end-to-end`) | the triangulator's own memory, taken and first written inside the timed region, as a triangulation does | no buffer of the harness, and not changed. The committed files do not show such work: the retired instructions per inserted point vary between the ten runs of a triangulation by 0.005% to 0.025% in the median over the triangulations of a file and by 0.09% at most, where those of the marked rows of the replayed calls vary by 0.2% to 2.1% |
+
+**What the rows read with it.** The rows of `orient3d` that the issue
+names, with the harness of `5e0d165` and with this one, each program four
+fresh processes of the 1996 code and four of the library, one compiler per
+hold of the machine. CPU cycles per call of the four processes, lowest to
+highest, and in brackets the stream as `tools/bench_suite.py` combines its
+processes (the median of every chunk, summed):
+
+| compiler (load average) | row | 1996 code: the harness before | this harness | library: the harness before | this harness |
+|---|---|--:|--:|--:|--:|
+| Apple clang 21 (7.2 to 8.1) | `orient3d` on `delaunay3d_uniform` | 15.86 to 17.97 (16.41) | 13.63 to 13.65 (13.63) | 13.04 to 14.50 (13.42) | 11.10 to 11.67 (11.11) |
+| Apple clang 21 (7.2 to 8.1) | `orient3d` on `delaunay3d_clusters` | 16.35 to 20.79 (17.49) | 14.03 to 14.11 (14.04) | 13.23 to 13.80 (13.35) | 11.29 to 11.39 (11.31) |
+| Apple clang 21 (7.2 to 8.1) | `orient3d` on `delaunay3d_uniform`, latency | 43.84 to 49.31 (44.77) | 40.46 to 40.62 (40.54) | 38.12 to 40.41 (38.70) | 34.47 to 34.51 (34.49) |
+| LLVM 22 (5.2 to 5.5) | `orient3d` on `delaunay3d_uniform` | 18.02 to 20.98 (19.04) | 13.63 to 13.64 (13.63) | 12.68 to 15.16 (14.19) | 11.10 to 11.15 (11.11) |
+| LLVM 22 (5.2 to 5.5) | `orient3d` on `delaunay3d_clusters` | 16.63 to 22.00 (18.13) | 14.01 to 14.04 (14.03) | 13.22 to 17.92 (14.78) | 11.28 to 11.30 (11.28) |
+| LLVM 22 (5.2 to 5.5) | `orient3d` on `delaunay3d_uniform`, latency | 44.11 to 48.87 (45.74) | 40.49 to 40.53 (40.53) | 37.96 to 42.21 (38.21) | 34.49 to 34.57 (34.50) |
+| GCC 16 (2.8 to 3.5) | `orient3d` on `delaunay3d_uniform` | 39.54 to 39.97 (39.75) | 38.07 to 38.21 (38.14) | 12.90 to 16.26 (13.21) | 11.10 to 11.13 (11.11) |
+| GCC 16 (2.8 to 3.5) | `orient3d` on `delaunay3d_clusters` | 40.19 to 40.57 (40.24) | 38.57 to 38.65 (38.60) | 13.01 to 16.09 (13.71) | 11.29 to 11.31 (11.30) |
+| GCC 16 (2.8 to 3.5) | `orient3d` on `delaunay3d_uniform`, latency | 55.37 to 56.15 (55.62) | 52.08 to 52.29 (52.20) | 38.18 to 40.70 (38.29) | 34.81 to 34.95 (34.86) |
+
+- **With this harness the four processes of a row are 0.1% to 0.9% apart**
+  in 17 of the 18 cells (with the harness before: 1.0% to 36%), and every
+  process of a row retires the same instructions per call within 0.02
+  (Apple clang, the 1996 code on `delaunay3d_uniform`: 80.01 in each of
+  the four, where the harness before read 81.84 to 83.36). The eighteenth:
+  one of the four processes of Apple clang's library on `delaunay3d_uniform`
+  read 11.67 cycles where the three others read 11.10 and 11.11, with the
+  instructions of the others (94.00): cycles and no work, at a load
+  average of 8, and the combined stream is 11.11. Measured again for
+  this harness (load average 4.1), the four read 11.08 to 11.10, and
+  every row is within 0.5%.
+- **They read what the files of 2 December read**, whose harness wrote
+  zeros to a new buffer, and what the variant of the review of pull
+  request #142 read, which wrote the block once. Apple clang, the 1996
+  code and the library: 13.63 and 11.11 on `delaunay3d_uniform` (the
+  files of 2 December: 13.65 and 11.15; the variant: 13.64 and 11.14),
+  14.04 and 11.31 on `delaunay3d_clusters` (14.05 and 11.34; 14.05 and
+  11.33), 40.54 and 34.49 in latency mode (40.61 and 34.47; 41.03 and
+  34.56). LLVM 22: 13.63 and 11.11, 14.03 and 11.28 (13.66 and 11.16,
+  14.06 and 11.37). GCC 16: 38.14 and 11.11, 38.60 and 11.30 (38.17 and
+  11.14, 38.66 and 11.33), and 52.20 for the 1996 code in latency mode
+  (52.50; the library's row of that file is of another filter).
+- **The check of the first batch refused every one of the 48 processes of
+  the harness before** (their stream `delaunay3d_uniform`, replayed and in
+  latency mode: 13 to 23 of the 27 chunks of its first batch read more
+  than 1.5 instructions per call above the chunks behind it) **and none
+  of the 48 of this one** (no chunk of a first batch did).
+
+**The checks.** `bench.buffer_placement` (`bench/test_placement.cpp`), on
+every system: every byte of a new buffer reads as the value the harness
+writes, also where the buffer grew, where it moved to another offset and
+where it is 16 MB that the allocator asks the system for; a buffer that is
+kept keeps what stands in it; and on macOS the system is asked whether the
+first, the middle and the last page of each buffer are wired
+(`mach_vm_region`). `bench.first_batch` (`tools/check_first_batch.py`) runs
+two fresh processes of the 1996 code and two of the library on `orient3d`
+of `delaunay3d_uniform`: the chunks of the first batch that read more than
+1.5 instructions per call above the median chunk behind it may be a tenth
+of the batch, or a tenth more than twice the share of such chunks behind
+the first batch (an interrupt or a preemption costs instructions too, in
+every batch alike: at background priority at a load average of 10, 8 of 27
+chunks of a wired buffer read 0.5 to 1.5 more), and the median chunk of
+the first batch must read that median. It runs where the harness counts
+what the system does for the process: macOS on a machine of its own. On a
+virtual machine, whose counters read zero, and on Linux, whose counters
+count user mode only, it reports itself as skipped, with the reason; so no
+hosted CI runner judges it. And a harness without the fix fails it only
+while the system is taking the state from pages; at a moment when it is
+not, such a harness passes. The first check has no such condition.
+
+**The new code lies behind all other code.** The driver and the list of
+workloads stand in front of the timed loops and of the library in the
+program, and what is added there moves them
+([The timed loops](#the-timed-loops)). A first version of this change,
+with the write and the wiring in the header, made the driver 516 bytes
+longer with Apple clang and moved all 20 loops and the library by 512
+bytes. So the code that takes a block (`bench/buffers.cpp`) and the code
+of the opt-in rows that were added with it (`bench/widest_workloads.cpp`,
+[The sliver](#the-sliver)) are linked into another section than the rest
+of the code, which the linker puts behind it (`cmake/CodeBehind.cmake`;
+the test `bench.code_behind` reads the built harness); the driver calls
+`take_block()` and `release_block()` where it called the allocator, with
+the same arguments; what a result says of the buffers is part of a format
+string and no argument; and the function that lists the workloads kept its
+code under another name. Read with `nm` in the programs of `5e0d165` and
+of this harness, built the same way with each of the three compilers:
+
+| program | compiler | the 20 timed loops (8 in `float_filter_bench`) | the predicates of the library and of the 1996 code | every other function that both programs have |
+|---|---|---|---|---|
+| `bench_predicates` | Apple clang 21 | at the same addresses | at the same addresses | 694 of 763 at the same addresses; 69 lie 16 bytes further on (the stream of a workload in `bench/workloads.cpp`, whose lookup of a generator is one call longer, and behind it `sign_delaunay.cpp` and `sign_implementation.cpp`) |
+| | LLVM 22 | the same | the same | 697 of 778; 81 lie 16 bytes further on (the same) |
+| | GCC 16 | the same | the same | 608 of 610; two parts of the stream of a workload lie 8 bytes further up |
+| `float_filter_bench` | Apple clang 21 | the same | the same | 270 of 690; 420 lie 16 bytes further on (the stream of a workload, and the test support library and the 1996 code behind it, none of which that program times) |
+| | LLVM 22 | the same | the same | 259 of 700; 441 lie 16 bytes further on |
+| | GCC 16 | the same | the same | 544 of 546 |
+
+The two objects of the library are byte for byte those of `5e0d165` with
+each of the three compilers. The 20 functions that hold a timed loop have
+every instruction at the address it had; the loops themselves (326
+instructions with each of the clangs, 386 with GCC) are byte for byte the
+same, and outside them 328 instructions of 3,842 with Apple clang, 92 of
+3,770 with LLVM 22 and 20 of 2,603 with GCC differ in the operand that
+names where a variable of the program or the stub of an imported function
+lies (`adrp`, `ldr`, `bl`). `tools/check_loop_placement.py` prints the same
+for both programs. **What did move is what lies behind
+the code**: the new section stands between the code and the program's
+constants, which lie 10,112 bytes further on with Apple clang, 10,192 with
+LLVM 22 and 8,352 with GCC 16, the library's among them, and the
+variables of the program lie one page further on with Apple clang. The
+comparisons below are of the two programs as they are.
+
+**The two programs compared.** `tools/compare_revs.py --build-dir-a
+--build-dir-b`, the standard suite, the library on both sides, 12 rounds,
+one compiler per hold of the machine: this harness against itself, and
+the harness of `5e0d165` against this one (the same library, byte for
+byte). How many of the 50 rows the [rule](#the-acceptance-rule) calls "no
+difference", with the lowest and the highest ratio and the load average,
+and every row with another verdict:
+
+| compiler | this harness against itself | the harness before against this one | rows with another verdict |
+|---|---|---|---|
+| Apple clang 21 | 50 (0.9980 to 1.0041; load 6.0 to 6.6) | 48 (0.9967 to 1.0075; load 4.6 to 5.2) | inconclusive: `orient2d/mix_surface` 1.0038 [0.9905, 1.0124], `orient3d/degenerate_lattice` 1.0075 [0.9942, 1.0144] |
+| LLVM 22 | 50 (0.9965 to 1.0028; load 3.3 to 4.0) | 47 (0.9942 to 1.0045; load 5.6 to 5.1) | **slower: `orient2d/mix_grid` 8.45 → 8.51, 1.0023 [1.0009, 1.0101]**; inconclusive: `orient2d/mix_surface` 1.0045 [0.9979, 1.0130], `incircle/degenerate_53bit` 1.0024 [0.9986, 1.0111] |
+| GCC 16 | 50 (0.9979 to 1.0020; load 6.8 to 3.2) | 50 (0.9973 to 1.0018; load 6.3 to 6.0) | none |
+
+- **No row is faster or slower in six of the seven comparisons, and one
+  row is "slower" in the seventh**: LLVM 22's `orient2d/mix_grid`, by a
+  quarter of a percent in the median, with an interval that reaches 1.0101.
+  It is one of the two rows of `orient2d` that scatter from process to
+  process with the clangs ([What is not fixed](#what-is-not-fixed): 8.42
+  to 8.55 in 38 of 40 processes; the committed file has 8.50, its ten
+  processes 8.41 to 8.52), and a verdict of this kind on it is what the
+  one-sided rule does with such a row
+  ([The acceptance rule](#the-acceptance-rule)). It did not repeat. The
+  same two programs on the 14 rows of `orient2d` in the order of the
+  suite, 24 rounds (load average 3.7 to 3.8): all 14 "no difference",
+  `mix_grid` 8.50 and 8.50, 1.0002 [0.9984, 1.0055], `mix_surface` 39.27
+  and 39.26, 1.0003 [0.9939, 1.0025]. On `mix_grid`, `mix_surface` and
+  `stage_C` alone, 24 rounds: 1.0001 [0.9989, 1.0006], 0.9990 [0.9978,
+  1.0010] and 0.9998 [0.9994, 1.0004].
+  The program of `5e0d165` against itself on those 14 rows, 24 rounds:
+  `mix_grid` 8.50 and 8.50, 0.9986 [0.9953, 1.0004]. And the two
+  programs with their loops at each of the 16 places
+  (`tools/placement_scan.py --where harness --pads 0:4096:256 --pred
+  orient2d --workload mix_grid,mix_surface`, three processes per
+  placement, load average 2.9 to 3.3): `mix_grid` reads 8.48 to 8.51 in
+  the program of `5e0d165`, and 8.49 to 8.53 at fifteen places and 8.42
+  at one in this one (the fastest of the three processes of a placement:
+  8.40 to 8.51 and 8.39 to 8.51);
+  `mix_surface` reads 39.37 to 39.54 and 39.01 to 39.57 at fifteen
+  places and 40.16 and 40.17 at the sixteenth, the same place in both
+  programs (2,560 bytes of padding; a place of that row that this page
+  did not have, and no effect of this change: issue #132). So the two
+  programs read these rows alike at every place of the loops, and the
+  8.45 of the comparison was a median of twelve processes of a row that
+  reads 8.39 to 8.53 over the places and processes of these scans.
+- **The four undecided rows are of the kinds that come out undecided
+  with any harness**: `orient2d/mix_surface`, the other row of
+  `orient2d` that scatters (this harness against itself read it 39.38
+  and 39.07 with Apple clang, the same program on both sides), and two
+  rows of a slow stage with few calls. Apple clang's two over 24 rounds,
+  these rows alone: `orient2d/mix_surface` 1.0004 [0.9983, 1.0020],
+  `orient3d/degenerate_lattice` 0.9982 [0.9946, 1.0017].
 
 ### What the harness reads now
 
@@ -3126,38 +3480,23 @@ three, the clangs' four. The table of
 they are.
 
 **The first batch of a replayed Delaunay stream behind a new buffer** (issue
-#141; found when the results were measured again, and not fixed: the
-committed files are of the harness as it is). `PlacedBuffer` does not write
-to the memory it takes, where the `std::vector` of the harness before wrote
-zeros, and it takes new memory only for a workload that needs more than
-every workload before it in the process. A Delaunay stream times batches of
-up to 32 chunks, up to 64 MB of inputs that the generator has written once.
-Where the buffer is new, chunks of the first batch are timed with work in
-them that is not the predicate's: with Apple clang 21, 15 of the first 27
-chunks of `orient3d` on `delaunay3d_uniform` read 81.7 to 99.4 retired
-instructions per call where the predicate executes 80.0 on every call, 100
-to 3,300 instructions more per 16 KiB page of a chunk's inputs, and the row
-reads 16.2 cycles per call where its median chunk reads 13.7 (one process).
-The batches behind the first, written to the same memory a second time, read
-80.0. **Measured:** which rows it reaches follows from the sizes of the
-buffers in the order of a process (the six rows and the three of the latency
-table that [Cycles per call](#cycles-per-call) names; a process with another
-selection of workloads moves it to another row); the standard suite, whose
-buffer is one chunk of 1.5 to 4 MB that is read right after it is written,
-does not show it (its retired instructions per call are those of the files
-before plus the loop's one); and a variant of the harness that writes the
-block once when it takes it (not in the repository) reads 80.0 to 80.3 in
-every chunk and 13.65 cycles. **Not found:** what that work is. The counters
-are those of `proc_pid_rusage()`, which count what the system does on behalf
-of the process, so work of the system on pages that were written once is the
-candidate; but the process takes as many page faults with the write at
-allocation as without it (9,518 to 9,552 page reclaims in three processes of
-the harness as it is, 9,735 to 9,759 in three of the variant), the system's
-count of reactivated pages does not move, nothing was compressed meanwhile,
-and `MallocPreScribble=1` changes nothing. The files of the harness before
-have it in single processes of ten (a maximum of 15.57 cycles where the
-median is 13.65), so zeros written at allocation made it rare; that they
-make it impossible was not shown.
+#141) **is fixed in the harness, and the committed files are of the harness
+before the fix.** They were measured at `5a51fb1`, when `PlacedBuffer` did
+not write to the memory it took: where the buffer was new, chunks of the
+first batch of a Delaunay stream were timed with work of the system in them,
+and the six rows of the replayed calls and the three of the latency table
+that [Cycles per call](#cycles-per-call) marks read high and do not repeat.
+[The pages of the inputs](#the-pages-of-the-inputs) says what that work is
+(the system takes the "referenced" state from pages that a process has just
+touched for the first time, and the next access to such a page costs about
+3,300 instructions of the kernel), what the harness does about it since
+(every buffer is written when it is taken, and on macOS wired) and what
+checks it. The marks and the notes under the two tables stay until the files
+are measured again, with the harness that has the fix; until then a marked
+cell is not to be quoted. What the fix leaves: the whole triangulations take
+and first write their memory inside the timed region, as a triangulation
+does, and are not wired; the committed files do not show such work in them
+([The pages of the inputs](#the-pages-of-the-inputs)).
 
 ## The baseline
 
@@ -5524,7 +5863,38 @@ places for nine depths, without which the test could not see a loop that
 lost its placement (skipped under AddressSanitizer, whose `alloca()`
 takes more than it is asked for: the harness then says in its results
 that the stack was not placed); a `PlacedBuffer` must start at its
-offset, also after it grew. `bench.revision_moves_nothing` links the
+offset, also after it grew, and every byte of a new one must read as the
+value the harness writes when it takes the memory (also where the buffer
+grew, where it moved to another offset, and where it is 16 MB that the
+allocator asks the system for), a buffer that is kept must keep what
+stands in it, and on macOS the system must call the first, the middle and
+the last page of each buffer wired
+([The pages of the inputs](#the-pages-of-the-inputs)). `bench.first_batch`
+(`tools/check_first_batch.py`) runs two fresh processes of the 1996 code
+and two of the library on `orient3d` of `delaunay3d_uniform` and requires
+the chunks of the first batch to retire the instructions per call of the
+chunks behind it; it judges where the harness counts what the system does
+on behalf of the process (macOS on a machine of its own) and reports
+itself as skipped elsewhere, with the reason, which is every hosted leg
+of the CI. `bench.first_batch_tool` (`tools/test_check_first_batch.py`)
+gives that script made-up results on every leg: the first batch of the
+issue (14 of 27 chunks that read more) and one with four such chunks are
+refused, three such chunks pass, chunks that read more behind the first
+batch as in it (a busy machine) pass, and 21 of 27 are refused next to
+them; and it gives `tools/check_code_behind.py` made-up programs.
+`bench.code_behind` runs that script on the built harness (macOS, a
+Makefile or Ninja generator): the code that was added to the harness
+after its loops got their place (`bench/buffers.cpp`,
+`bench/widest_workloads.cpp`) lies in a section of its own behind the
+section of all other code, and the timed loops and the library's
+predicates in front of it. `bench.page_aging_smoke` runs the experiment
+of that section on 64 pages (macOS). `bench.sliver_widest_smoke` measures
+the nine opt-in rows of the widest widths ([The sliver](#the-sliver)) at
+a small scale, where a sum of signs that is not the 1996 code's is a
+failure; `bench.suite_standard_set` runs `tools/bench_suite.py` as the
+committed files are made, without `--workload`, and fails if a benchmark
+of an opt-in workload is among its rows, and `bench.suite_named_workload`
+requires the rows of two that are named. `bench.revision_moves_nothing` links the
 harness a second time with the same objects and another revision string
 and requires every symbol of the two programs at the same address
 (`cmake/CheckSameLayout.cmake`), and that no source of the harness but
