@@ -74,10 +74,15 @@ endif()
 # not read from cmake/InstallPackage.cmake: the test fails if that file stops
 # refusing one of them, and if it refuses a tree that ships.
 set(package_not_installable "")
+set(package_not_installable_says "")
 if(SHEWCHUK_SANITIZE)
   set(package_not_installable "a sanitizer build (SHEWCHUK_SANITIZE=${SHEWCHUK_SANITIZE})")
+  set(package_not_installable_says "${package_not_installable}")
 elseif(SHEWCHUK_COVERAGE)
+  # Refused for what its library would give a consumer: the option that
+  # links clang's profile run-time (../coverage/CMakeLists.txt).
   set(package_not_installable "a coverage tree (SHEWCHUK_COVERAGE)")
+  set(package_not_installable_says "INTERFACE_LINK_OPTIONS=-fprofile-instr-generate")
 endif()
 
 # Where an object names the place of its compilation, so does the archive:
@@ -116,6 +121,7 @@ set(BUILD_DIR [==[${PROJECT_BINARY_DIR}]==])
 set(CONFIG [==[$<CONFIG>]==])
 set(INSTALL_RULES [==[${SHEWCHUK_INSTALL}]==])
 set(NOT_INSTALLABLE [==[${package_not_installable}]==])
+set(NOT_INSTALLABLE_SAYS [==[${package_not_installable_says}]==])
 set(INSTALL_PREFIX [==[${CMAKE_INSTALL_PREFIX}]==])
 set(LIBDIR [==[${package_libdir}]==])
 set(INCLUDEDIR [==[${package_includedir}]==])

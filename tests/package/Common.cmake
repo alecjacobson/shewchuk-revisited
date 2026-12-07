@@ -7,8 +7,10 @@
 # tree is generated: what the build is (its compilers, generator, flags and
 # target), where its library is and what it is made of.
 
-cmake_policy(SET CMP0054 NEW)
-cmake_policy(SET CMP0057 NEW)
+# The policies of the project. A script has none unless it says so: without
+# this line a CMake older than 4.0 reads `while(TRUE)` as a loop on a
+# variable named TRUE, which nothing has set.
+cmake_minimum_required(VERSION 3.20)
 
 if(NOT FACTS OR NOT EXISTS "${FACTS}")
   message(FATAL_ERROR "-DFACTS=<file> must name the file that tests/package/CMakeLists.txt "
