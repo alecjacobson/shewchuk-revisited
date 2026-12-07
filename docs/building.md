@@ -2183,14 +2183,16 @@ the 1996 file are byte for byte those of `main` at 40f540c: with Apple
 clang 21, LLVM clang 22 and GCC 16.2 on the development machine, and with
 GCC 13.3, 14.2 and 15.2, clang 18.1 and 21.1, Apple clang 21, MSVC 19.52
 and clang-cl 22.1 on hosted runners (the workflow `Consumer flags`, run
-47927038139). With debug information (RelWithDebInfo, Debug) they are the
-same files with the clangs. With GCC and with MSVC some of them differ in
-their sections of debug information and in no other: one object of six
-with GCC 13.3 to 15.2 (`.debug_info`), four with MSVC (`.debug$S` and
-`.chks64`), and the two of the shipped library with GCC 16.2 for macOS, by
-five and six bytes of `__debug_info`. The five constants of the namespace
-stand on other lines of the header than they did, which GCC records for
-each, and MSVC records a checksum of every file it read.
+47932541804, of the commit acdfb76, behind which only documents changed).
+With debug information (RelWithDebInfo, Debug) they are the same files
+with the clangs. With GCC and with MSVC some of them differ in their
+sections of debug information and in no other: one object of six with GCC
+13.3 to 15.2 (`.debug_info`), four with MSVC (`.debug$S` and `.chks64`).
+With GCC 16.2 for macOS four differ too; the two of the shipped library
+were compared section by section, and differ by five and six bytes of
+`__debug_info` and in no other section. The five constants of the
+namespace stand on other lines of the header than they did, which GCC
+records for each, and MSVC records a checksum of every file it read.
 
 ### The tests
 
