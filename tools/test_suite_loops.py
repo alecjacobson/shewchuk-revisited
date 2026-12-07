@@ -189,13 +189,14 @@ class Deciding(unittest.TestCase):
 
 def context(revision="0123456789abcdef0123456789abcdef01234567", **more):
     """The context of a file of tools/bench_suite.py that tools/check_results.py accepts but
-    for what `more` says about its loops."""
+    for what `more` says about its loops. (It says of its buffers what a harness says on a
+    system that is not macOS: the context names no system.)"""
     found = {"git_revision": revision, "git_dirty": False,
              "suite_command": "tools/bench_suite.py --build-dir BUILD --runs 10",
              "placement": {"period": 16384, "stack_offset": 0, "stack_placed": True,
                            "timed_loops": "each at a fixed place in a block of 256 bytes",
                            "input_offset": 0, "input_placed": True, "table_placed": None,
-                           "lists_placed": None}}
+                           "lists_placed": None, "buffers": benchlib.BUFFERS_WRITTEN}}
     found.update(more)
     return {"context": found, "benchmarks": []}
 
