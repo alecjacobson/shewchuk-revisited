@@ -1501,13 +1501,16 @@ library's `fast_expansion_sum_zeroelim` on 2^53 + 6 and -1, -2^53 returns
 suite has; for a strongly nonoverlapping expansion written by hand it is
 2.5, which the test also shows. The ties of `tests/filter_extremes.h` are
 decisions that the derivation does not cover; the quick corpus has no
-other, and the deep corpus of `orient3d`, with stage B forced onto its 4.5
-million cases, has 6 (estimates that equal their bounds, on cases that the
-corpus places at the thresholds of the stages). The claim holds on them.
-In that deep run stage B needs up to 0.664 of its bound and stage C 0.656,
-the estimate is off by at most 1.497 ε of itself, 890 expansions are not
-strongly nonoverlapping, and the longest has 22 components. The deep tier
-of `incircle` and `insphere` was not run for this page.
+other, and the deep corpus, with stage B forced onto every case, has 6
+among the 1,682,704 decisions of stage B of `orient3d` and 52 among the
+2,103,828 of `incircle` (estimates that equal their bounds, on cases that
+the corpus places at the thresholds of the stages). The claim holds on
+them. In those deep runs (4.5 and 4.7 million cases) stage B needs up to
+0.664 and 0.524 of its bound and stage C 0.656 and 0.667, the estimate is
+off by at most 1.497 and 1.500 ε of itself, 890 and 1,774 expansions are
+not strongly nonoverlapping, and the longest have 22 and 52 components.
+The deep tier of `insphere` passes in the Release legs of the CI; its
+numbers are not on this page.
 
 **The capacities.** The arrays of stage B have the capacities that Lemma L
 of [proofs/input-domain.md](proofs/input-domain.md) gives: the sum of the
