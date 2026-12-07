@@ -4,9 +4,12 @@
     tools/comparator_table.py            # rewrite the chart and the tables
     tools/comparator_table.py --check    # fail if one of them is out of date
     tools/comparator_table.py --losses   # print the benchmarks where a comparator beats the library
+    tools/comparator_table.py --readme   # print the phrases README.md must contain
 
 The list of --losses is also written, and checked, between the
-comparator-losses markers of docs/comparators.md.
+comparator-losses markers of docs/comparators.md. Checked as well: README.md
+has the three numbers of its sentences about the comparators as the files
+give them (--readme prints the three phrases it must contain).
 
 The chart summarizes the first compiler of the table: for every
 implementation, how many times fewer CPU cycles per call than the 1996 code,
@@ -137,6 +140,43 @@ def losses():
     header = ["| compiler | predicate | workload | comparator | its cycles | this library | library / comparator |",
               "|---|---|---|---|--:|--:|--:|"]
     return "\n".join(header + lines) + "\n"
+
+
+def readme_phrases():
+    """The phrases of README.md that quote these files, with the numbers the files give.
+
+    README.md says three things about the comparators with a number in them. Its
+    words are written by hand; the numbers are these:
+      - by how much the library is ahead of the best comparator on the hardest
+        cases (`stage_D`) of `orient3d`, `incircle` and `insphere`: the smallest
+        and the largest of the ratios over both compilers, as whole numbers;
+      - by how much GeometricPredicates' `incircle` is faster on random points
+        (`uniform`) with the first compiler, in percent of its own cycles;
+      - by how much Indirect_Predicates' `orient2d` is faster on
+        `wide_exponents`: the larger of the two compilers' ratios.
+    A comparator counts on a workload only if its signs were checked and right.
+    """
+    ahead = []
+    for compiler, _ in COMPILERS:
+        library = load("library", compiler)
+        for predicate in PREDICATES[1:]:
+            best = min(data[(predicate, "stage_D")]["cycles"]
+                       for data in (load(kind, compiler) for kind, _ in COLUMNS[2:])
+                       if data is not None and not mark(data[(predicate, "stage_D")]))
+            ahead.append(best / library[(predicate, "stage_D")]["cycles"])
+    first = COMPILERS[0][0]
+    incircle = (load("library", first)[("incircle", "uniform")]["cycles"]
+                / load("geometric_predicates", first)[("incircle", "uniform")]["cycles"])
+    wide = max(load("library", compiler)[("orient2d", "wide_exponents")]["cycles"]
+               / load("indirect", compiler)[("orient2d", "wide_exponents")]["cycles"]
+               for compiler, _ in COMPILERS)
+    return [
+        f"by {min(ahead):.0f}x to {max(ahead):.0f}x on the hardest `orient3d`, `incircle` and "
+        "`insphere` inputs",
+        f"GeometricPredicates' `incircle` is about {100 * (incircle - 1):.0f}% faster with "
+        f"{COMPILERS[0][1].rsplit(' ', 1)[0]}",
+        f"Indirect_Predicates' `orient2d` is about {wide:.1f}x faster",
+    ]
 
 
 TABLE_FILE = os.path.join("docs", "benchmarking.md")
@@ -289,6 +329,9 @@ def main():
     if "--losses" in arguments:
         sys.stdout.write(losses())
         return
+    if "--readme" in arguments:
+        print("\n".join(readme_phrases()))
+        return
     with open(os.path.join(ROOT, TABLE_FILE), encoding="utf-8") as file:
         document = file.read()
     with open(os.path.join(ROOT, LOSSES_FILE), encoding="utf-8") as file:
@@ -316,6 +359,10 @@ def main():
             stale.append(path)
     stale += [f"{TABLE_FILE} (no reference to {path})" for path in CHART_FILES.values()
               if path in wanted and os.path.basename(path) not in document]
+    with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as file:
+        readme = " ".join(file.read().split())
+    stale += [f"README.md (the files give: \"{phrase}\"; see tools/comparator_table.py --readme)"
+              for phrase in readme_phrases() if phrase not in readme]
     if stale:
         sys.exit("out of date: " + ", ".join(stale) + ": run tools/comparator_table.py")
 

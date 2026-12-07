@@ -3664,6 +3664,27 @@ Medians per chunk over 10 fresh processes; every number includes the
 harness's loop and call (3.0 to 3.6 cycles). `uniform` is the synthetic
 workload, measured in the same processes.
 
+**Six rows of this table read high, and three of the next one** (issue
+#141; [What is not fixed](#what-is-not-fixed)). They are the streams for
+which the harness had just taken a new input buffer: `orient2d` on
+`delaunay2d_uniform`, `delaunay2d_jittered_grid` and `delaunay2d_clusters`,
+`orient3d` on `delaunay3d_uniform` and `delaunay3d_clusters`, `insphere` on
+`delaunay3d_clusters`, and in latency mode the `delaunay2d_uniform` row of
+`orient2d` and the `delaunay3d_uniform` rows of `orient3d` and `insphere`.
+The first batch of chunks behind a new buffer is timed with work in it
+that is not the predicate's, the same for both implementations, so the
+ratio of such a row is nearly what it would be and its cycles are not. The
+two `orient3d` rows read 1.1 to 2.7 cycles per call too many with every
+compiler and implementation: with Apple clang the 1996 code 16.3 and 16.2
+where the files of 2 December, whose harness wrote to a new buffer, had
+13.7 and 14.1, and the library 13.3 and 13.2 where they had 11.2 and 11.3
+(`delaunay3d_jittered_grid`, a stream of the same kind whose buffer was not
+new, reads 13.6 and 11.1). The three `orient2d` rows read 0.1 to 0.5
+cycles too many and `insphere` on `delaunay3d_clusters` 0.6 to 0.9. In
+latency mode `orient3d` on `delaunay3d_uniform` reads 3.4 to 4.6 cycles
+too many (a tenth), `insphere` on `delaunay3d_uniform` 0.8 to 1.6 and
+`orient2d` on `delaunay2d_uniform` 0.1 to 0.7. TODO-VNOTE
+
 The numbers above are throughput: a call can start before the one before it
 has finished. A triangulator branches on every result, so it also matters
 how long one call takes from its arguments to its result. For the streams
@@ -3912,32 +3933,42 @@ unchanged with the clangs.
   triangulations spend more of their time waiting for memory, and the share
   of the predicates is then smaller than here.
 - **A busy machine.** The files were measured on the shared Apple M4 at a
-  load average of 5 to 28 (those of Apple clang at 6 to 15). The replayed
-  calls do not mind (run-to-run variation at most 0.4% in the median over
-  the benchmarks of a file). Whole triangulations of the two largest random
-  point sets do. In the session of this section's first Apple clang files
-  (load 16 to 21) `delaunay2d_uniform` and `delaunay2d_clusters` took 14% to
-  17% more cycles per point than in the files here, with either
-  implementation (1,545 against 1,345 for the 1996 code on `uniform`), and
-  6% to 7% more with no predicate. The shares of the predicates were then
-  30% and 31% instead of 24% and 25% with the 1996 code and 22% and 24%
-  instead of 16% and 17% with the library, and a call inside cost 26 to 27
-  cycles with the 1996 code and 18 to 19 with the library instead of 18 to
-  19 and 11. The other ten triangulations were within 5%, and the ratio of
-  the two implementations within 0.02 (0.1 where it is above 8). At a load
-  of 32 to 55, latency measurements of five runs each read three of the
-  eight Delaunay rows of Apple clang 1.5% to 3.3% high (two of them with
-  interpolated chunks) and those of GCC within 0.2%, and `bench_suite.py`
-  refused the one of LLVM 22 (too many runs disturbed). The harness also
-  reads the counters at up to 4096 chunk boundaries of a triangulation; what
-  that costs the triangulation was not measured.
+  load average of 4 to 9 (7 December 2026; those they replace, of 2
+  December, at 5 to 28). The replayed calls do not mind (run-to-run
+  variation at most 0.7% in the median over the benchmarks of a file).
+  Whole triangulations do, those of the two largest random point sets in
+  the plane most. In the files here `delaunay2d_uniform` and
+  `delaunay2d_clusters` vary by 1% to 7% between the ten runs of an
+  implementation, where the median over the twelve triangulations is 0.6%
+  to 1.3%, and LLVM 22's read 1.7% to 3.0% more than in its files of 2
+  December, with either implementation; the triangulator alone (`recorded`)
+  varies by 3.0% in the median with Apple clang. In an earlier session
+  still, that of this section's first Apple clang files (load 16 to 21),
+  those two took 14% to 17% more cycles per point than in the files of 2
+  December, with either implementation (1,545 against 1,345 for the 1996
+  code on `uniform`), and 6% to 7% more with no predicate. The shares of
+  the predicates were then 30% and 31% instead of 24% and 25% with the 1996
+  code and 22% and 24% instead of 16% and 17% with the library, and a call
+  inside cost 26 to 27 cycles with the 1996 code and 18 to 19 with the
+  library instead of 18 to 19 and 11. The other ten triangulations were
+  within 5%, and the ratio of the two implementations within 0.02 (0.1
+  where it is above 8). At a load of 32 to 55, latency measurements of five
+  runs each read three of the eight Delaunay rows of Apple clang 1.5% to
+  3.3% high (two of them with interpolated chunks) and those of GCC within
+  0.2%, and `bench_suite.py` refused the one of LLVM 22 (too many runs
+  disturbed). The harness also reads the counters at up to 4096 chunk
+  boundaries of a triangulation; what that costs the triangulation was not
+  measured.
 - **`orient2d` and where the linker puts it.** The library's `orient2d`
-  takes 4.1 to 4.2 cycles on `uniform` in the binaries of these files and of
-  the standard results above. In the Apple clang binary of this section's
-  first files it took 5.0, and every `orient2d` ratio of that column was
-  lower (6.8x on independent points, 4.5x on the stream). The object code
-  was the same: there the entry of the function was the last instruction of
-  a 64-byte line, here it lies one instruction earlier. A build of the same
+  takes 4.2 cycles on `uniform` in the binaries of these files and of the
+  standard results above (4.1 to 4.2 in those of 2 December, whose summing
+  loop had an instruction less with the clangs:
+  [The timed loops](#the-timed-loops)). In the Apple clang binary of this
+  section's first files it took 5.0, and every `orient2d` ratio of that
+  column was lower (6.8x on independent points, 4.5x on the stream). The
+  object code was the same: there the entry of the function was the last
+  instruction of a 64-byte line, in the binary of 2 December it lay one
+  instruction earlier. A build of the same
   sources with every function aligned to 64 bytes (`-falign-functions=64`),
   run in turn with that one by `compare_revs.py`, took 4.12 cycles where
   that one took 5.01 (ratio 0.821, 95% interval 0.821 to 0.823), 5.45
@@ -3957,12 +3988,15 @@ unchanged with the clangs.
   the calls overlap in some rows and not in others (see
   [Latency mode](#latency-mode)): the library's `orient2d` read 7.6 to 20.8
   cycles depending on the compiler and the session where it takes 23.6 to
-  24.8, its `incircle` 17 to 33 where it takes 35 to 40, and the 1996
-  `insphere` 43 to 46 with the clangs where it takes 54, which made the
-  library's filter look slower than the 1996 code's. Those files are
-  replaced. The files here were measured twice in full, 68 minutes apart,
-  with the binaries of two revisions and at a load of 15 and of 6: 46 of the
-  48 rows agree within 0.3%, the other two within 1.3%. Only the Apple M4
+  24.7, its `incircle` 17 to 33 where it takes 35 to 37 (35 to 40 before
+  GCC's filter got its estimate first), and the 1996 `insphere` 43 to 46
+  with the clangs where it takes 54, which made the library's filter look
+  slower than the 1996 code's. Those files were replaced on 2 December, by
+  files that were measured twice in full, 68 minutes apart, with the
+  binaries of two revisions and at a load of 15 and of 6: 46 of the 48 rows
+  agreed within 0.3%, the other two within 1.3%. Against those, the files
+  here read the rows whose code is the same within 1.8% but for the three
+  stream rows of the note above (issue #141). Only the Apple M4
   was examined: on another processor the check of the mode tells whether its
   calls overlap, not why.
 - **No predicate is not no call.** The triangulation with `--impl recorded`
