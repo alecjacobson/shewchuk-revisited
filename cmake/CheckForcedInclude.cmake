@@ -61,16 +61,14 @@
 #             which clang ignores the guard's pragma;
 #   same-or-ignored
 #             as "same", or the compiler does not act on the pragma for this
-#             target and says so: the control's object and both objects of
-#             the library are those of the reference, and what the compiler
-#             printed for the control has the word "ignored". For
-#             "float_control(precise, off)" with a clang, which ignores
-#             every float_control pragma for a target for which it has no
-#             strict floating-point semantics (WebAssembly), with a warning:
-#             the one of the row, and the line of src/pragma_state.h that
-#             puts it back. Without the warning a control that did not
-#             change is a failure, as in a row "same": a file that was not
-#             read at all gives that;
+#             target: the control's object and both objects of the library
+#             are those of the reference. For "float_control(precise, off)"
+#             with a clang, which ignores every float_control pragma for a
+#             target for which it has no strict floating-point semantics
+#             (WebAssembly): the one of the row, and the line of
+#             src/pragma_state.h that puts it back. A file that is not read
+#             at all gives the same, so such a row has the header of a row
+#             "same", whose control must change;
 #   left      nothing: printed, never a failure. The pragmas that ask for
 #             stricter exception semantics, which the project leaves as it
 #             leaves the options of that meaning.
@@ -631,11 +629,12 @@ foreach(row IN LISTS rows)
       set(wrong "the control does not compile with this file in front of it:\n${control_output}")
     elseif(control_digest STREQUAL row_reference_control AND kind STREQUAL "same-if-shown")
       message(STATUS "${name}:   not shown: the control's object did not change with the pragma")
-    elseif(control_digest STREQUAL row_reference_control AND kind STREQUAL "same-or-ignored"
-        AND control_output MATCHES "ignored")
-      # The compiler says that it ignores the pragma, so the file was read.
+    elseif(control_digest STREQUAL row_reference_control AND kind STREQUAL "same-or-ignored")
       # No failure by itself: the objects of the library are compared below,
-      # and must be the reference objects too.
+      # and must be the reference objects too. (Not asked: that the compiler
+      # says that it ignores the pragma. Emscripten's compiler, the one that
+      # ignores it in the CI, prints nothing of the kind into what this
+      # script reads, and the row failed there when it was asked.)
       set(not_acted_on ON)
     elseif(control_digest STREQUAL row_reference_control)
       set(wrong "THE CONTROL FAILED. The object of tests/forced_include/${control}.cpp is the "
