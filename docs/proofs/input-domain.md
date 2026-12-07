@@ -558,13 +558,19 @@ double. So the lemma's count, which lets every addition leave a roundoff,
 is not reached by the sums of sums in anything that was tried; that it
 cannot be reached is not proved, and how far below the capacities the
 longest expansion is, is not known. No capacity is smaller than the
-lemma's on that ground. An array that is one component too small still
-passes every test for `orient3d` (two too small: the search's input writes
-past it, which the record of the lengths and AddressSanitizer both see);
-for `incircle` and `insphere` the tests see an array that is 31 and 888
-components too small, and nothing nearer (the two mutants `capacity.*` of
-[mutation.md](../mutation.md)). The capacity is justified by the lemma and
-held by the `static_assert`s, not by what was observed.
+lemma's on that ground. An array that is one component too small is still
+written past its end by no input of the suite (two too small, for
+`orient3d`: the search's input writes past it, which the record of the
+lengths and AddressSanitizer both see; for `incircle` and `insphere` that
+takes an array 31 and 888 components too small). What a test does see of a
+capacity that is one too small is the capacity itself:
+`library.forced_stages.<predicate>` compares the capacities that the
+test-only build records with the table above, restated in the test. That
+pins them, as the `static_assert`s do; it is not an input that needs the
+last component (the two mutants `capacity.*` of
+[mutation.md](../mutation.md), whose table was made before that test
+existed). The capacity is justified by the lemma and held by the
+`static_assert`s, not by what was observed.
 
 ### Behind stage C: the wide tier in the place of stage D
 

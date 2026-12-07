@@ -1500,7 +1500,14 @@ library's `fast_expansion_sum_zeroelim` on 2^53 + 6 and -1, -2^53 returns
 -1 and 6). The third is below the 2 of the paper's remark on everything the
 suite has; for a strongly nonoverlapping expansion written by hand it is
 2.5, which the test also shows. The ties of `tests/filter_extremes.h` are
-the only decisions in the suite that the derivation does not cover.
+decisions that the derivation does not cover; the quick corpus has no
+other, and the deep corpus of `orient3d`, with stage B forced onto its 4.5
+million cases, has 6 (estimates that equal their bounds, on cases that the
+corpus places at the thresholds of the stages). The claim holds on them.
+In that deep run stage B needs up to 0.664 of its bound and stage C 0.656,
+the estimate is off by at most 1.497 ε of itself, 890 expansions are not
+strongly nonoverlapping, and the longest has 22 components. The deep tier
+of `incircle` and `insphere` was not run for this page.
 
 **The capacities.** The arrays of stage B have the capacities that Lemma L
 of [proofs/input-domain.md](proofs/input-domain.md) gives: the sum of the
@@ -1530,7 +1537,10 @@ bound of Lemma L is loose for the sums of sums, by how much is not known,
 and no capacity is reduced on that ground. With the sanitizers of the CI
 the constructed inputs write the arrays as far as they go; an array of
 `orient3d` that is two components too small, or one of `incircle` that is
-31 too small, is written past its end there.
+31 too small, is written past its end there. An array that is one
+component too small is written past its end by nothing in the suite; the
+test fails on it all the same, because the capacities that the build
+records are compared with the ones the test restates.
 
 **Outside the floating-point domain** no stage is entitled, and the library
 runs none of B, Bx and C. Forced onto the rescaled slice there, stage B
