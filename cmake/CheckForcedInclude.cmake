@@ -45,22 +45,32 @@
 #             ignores "STDC FENV_ROUND" for a target for which it has no
 #             strict floating-point semantics (WebAssembly; those of the
 #             targets for which it ignores the float_control pragma of the
-#             guard), and says so in a warning;
+#             guard), and says so in a warning. In the long list also for
+#             "float_control(precise, off)" and "clang fp reciprocal(on)"
+#             in a file that a flag includes, which stop at the guard of
+#             src/predicates.cpp, or change no object for such a target;
 #   same-or-refused
 #             one or the other. For the pragmas that GCC 16 shows by the
 #             macros of the fast-math family, and GCC 13 to 15 do not: the
 #             guard of the source, which is read in front of
 #             src/pragma_state.h, refuses them where it sees them. And for
 #             MSVC's "float_control(precise, off)", which MSVC itself does
-#             not take where the model is /fp:strict;
+#             not take where the model is /fp:strict. In the long list also
+#             for "clang fp reassociate(on)" in a file that a flag
+#             includes: refused at the guard, or put back for a target for
+#             which clang ignores the guard's pragma;
 #   same-or-ignored
 #             as "same", or the compiler does not act on the pragma for this
-#             target: the control's object and both objects of the library
-#             are those of the reference. For "float_control(precise, off)"
-#             with a clang, which ignores every float_control pragma for a
-#             target for which it has no strict floating-point semantics
-#             (WebAssembly): the one of the row, and the line of
-#             src/pragma_state.h that puts it back;
+#             target and says so: the control's object and both objects of
+#             the library are those of the reference, and what the compiler
+#             printed for the control has the word "ignored". For
+#             "float_control(precise, off)" with a clang, which ignores
+#             every float_control pragma for a target for which it has no
+#             strict floating-point semantics (WebAssembly), with a warning:
+#             the one of the row, and the line of src/pragma_state.h that
+#             puts it back. Without the warning a control that did not
+#             change is a failure, as in a row "same": a file that was not
+#             read at all gives that;
 #   left      nothing: printed, never a failure. The pragmas that ask for
 #             stricter exception semantics, which the project leaves as it
 #             leaves the options of that meaning.
@@ -621,7 +631,9 @@ foreach(row IN LISTS rows)
       set(wrong "the control does not compile with this file in front of it:\n${control_output}")
     elseif(control_digest STREQUAL row_reference_control AND kind STREQUAL "same-if-shown")
       message(STATUS "${name}:   not shown: the control's object did not change with the pragma")
-    elseif(control_digest STREQUAL row_reference_control AND kind STREQUAL "same-or-ignored")
+    elseif(control_digest STREQUAL row_reference_control AND kind STREQUAL "same-or-ignored"
+        AND control_output MATCHES "ignored")
+      # The compiler says that it ignores the pragma, so the file was read.
       # No failure by itself: the objects of the library are compared below,
       # and must be the reference objects too.
       set(not_acted_on ON)

@@ -32,7 +32,12 @@ directory that a consumer gives every target (`include_directories()`,
 stands in the place of one of the standard library's is read by the
 library's sources behind their first line, with whatever pragma it
 leaves in force. The sources now put the state back behind every file
-that is not the library's own (the same section).
+that is not the library's own (the same section). A second review found
+that what they put back there was not all that such a header can leave:
+with a clang, not the state that only the guard at the top of
+`src/predicates.cpp` answered, which is read once, in front of every
+header (`#pragma float_control(precise, off)`: wrong signs again). The
+lines for a clang put that back too.
 Not defended is what a file in front does with macros and declarations;
 for the second an ordinary prefix header is enough, one that includes the
 library's public header under an option of its own. What
@@ -167,7 +172,9 @@ which is no flag about floating point at all, was found when the remedies
 were reviewed: a header of a consumer's own include directory, read in
 the place of one of the standard library's. It is closed with the third
 kind, and `library.forced_include` has it
-([A header of a consumer's directory](#pragma-state-from-a-forced-include)).
+([A header of a consumer's directory](#pragma-state-from-a-forced-include)):
+at the second attempt, because the first put back less behind such a
+header than the guard of the source refuses in front of it.
 
 **(A) An option of the project that the consumer gives too, and then
 contradicts.** CMake removes repetitions from the options of a target and
@@ -387,8 +394,10 @@ given in the usual spacing.
 - Of kind (C), what
   [Pragma state from a forced include](#pragma-state-from-a-forced-include)
   lists as left and as not defended: a pragma that asks for stricter
-  exception semantics, GCC's pragma for an optimization level, and what a
-  file in front does with macros and declarations.
+  exception semantics, GCC's pragma for an optimization level, with a
+  clang for a target where it ignores `float_control` the pragma `clang
+  fp reciprocal(on)`, and what a file in front does with macros and
+  declarations.
 
 ### Pragma state from a forced include
 
@@ -453,7 +462,9 @@ code has another number. It has, by compiler:
 |---|---|---|
 | clang, clang-cl | `#pragma clang optimize on` | ends a region of `clang optimize off` |
 | | `#pragma optimize("", on)` | ends a region of Microsoft's `optimize("", off)`, which clang reads where it has Microsoft's extensions; elsewhere it ignores the line, and the warning for that is switched off around it |
-| | `#pragma clang fp contract(off)` | no contraction, whatever a pragma said: `clang fp contract(fast)` and `(on)`, `STDC FP_CONTRACT ON`, `float_control(precise, on)` |
+| | `#pragma float_control(precise, on)` | the value-safe model again, whatever `float_control(precise, off)`, `clang fp reassociate(on)` or `clang fp reciprocal(on)` said: no reassociation, no arithmetic that may ignore the sign of a zero, a NaN or an infinity, no reciprocal in the place of a division. The pragma also allows contraction within an expression, so it stands in front of the line for contraction. For a target for which clang has no strict floating-point semantics (WebAssembly, 32-bit Arm, MIPS) clang ignores it, as it ignores `float_control(precise, off)` there; the warning for that is switched off around it. Since the second review of this work (below, "All that such a header can leave") |
+| | `#pragma clang fp reassociate(off)` | no reassociation, whatever `clang fp reassociate(on)` said, also for such a target, where clang does act on that pragma |
+| | `#pragma clang fp contract(off)` | no contraction, whatever a pragma said: `clang fp contract(fast)` and `(on)`, `STDC FP_CONTRACT ON`, `float_control(precise, on)`, the line above among them |
 | | a `typedef` of an array type whose size is negative unless 1 + 2^-53 is 1 and 1 + 1.5·2^-53 is more than 1, as the compiler computes them | **refuses** a rounding direction other than to nearest: the first fails upward and to nearest with ties away from zero, the second downward and toward zero. With them it refuses `clang fp eval_method(extended)` for x86, under which the first fails too. The error names `shewchuk_refuses_fenv_round_or_eval_method`, and the line ends in a comment that says what to do. An error and no warning: `-w` and a system header do not lose it. Under `-frounding-math`, where the direction is the program's to set, the compiler computes both in the default direction, and the object is the one of `main` (Apple clang 21 and LLVM clang 22, arm64 and x86-64-v3) |
 | GCC | `#pragma GCC reset_options` | the options of the command line again, whatever `GCC optimize` and `GCC target` pragmas said |
 | MSVC | `#pragma float_control(precise, on)` | the value-safe model again, whatever `float_control(precise, off)` said |
@@ -563,6 +574,73 @@ the directory is searched in front of the project's own `include`, so a
 public header. That is a file in front with declarations, and not defended
 (below).
 
+**All that such a header can leave.** The reads were there, and what they
+put back with a clang was what `src/pragma_state.h` had been written for
+when the only file in front was one that a flag includes: contraction, an
+optimization pragma, a rounding direction. A file that a flag includes is
+read in front of the guard of `src/predicates.cpp` too, and the guard
+answers more than those three: reassociation and the other unsafe math
+optimizations, by clang's error for a `float_control` pragma of the
+guard's own, and a compiler that may assume that no value is a NaN or an
+infinity, by clang's diagnostic ([Refused](#refused)). The guard is read
+once, in front of every other line. A header that the sources ask for is
+read behind it, and a pragma of such a header that asks for what the guard
+refuses reached the library's code. A second review, of the pull request
+at baefde9, built the consumer above with a `compat/float.h` of `#pragma
+float_control(precise, off)` and `#include_next <float.h>`. Apple clang 21
+and LLVM clang 22 for arm64 made, without a message, a library whose
+`shewchuk_orient2d` returns 0 for (-0x1.3d8de11ce6bc4p-1,
+-0x1.f65888b9d3c7cp-1), (-0x1.bc0b472f5a282p+3, -0x1.58c4dcb76b96cp+3),
+(0x1.8f62f5e72178cp+3, 0x1.164f296b3228cp+3) and -0x1p-46 for
+(-0x1.f41d6e9b67be3p+1, -0x1.bac857fec0084p+1), (-0x1.e0ed93c3d1692p+3,
+-0x1.ad00bfe87a2b6p+3), (0x1.3dd75512c522ep+1, 0x1.20c6cc7a0a2bp+1). The
+exact sign of both is +1, and the project's build returns
+0x1.de29da9bfd2aap-46 and 0x1.8f830ded6982p-51. On 20,000 near-degenerate
+calls, 5,000 of each predicate, 1,473 signs were wrong, of the returned
+double and of the returned int alike, and a coordinate that is not finite
+gave -1 in the place of `SHEWCHUK_SIGN_NOT_FINITE`. The object had no
+fused multiply-add: the line for contraction had taken that part of the
+pragma back, and no line the rest. (`main` returns the same for those
+inputs, from an object with 39 fused multiply-adds as well.) With `#pragma
+clang fp reassociate(on)` in that file the object was another one too,
+without a message and without a wrong sign on those calls (on the corpus,
+reassociation alone changes 284 or 545 values and no sign:
+[Options behind the project's own](#options-behind-the-projects-own)).
+With `clang fp reciprocal(on)` it was the project's: the source has no
+division.
+
+So the branch for a clang has two more lines, `#pragma
+float_control(precise, on)` and `#pragma clang fp reassociate(off)` (the
+table above). With them that consumer gets the project's object, byte for
+byte, under each of the three pragmas, and its library returns what the
+project's returns, with no wrong sign on those 20,000 calls (Apple clang
+21 and LLVM clang 22 for arm64; with Apple clang 21 for x86-64-v3 the
+object under the first of them, built and not run). GCC and MSVC were not
+affected. GCC's one line puts back every
+option, the fast-math family among them (GCC 16.2: the project's object
+under `GCC optimize("fast-math")`, `("unsafe-math-optimizations")` and
+`("fp-contract=fast")` in such a header), and the branch for MSVC had its
+line for the model (read, not run for this).
+
+In a file that a flag includes, these pragmas are still refused and not
+put back, as on `main`: such a file is read in front of the guard, which
+stops at clang's error ("'#pragma float_control(except, on)' is illegal
+when precise is disabled"). Either way no such build is made without a
+word.
+
+What is left, with a clang, is a target for which it has no strict
+floating-point semantics (WebAssembly, 32-bit Arm, MIPS). There it ignores
+every `float_control` pragma, and says so in a warning: the one of a
+consumer's header, which then does nothing, and the library's own, which
+has nothing to put back for it. `clang fp reassociate(on)` it does act on,
+which is what the second line is for. `clang fp reciprocal(on)` it acts on
+too, and for such a target nothing puts it back: the pragma that would,
+`clang fp reciprocal(off)`, is one that clang has had only since version
+18 (what an older one makes of it was not tried), and the pragma changes
+no object of a source that has no division. (Read in the LLVM IR of a few functions behind
+`src/pragma_state.h`, with LLVM clang 22 for wasm32, for 32-bit Arm and
+for MIPS; the rows of the test are run in the leg `wasm32 emscripten`.)
+
 **With GCC 16 the guard comes first.** `src/predicates.cpp` reads its guard
 in front of `src/pragma_state.h`, and GCC 16 changes `__FAST_MATH__`,
 `__ASSOCIATIVE_MATH__` and `__FINITE_MATH_ONLY__` for an `optimize` pragma
@@ -582,7 +660,9 @@ object, without a fused multiply-add, as the option of that meaning does
 not undo either and under which no result differs
 ([Options behind the project's own](#options-behind-the-projects-own)).
 `STDC FENV_ROUND FE_DYNAMIC` and `FE_TONEAREST` give the project's object
-with these clangs.
+with these clangs. And one pragma that changes nothing in this library:
+`clang fp reciprocal(on)`, for a target where clang ignores the line that
+puts the model back ("All that such a header can leave", above).
 
 **Put back incompletely: GCC's pragma for a lower optimization level.**
 Behind `GCC optimize("O0")` the object is another one in spite of
@@ -648,9 +728,17 @@ these compilers record a checksum of every source file there, and a
 comment of `src/predicates.cpp` changed (clang-cl also records its command
 line, which has one more option since the remedy for kind (B)). The
 sections of code and of data and their relocations are the same, one by
-one.
+one. Both comparisons were made again with the two lines that the second
+review brought, which set the floating-point model of every compilation
+with a clang where the lines before them only ended what a file had
+begun: the same, with every one of these compilers. And with a clang
+`library.forced_include` holds it in every leg, for the flags of the leg
+at the test's optimization level: its row `lines-left-out` compiles the
+sources without the lines and requires the objects of the sources with
+them.
 
-One kind of object is not the same file: the bitcode that a clang makes
+Three kinds of file are not `main`'s, and none of them is machine code.
+The first is the bitcode that a clang makes
 for link-time optimization (`-flto`, `-flto=thin`: the copies of the
 library that the test suite builds that way, and the library of a consumer
 who asks for it). It records, for each statement of inline assembly, where
@@ -661,9 +749,27 @@ optimization, in the hash of the module, which is made from the file; no
 instruction and no attribute of a function differs (LLVM clang 22 for
 arm64 at `-O3`, thin and full, with `llvm-dis`; the review of the pull
 request read 13 pairs of such objects of Apple clang 21 the same way,
-with debug information also the checksum of the source file).
+with debug information also the checksum of the source file). The second
+is the assembly that the budget tests have the compiler write for the
+library (`shewchuk_predicates_budget_assembly`), in a tree with debug
+information and with a clang: its `.file` lines name a checksum of every
+source file, and files of `src/` changed. The assembly of both sources
+differs from `main`'s in those lines and in no other (Apple clang 21 and
+LLVM clang 22, for arm64, baseline x86-64 and x86-64-v3, at `-O2 -g` and
+`-O0 -g`: 24 files; without `-g` they are the same files, and GCC 16.2
+writes the same file with it). The third is GCC's object for link-time
+optimization, which three test-only targets are
+(`shewchuk_predicates_lto_contracted`,
+`shewchuk_fp_environment_fast_math`,
+`shewchuk_fp_environment_portable_fast_math`). That it differs from
+`main`'s says nothing either way: such an object is not the same file for
+the same source compiled twice, and with `-frandom-seed=1`, which makes
+it one, it is another file for a source with one comment made longer,
+whose machine-code object is the same (GCC 16.2). The second review found
+these two.
 
-**What it changes besides.** Three things, each wanted:
+**What it changes besides.** Four things, the first three wanted and the
+fourth a consequence of the lines for the value-safe model:
 
 - *The lines hold to the end of the translation unit.* A source has no way
   to put `optimize off` or a contraction mode back for a file behind it.
@@ -696,6 +802,31 @@ with debug information also the checksum of the source file).
   generated at link time from what the front end marked; with the pragma
   nothing was marked, and the control failed in every clang leg that has
   it until that copy was compiled with `SHEWCHUK_PRAGMA_STATE_AS_FOUND`.
+- *With a clang, the value-safe model is the source's too, behind the
+  guard.* `#pragma float_control(precise, on)` and `#pragma clang fp
+  reassociate(off)` have the last word over the command line, like the
+  line for contraction. For an option that the guard sees, nothing
+  changes: the guard is read in front of them and refuses as it did. For
+  what the guard does not see
+  ([What the guards cannot see](#options-behind-the-projects-own)), the
+  build is another one than it was and no more the project's than it was.
+  With `-w -Xclang -menable-no-nans` among a consumer's flags, where `-w`
+  silences the diagnostic that stops the source, the object is another
+  one than before the lines and not the project's, and the sign-returning
+  functions still do not return `SHEWCHUK_SIGN_NOT_FINITE` for a
+  coordinate that is not finite: +1 where they returned -1 (four calls;
+  no wrong sign on 20,000 finite ones either way; Apple clang 21 for
+  arm64). And for a target where clang ignores the `float_control` pragma
+  of the guard, where every spelling of reassociation compiles, the
+  second line takes the permission to reassociate back from an option
+  too: behind `-fassociative-math -fno-signed-zeros -fno-trapping-math`
+  the instructions of a function that stands behind the lines are marked
+  `nsz` where they were marked `reassoc nsz`, behind `-Xclang
+  -mreassociate` they are not marked, and behind
+  `-funsafe-math-optimizations` they keep `nsz arcp afn` (read in the
+  LLVM IR of four functions behind `src/pragma_state.h`, LLVM clang 22
+  for wasm32). Nothing was built or run for such a target with such an
+  option, and such a build stays one that nothing detects.
 
 **Tests.** `library.forced_include` (`cmake/CheckForcedInclude.cmake`)
 compiles the two sources as the project does, with a file included in
@@ -730,22 +861,29 @@ system's.
 | `STDC FENV_ACCESS ON`; `fenv_access(on)` with clang-cl and MSVC, `float_control(except, on)` with MSVC | all but GCC | nothing: printed |
 | `directory-`: `clang fp contract(fast)` in a `float.h` | clang, clang-cl | the reference objects, and the control's is not: the consumer of the review |
 | `directory-`: `clang fp contract(fast)` in a `climits` | clang, clang-cl | the same. Two headers of the library name `<climits>` behind the sources' own includes, and the file, which has no include guard, is read each time: the row needs the read of `src/pragma_state.h` behind the last of them, in `integer_stage.h` |
+| `directory-`: `float_control(precise, off)` in a `float.h` | clang, clang-cl | the reference objects, and the control's is not: the consumer of the second review, and the row that needs `#pragma float_control(precise, on)`. Or, where clang ignores every `float_control` pragma for the target (WebAssembly) and says so in a warning, the control's object and the library's are the reference objects; without the warning a control that did not change fails the row |
+| `directory-`: `clang fp reassociate(on)` in a `float.h` | clang, clang-cl | the reference objects, and the control's is not. Where clang ignores `float_control` for the target, the row needs `#pragma clang fp reassociate(off)`; elsewhere either of the two lines is enough for it |
+| `lines-left-out`: no pragma; the file defines `SHEWCHUK_PRAGMA_STATE_AS_FOUND`, which leaves the lines of `src/pragma_state.h` out | clang, clang-cl | the reference objects, and the control's is not (it has a function behind that macro). The lines change nothing where no file left anything to put back. This is the row that needs `#pragma clang fp contract(off)`, and needs it behind `float_control(precise, on)`: that pragma allows contraction within an expression in every compilation, so without the line for contraction the reference objects contract like the objects of every row, and the rows that ask for contraction, which compare with the reference, pass |
 | `directory-`: `STDC FENV_ROUND FE_UPWARD` in a `stdint.h` | clang, clang-cl | refused at the line that names the cause, or ignored for the target: the refusal holds behind a header as it holds behind a file that a flag includes. In the header of the next row, whose control shows that such a file is read: a row that may be "ignored" shows nothing if its file is not read at all, and a `math.h` is not read where the standard library is libstdc++, whose `<cmath>` asks for it with `#include_next` |
 | `directory-`: `clang optimize off` in a `stdint.h`, and for x86 in an `xmmintrin.h` | clang, clang-cl | the reference objects, and the control's is not. Both sources read `<cstdint>`, so the first asks `src/fp_environment.cpp` too, whose object the pragmas about arithmetic do not change; the second is the header that this source includes for x86 behind a header of the library, and needs the read behind it |
-| `directory-`: `GCC optimize("fp-contract=fast")` in a `float.h` and in a `climits`, where the flags of the build have a fused multiply-add (arm64, s390x, 32-bit Arm with VFPv4, x86-64-v3; not baseline x86-64 and 32-bit x86); `GCC optimize("align-functions=64")` in a `stdint.h` and, for x86, in an `xmmintrin.h` | GCC | the reference objects, and the control's is not |
+| `directory-`: `GCC optimize("fp-contract=fast")` in a `float.h` and in a `climits`, where the flags of the build have a fused multiply-add (arm64, s390x, 32-bit Arm with VFPv4, x86-64-v3; not baseline x86-64 and 32-bit x86); `GCC optimize("align-functions=64")` in a `stdint.h`, in a `climits` and, for x86, in an `xmmintrin.h` | GCC | the reference objects, and the control's is not. The row with `align-functions=64` in a `climits` is run on every leg: it needs the read of `src/pragma_state.h` in `integer_stage.h`, which for baseline x86-64 and 32-bit x86 no row needed while the contraction row was the only one with that header |
 | `directory-`: `fp_contract(on)` in a `float.h` and in a `climits`; `optimize("", off)` in a `stdint.h` and in an `xmmintrin.h` | MSVC | the reference objects, and the control's is not |
 
-It runs in every leg (33 to 60 seconds with a clang and 96 and 100 in the
-two sanitizer legs, 38 to 91 with GCC, 90 to 115 with MSVC, 71 with
-clang-cl, 50 for WebAssembly; run 47755289681, with the rows for a header
-of a consumer's directory, which are four or five more files to compile
-the three sources under). Where the target has no fused multiply-add
+It runs in every leg (37 to 92 seconds with a clang and 76 and 118 in the
+two sanitizer legs, 44 to 106 with GCC, 74 to 110 with MSVC, 55 with
+clang-cl, 65 for WebAssembly; run 47811169248, with the rows of both
+reviews: four or five files more for a header of a consumer's directory,
+and since the second review three more with a clang and one more with
+GCC, each a file to compile the three sources under). Where the target
+has no fused multiply-add
 (WebAssembly) the rows that need one are not run, and the test says so.
 `library.consumer_flags` has rows of this kind in a consumer project,
 built through the generator
 ([above](#a-consumers-flags-in-front-of-the-projects-options)). Given
 `main`'s tree in place of its own (`-DROOT=<directory>`), every required
-row fails (`WRONG: not the reference object`, `NOT REFUSED`), with every
+row fails (`WRONG: not the reference object`, `NOT REFUSED`) but
+`lines-left-out`, which asks about the lines of a file that `main` has
+not, with every
 compiler it was asked of: GCC 13.3, 14.2 and 15.2, clang 18.1 and 21.1,
 Apple clang 21, clang-cl 22.1 and MSVC 19.52 on hosted runners (the
 workflow `Consumer flags`: `tools/forced_include_evidence.py`, which runs
@@ -756,7 +894,17 @@ the tree of the pull request before its review (22bf078), which read
 pass: with the three compilers of the development machine, and in the
 workflow, run once against that tree, with every compiler of the CI (the
 rows for contraction and for a pragma that changes every function; the row
-for a rounding direction with Apple clang 21 and clang-cl 22.1).
+for a rounding direction with Apple clang 21 and clang-cl 22.1). On the
+tree before its second review (baefde9), which read the file behind every
+header and had no line for the value-safe model with a clang, the two
+rows with `float_control(precise, off)` and `clang fp reassociate(on)` in
+a `float.h` fail and the others pass (Apple clang 21 and LLVM clang 22 on
+the development machine). With `#pragma clang fp reassociate(off)` alone
+taken out of the tree as it is, every row passes for a target where clang
+has strict floating-point semantics, where the line in front of it has
+done the same, and the row of that pragma fails for WebAssembly: the leg
+`wasm32 emscripten` at the commit that did not have the line yet
+(`directory-float-h-reassociate-on: WRONG: not the reference object`).
 
 ### Supported: what CI builds and tests
 
@@ -1218,8 +1366,8 @@ compiled to what the last column says.
 | clang: `clang fp contract(fast)` | **taken back** | as `-ffp-contract=fast`: with FMA, 41,387 to 93,338 other values, and **wrong signs** for 502 with clang 21.1 for x86-64-v3 |
 | clang: `STDC FP_CONTRACT ON`, `clang fp contract(on)`, `float_control(precise, on)` | **taken back** | as `-ffp-contract=on`: with FMA, 94,416 other values, no wrong sign |
 | clang: `clang optimize off` | **taken back** | clang 21.1 for x86-64-v3 and Apple clang 21: 94,416 other values, the count of contraction within an expression, and no wrong sign (the front end contracts in a function of such a region whatever the options say). Clang 18.1, and clang 21.1 for baseline x86-64: other object code, and no result differs |
-| clang: `clang fp reassociate(on)` | **refused**, by clang's error | as `-Xclang -mreassociate`: 284 or 545 other values, no wrong sign |
-| clang: `float_control(precise, off)` | **refused**, by clang's error, and by its diagnostic for a NaN and for an infinity | much as `-ffast-math`: wrong signs for 67,648 to 91,220, and no `SHEWCHUK_SIGN_NOT_FINITE` on any call |
+| clang: `clang fp reassociate(on)` | **refused**, by clang's error at the guard, which such a file is read in front of. In a header that the source reads behind the guard: **taken back**, since the second review of issue #125 ([Pragma state from a forced include](#pragma-state-from-a-forced-include)) | as `-Xclang -mreassociate`: 284 or 545 other values, no wrong sign |
+| clang: `float_control(precise, off)` | **refused**, by clang's error, and by its diagnostic for a NaN and for an infinity, at the guard. In a header that the source reads behind the guard: **taken back**, since that review; until then it reached the library, with wrong signs | much as `-ffast-math`: wrong signs for 67,648 to 91,220, and no `SHEWCHUK_SIGN_NOT_FINITE` on any call |
 | clang: `STDC FENV_ROUND FE_DOWNWARD`, `FE_TOWARDZERO` | **refused**, by the line of `src/pragma_state.h` for it (until issue #125: compiled, with one warning in the included file) | other object code, and no result differs (clang 18.1 and 21.1, Apple clang 21): clang rounds the constants of the source in that direction and not the program's arithmetic |
 | clang: `STDC FENV_ACCESS ON`, `clang fp exceptions(strict)` | compiles: stricter semantics, left | other object code, and no result differs |
 | MSVC: `fp_contract(on)` | **taken back** | as `/fp:contract`: with `/arch:AVX2`, **wrong signs** for 42,151 of the 920,000 corpus cases; without, no result differs |
@@ -1261,7 +1409,14 @@ no error and no diagnostic that the source could use:
   clang, nothing was built for the other targets of this list or for
   RISC-V, PowerPC and SystemZ (the legs for 32-bit Arm and s390x build
   with GCC, which shows reassociation by a macro). Clang older than 18
-  was not tried.
+  was not tried. (Since the second review of issue #125 the sources have
+  `#pragma clang fp reassociate(off)`, for a header that left that pragma
+  on; it takes the permission to reassociate back from an option as well,
+  for the instructions behind it, and leaves what else such an option
+  allows. What such a build returns was not measured, and it stays a
+  build that nothing detects:
+  [Pragma state from a forced include](#pragma-state-from-a-forced-include),
+  "What it changes besides".)
 - With clang, `-fno-honor-nans` and `-fno-honor-infinities` given alone, in
   three cases: a clang older than 18, which has not the diagnostic; `-w` on
   the command line; and the source read as a system header, that is,
@@ -1337,21 +1492,29 @@ looked at and are not in the library:
   ([Pragma state from a forced include](#pragma-state-from-a-forced-include)).
   With a clang the first also takes back contraction within an expression
   where an option asked for it; GCC's line puts the command line back and
-  takes back no option. The rest is not: measured with Apple clang 21 for
-  arm64, with `#pragma float_control(precise, on)` next to
-  `#pragma clang fp contract(off)` behind the guards, the object code of
-  the project's build is unchanged, and it is that same object code under
-  `-fassociative-math -fno-signed-zeros -fno-trapping-math`,
-  `-fno-signed-zeros`, `-ffp-contract=on` and `-ffp-model=precise`. It is
-  still other object code under `-ffp-contract=fast` (which clang
-  documents as disregarding pragmas), `-funsafe-math-optimizations`,
-  `-ffp-model=fast` and `-fno-honor-nans`. That would close a part of the
-  list for one compiler family, and it changes how the exactness-critical
-  translation unit is compiled with every clang, which needs the same
-  evidence for each of them. (The `float_control` pragma of the guard is
-  of another kind: it sets nothing, between a push and a pop, and is there
-  for the error that clang makes of it under reassociation. With it
-  reassociation is refused, not undone.)
+  takes back no option. The pragma for the rest of the family with a
+  clang, `#pragma float_control(precise, on)`, was measured for this
+  purpose and left out (issue #119), and is in the library since the
+  second review of issue #125, for the state that a header left, behind
+  the guards. What was measured then, with Apple clang 21 for arm64 and
+  that pragma next to `#pragma clang fp contract(off)` behind the guards:
+  the object code of the project's build is unchanged, and it is that same
+  object code under `-fassociative-math -fno-signed-zeros
+  -fno-trapping-math`, `-fno-signed-zeros`, `-ffp-contract=on` and
+  `-ffp-model=precise`. It is still other object code under
+  `-ffp-contract=fast` (which clang documents as disregarding pragmas),
+  `-funsafe-math-optimizations`, `-ffp-model=fast` and `-fno-honor-nans`.
+  So it closes a part of the list for one compiler family and not the
+  list, and the guards stay as they are: they are read in front of it and
+  refuse those options where they see them, also the ones whose object
+  code the pragma would make the project's. The evidence that it changes
+  no object of a build without such an option or pragma, which it needed
+  for every clang, is under
+  [Pragma state from a forced include](#pragma-state-from-a-forced-include).
+  (The `float_control` pragma of the guard is of another kind: it sets
+  nothing, between a push and a pop, and is there for the error that clang
+  makes of it under reassociation. With it reassociation is refused, not
+  undone.)
 - *A self-test when the library is loaded.* It would need a constructor in
   a library that has no initialization and no state, an answer to what a
   library does when the test fails, and inputs the compiler cannot fold;

@@ -419,14 +419,20 @@ the project's options do nothing about it: a flag that includes a file in
 front of the source (`-include`, `/FI`), whose pragmas set the state the
 source is compiled in. The sources put that state back themselves, or
 refuse it (`src/pragma_state.h`, issue #125): contraction, an
-optimization pragma, a rounding direction for constants. They do so again
+optimization pragma, a rounding direction for constants, and with a clang
+the value-safe model itself (no reassociation, no arithmetic that may
+ignore the sign of a zero, a NaN or an infinity). They do so again
 behind every file that is not the library's own, because such a file can
 be the consumer's as well: a directory that a consumer gives every target
 is searched in front of the system's, and a `float.h` or a `math.h` of it
 is read where the sources ask for the standard library's, with whatever
 pragma it leaves in force (a wrong sign with GCC and with clang for
-x86-64, found by the review of that work). What a file in front does with
-macros and declarations is not defended against
+x86-64, found by the review of that work; and wrong signs with a clang
+under `#pragma float_control(precise, off)` in such a header, found by a
+second review: the guard of `src/predicates.cpp`, which refuses that
+pragma in a file that a flag includes, is read in front of every header,
+and the lines that put state back had none for it). What a file in front
+does with macros and declarations is not defended against
 ([building.md](building.md#pragma-state-from-a-forced-include)).
 
 Observed on arm64 with GCC 16, LLVM 22 and Apple clang (thin and full LTO),

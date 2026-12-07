@@ -1623,7 +1623,16 @@ set_tests_properties(library.consumer_flags PROPERTIES
 #                            include_directories() stand. The
 #                            sources and the headers of the library read
 #                            src/pragma_state.h again behind every file
-#                            that is not the library's own.
+#                            that is not the library's own. With a clang
+#                            such a header also has the pragmas that the
+#                            guard of src/predicates.cpp answers in a file
+#                            that a flag includes ("float_control(precise,
+#                            off)", "clang fp reassociate(on)"): a header
+#                            is read behind the guard. And with a clang
+#                            one row has no pragma: its file leaves the
+#                            lines of src/pragma_state.h out
+#                            (SHEWCHUK_PRAGMA_STATE_AS_FOUND), and the
+#                            objects must be those with the lines.
 #                            One compilation at a time, in one directory.
 #                            library.consumer_flags has rows with such a
 #                            flag among a consumer's flags, built through
