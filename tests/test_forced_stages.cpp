@@ -84,8 +84,9 @@
 //   * OUTSIDE it, where this test forces stage B onto calls that the library
 //     never gives it, products overflow, their roundoffs are NaN, and the
 //     routines eliminate no component that is not zero: every array of
-//     every predicate is written to its last component. The test requires
-//     that of each array (FILLED OUTSIDE THE DOMAIN, below). So the arrays
+//     every predicate is written to its last component, on a fifth to a
+//     quarter of those calls. The test requires that of each array (FILLED
+//     OUTSIDE THE DOMAIN, below). So the arrays
 //     are exercised at their capacities in every build, also in those with
 //     the sanitizers of the CI, and an array that is one component too
 //     small is written past its end by this test.
@@ -96,8 +97,9 @@
 // third too small. For orient3d the test has a constructed input that needs
 // 0.978 of the bound (NEAR_THE_BOUND, below): with it the check of the claim
 // itself sees a constant of stage B that is 3% too small. For incircle and
-// insphere it has none, and for stage C of the three none can be had: see
-// the comment there.
+// insphere it has none, and for stage C of the three none is known: see the
+// comment there, which also says what this test does not show of the
+// constants of stage C.
 //
 // ENTITLEMENT. Inside the floating-point domain the stages of 1996 that the
 // library has are valid at every width (docs/proofs/input-domain.md, Theorem
@@ -928,9 +930,10 @@ long examine_fillers(Totals& totals, Pred pred) {
 // on the corpus; 0.667, 0.667 and 0.665 at the end of the same hill-climb)
 // is an easy call, on which the bound is all but its result term,
 // (3 eps + 8 eps^2) |det|, and the error is that of the estimate of stage B,
-// below 2 eps |det|. The terms with the constants 26, 44 and 71 are a
+// two thirds of that term at most in everything seen. The terms with the
+// constants 26, 44 and 71 are a
 // vanishing part of the bound there, and where they are not (a call that the
-// first filter leaves open) the estimate needs a fifth of the bound or less.
+// first filter leaves open) the estimate needs 0.21 of the bound or less.
 // So no evaluation of this test requires those three constants: with each
 // of them halved the only check that fails is the tie, and with the result
 // term at 0.7 of its value the test passes.
