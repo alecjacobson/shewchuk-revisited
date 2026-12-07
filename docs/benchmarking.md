@@ -108,7 +108,8 @@ it.
    `tests/implementations.cpp`, so every call is a real call into separately
    compiled code. The loop's own cost (argument loads, call, return, sign
    accumulation) is about 3 cycles per call and is included in every number;
-   `--impl overhead` measures it. Do not build the harness with link-time
+   `--impl overhead` measures it, and the committed files have it
+   ([The baseline](#the-baseline)). Do not build the harness with link-time
    optimization. What the harness adds should not depend on where the
    harness lies: every timed loop has a place of its own in the program,
    every timed call is made with the stack pointer at one offset in its
@@ -2766,9 +2767,41 @@ second value of the row.)
 the loop moves GCC's `orient2d/degenerate_53bit`** (both above; issue
 #132). **The summing loops of the sign-returning functions** were not
 looked at for the number of instructions behind their call: GCC's have
-three, the clangs' four, and the table of
-[The sign-returning functions](#the-sign-returning-functions) was not
-measured again.
+three, the clangs' four. The table of
+[What the two forms cost](#what-the-two-forms-cost) is of those loops as
+they are.
+
+**The first batch of a replayed Delaunay stream behind a new buffer**
+(issue #141; found when the results were measured again, and not fixed:
+the committed files are of the harness as it is). `PlacedBuffer` does not
+write to the memory it takes, where the `std::vector` of the harness
+before wrote zeros, and it takes new memory only for a workload that needs
+more than every workload before it in the process. A Delaunay stream times
+batches of up to 32 chunks, up to 64 MB of inputs that the generator has
+written once. Where the buffer is new, chunks of the first batch are timed
+with work in them that is not the predicate's: with Apple clang 21, 15 of
+the first 27 chunks of `orient3d` on `delaunay3d_uniform` read 81.7 to
+99.4 retired instructions per call where the predicate executes 80.0 on
+every call, 100 to 3,300 instructions more per 16 KiB page of a chunk's
+inputs, and the row reads 16.2 cycles per call where its median chunk
+reads 13.7 (one process). The batches behind the first, written to the
+same memory a second time, read 80.0. **Measured:** which rows it reaches
+follows from the sizes of the buffers in the order of a process (the six
+rows and the three of the latency table that
+[Cycles per call](#cycles-per-call) names; a process with another
+selection of workloads moves it to another row); the standard suite, whose
+buffer is one chunk of 1.5 to 4 MB that is read right after it is written,
+does not show it (its retired instructions per call are those of the files
+before plus the loop's one); and a variant of the harness that writes the
+block once when it takes it (not in the repository) reads 80.0 to 80.3 in
+every chunk and 13.65 cycles. **Inferred:** work of the system on the first
+read of pages that were written once, which `proc_pid_rusage()` counts to
+the process. What work was not found: the system's count of reactivated
+pages does not move, nothing was compressed meanwhile, and
+`MallocPreScribble=1` changes nothing. The files of the harness before
+have it in single processes of ten (a maximum of 15.57 cycles where the
+median is 13.65), so zeros written at allocation made it rare; that they
+make it impossible was not shown.
 
 ## The baseline
 
@@ -2810,9 +2843,12 @@ commands with `--impl library` added). The performance chart of the README
 below are generated from the two sets of files by `tools/readme_chart.py`;
 the test `bench.readme_chart` fails if either disagrees with the files.
 How the two files of a chart are drawn, and why two: [Figures](#figures).
-Cycles per call include the harness's loop (about 2 cycles, see
-`--impl overhead`), so ratios on the cheapest workloads understate the
-difference.
+Cycles per call include the harness's loop: 3.0 cycles per call for
+`orient2d`, `orient3d` and `incircle` and 3.5 to 3.6 for `insphere`, with
+each of the three compilers (the rows `overhead/<predicate>/uniform` that
+`--overhead` adds to the six files: the loop around a function that
+subtracts two of its coordinates). So ratios on the cheapest workloads
+understate the difference.
 
 <!-- performance-table:begin -->
 **Apple clang 21**, CPU cycles per call, 1996 code → this library:
@@ -2842,14 +2878,18 @@ than 6 of the 10 runs were valid. Regenerate the files on a quiet machine
 whenever the harness, the generators, the compilers or the machine change;
 every earlier number is then retired.
 
-The committed files were taken at a load average of 3 to 6 (the machine was
-shared; it rose to 12 by the end of the GCC run of the library). Their
-run-to-run variation of cycles per call is 0.2% in the median over the 50
-benchmarks. Its maximum is about 1% for the 1996 code and 3% to 17% for the
-library, in each case on the 4-cycle `orient2d` rows `stage_A0` and
-`stage_A`, where one disturbed process out of ten is enough; the medians of
-those rows are within 0.5% of their minima. On a busier machine expect more
-discarded chunks and a wider spread; `bench_suite.py` prints both.
+The committed files were measured on 7 December 2026 from an unmodified
+checkout of one commit of `main`, `5a51fb1`, which every file of
+`bench/results` that was timed on this machine names (`tools/bench_table.py`
+prints it), with the harness whose loops, stack and inputs have their place
+([The harness's own placement](#the-harnesss-own-placement)). The load
+average was 4 to 7: the machine was shared. In the six files all 10 runs of
+every benchmark were valid. Their run-to-run variation of cycles per call
+is 0.2% to 0.3% in the median over the 50 benchmarks of a file; its maximum
+is 1.5% for the 1996 code (`orient2d/degenerate_lattice` with LLVM 22) and
+0.8% for the library, and no median is more than 1.5% above the fastest of
+its ten runs. On a busier machine expect more discarded chunks and a wider
+spread; `bench_suite.py` prints both.
 
 ## x86-64
 
@@ -3379,7 +3419,7 @@ question by design (Geogram's in-circle and in-sphere tests break ties
 symbolically and use other orientation conventions), so no checksum is
 compared. Bold: the fastest of the row among the entries whose signs were
 checked. Medians of 10 fresh processes; every number includes the harness's
-loop and call (about 2 to 3 cycles).
+loop and call (3.0 to 3.6 cycles: [The baseline](#the-baseline)).
 
 The table and the chart at the top of this page
 (`docs/img/comparators-light.svg` and `comparators-dark.svg`) are generated
@@ -3618,7 +3658,7 @@ CPU cycles per call, 1996 code → this library:
 <!-- delaunay-replay:end -->
 
 Medians per chunk over 10 fresh processes; every number includes the
-harness's loop and call (about 2 to 3 cycles). `uniform` is the synthetic
+harness's loop and call (3.0 to 3.6 cycles). `uniform` is the synthetic
 workload, measured in the same processes.
 
 The numbers above are throughput: a call can start before the one before it
@@ -3997,7 +4037,60 @@ file was not measured as its name says, or if the files are not all of one
 revision and of an unmodified checkout.
 
 <!-- sign-table:begin -->
+CPU cycles per call, medians of 10 fresh processes, revision `5a51fb1`, load average 3.1 to 5.8. In parentheses: the sign form over the value form in the same loop.
+
+| compiler | predicate | workload | value form, summed | sign form, summed | value form, branched on | sign form, branched on |
+|---|---|---|--:|--:|--:|--:|
+| Apple clang 21 | `orient2d` | `uniform` | 4.21 | 5.01 (1.19x) | 21.64 | 23.02 (1.064x) |
+| Apple clang 21 | `orient2d` | `mix_grid` | 8.46 | 8.99 (1.06x) | 24.17 | 25.47 (1.053x) |
+| Apple clang 21 | `orient3d` | `uniform` | 11.03 | 11.12 (1.01x) | 30.60 | 32.07 (1.048x) |
+| Apple clang 21 | `orient3d` | `mix_grid` | 21.24 | 21.55 (1.01x) | 38.49 | 40.01 (1.039x) |
+| Apple clang 21 | `incircle` | `uniform` | 11.84 | 12.07 (1.02x) | 31.42 | 32.64 (1.039x) |
+| Apple clang 21 | `incircle` | `mix_grid` | 20.72 | 20.75 (1.00x) | 38.21 | 39.40 (1.031x) |
+| Apple clang 21 | `insphere` | `uniform` | 24.55 | 24.57 (1.00x) | 46.65 | 48.84 (1.047x) |
+| Apple clang 21 | `insphere` | `mix_grid` | 42.47 | 42.51 (1.00x) | 63.06 | 64.87 (1.029x) |
+| LLVM 22 | `orient2d` | `uniform` | 4.21 | 5.01 (1.19x) | 21.63 | 23.04 (1.065x) |
+| LLVM 22 | `orient2d` | `mix_grid` | 8.50 | 8.99 (1.06x) | 24.17 | 25.47 (1.054x) |
+| LLVM 22 | `orient3d` | `uniform` | 11.03 | 11.13 (1.01x) | 30.61 | 32.10 (1.049x) |
+| LLVM 22 | `orient3d` | `mix_grid` | 21.50 | 21.99 (1.02x) | 38.74 | 40.50 (1.046x) |
+| LLVM 22 | `incircle` | `uniform` | 11.86 | 12.07 (1.02x) | 31.42 | 32.64 (1.039x) |
+| LLVM 22 | `incircle` | `mix_grid` | 20.51 | 20.60 (1.00x) | 38.07 | 39.29 (1.032x) |
+| LLVM 22 | `insphere` | `uniform` | 24.57 | 24.66 (1.00x) | 46.62 | 48.82 (1.047x) |
+| LLVM 22 | `insphere` | `mix_grid` | 42.88 | 42.95 (1.00x) | 63.36 | 65.43 (1.033x) |
+| GCC 16 | `orient2d` | `uniform` | 4.21 | 4.15 (0.99x) | 23.43 | 22.69 (0.968x) |
+| GCC 16 | `orient2d` | `mix_grid` | 8.94 | 8.97 (1.00x) | 25.73 | 25.32 (0.984x) |
+| GCC 16 | `orient3d` | `uniform` | 11.04 | 11.35 (1.03x) | 31.89 | 32.90 (1.032x) |
+| GCC 16 | `orient3d` | `mix_grid` | 21.45 | 22.21 (1.04x) | 40.04 | 41.27 (1.031x) |
+| GCC 16 | `incircle` | `uniform` | 12.01 | 13.19 (1.10x) | 32.35 | 33.84 (1.046x) |
+| GCC 16 | `incircle` | `mix_grid` | 21.38 | 22.22 (1.04x) | 39.48 | 41.10 (1.041x) |
+| GCC 16 | `insphere` | `uniform` | 24.82 | 25.27 (1.02x) | 47.32 | 47.59 (1.006x) |
+| GCC 16 | `insphere` | `mix_grid` | 45.29 | 45.59 (1.01x) | 66.17 | 66.40 (1.003x) |
 <!-- sign-table:end -->
+
+- **Summed**, the sign form costs what the value form costs where the
+  function calls its predicate, which the three of the clangs do: 0.0 to
+  0.2 cycles more on `uniform` (11.12 against 11.03, 12.07 against 11.84,
+  24.57 against 24.55 with Apple clang). The clangs'
+  `shewchuk_orient2d_sign()`, which has the first test in it, takes 0.8
+  cycles more than the value form (5.01 against 4.21). With GCC, which has
+  the first filter of every predicate inside its sign-returning function:
+  no more for `orient2d` (4.15 against 4.21), 0.3 cycles for `orient3d`,
+  0.5 for `insphere` and 1.2 for `incircle` (13.19 against 12.01). The two
+  summing loops are not one loop: that of the standard suite has eight
+  instructions behind its call, with which the first test of `orient2d`
+  reads a tenth of a cycle more than with seven
+  ([The timed loops](#the-timed-loops)), and that of the sign form has four
+  with the clangs and three with GCC and was not looked at for it.
+- **Branched on**, the value form is the cheaper one with the two clangs,
+  by 2.8% to 6.1% on these eight rows. With GCC it is cheaper by 0.3% to
+  4.4% for `orient3d`, `incircle` and `insphere`, and for `orient2d` the
+  sign form is, by 3.2% on `uniform` and 1.6% on `mix_grid`.
+- **These are the numbers of the programs as they are linked.** A caller
+  that branches on the sign of `insphere` reads a cycle less at one
+  placement of the library in eight, and LLVM 22's branching loops read
+  more at two of their 16 places (both below, and under
+  [What the harness reads now](#what-the-harness-reads-now)); neither was
+  scanned again for this table.
 
 Regenerate, per compiler as in [The baseline](#the-baseline):
 
@@ -4026,7 +4119,15 @@ bytes of the four functions; `tools/compare_revs.py`, 12 rounds; the ratio
 in parentheses; bold: faster by [the acceptance rule](#the-acceptance-rule)).
 Measured on 4 December 2026, with the first filter of `insphere` of issue
 #89 in the library on both sides, which is why the `insphere` rows are
-lower than in the first versions of this table:
+lower than in the first versions of this table. It is the record of what
+the change of the conversion did, measured with the harness of that day,
+whose loops had no place of their own. What the functions of the library
+as it is cost with the harness as it is, is the table of
+[What the two forms cost](#what-the-two-forms-cost), and the two differ
+where the loops do: the value form in the summing loop reads 4.21 there
+for `orient2d` with the three compilers, GCC's sign form 4.15 where this
+table has 4.26, and the branching loops 0.2 to 0.5 cycles less for the
+sign form of `orient2d`.
 
 | compiler | predicate | workload | value form, summed | sign form, summed: before → after | sign form, branched on: before → after |
 |---|---|---|--:|--:|--:|
@@ -4515,12 +4616,16 @@ lower than in the first versions of this table:
 - **Use the sign as a number** (count, index a table, multiply, compare
   later): the sign-returning function costs about what the value-returning
   one does. Before, it could cost five times as much on unpredictable signs.
-- **Branch on the sign right away**: either form works. The value-returning
-  one lets the processor resolve the branch a little earlier: 22.30 against
-  23.43 cycles per call for `orient2d` on random input, where the
-  misprediction itself is most of both, and 1.7% to 5.0% less over the four
-  predicates on `uniform` and `mix_grid` (Apple clang, one program, 12
-  rounds). It reports a NaN or infinite coordinate as a NaN, which neither
+- **Branch on the sign right away**: either form works. With the clangs
+  the value-returning one lets the processor resolve the branch a little
+  earlier: 21.64 against 23.02 cycles per call for `orient2d` on random
+  input, where the misprediction itself is most of both, and 2.8% to 6.1%
+  less over the four predicates on `uniform` and `mix_grid`
+  ([What the two forms cost](#what-the-two-forms-cost)). With GCC it is
+  0.3% to 4.4% less for `orient3d`, `incircle` and `insphere`, and for
+  `orient2d` the sign-returning one takes 1.6% to 3.2% less. The
+  value-returning one reports a NaN or infinite coordinate as a NaN, which
+  neither
   `> 0` nor `< 0` holds for. The sign-returning one says
   `SHEWCHUK_SIGN_NOT_FINITE`, which code that tests `> 0` takes for
   positive.

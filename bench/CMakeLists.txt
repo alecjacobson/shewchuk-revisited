@@ -656,3 +656,18 @@ if(Python3_FOUND)
     "${PROJECT_SOURCE_DIR}/tools/sign_table.py" --check)
   set_tests_properties(bench.sign_table PROPERTIES TIMEOUT 60)
 endif()
+
+# The census of the float32 experiment counts an opt-in workload (the
+# `sliver` ones) only when it is named, as bench_predicates measures such a
+# workload only then. Without that the documented command of
+# docs/float-filter.md, "Regenerate", gives eight streams that the committed
+# file does not have. The census writes its JSON to the standard output when
+# it is given no file. Part of the same block.
+add_test(NAME bench.float_filter_census_standard_set COMMAND float_filter_census
+  --suite standard --scale 0.0005 --oracle-every 0)
+set_tests_properties(bench.float_filter_census_standard_set PROPERTIES TIMEOUT 600
+  FAIL_REGULAR_EXPRESSION "\"workload\": \"sliver")
+add_test(NAME bench.float_filter_census_named_workload COMMAND float_filter_census
+  --suite standard --workload sliver --scale 0.01 --oracle-every 0)
+set_tests_properties(bench.float_filter_census_named_workload PROPERTIES TIMEOUT 600
+  PASS_REGULAR_EXPRESSION "\"workload\": \"sliver\"")

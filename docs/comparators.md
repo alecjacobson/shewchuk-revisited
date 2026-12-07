@@ -296,7 +296,7 @@ thousands of cycles where the library's integer stage takes 80 to 720.
   Indirect_Predicates and GeometricPredicates are header-only and are
   normally inlined into the caller. Here they are inlined into their wrapper
   and the wrapper is called, so they pay the call that a compiled library
-  pays: about 2 to 3 cycles per call, the harness's own `--impl overhead`
+  pays: 3.0 to 3.6 cycles per call, the harness's own `--impl overhead`
   figure, which is included in every number of every column. On the
   cheapest workloads (5 to 15 cycles) that is a large share. Inlined into a
   loop over independent queries they would also overlap more with the
