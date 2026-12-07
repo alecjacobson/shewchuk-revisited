@@ -684,3 +684,155 @@ if(Python3_FOUND)
     "${PROJECT_SOURCE_DIR}/tools/check_results.py")
   set_tests_properties(bench.results_one_revision PROPERTIES TIMEOUT 60)
 endif()
+
+# --- The code that lies behind all other code of the program. A block of its
+# own, for issue 141 (the pages of the inputs: placement.h, buffers.cpp;
+# docs/benchmarking.md, "The pages of the inputs") and for the opt-in rows of
+# the widest widths (widest_workloads.cpp; "The sliver").
+#
+# The timed loops and the library lie behind the driver and the workloads in
+# every program of the harness, and what is added in front of them moves
+# them: by a block of 256 bytes, or by 512, which is a difference between two
+# measurements that is none of the predicate's ("The harness's own
+# placement"). So the code that the harness gained here is not among the
+# code of its programs but behind all of it, and the objects in front keep
+# the code they had:
+#   buffers.cpp           takes the memory of a PlacedBuffer, writes it and,
+#                         on macOS, wires it; the driver calls it where it
+#                         called the allocator, with the same arguments;
+#   widest_workloads.cpp  all_workloads(): the list of workloads.cpp, whose
+#                         function keeps its code under another name, and the
+#                         new rows behind it.
+# How: on macOS, where the harness is measured, each of the two objects is
+# linked into a relocatable object in which the section of the code has
+# another name than __text (cmake/CodeBehind.cmake). The linker lays a
+# program out section by section, the section __text first, so this code
+# follows all other code wherever its object stands on the link line, the
+# functions of templates that the compiler made for it included. The name is
+# __text_behind, and with GCC __text_startup, a section that every program
+# of GCC has already (its code that runs in front of main()): a section more
+# makes the header of the program 80 bytes longer, and with GCC that moved
+# all code of float_filter_bench by 256 bytes. Elsewhere, and with a
+# generator that builds several configurations, the two objects are linked
+# as they are: nothing was measured there.
+#   bench.code_behind  the functions of the two files lie in that section of
+#                      the built harness, and no code of another section
+#                      lies behind them.
+# shewchuk_bench_code_behind(<name> <source> <program>...): compiles <source>
+# as a user of the test support library is and links it into each <program>
+# as described above.
+set(behind_section __text_behind)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  set(behind_section __text_startup)
+endif()
+function(shewchuk_bench_code_behind name source)
+  add_library(${name} OBJECT ${source})
+  target_link_libraries(${name} PRIVATE shewchuk_test_support)
+  if(APPLE AND NOT CMAKE_CONFIGURATION_TYPES AND CMAKE_LINKER AND CMAKE_NM)
+    set(object "${CMAKE_CURRENT_BINARY_DIR}/${name}.o")
+    add_custom_command(OUTPUT "${object}"
+      COMMAND "${CMAKE_COMMAND}" "-DNM=${CMAKE_NM}" "-DLD=${CMAKE_LINKER}"
+        "-DOBJECTS=$<JOIN:$<TARGET_OBJECTS:${name}>,|>" "-DOUTPUT=${object}"
+        "-DSECTION=${behind_section}"
+        -P "${PROJECT_SOURCE_DIR}/cmake/CodeBehind.cmake"
+      DEPENDS ${name} "$<TARGET_OBJECTS:${name}>" "${PROJECT_SOURCE_DIR}/cmake/CodeBehind.cmake"
+      VERBATIM
+      COMMENT "Putting the code of bench/${source} behind all other code")
+    # One target makes the object, and every program that links it waits for
+    # that target: two programs must not make it at the same time.
+    add_custom_target(${name}_object DEPENDS "${object}")
+    set_source_files_properties("${object}" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+    foreach(program ${ARGN})
+      target_sources(${program} PRIVATE "${object}")
+      add_dependencies(${program} ${name}_object)
+    endforeach()
+  else()
+    foreach(program ${ARGN})
+      target_sources(${program} PRIVATE "$<TARGET_OBJECTS:${name}>")
+    endforeach()
+  endif()
+endfunction()
+set(behind_other_revision "")
+if(TARGET bench_predicates_other_revision)
+  set(behind_other_revision bench_predicates_other_revision)
+endif()
+shewchuk_bench_code_behind(shewchuk_bench_buffers buffers.cpp
+  bench_predicates ${behind_other_revision} test_bench_placement)
+shewchuk_bench_code_behind(shewchuk_bench_widest_workloads widest_workloads.cpp
+  bench_predicates ${behind_other_revision} delaunay_streams float_filter_census
+  float_filter_bench)
+find_program(SHEWCHUK_OTOOL otool)
+if(APPLE AND NOT CMAKE_CONFIGURATION_TYPES AND CMAKE_LINKER AND Python3_FOUND AND CMAKE_NM
+    AND SHEWCHUK_OTOOL)
+  add_test(NAME bench.code_behind COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/check_code_behind.py" "--nm=${CMAKE_NM}"
+    "--otool=${SHEWCHUK_OTOOL}" "--section=${behind_section}"
+    "$<TARGET_FILE:bench_predicates>")
+  set_tests_properties(bench.code_behind PROPERTIES TIMEOUT 60)
+endif()
+
+# --- The pages of the inputs (issue 141; placement.h, buffers.cpp;
+# docs/benchmarking.md, "The pages of the inputs"). A block of its own.
+#   bench.buffer_placement  (registered above) reads every byte of a new
+#                           buffer back, and where the harness wires its
+#                           buffers it asks the system whether their pages
+#                           are wired.
+#   bench.first_batch       the first batch of a Delaunay stream that the
+#                           first filter decides retires the instructions per
+#                           call of the chunks behind it, with the 1996 code
+#                           and with the library, two fresh processes each
+#                           (tools/check_first_batch.py). Where the harness
+#                           counts what the system does for the process:
+#                           macOS on a machine of its own. Elsewhere the test
+#                           reports itself as skipped, with the reason.
+#   bench.first_batch_tool  that script and tools/check_code_behind.py on
+#                           made-up results and programs, every leg.
+#   bench.page_aging_smoke  the experiment behind the section runs (macOS).
+if(Python3_FOUND)
+  add_test(NAME bench.first_batch_tool COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/test_check_first_batch.py")
+  add_test(NAME bench.first_batch COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/check_first_batch.py"
+    --binary "$<TARGET_FILE:bench_predicates>")
+  set_tests_properties(bench.first_batch PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
+  set_tests_properties(bench.first_batch_tool PROPERTIES TIMEOUT 60)
+  set_tests_properties(bench.first_batch PROPERTIES TIMEOUT 600)
+endif()
+if(APPLE)
+  add_executable(page_aging page_aging.cpp)
+  target_compile_features(page_aging PRIVATE cxx_std_17)
+  add_test(NAME bench.page_aging_smoke COMMAND page_aging --pages 64 --work 20 --wait 20)
+  set_tests_properties(bench.page_aging_smoke PROPERTIES TIMEOUT 60
+    PASS_REGULAR_EXPRESSION "RESULT pages=64 wired=0 written_first=0")
+endif()
+
+# --- The opt-in rows for the widest widths (widest_workloads.cpp;
+# docs/benchmarking.md, "The sliver"). A block of its own.
+#   bench.sliver_widest_smoke   the harness measures the nine new rows when
+#                               they are named, and the library returns the
+#                               sum of signs of the 1996 code on each (a
+#                               mismatch is exit status 1);
+#   bench.suite_standard_set    tools/bench_suite.py without --workload, as
+#                               the committed result files are made, measures
+#                               no opt-in row: none of its benchmarks is a
+#                               `sliver` one;
+#   bench.suite_named_workload  and it measures one that is named.
+add_test(NAME bench.sliver_widest_smoke COMMAND bench_predicates --smoke --scale 0.02
+  --impl library
+  --workload sliver_widest_B,sliver_widest_Bx,sliver_widest_C,sliver_widest_D,sliver_edge,sliver_edge_B,sliver_edge_Bx,sliver_edge_C,sliver_edge_D
+  --out "${CMAKE_CURRENT_BINARY_DIR}/sliver_widest_smoke.json")
+set_tests_properties(bench.sliver_widest_smoke PROPERTIES TIMEOUT 600)
+if(Python3_FOUND)
+  add_test(NAME bench.suite_standard_set COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/bench_suite.py"
+    --binary "$<TARGET_FILE:bench_predicates>" --runs 1 --scale 0.002 --allow-invalid
+    --impl library)
+  set_tests_properties(bench.suite_standard_set PROPERTIES TIMEOUT 600
+    FAIL_REGULAR_EXPRESSION "sliver")
+  add_test(NAME bench.suite_named_workload COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/bench_suite.py"
+    --binary "$<TARGET_FILE:bench_predicates>" --runs 1 --scale 0.02 --allow-invalid
+    --impl library --pred insphere --workload sliver_widest_B,sliver_edge_D)
+  set_tests_properties(bench.suite_named_workload PROPERTIES TIMEOUT 600
+    PASS_REGULAR_EXPRESSION "library/insphere/sliver_widest_B.*library/insphere/sliver_edge_D")
+endif()

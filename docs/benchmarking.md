@@ -306,11 +306,16 @@ are unaffected.
 | `sliver` | cases of the `wide_span` families of the corpus (two exponent bands at least 269 binades apart: exactly degenerate, every coordinate moved by up to 2 ulps, one coordinate moved by up to 2^51 ulps) that are at least 318 bits wide and that the first filter leaves open (for `orient2d`: that reach stage D). Inside the floating-point domain |
 | `sliver_B`, `sliver_Bx`, `sliver_C`, `sliver_D` | the `sliver` cases the reference decides in that stage (not `orient2d`, whose `sliver` is all stage D). The library decides the first three in the same stage, and those of `sliver_D` in its wide tier, behind stages B and C |
 | `sliver_widest` | the same kind of case with the bands about as far apart as the floating-point domain of each predicate allows (`widest_span` families, which are not part of the corpus). Its widest cases are five to eight bits short of the widest width of the domain, and for `insphere` that is short of the three widths, 382 to 384 bits, that take a seventh limb |
+| `sliver_widest_B`, `sliver_widest_Bx`, `sliver_widest_C`, `sliver_widest_D` | the `sliver_widest` cases the reference decides in that stage (not `orient2d`): the widest widths by stage, where the wide tier computes with eight limbs for `orient3d` and seven for `incircle` |
+| `sliver_edge` | `insphere` only: the same kind of case at the widest three widths of its floating-point domain, 382 to 384 bits, which take a seventh limb in the wide tier. The five families with the bands at the edge of the domain, exponents 199 to 201 and -130 to -128: the edge family of `library.input_domain` ([testing.md](testing.md)), from the same generators. A perturbation that carries a value out of the domain gives a case that is not used |
+| `sliver_edge_B`, `sliver_edge_Bx`, `sliver_edge_C`, `sliver_edge_D` | the `sliver_edge` cases the reference decides in that stage. A case of `sliver_edge_D` is the most expensive call of `insphere` inside its floating-point domain |
 | `sliver_shifted`, `sliver_widest_shifted` | the cases of `sliver` and of `sliver_widest` with every coordinate multiplied by 2^100: the same scaled integers and the same sign, outside the floating-point domain (the largest exponent is above 201) |
 
 ```sh
 build/bench/bench_predicates --impl library \
   --workload sliver,sliver_B,sliver_Bx,sliver_C,sliver_D,sliver_shifted,sliver_widest,sliver_widest_shifted
+build/bench/bench_predicates --impl library \
+  --workload sliver_widest_B,sliver_widest_Bx,sliver_widest_C,sliver_widest_D,sliver_edge,sliver_edge_B,sliver_edge_Bx,sliver_edge_C,sliver_edge_D
 tools/compare_revs.py REV_A REV_B --impl-a library --impl-b library --workload sliver,sliver_shifted
 ```
 
@@ -329,6 +334,33 @@ difference in the wide tier, 382 to 445 is 7, 446 to 509 is 8, 574 to 637 is
 | incircle | `sliver_widest` | 8192 | 1.57 | 8.7 | 33.8 | 32.0 | 25.6 | 404 to 422 |
 | insphere | `sliver` | 4096 | 1.31 | 3.0 | 26.5 | 35.8 | 34.7 | 320 to 344 |
 | insphere | `sliver_widest` | 4096 | 1.32 | 3.3 | 26.7 | 35.7 | 34.4 | 358 to 376 |
+
+The widest widths by stage (the same command with the nine workloads of
+the second line above):
+
+| predicate | workload | calls | candidates per call | B | Bx | C | D | width, bits |
+| --- | --- | --: | --: | --: | --: | --: | --: | --: |
+| orient3d | `sliver_widest_B` | 8192 | 16.56 | 100.0 | 0.0 | 0.0 | 0.0 | 481 to 501 |
+| orient3d | `sliver_widest_Bx` | 8192 | 4.91 | 0.0 | 100.0 | 0.0 | 0.0 | 479 to 498 |
+| orient3d | `sliver_widest_C` | 8192 | 3.17 | 0.0 | 0.0 | 100.0 | 0.0 | 483 to 501 |
+| orient3d | `sliver_widest_D` | 8192 | 3.27 | 0.0 | 0.0 | 0.0 | 100.0 | 486 to 502 |
+| incircle | `sliver_widest_B` | 8192 | 18.77 | 100.0 | 0.0 | 0.0 | 0.0 | 401 to 422 |
+| incircle | `sliver_widest_Bx` | 8192 | 4.36 | 0.0 | 100.0 | 0.0 | 0.0 | 400 to 422 |
+| incircle | `sliver_widest_C` | 8192 | 4.95 | 0.0 | 0.0 | 100.0 | 0.0 | 404 to 422 |
+| incircle | `sliver_widest_D` | 8192 | 6.28 | 0.0 | 0.0 | 0.0 | 100.0 | 401 to 422 |
+| insphere | `sliver_widest_B` | 4096 | 38.68 | 100.0 | 0.0 | 0.0 | 0.0 | 358 to 376 |
+| insphere | `sliver_widest_Bx` | 4096 | 4.95 | 0.0 | 100.0 | 0.0 | 0.0 | 358 to 376 |
+| insphere | `sliver_widest_C` | 4096 | 3.70 | 0.0 | 0.0 | 100.0 | 0.0 | 363 to 376 |
+| insphere | `sliver_widest_D` | 4096 | 3.93 | 0.0 | 0.0 | 0.0 | 100.0 | 359 to 376 |
+| insphere | `sliver_edge` | 4096 | 1.90 | 3.2 | 23.9 | 41.5 | 31.4 | 382 to 384 |
+| insphere | `sliver_edge_B` | 4096 | 61.49 | 100.0 | 0.0 | 0.0 | 0.0 | 382 to 384 |
+| insphere | `sliver_edge_Bx` | 4096 | 8.27 | 0.0 | 100.0 | 0.0 | 0.0 | 382 to 384 |
+| insphere | `sliver_edge_C` | 4096 | 4.49 | 0.0 | 0.0 | 100.0 | 0.0 | 382 to 384 |
+| insphere | `sliver_edge_D` | 4096 | 6.00 | 0.0 | 0.0 | 0.0 | 100.0 | 382 to 384 |
+
+(A stream that keeps one stage draws more candidates than `sliver_widest`
+does, and one of them is a bit wider than its widest case: 502 bits for
+stage D of `orient3d`, where the domain admits 506.)
 
 The shifted workloads draw the same cases as the workloads they are named
 after. The reference classifies each case before the shift (it is not exact
