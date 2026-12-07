@@ -1,7 +1,9 @@
-"""Helpers shared by bench_suite.py and compare_revs.py (standard library only)."""
+"""Helpers shared by bench_suite.py, compare_revs.py and the tools that write
+the generated tables and charts (standard library only)."""
 import json
 import os
 import subprocess
+import sys
 import tempfile
 
 # Exit statuses of bench_predicates (see bench/bench_predicates.cpp).
@@ -95,6 +97,37 @@ def add_suite_arguments(parser):
                              "the signs; branch: it branches on the sign and appends the call to "
                              "one of two lists. With the implementation library_sign the loop "
                              "calls the sign-returning functions")
+
+
+def only_known_arguments(arguments, usage, flags=(), with_value=()):
+    """Stop unless every argument is an option the tool has.
+
+    For the tools that rewrite committed files when they are called without
+    an option (the generators of the tables and charts): a misspelled option,
+    or one the tool does not have, must not be taken for none. `flags` are
+    the options without a value, `with_value` those followed by one. -h and
+    --help print `usage` (the tool's docstring) and stop with status 0;
+    anything else that is not known prints the reason and stops with status
+    2. Nothing has been read or written by then.
+    """
+    if "-h" in arguments or "--help" in arguments:
+        # A usage may name marks that the encoding of a terminal does not have.
+        encoding = sys.stdout.encoding or "utf-8"
+        sys.stdout.write((usage.strip() + "\n").encode(encoding, "replace").decode(encoding))
+        sys.exit(0)
+    position = 0
+    while position < len(arguments):
+        argument = arguments[position]
+        if argument in flags:
+            position += 1
+        elif argument in with_value and position + 1 < len(arguments):
+            position += 2
+        else:
+            reason = ("needs a value" if argument in with_value
+                      else "is not an option of this tool")
+            sys.stderr.write(f"{os.path.basename(sys.argv[0])}: {argument} {reason}; "
+                             "nothing was written (--help prints the usage)\n")
+            sys.exit(2)
 
 
 def median(values):

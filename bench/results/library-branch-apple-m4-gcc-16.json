@@ -1,0 +1,506 @@
+{
+ "context": {
+  "num_cpus": 10,
+  "cpu": "Apple M4",
+  "hardware_model": "Mac16,12",
+  "performance_cores": 4,
+  "efficiency_cores": 6,
+  "os": "macOS 26.6.2",
+  "arch": "arm64",
+  "library_build_type": "Release",
+  "c_compiler": "GNU 16.2.0",
+  "c_flags": " -O3 -DNDEBUG",
+  "cxx_compiler": "GNU 16.2.0",
+  "cxx_flags": " -O3 -DNDEBUG",
+  "strict_fp_flags": "-fno-fast-math -ffp-contract=off",
+  "git_revision": "5a51fb186194e37a07c2489eb7809547303fa980",
+  "git_dirty": false,
+  "placement": {
+   "period": 16384,
+   "timed_loops": "each at a fixed place in a block of 256 bytes",
+   "stack_offset": 0,
+   "stack_placed": true,
+   "input_offset": 0,
+   "input_placed": true,
+   "input_at": 0,
+   "table_placed": null,
+   "table_at": null,
+   "lists_placed": true,
+   "lists_at": 0
+  },
+  "counters": "macos-proc_pid_rusage",
+  "counters_fallback_reason": "",
+  "primary_metric": "cycles",
+  "core_type_filter": true,
+  "min_pcore_share": 0.999,
+  "scheduling_request": "QOS_CLASS_USER_INTERACTIVE",
+  "read_overhead": {
+   "cycles": 1285,
+   "instructions": 5955,
+   "ns": 0
+  },
+  "implementation": "library",
+  "implementation_description": "the library (src/predicates.cpp): the 1996 filter, the exact integer stage, then the 1996 adaptive stages",
+  "scenario": "library call (function pointer into another translation unit)",
+  "mode": "throughput",
+  "use": "branch",
+  "interface": "value",
+  "protocol": "single pass over never-repeated inputs, one process",
+  "suite": "standard",
+  "seed": 0,
+  "scale": 1,
+  "date": "2026-12-07T00:33:18Z",
+  "suite_command": "tools/bench_suite.py --build-dir build-bench-gcc16 --impl library_sign,library --use branch --runs 10 --workload uniform,mix_grid --out bench/results/{impl}-branch-apple-m4-gcc-16.json",
+  "runs": 10,
+  "aggregate": "median over fresh processes; *_cv_percent is the run-to-run variation",
+  "load_avg_1min_before": 5.72998046875,
+  "load_avg_1min_after": 5.8447265625,
+  "noise_cv_percent_median": 0.09143410470444753,
+  "noise_cv_percent_max": 0.2275091422562308,
+  "noise_cv_percent_max_benchmark": "library/insphere/mix_grid"
+ },
+ "workloads": [
+  {
+   "predicate": "orient2d",
+   "workload": "uniform",
+   "description": "coordinates uniform in [-1, 1): the first filter decides (orient2d: its sign test or its filter)",
+   "stage_filter": null,
+   "components": [
+    {
+     "generator": "orient2d/uniform",
+     "probability": 1
+    }
+   ],
+   "calls": 2097152,
+   "candidates": 2097152,
+   "input_hash": "3034beca33e79832",
+   "stage_counts": {
+    "A0": 933382,
+    "A": 1163770,
+    "B": 0,
+    "Bx": 0,
+    "C": 0,
+    "D": 0
+   }
+  },
+  {
+   "predicate": "orient2d",
+   "workload": "mix_grid",
+   "description": "93% uniform, 7% degenerate_lattice: grid-like input with exact ties",
+   "stage_filter": null,
+   "components": [
+    {
+     "generator": "orient2d/uniform",
+     "probability": 0.93
+    },
+    {
+     "generator": "orient2d/degenerate_lattice",
+     "probability": 0.07
+    }
+   ],
+   "calls": 1048576,
+   "candidates": 1048576,
+   "input_hash": "e45ce888782f9058",
+   "stage_counts": {
+    "A0": 441891,
+    "A": 541905,
+    "B": 0,
+    "Bx": 64780,
+    "C": 0,
+    "D": 0
+   }
+  },
+  {
+   "predicate": "orient3d",
+   "workload": "uniform",
+   "description": "coordinates uniform in [-1, 1): the first filter decides (orient2d: its sign test or its filter)",
+   "stage_filter": null,
+   "components": [
+    {
+     "generator": "orient3d/uniform",
+     "probability": 1
+    }
+   ],
+   "calls": 2097152,
+   "candidates": 2097152,
+   "input_hash": "c0d936419e8257a3",
+   "stage_counts": {
+    "A0": 0,
+    "A": 2097152,
+    "B": 0,
+    "Bx": 0,
+    "C": 0,
+    "D": 0
+   }
+  },
+  {
+   "predicate": "orient3d",
+   "workload": "mix_grid",
+   "description": "93% uniform, 7% degenerate_lattice: grid-like input with exact ties",
+   "stage_filter": null,
+   "components": [
+    {
+     "generator": "orient3d/uniform",
+     "probability": 0.93
+    },
+    {
+     "generator": "orient3d/degenerate_lattice",
+     "probability": 0.07
+    }
+   ],
+   "calls": 1048576,
+   "candidates": 1048576,
+   "input_hash": "c8cd05de136f7495",
+   "stage_counts": {
+    "A0": 0,
+    "A": 975661,
+    "B": 652,
+    "Bx": 72263,
+    "C": 0,
+    "D": 0
+   }
+  },
+  {
+   "predicate": "incircle",
+   "workload": "uniform",
+   "description": "coordinates uniform in [-1, 1): the first filter decides (orient2d: its sign test or its filter)",
+   "stage_filter": null,
+   "components": [
+    {
+     "generator": "incircle/uniform",
+     "probability": 1
+    }
+   ],
+   "calls": 2097152,
+   "candidates": 2097152,
+   "input_hash": "cbcf11a01f595a4c",
+   "stage_counts": {
+    "A0": 0,
+    "A": 2097152,
+    "B": 0,
+    "Bx": 0,
+    "C": 0,
+    "D": 0
+   }
+  },
+  {
+   "predicate": "incircle",
+   "workload": "mix_grid",
+   "description": "93% uniform, 7% degenerate_lattice: grid-like input with exact ties",
+   "stage_filter": null,
+   "components": [
+    {
+     "generator": "incircle/uniform",
+     "probability": 0.93
+    },
+    {
+     "generator": "incircle/degenerate_lattice",
+     "probability": 0.07
+    }
+   ],
+   "calls": 524288,
+   "candidates": 524288,
+   "input_hash": "eeca71abf780a7c1",
+   "stage_counts": {
+    "A0": 0,
+    "A": 487547,
+    "B": 8529,
+    "Bx": 28212,
+    "C": 0,
+    "D": 0
+   }
+  },
+  {
+   "predicate": "insphere",
+   "workload": "uniform",
+   "description": "coordinates uniform in [-1, 1): the first filter decides (orient2d: its sign test or its filter)",
+   "stage_filter": null,
+   "components": [
+    {
+     "generator": "insphere/uniform",
+     "probability": 1
+    }
+   ],
+   "calls": 2097152,
+   "candidates": 2097152,
+   "input_hash": "34be7289ac4cb41d",
+   "stage_counts": {
+    "A0": 0,
+    "A": 2097152,
+    "B": 0,
+    "Bx": 0,
+    "C": 0,
+    "D": 0
+   }
+  },
+  {
+   "predicate": "insphere",
+   "workload": "mix_grid",
+   "description": "93% uniform, 7% degenerate_lattice: grid-like input with exact ties",
+   "stage_filter": null,
+   "components": [
+    {
+     "generator": "insphere/uniform",
+     "probability": 0.93
+    },
+    {
+     "generator": "insphere/degenerate_lattice",
+     "probability": 0.07
+    }
+   ],
+   "calls": 262144,
+   "candidates": 262144,
+   "input_hash": "6828a233633650ef",
+   "stage_counts": {
+    "A0": 0,
+    "A": 243743,
+    "B": 3527,
+    "Bx": 14874,
+    "C": 0,
+    "D": 0
+   }
+  }
+ ],
+ "benchmarks": [
+  {
+   "name": "library/orient2d/uniform",
+   "run_name": "library/orient2d/uniform",
+   "run_type": "aggregate",
+   "aggregate_name": "median",
+   "repetitions": 10,
+   "threads": 1,
+   "time_unit": "ns",
+   "implementation": "library",
+   "predicate": "orient2d",
+   "workload": "uniform",
+   "calls": 2097152,
+   "runs": 10,
+   "runs_valid": 10,
+   "checksum": 2482,
+   "checksum_checked": true,
+   "checksum_ok": true,
+   "input_hash": "3034beca33e79832",
+   "iterations": 2097152,
+   "real_time": 5.817890500000001,
+   "cpu_time": 5.817890500000001,
+   "ns_min": 5.638248,
+   "ns_cv_percent": 1.1149136461063778,
+   "cycles": 23.4297805,
+   "cycles_min": 23.409218,
+   "cycles_max": 23.453478,
+   "cycles_cv_percent": 0.06555450428845552,
+   "instructions": 42.004923500000004,
+   "instructions_cv_percent": 0.006894773566968271
+  },
+  {
+   "name": "library/orient2d/mix_grid",
+   "run_name": "library/orient2d/mix_grid",
+   "run_type": "aggregate",
+   "aggregate_name": "median",
+   "repetitions": 10,
+   "threads": 1,
+   "time_unit": "ns",
+   "implementation": "library",
+   "predicate": "orient2d",
+   "workload": "mix_grid",
+   "calls": 1048576,
+   "runs": 10,
+   "runs_valid": 10,
+   "checksum": 30,
+   "checksum_checked": true,
+   "checksum_ok": true,
+   "input_hash": "e45ce888782f9058",
+   "iterations": 1048576,
+   "real_time": 6.403923,
+   "cpu_time": 6.403923,
+   "ns_min": 6.349564,
+   "ns_cv_percent": 0.6118666199766655,
+   "cycles": 25.7272975,
+   "cycles_min": 25.678724,
+   "cycles_max": 25.772827,
+   "cycles_cv_percent": 0.11452883523490422,
+   "instructions": 47.545041999999995,
+   "instructions_cv_percent": 0.012660574540383855
+  },
+  {
+   "name": "library/orient3d/uniform",
+   "run_name": "library/orient3d/uniform",
+   "run_type": "aggregate",
+   "aggregate_name": "median",
+   "repetitions": 10,
+   "threads": 1,
+   "time_unit": "ns",
+   "implementation": "library",
+   "predicate": "orient3d",
+   "workload": "uniform",
+   "calls": 2097152,
+   "runs": 10,
+   "runs_valid": 10,
+   "checksum": 2054,
+   "checksum_checked": true,
+   "checksum_ok": true,
+   "input_hash": "c0d936419e8257a3",
+   "iterations": 2031616,
+   "real_time": 7.9475435,
+   "cpu_time": 7.9475435,
+   "ns_min": 7.823821,
+   "ns_cv_percent": 0.7960404383752413,
+   "cycles": 31.893178499999998,
+   "cycles_min": 31.876019,
+   "cycles_max": 31.925136,
+   "cycles_cv_percent": 0.04898785101507809,
+   "instructions": 101.0085765,
+   "instructions_cv_percent": 0.007592860325407091
+  },
+  {
+   "name": "library/orient3d/mix_grid",
+   "run_name": "library/orient3d/mix_grid",
+   "run_type": "aggregate",
+   "aggregate_name": "median",
+   "repetitions": 10,
+   "threads": 1,
+   "time_unit": "ns",
+   "implementation": "library",
+   "predicate": "orient3d",
+   "workload": "mix_grid",
+   "calls": 1048576,
+   "runs": 10,
+   "runs_valid": 10,
+   "checksum": 655,
+   "checksum_checked": true,
+   "checksum_ok": true,
+   "input_hash": "c8cd05de136f7495",
+   "iterations": 1048576,
+   "real_time": 9.9644665,
+   "cpu_time": 9.9644665,
+   "ns_min": 9.868622,
+   "ns_cv_percent": 0.3688743760046298,
+   "cycles": 40.0373015,
+   "cycles_min": 39.984834,
+   "cycles_max": 40.09334,
+   "cycles_cv_percent": 0.09143410470444753,
+   "instructions": 136.5438815,
+   "instructions_cv_percent": 0.005439330733348986
+  },
+  {
+   "name": "library/incircle/uniform",
+   "run_name": "library/incircle/uniform",
+   "run_type": "aggregate",
+   "aggregate_name": "median",
+   "repetitions": 10,
+   "threads": 1,
+   "time_unit": "ns",
+   "implementation": "library",
+   "predicate": "incircle",
+   "workload": "uniform",
+   "calls": 2097152,
+   "runs": 10,
+   "runs_valid": 10,
+   "checksum": -108,
+   "checksum_checked": true,
+   "checksum_ok": true,
+   "input_hash": "cbcf11a01f595a4c",
+   "iterations": 2097152,
+   "real_time": 8.034983,
+   "cpu_time": 8.034983,
+   "ns_min": 7.977962,
+   "ns_cv_percent": 0.6312590220101939,
+   "cycles": 32.3543335,
+   "cycles_min": 32.331368,
+   "cycles_max": 32.381698,
+   "cycles_cv_percent": 0.045741125608765455,
+   "instructions": 113.006732,
+   "instructions_cv_percent": 0.0020123518903052895
+  },
+  {
+   "name": "library/incircle/mix_grid",
+   "run_name": "library/incircle/mix_grid",
+   "run_type": "aggregate",
+   "aggregate_name": "median",
+   "repetitions": 10,
+   "threads": 1,
+   "time_unit": "ns",
+   "implementation": "library",
+   "predicate": "incircle",
+   "workload": "mix_grid",
+   "calls": 524288,
+   "runs": 10,
+   "runs_valid": 10,
+   "checksum": 51,
+   "checksum_checked": true,
+   "checksum_ok": true,
+   "input_hash": "eeca71abf780a7c1",
+   "iterations": 524288,
+   "real_time": 9.8485945,
+   "cpu_time": 9.8485945,
+   "ns_min": 9.796143,
+   "ns_cv_percent": 0.4701571931416199,
+   "cycles": 39.4762055,
+   "cycles_min": 39.311144,
+   "cycles_max": 39.537169,
+   "cycles_cv_percent": 0.1728659778157256,
+   "instructions": 142.728804,
+   "instructions_cv_percent": 0.003838768552612749
+  },
+  {
+   "name": "library/insphere/uniform",
+   "run_name": "library/insphere/uniform",
+   "run_type": "aggregate",
+   "aggregate_name": "median",
+   "repetitions": 10,
+   "threads": 1,
+   "time_unit": "ns",
+   "implementation": "library",
+   "predicate": "insphere",
+   "workload": "uniform",
+   "calls": 2097152,
+   "runs": 10,
+   "runs_valid": 10,
+   "checksum": 944,
+   "checksum_checked": true,
+   "checksum_ok": true,
+   "input_hash": "34be7289ac4cb41d",
+   "iterations": 2097152,
+   "real_time": 11.77787,
+   "cpu_time": 11.77787,
+   "ns_min": 11.733055,
+   "ns_cv_percent": 0.5283347032062249,
+   "cycles": 47.31538,
+   "cycles_min": 47.265499,
+   "cycles_max": 47.378136,
+   "cycles_cv_percent": 0.06271714468229353,
+   "instructions": 158.0094445,
+   "instructions_cv_percent": 0.006886255943214855
+  },
+  {
+   "name": "library/insphere/mix_grid",
+   "run_name": "library/insphere/mix_grid",
+   "run_type": "aggregate",
+   "aggregate_name": "median",
+   "repetitions": 10,
+   "threads": 1,
+   "time_unit": "ns",
+   "implementation": "library",
+   "predicate": "insphere",
+   "workload": "mix_grid",
+   "calls": 262144,
+   "runs": 10,
+   "runs_valid": 10,
+   "checksum": -379,
+   "checksum_checked": true,
+   "checksum_ok": true,
+   "input_hash": "6828a233633650ef",
+   "iterations": 262144,
+   "real_time": 16.574859500000002,
+   "cpu_time": 16.574859500000002,
+   "ns_min": 16.468048,
+   "ns_cv_percent": 0.9372945294175163,
+   "cycles": 66.1730885,
+   "cycles_min": 65.88427,
+   "cycles_max": 66.38245,
+   "cycles_cv_percent": 0.2275091422562308,
+   "instructions": 259.81295750000004,
+   "instructions_cv_percent": 0.022349014800982375
+  }
+ ]
+}

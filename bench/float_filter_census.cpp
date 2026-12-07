@@ -356,6 +356,10 @@ int main(int argc, char** argv) {
     const Narrowing per_call;  // each call is its own point set
     for (const WorkloadSpec& workload : all_workloads()) {
       if (!contains(selected, workload.name)) continue;
+      // An opt-in workload (the `sliver` ones) is counted only when it is
+      // named, as bench_predicates measures it only then: the census of the
+      // standard suite is that of the standard workloads.
+      if (workload.opt_in && selected.empty()) continue;
       std::fprintf(out, "%s    {\"suite\": \"standard\", \"workload\": \"%s\", \"input\": "
                         "\"as_generated\",\n     \"predicates\": {\n",
                    first_stream ? "" : ",\n", workload.name);

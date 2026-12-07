@@ -162,6 +162,7 @@ numbers and what these tests cannot see). The code under test is in
 | `negative_control.float_filter.relative`, `.narrowing`, `.underflow` | that check IS failed, for every predicate, by filters with one constant too small (the relative constant, the constant of the conversion term, the allowances for underflow). What each control counts, and how many violations it finds where, is compared with the same file |
 | `float_filter.kernels` | the batch kernels (`bench/float_filter_kernels.cpp`: NEON on arm64, the scalar filters elsewhere) return the verdicts of the scalar filters, call by call, also on zeros, infinities, NaNs and batches that do not fill the last vector |
 | `bench.float_filter_census_smoke`, `bench.float_filter_bench_smoke`, `bench.float_filter_suite_smoke` | the census, the timing tool and its driver run at a small scale, and no filter certifies a sign that is not the exact one |
+| `bench.float_filter_census_standard_set`, `bench.float_filter_census_named_workload` | the census of the standard suite counts a workload that has to be asked for (the `sliver` ones) only when it is named, as `bench_predicates` measures it only then: the documented command gives the streams of the committed file and no others, and a named one is counted |
 | `bench.float_filter_suite_selftest` | the driver combines its processes chunk by chunk, every kernel of a stream over the same chunks, on made-up runs whose chunks are known |
 | `bench.float_filter_table` | the generated text of [float-filter.md](float-filter.md) is what `tools/float_filter_table.py` makes of the committed result files, the constants of the header are at least what the page's derivation needs (exact rational arithmetic), every stream of a timing file has its kernels compared on the same number of chunks, and sections 11 and 12 of the page name no timed stream outside their generated text. It cannot read prose: the docstring of the script says what that leaves unchecked |
 
@@ -2448,7 +2449,7 @@ rest:
 
 | | s390x | armv7 | wasm32 | clang-cl |
 |---|---|---|---|---|
-| tests of the build; passed, skipped | 120, 60 in each leg; 102 and 18 | 122, 61 in each leg; 108 and 14 | 120; 80 and 40 | 149; 137 and 12 |
+| tests of the build; passed, skipped | 122, 61 in each leg; 104 and 18 | 124, 62 in each leg; 110 and 14 | 121; 81 and 40 | 161; 147 and 14 |
 | what the leg takes | 8 to 12 minutes each | 9 and 12 minutes | 5 to 8 minutes | 3 to 4 minutes |
 | `oracle.gmp_crosscheck` | skipped: the leg installs no GMP for the target (not tried). The oracle is cross-checked there by `oracle.python_crosscheck`, which starts the s390x `differential` under the emulator and compares with Python's fractions on the runner | **runs**, with the distribution's 32-bit Arm GMP | skipped: no GMP | skipped: no GMP (as in the MSVC legs) |
 | the shipped library's integer stage | `unsigned __int128` | **the portable code** (no 128-bit integer; so it is in the i386 legs) | `unsigned __int128` (clang calls a routine of its run-time library for the product) | `unsigned __int128` |
