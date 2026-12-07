@@ -22,15 +22,20 @@ functions", from committed files in bench/results, per compiler:
                                            --use branch)
 
 the last three measured with --workload uniform,mix_grid. A cell is the
-median CPU cycles per call over the fresh processes of the file.
+median CPU cycles per call over the fresh processes of the file, and the
+line above the table says how many processes that is, as the files have it.
 
 The check also fails if a file was not measured as its name says (the
 implementation and the loop are in its context), if the files of the table
-are not all of one revision and of an unmodified checkout, if a harness did
-not place the stack of its timed calls, if a sum of signs did not match the
-1996 code's, or if a row rests on fewer than six valid runs. Only the
-standard library is used and the output is deterministic.
+are not all of one revision, of an unmodified checkout and of one number of
+processes, if a harness did not place the stack of its timed calls, if a sum
+of signs did not match the 1996 code's, or if a row rests on too few valid
+runs (half of the processes of its file or fewer, the limit of
+tools/bench_suite.py). Only the standard library is used and the output is
+deterministic. An argument the tool does not know is an error: nothing is
+written then.
 """
+import argparse
 import json
 import os
 import sys
@@ -45,7 +50,6 @@ KINDS = [("library", "library", "sum"), ("library_sign", "library_sign", "sum"),
          ("library-branch", "library", "branch"), ("library_sign-branch", "library_sign", "branch")]
 TABLE_FILE = os.path.join("docs", "benchmarking.md")
 BEGIN, END = "<!-- sign-table:begin -->", "<!-- sign-table:end -->"
-MIN_VALID_RUNS = 6
 
 
 def load(kind, implementation, use, compiler):
@@ -66,15 +70,23 @@ def load(kind, implementation, use, compiler):
         sys.exit(f"{name}: measured from a modified checkout")
     if (context.get("placement") or {}).get("stack_placed") is not True:
         sys.exit(f"{name}: the harness did not place the stack of its timed calls")
+    runs = context.get("runs")
+    if not isinstance(runs, int) or runs < 1:
+        sys.exit(f"{name}: the file does not say of how many processes it is (context.runs)")
+    # As tools/bench_suite.py: more than half of the processes.
+    needed = runs // 2 + 1
     rows = {}
     for benchmark in data["benchmarks"]:
         if benchmark["implementation"] != implementation:
             continue
         if not benchmark.get("checksum_ok", True):
             sys.exit(f"{name}: checksum mismatch in {benchmark['name']}")
-        if "cycles" not in benchmark or benchmark["runs_valid"] < MIN_VALID_RUNS:
+        if benchmark.get("runs") != runs:
+            sys.exit(f"{name}: {benchmark['name']} is of {benchmark.get('runs')} processes, "
+                     f"the file of {runs}")
+        if "cycles" not in benchmark or benchmark["runs_valid"] < needed:
             sys.exit(f"{name}: {benchmark['name']} has no cycles, or fewer than "
-                     f"{MIN_VALID_RUNS} valid runs")
+                     f"{needed} valid runs of {runs}")
         rows[(benchmark["predicate"], benchmark["workload"])] = benchmark
     return rows, context
 
@@ -87,11 +99,12 @@ def table():
     lines = ["| compiler | predicate | workload | value form, summed | sign form, summed | "
              "value form, branched on | sign form, branched on |",
              "|---|---|---|--:|--:|--:|--:|"]
-    revisions, loads = set(), []
+    revisions, runs, loads = set(), set(), []
     for compiler, label in COMPILERS:
         files = [load(kind, implementation, use, compiler) for kind, implementation, use in KINDS]
         for _, context in files:
             revisions.add(context["git_revision"])
+            runs.add(context["runs"])
             loads += [context["load_avg_1min_before"], context["load_avg_1min_after"]]
         for predicate in PREDICATES:
             for workload in WORKLOADS:
@@ -108,7 +121,11 @@ def table():
     if len(revisions) != 1:
         sys.exit("the files of the table are of different revisions: "
                  + ", ".join(sorted(revision[:12] for revision in revisions)))
-    note = (f"CPU cycles per call, medians of 10 fresh processes, revision `{revisions.pop()[:7]}`, "
+    if len(runs) != 1:
+        sys.exit("the files of the table are of different numbers of processes: "
+                 + ", ".join(str(number_of_runs) for number_of_runs in sorted(runs)))
+    note = (f"CPU cycles per call, medians of {runs.pop()} fresh processes, "
+            f"revision `{revisions.pop()[:7]}`, "
             f"load average {min(loads):.1f} to {max(loads):.1f}. In parentheses: the sign form "
             "over the value form in the same loop.")
     return note + "\n\n" + "\n".join(lines) + "\n"
@@ -122,11 +139,16 @@ def with_table(document, text):
 
 
 def main():
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--check", action="store_true",
+                        help="write nothing; fail if the table is out of date")
+    options = parser.parse_args()
     path = os.path.join(ROOT, TABLE_FILE)
     with open(path, encoding="utf-8", newline="") as file:
         current = file.read().replace("\r\n", "\n")
     wanted = with_table(current, table())
-    if "--check" in sys.argv[1:]:
+    if options.check:
         if wanted != current:
             sys.exit(f"out of date: {TABLE_FILE}: run tools/sign_table.py")
         return

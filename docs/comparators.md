@@ -235,7 +235,10 @@ The table for the main workloads is in
   exceptions, both with Apple clang and both small.** GeometricPredicates
   is 3% faster for `incircle`, and Indirect_Predicates is 2% faster for
   `orient2d` (4.12 cycles against 4.21, a tenth of a cycle; with GCC the
-  library is 19% ahead there). For `insphere` the library is 1.2x ahead of
+  library is 19% ahead there by the medians, on a row of
+  Indirect_Predicates that has a second value in single processes: 5.01
+  cycles in nine of the ten of its file and 4.22, level with the library,
+  in one). For `insphere` the library is 1.2x ahead of
   the best comparator with both compilers since its first filter works on
   pairs of doubles; before, Indirect_Predicates' was 9% faster with Apple
   clang.

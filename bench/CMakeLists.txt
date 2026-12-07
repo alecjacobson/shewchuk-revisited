@@ -671,3 +671,16 @@ add_test(NAME bench.float_filter_census_named_workload COMMAND float_filter_cens
   --suite standard --workload sliver --scale 0.01 --oracle-every 0)
 set_tests_properties(bench.float_filter_census_named_workload PROPERTIES TIMEOUT 600
   PASS_REGULAR_EXPRESSION "\"workload\": \"sliver\"")
+
+# Every timed file of bench/results is a measurement of one commit, from an
+# unmodified checkout, written without --allow-invalid, with the stack and
+# the inputs of the harness at their place, and docs/benchmarking.md names
+# that commit ("The baseline"). The generators of the tables each read the
+# files of their own table; this reads all of them, so that a file measured
+# again alone, at another revision, does not pass unseen
+# (tools/check_results.py). A block of its own.
+if(Python3_FOUND)
+  add_test(NAME bench.results_one_revision COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/check_results.py")
+  set_tests_properties(bench.results_one_revision PROPERTIES TIMEOUT 60)
+endif()

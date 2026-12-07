@@ -2449,7 +2449,7 @@ rest:
 
 | | s390x | armv7 | wasm32 | clang-cl |
 |---|---|---|---|---|
-| tests of the build; passed, skipped | 120, 60 in each leg; 102 and 18 | 122, 61 in each leg; 108 and 14 | 120; 80 and 40 | 149; 137 and 12 |
+| tests of the build; passed, skipped | 122, 61 in each leg; 104 and 18 | 124, 62 in each leg; 110 and 14 | 121; 81 and 40 | 161; 147 and 14 |
 | what the leg takes | 8 to 12 minutes each | 9 and 12 minutes | 5 to 8 minutes | 3 to 4 minutes |
 | `oracle.gmp_crosscheck` | skipped: the leg installs no GMP for the target (not tried). The oracle is cross-checked there by `oracle.python_crosscheck`, which starts the s390x `differential` under the emulator and compares with Python's fractions on the runner | **runs**, with the distribution's 32-bit Arm GMP | skipped: no GMP | skipped: no GMP (as in the MSVC legs) |
 | the shipped library's integer stage | `unsigned __int128` | **the portable code** (no 128-bit integer; so it is in the i386 legs) | `unsigned __int128` (clang calls a routine of its run-time library for the product) | `unsigned __int128` |
