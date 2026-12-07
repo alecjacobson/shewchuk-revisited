@@ -477,9 +477,14 @@ components, each sum with a 4-component operand.
 
 What a test can see of this: the builds with AddressSanitizer run the corpus
 through these functions, and a write past `fin1` is a stack-buffer overflow
-there. The longest expansion of stage B in the quick corpus is far below the
-capacity, as issue #50 notes for the old sizes; the capacity is justified by
-the lemma, not by what was observed.
+there. No test fills an array: on the 920,000 cases of the quick corpus, in
+the build without the integer stage in front (where stage B sees every case
+the first filter leaves open), the longest expansion of stage B has 15
+components of the 24 for `orient3d`, 39 of the 96 for `incircle` and 116 of
+the 1152 for `insphere`. So an array that is one component too small passes
+every test (the two mutants `capacity.*` of [mutation.md](../mutation.md)),
+and the capacity is justified by the lemma and held by the `static_assert`s,
+not by what was observed.
 
 ### Behind stage C: the wide tier in the place of stage D
 

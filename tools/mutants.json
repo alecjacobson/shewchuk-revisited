@@ -762,6 +762,36 @@
       ]
     },
     {
+      "id": "handoff.orient3d.wrong-below-the-corpus",
+      "group": "handoff",
+      "description": "`orient3d` behind stage C: the sign of the wide tier is flipped where the first coordinate is below 2^-200 in magnitude: smaller than any coordinate of the corpus (2^-142 and more), and inside the floating-point domain of `orient3d`, which admits a lowest set bit of 2^-304",
+      "from": "issue #81",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "after": "integer_stage::orient3d(pa, pb, pc, pd, integer_stage::Request::always_exact);",
+          "before": "/* predicates.c lines 1886-2289: orient3dadapt(), stages B, Bx and C.",
+          "find": "return sign;",
+          "replace": "return pa[0] != 0.0 && std::fabs(pa[0]) < 0x1p-200 ? -sign : sign;"
+        }
+      ]
+    },
+    {
+      "id": "handoff.incircle.wrong-below-the-corpus",
+      "group": "handoff",
+      "description": "`incircle` behind stage C: the sign of the wide tier is flipped where the first coordinate is below 2^-150 in magnitude: smaller than any coordinate of the corpus (2^-142 and more), and inside the floating-point domain of `incircle`, which admits a lowest set bit of 2^-228",
+      "from": "issue #81",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "after": "integer_stage::incircle(a, b, c, d, integer_stage::Request::always_exact);",
+          "before": "/* predicates.c lines 2651-3223: incircleadapt(), stages B, Bx and C.",
+          "find": "return sign;",
+          "replace": "return ax != 0.0 && std::fabs(ax) < 0x1p-150 ? -sign : sign;"
+        }
+      ]
+    },
+    {
       "id": "handoff.orient3d.not-finite-unchecked",
       "group": "handoff",
       "description": "`orient3d` behind stage C: the answer `not_finite` of the integer stage is not tested for, and would be returned as a value",
@@ -782,6 +812,7 @@
       "group": "handoff",
       "description": "`orient3d` stage B: the array of its expansion has 23 components in place of 24",
       "from": "issue #81",
+      "note": "Stopped at compile time: a `static_assert` in `orient3dadapt()` states the capacity of the array as the sum of the capacities of the two expansions that stage B adds into it (16 + 8 components). With the assertions disabled no test of the quick tier fails, and none can: the array is written past its end only by an expansion of 24 components, and the longest that stage B writes on the 920,000 cases of the quick corpus, in the build without the integer stage in front, where stage B sees every case the first filter leaves open, has 15. The capacity rests on the lemma about lengths in docs/proofs/input-domain.md, section 5, and on the assertion; a write past the array would be a stack-buffer overflow in the builds with AddressSanitizer, which this table does not run.",
       "edits": [
         {
           "file": "src/predicates.cpp",
@@ -795,6 +826,7 @@
       "group": "handoff",
       "description": "`incircle` stage B: the array of its expansion has 95 components in place of 96",
       "from": "issue #81",
+      "note": "Stopped at compile time: a `static_assert` in `incircleadapt()` states the capacity of the array as the sum of the capacities of the two expansions that stage B adds into it (64 + 32 components). With the assertions disabled no test of the quick tier fails, and none can: the array is written past its end only by an expansion of 96 components, and the longest that stage B writes on the 920,000 cases of the quick corpus, in the build without the integer stage in front, where stage B sees every case the first filter leaves open, has 39. The capacity rests on the lemma about lengths in docs/proofs/input-domain.md, section 5, and on the assertion; a write past the array would be a stack-buffer overflow in the builds with AddressSanitizer, which this table does not run.",
       "edits": [
         {
           "file": "src/predicates.cpp",
