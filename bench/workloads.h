@@ -84,6 +84,14 @@ struct WorkloadSpec {
 // All workloads, in a fixed order: the standard ones, then the opt-in ones.
 const std::vector<WorkloadSpec>& all_workloads();
 
+// Between workloads.cpp and widest_workloads.cpp, which together are the
+// definition of all_workloads(): the workloads that workloads.cpp lists (the
+// standard ones and the first opt-in ones), and the generator of the edge
+// family of that name ("insphere/edge_span_..."; null if there is none),
+// which the opt-in rows of widest_workloads.cpp draw from.
+const std::vector<WorkloadSpec>& listed_workloads();
+const shewchuk_test::Generator* find_edge_generator(const std::string& name);
+
 // Deterministic stream of the cases of one workload for one predicate.
 //
 // Classification and timing are kept apart. prepare() makes a first pass over

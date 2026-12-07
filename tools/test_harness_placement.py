@@ -7,7 +7,9 @@
 
 Without arguments no benchmark runs: tools/stack_scan.py and the notes of
 tools/compare_revs.py are tried on a made-up program that writes down how it
-was started and whose cycles depend on the stack offset it is given. With
+was started and whose cycles depend on the stack offset it is given, and
+tools/check_results.py on made-up files (what a timed file must say of the
+buffers of its harness). With
 --smoke the real bench_predicates is started the ways the tools start it
 (class Smoke); nothing is timed. With --sanitizer the stack of the timed
 calls may be reported as not placed (AddressSanitizer's alloca() takes more
@@ -25,6 +27,7 @@ import tempfile
 import unittest
 
 import benchlib
+import check_results
 import compare_revs
 import stack_scan
 
@@ -36,7 +39,9 @@ TOOLS = os.path.dirname(os.path.abspath(__file__))
 # one that does not. With PLACED it says where it put its stack; with
 # UNPLACED_FROM it says that it did not place it from that process on,
 # counted over everything the log has, and with MISPLACED_FROM that its inputs
-# lay 8 bytes behind where they were asked for from that process on.
+# lay 8 bytes behind where they were asked for from that process on. With
+# BUFFERS it says that of the memory of its timed loops (None: nothing, as a
+# harness of a revision before issue 141 was fixed).
 FAKE_BENCH = '''#!{python}
 import json, os, sys
 arguments = sys.argv[1:]
@@ -62,6 +67,8 @@ if {placed!r}:
                             "input_at": inputs + (8 if misplaced else 0),
                             "table_placed": None, "table_at": None,
                             "lists_placed": None, "lists_at": None}}
+    if {buffers!r} is not None:
+        context["placement"]["buffers"] = {buffers!r}
 chunks = 8
 def row(workload, cycles):
     return {{"predicate": "insphere", "workload": workload, "calls": chunks * 100, "chunks": chunks,
@@ -84,12 +91,12 @@ class WithFakeBench(unittest.TestCase):
         self.log = os.path.join(self.directory.name, "started.log")
 
     def fake(self, name="bench_predicates", placed=True, stack_placed=True, unplaced_from=None,
-             misplaced_from=None):
+             misplaced_from=None, buffers=benchlib.BUFFERS_WIRED):
         path = os.path.join(self.directory.name, name)
         with open(path, "w") as file:
             file.write(FAKE_BENCH.format(python=sys.executable, log=self.log, placed=placed,
                                          stack_placed=stack_placed, unplaced_from=unplaced_from,
-                                         misplaced_from=misplaced_from))
+                                         misplaced_from=misplaced_from, buffers=buffers))
         os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
         return path
 
@@ -277,6 +284,38 @@ class Notes(WithFakeBench):
         none = said(input_placed=None, input_at=None)
         self.assertEqual(compare_revs.misplaced_blocks([none, self.PLACED, {}]), [])
 
+    def test_sides_that_do_not_say_the_same_of_their_buffers_are_named(self):
+        def said(buffers):
+            return {"placement": dict(self.PLACED["placement"], buffers=buffers)}
+        wired, written = said(benchlib.BUFFERS_WIRED), said(benchlib.BUFFERS_WRITTEN)
+        # Two harnesses that say the same, and two of a revision before that say nothing.
+        self.assertEqual(compare_revs.buffers_notes(wired, wired), [])
+        self.assertEqual(compare_revs.buffers_notes(self.PLACED, self.PLACED), [])
+        self.assertEqual(compare_revs.buffers_notes({}, {}), [])
+        # A harness of a revision before against one that writes and wires.
+        notes = compare_revs.buffers_notes(self.PLACED, wired)
+        self.assertEqual(len(notes), 1)
+        self.assertIn("Note: A says nothing of the memory that its timed loops read and write",
+                      notes[0])
+        self.assertIn("and B says of that memory `written and wired when taken`", notes[0])
+        notes = compare_revs.buffers_notes(wired, {})
+        self.assertIn("Note: A says of that memory `written and wired when taken`, and B says "
+                      "nothing of the memory", notes[0])
+        # Two that say different things (a harness that lost the wiring).
+        notes = compare_revs.buffers_notes(wired, written)
+        self.assertEqual(len(notes), 1)
+        self.assertIn("B says of that memory `written when taken`", notes[0])
+        # What a result says, under "placement" or in the context itself (float_filter_bench).
+        self.assertEqual(benchlib.buffers_of(wired), benchlib.BUFFERS_WIRED)
+        self.assertEqual(benchlib.buffers_of({"buffers": benchlib.BUFFERS_WRITTEN}),
+                         benchlib.BUFFERS_WRITTEN)
+        self.assertIsNone(benchlib.buffers_of(self.PLACED))
+        self.assertIsNone(benchlib.buffers_of({}))
+        self.assertEqual(benchlib.expected_buffers({"os": "macOS 26.6.2"}), benchlib.BUFFERS_WIRED)
+        for system in ("Linux 6.8.0", "Windows", "unknown"):
+            self.assertEqual(benchlib.expected_buffers({"os": system}), benchlib.BUFFERS_WRITTEN)
+        self.assertEqual(benchlib.expected_buffers({}), benchlib.BUFFERS_WRITTEN)
+
     def compare(self, binary_a, binary_b):
         process = subprocess.run(
             [sys.executable, os.path.join(TOOLS, "compare_revs.py"), "--binary-a", binary_a,
@@ -319,6 +358,103 @@ class Notes(WithFakeBench):
         self.assertNotIn("of A did not lie", table)
         self.assertGreater(table.index("Note:"), table.index("Verdict:"))
 
+    @unittest.skipIf(os.name == "nt", "the made-up benchmark is a script with a #! line")
+    def test_a_side_that_says_nothing_of_its_buffers_is_noticed(self):
+        # A harness of a revision before issue 141 was fixed places its stack and its
+        # inputs and says nothing of its buffers.
+        here = self.fake("bench_predicates")
+        before = self.fake("bench_predicates.before", buffers=None)
+        table = self.compare(before, here)
+        self.assertIn("Note: A says nothing of the memory that its timed loops read and write",
+                      table)
+        self.assertIn("and B says of that memory `written and wired when taken`", table)
+        self.assertEqual(table.count("Note:"), 1)
+        self.assertGreater(table.index("Note:"), table.index("Verdict:"))
+        report = os.path.join(self.directory.name, "compare.json")
+        process = subprocess.run(
+            [sys.executable, os.path.join(TOOLS, "compare_revs.py"), "--binary-a", before,
+             "--binary-b", here, "--impl-a", "library", "--impl-b", "library", "--rounds", "6",
+             "--json", report], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        self.assertEqual(process.returncode, 0, process.stderr)
+        with open(report) as file:
+            self.assertEqual(json.load(file)["buffers"], [None, benchlib.BUFFERS_WIRED])
+
+
+class Results(unittest.TestCase):
+    """What tools/check_results.py requires a timed file to say of the buffers of its harness."""
+
+    OTHER = "0123456789abcdef0123456789abcdef01234567"
+
+    def file(self, revision=OTHER, system="macOS 26.6.2", buffers=None, float_filter=False):
+        """A made-up file of tools/bench_suite.py, or of tools/float_filter_bench.py."""
+        context = {"git_revision": revision, "git_dirty": False, "os": system}
+        if float_filter:
+            context["suite_command"] = "tools/float_filter_bench.py --build-dir BUILD_DIR --runs 16"
+            if buffers is not None:
+                context["buffers"] = buffers
+        else:
+            context["suite_command"] = "tools/bench_suite.py --build-dir build --runs 10"
+            context["placement"] = {"period": 16384, "stack_offset": 0, "stack_placed": True,
+                                    "input_offset": 0, "input_placed": True, "input_at": 0,
+                                    "table_placed": None, "lists_placed": None}
+            if buffers is not None:
+                context["placement"]["buffers"] = buffers
+        return {"context": context, "benchmarks": []}
+
+    def test_a_file_of_the_harness_before_need_not_say_it(self):
+        before = check_results.BEFORE_THE_BUFFERS
+        self.assertEqual(check_results.complaints_of("a.json", self.file(revision=before)), [])
+        self.assertEqual(check_results.complaints_of(
+            "a.json", self.file(revision=before, float_filter=True)), [])
+
+    def test_a_file_of_any_other_revision_must_say_it(self):
+        for float_filter in (False, True):
+            complaints = check_results.complaints_of("a.json", self.file(float_filter=float_filter))
+            self.assertEqual(len(complaints), 1, complaints)
+            self.assertIn("a.json: the harness does not say what it did with the memory of its "
+                          "timed loops; one that writes and wires it says `written and wired when "
+                          "taken` on macOS 26.6.2", complaints[0])
+            self.assertEqual(check_results.complaints_of("a.json", self.file(
+                buffers=benchlib.BUFFERS_WIRED, float_filter=float_filter)), [])
+
+    def test_it_must_be_what_a_harness_that_wires_says_on_the_system_of_the_file(self):
+        complaints = check_results.complaints_of(
+            "a.json", self.file(buffers=benchlib.BUFFERS_WRITTEN))
+        self.assertEqual(len(complaints), 1)
+        self.assertIn("the harness says of the memory of its timed loops `written when taken`; "
+                      "one that writes and wires it says `written and wired when taken` on macOS",
+                      complaints[0])
+        self.assertEqual(check_results.complaints_of("a.json", self.file(
+            system="Linux 7.0.0", buffers=benchlib.BUFFERS_WRITTEN)), [])
+        complaints = check_results.complaints_of("a.json", self.file(
+            system="Linux 7.0.0", buffers=benchlib.BUFFERS_WIRED))
+        self.assertIn("says `written when taken` on Linux 7.0.0", complaints[0])
+
+    def test_the_tool_refuses_such_files(self):
+        # The tool itself, on a directory of two files of one other revision.
+        with tempfile.TemporaryDirectory() as directory:
+            def write(name, data):
+                with open(os.path.join(directory, name), "w") as file:
+                    json.dump(data, file)
+
+            def check():
+                return subprocess.run([sys.executable, os.path.join(TOOLS, "check_results.py"),
+                                       "--dir", directory], stdout=subprocess.PIPE,
+                                      stderr=subprocess.PIPE, text=True)
+            write("suite.json", self.file(buffers=benchlib.BUFFERS_WIRED))
+            write("float-filter.json", self.file(float_filter=True))
+            process = check()
+            self.assertNotEqual(process.returncode, 0)
+            self.assertIn("float-filter.json: the harness does not say what it did with the memory "
+                          "of its timed loops", process.stderr)
+            self.assertNotIn("suite.json", process.stderr)
+            write("float-filter.json", self.file(buffers=benchlib.BUFFERS_WIRED, float_filter=True))
+            process = check()
+            self.assertEqual(process.returncode, 0, process.stderr)
+            self.assertIn("each of the 2 files of tools/bench_suite.py and "
+                          "tools/float_filter_bench.py says that its harness wrote the memory of "
+                          "its timed loops when it took it and, on macOS, wired it", process.stdout)
+
 
 class Smoke(unittest.TestCase):
     """bench_predicates and the tools around it, on this build. Nothing is timed."""
@@ -357,6 +493,20 @@ class Smoke(unittest.TestCase):
         self.assertEqual((placement["stack_offset"], placement["input_offset"]), (4144, 64))
         if not self.sanitizer:
             self.assertIs(placement["stack_placed"], True)
+
+    def test_every_result_says_what_the_harness_did_with_its_buffers(self):
+        # What the harness did with the memory that its timed loops read and write when it
+        # took it: written whole, and wired where the harness wires (macOS). A harness that
+        # says nothing, or something else than a harness with the fix of issue 141 says on
+        # this system, is refused here; tools/check_results.py asks the same of a committed
+        # file, and tools/compare_revs.py names two sides that differ in it.
+        here = benchlib.BUFFERS_WIRED if sys.platform == "darwin" else benchlib.BUFFERS_WRITTEN
+        for arguments in ([], ["--latency"], ["--use", "branch"]):
+            context = self.bench(*arguments)
+            self.assertIn("buffers", context["placement"],
+                          "the result does not say what the harness did with its buffers")
+            self.assertEqual(context["placement"]["buffers"], here, arguments)
+            self.assertEqual(benchlib.buffers_of(context), benchlib.expected_buffers(context))
 
     def test_the_inputs_lie_where_the_result_says(self):
         # What the timed loops were handed, which the harness reads off the address it
@@ -478,7 +628,7 @@ class Smoke(unittest.TestCase):
 
 def load_tests(loader, standard_tests, pattern):
     suite = unittest.TestSuite()
-    wanted = [Smoke] if Smoke.binary else [Scan, Notes]
+    wanted = [Smoke] if Smoke.binary else [Scan, Notes, Results]
     for case in wanted:
         suite.addTests(loader.loadTestsFromTestCase(case))
     return suite

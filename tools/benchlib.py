@@ -19,6 +19,31 @@ class BenchError(Exception):
     """A benchmark process failed or produced unusable output."""
 
 
+# What a harness says it did with the memory that its timed loops read and
+# write, when it took it (SHEWCHUK_BENCH_BUFFERS of bench/placement.h):
+# written whole, and on macOS wired, so that the system does not age its
+# pages while they are timed (issue 141; docs/benchmarking.md, "The pages of
+# the inputs"). bench_predicates says it under "placement" in the context of
+# a result ("buffers"), float_filter_bench in the context itself.
+BUFFERS_WIRED = "written and wired when taken"
+BUFFERS_WRITTEN = "written when taken"
+
+
+def buffers_of(context):
+    """What the context of a result says of the buffers of its harness; None if it says
+    nothing (a harness of a revision before it wrote and wired them)."""
+    placement = context.get("placement")
+    if isinstance(placement, dict) and "buffers" in placement:
+        return placement["buffers"]
+    return context.get("buffers")
+
+
+def expected_buffers(context):
+    """What a harness that writes and wires its buffers says of them on the system of a
+    result ("os" in its context): it wires on macOS."""
+    return BUFFERS_WIRED if str(context.get("os", "")).startswith("macOS") else BUFFERS_WRITTEN
+
+
 def find_binary(build_dir):
     """Return the bench_predicates executable inside a CMake build directory."""
     for relative in ("bench", os.path.join("bench", "Release"), os.path.join("bench", "RelWithDebInfo")):
