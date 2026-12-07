@@ -1,0 +1,18 @@
+# The CMake package of shewchuk-revisited, as installed by `cmake --install`:
+#
+#   find_package(shewchuk_revisited CONFIG REQUIRED)
+#   target_link_libraries(my_target PRIVATE shewchuk::predicates)
+#
+# shewchuk::predicates is the static library that the project's own build
+# compiled, with the floating-point options that the exactness of the
+# predicates depends on, and the directory of its two headers,
+# <shewchuk/predicates.h> and <shewchuk/predicates_1996.h>. It brings no
+# compile option, no definition and no link option to the target that links
+# it: code that calls the library may be compiled with any flags.
+#
+# The package states no version, so a find_package() that asks for one does
+# not accept it. It has no components.
+@PACKAGE_INIT@
+
+include("${CMAKE_CURRENT_LIST_DIR}/shewchuk_revisited-targets.cmake")
+check_required_components(shewchuk_revisited)

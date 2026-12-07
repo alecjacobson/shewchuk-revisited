@@ -1677,3 +1677,12 @@ if(TARGET shewchuk_predicates_lto_contracted)
   target_compile_definitions(shewchuk_predicates_lto_contracted PRIVATE
     SHEWCHUK_PRAGMA_STATE_AS_FOUND)
 endif()
+
+# --- The installed package, and the standard a caller needs for the public
+# headers (issues 29 and 150; cmake/InstallPackage.cmake; docs/building.md,
+# "The installed package"). A block of its own, in a file of its own: it
+# depends on nothing above but shewchuk_add_test() and on whether Python was
+# found. Four tests (package/CMakeLists.txt): library.package,
+# library.package_subdirectory, library.header_standards and
+# negative_control.header_standards.
+add_subdirectory(package)

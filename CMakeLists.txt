@@ -29,6 +29,11 @@ set(SHEWCHUK_SANITIZE "" CACHE STRING
   "Sanitizers for the library and the tests, e.g. address,undefined or thread")
 option(SHEWCHUK_BUILD_FUZZER
   "Build the fuzz target (tests/fuzz): a build tree for fuzzing; needs clang with libFuzzer" OFF)
+# Install rules are off by default for a consumer: its `cmake --install`
+# installs nothing of this project unless it asks (cmake/InstallPackage.cmake).
+option(SHEWCHUK_INSTALL
+  "Create install rules: the static library, its two headers and the CMake package shewchuk_revisited"
+  ${shewchuk_is_top_level})
 if(SHEWCHUK_BUILD_FUZZER AND NOT SHEWCHUK_BUILD_TESTS)
   message(FATAL_ERROR "SHEWCHUK_BUILD_FUZZER needs SHEWCHUK_BUILD_TESTS: the fuzz target is "
     "built from the test suite")
@@ -56,6 +61,12 @@ endif()
 
 # The library: the modern port of the four adaptive predicates.
 add_subdirectory(src)
+
+# What `cmake --install` installs: the library, its two headers and the CMake
+# package, and nothing of any other directory of the project.
+if(SHEWCHUK_INSTALL)
+  include(InstallPackage)
+endif()
 
 if(SHEWCHUK_BUILD_TESTS)
   enable_testing()

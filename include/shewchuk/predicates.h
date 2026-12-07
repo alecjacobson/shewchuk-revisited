@@ -1,4 +1,4 @@
-/* Adaptive exact geometric predicates (after Shewchuk, 1996). C and C++.
+/* Adaptive exact geometric predicates (after Shewchuk, 1996). C99 or later, C++11 or later.
  *
  * Each predicate comes in two forms.
  *
@@ -133,10 +133,23 @@ int shewchuk_fp_environment(void);
 
 /* The same functions as shewchuk::orient2d(...), shewchuk::orient2d_sign(...),
  * shewchuk::fp_environment() etc., and the constants as
- * shewchuk::sign_not_finite, shewchuk::fp_rounding_not_nearest etc. */
+ * shewchuk::sign_not_finite, shewchuk::fp_rounding_not_nearest etc.
+ *
+ * For a caller in C++11 or any later standard. Each constant is a
+ * `constexpr int` with the value of its macro: a constant expression, so it
+ * can be a case label, an array bound or a template argument. From C++17 on
+ * it is an inline variable, one object in the whole program. C++11 and C++14
+ * have no inline variables; there every translation unit that includes this
+ * header has a constant of its own (internal linkage), with the same type
+ * and value. The difference shows only to code that takes the address of a
+ * constant or binds a reference to it. */
 namespace shewchuk {
 
+#ifdef __cpp_inline_variables
 inline constexpr int sign_not_finite = SHEWCHUK_SIGN_NOT_FINITE;
+#else
+constexpr int sign_not_finite = SHEWCHUK_SIGN_NOT_FINITE;
+#endif
 
 inline int orient2d_sign(const double *pa, const double *pb, const double *pc) {
   return shewchuk_orient2d_sign(pa, pb, pc);
@@ -166,10 +179,17 @@ inline double insphere(const double *pa, const double *pb, const double *pc, con
   return shewchuk_insphere(pa, pb, pc, pd, pe);
 }
 
+#ifdef __cpp_inline_variables
 inline constexpr int fp_rounding_not_nearest = SHEWCHUK_FP_ROUNDING_NOT_NEAREST;
 inline constexpr int fp_subnormals_are_zero = SHEWCHUK_FP_SUBNORMALS_ARE_ZERO;
 inline constexpr int fp_traps_enabled = SHEWCHUK_FP_TRAPS_ENABLED;
 inline constexpr int fp_unknown = SHEWCHUK_FP_UNKNOWN;
+#else
+constexpr int fp_rounding_not_nearest = SHEWCHUK_FP_ROUNDING_NOT_NEAREST;
+constexpr int fp_subnormals_are_zero = SHEWCHUK_FP_SUBNORMALS_ARE_ZERO;
+constexpr int fp_traps_enabled = SHEWCHUK_FP_TRAPS_ENABLED;
+constexpr int fp_unknown = SHEWCHUK_FP_UNKNOWN;
+#endif
 
 inline int fp_environment() { return shewchuk_fp_environment(); }
 

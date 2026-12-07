@@ -1,0 +1,167 @@
+# The installed package and the standard a caller needs (issues #29 and #150;
+# cmake/InstallPackage.cmake; docs/building.md, "The installed package").
+# This directory depends on the rest of the test suite only through
+# shewchuk_add_test().
+#
+#   library.package            `cmake --install` of this tree to a prefix
+#                              installs exactly the six files of the package
+#                              (the archive, the two public headers, the
+#                              configuration file and the two files of the
+#                              export); the members of the installed archive
+#                              are, byte for byte, the objects of this
+#                              tree's library; the installed target has its
+#                              include directory and no other interface
+#                              property; no installed file names the build
+#                              tree, the source tree or the prefix; an
+#                              installation with DESTDIR gives the same
+#                              files. Then the prefix is moved, and a
+#                              consumer project (consumer/) that finds the
+#                              package and links shewchuk::predicates is
+#                              configured, built and run against it: a C++
+#                              and a C program, compiled with the strictest
+#                              warnings of the compiler as errors and with
+#                              -ffast-math -ffp-contract=fast (/fp:fast),
+#                              return the exact sign on twelve
+#                              near-degenerate inputs each, which an exact
+#                              oracle in another language computes again
+#                              (Check.cmake). In a sanitizer build and in a
+#                              coverage tree, which are not installed: that
+#                              `cmake --install` stops at the project's
+#                              message and installs nothing.
+#   library.package_subdirectory
+#                              a consumer that takes the project with
+#                              add_subdirectory() and has an install rule of
+#                              its own (subdirectory/): the target is the
+#                              alias shewchuk::predicates with the
+#                              properties it had; `cmake --install` of the
+#                              consumer's tree installs the consumer's own
+#                              file and nothing of the library; and with
+#                              -DSHEWCHUK_INSTALL=ON also the six files of
+#                              the package (CheckSubdirectory.cmake).
+#   library.header_standards   the two public headers in every standard a
+#                              caller can have: compile-only rows for C++11,
+#                              C++14, C++17, C++20, C++23 and C++26, and for
+#                              C99, C11, C17 and C23, where the compiler has
+#                              them, with the strictest warnings as errors.
+#                              One source per language names every function
+#                              and every constant of both headers; another
+#                              uses the constants where the language asks
+#                              for a constant expression (a case label, an
+#                              array bound, a template argument, an
+#                              enumerator) (CheckHeader.cmake, header/).
+#   negative_control.header_standards
+#                              the same rows on a copy of the headers in
+#                              which the constants are `inline constexpr`
+#                              in every standard, as they were: the rows of
+#                              C++11 and C++14 must fail at the header, and
+#                              no other row.
+#
+# The scripts get what they need to know of this tree from a file that is
+# written when the tree is generated, one per configuration.
+if(CMAKE_INSTALL_LIBDIR)
+  set(package_libdir "${CMAKE_INSTALL_LIBDIR}")
+  set(package_includedir "${CMAKE_INSTALL_INCLUDEDIR}")
+else()
+  set(package_libdir "")
+  set(package_includedir "")
+endif()
+
+# The two kinds of tree that are not installed. Said here a second time, and
+# not read from cmake/InstallPackage.cmake: the test fails if that file stops
+# refusing one of them, and if it refuses a tree that ships.
+set(package_not_installable "")
+if(SHEWCHUK_SANITIZE)
+  set(package_not_installable "a sanitizer build (SHEWCHUK_SANITIZE=${SHEWCHUK_SANITIZE})")
+elseif(SHEWCHUK_COVERAGE)
+  set(package_not_installable "a coverage tree (SHEWCHUK_COVERAGE)")
+endif()
+
+# Where an object names the place of its compilation, so does the archive:
+# with debug information (the directory of the compilation and the sources),
+# and with MSVC and clang-cl in every configuration (the object names
+# itself). Step 4 of Check.cmake then prints what it finds in the archive
+# and requires it of the other five files.
+set(package_archive_names_paths "")
+if(SHEWCHUK_FP_COMPILER_KIND MATCHES "^(msvc|clang-cl)$")
+  set(package_archive_names_paths
+    "an object of this compiler names its own file, in every configuration")
+else()
+  set(package_archive_names_paths
+    "$<$<OR:$<CONFIG:Debug>,$<CONFIG:RelWithDebInfo>>:its objects have debug information (the directory of the compilation and the names of the sources)>")
+  if("${CMAKE_CXX_FLAGS}" MATCHES "(^| )-g")
+    set(package_archive_names_paths
+      "its objects have debug information (the directory of the compilation and the names of the sources)")
+  endif()
+endif()
+
+set(package_emulator "")
+if(CMAKE_CROSSCOMPILING AND CMAKE_CROSSCOMPILING_EMULATOR)
+  set(package_emulator "${CMAKE_CROSSCOMPILING_EMULATOR}")
+endif()
+set(package_python "")
+if(Python3_FOUND)
+  set(package_python "${Python3_EXECUTABLE}")
+endif()
+
+set(package_facts "${CMAKE_CURRENT_BINARY_DIR}/facts-$<CONFIG>.cmake")
+file(GENERATE OUTPUT "${package_facts}" CONTENT
+"# Written by tests/package/CMakeLists.txt: what the scripts of that directory
+# need to know of this tree.
+set(ROOT [==[${PROJECT_SOURCE_DIR}]==])
+set(BUILD_DIR [==[${PROJECT_BINARY_DIR}]==])
+set(CONFIG [==[$<CONFIG>]==])
+set(INSTALL_RULES [==[${SHEWCHUK_INSTALL}]==])
+set(NOT_INSTALLABLE [==[${package_not_installable}]==])
+set(INSTALL_PREFIX [==[${CMAKE_INSTALL_PREFIX}]==])
+set(LIBDIR [==[${package_libdir}]==])
+set(INCLUDEDIR [==[${package_includedir}]==])
+set(ARCHIVE_NAME [==[$<TARGET_FILE_NAME:shewchuk_predicates>]==])
+set(OBJECTS [==[$<TARGET_OBJECTS:shewchuk_predicates>]==])
+set(ARCHIVE_NAMES_PATHS [==[${package_archive_names_paths}]==])
+set(GENERATOR [==[${CMAKE_GENERATOR}]==])
+set(MAKE_PROGRAM [==[${CMAKE_MAKE_PROGRAM}]==])
+set(GENERATOR_TOOLSET [==[${CMAKE_GENERATOR_TOOLSET}]==])
+set(GENERATOR_PLATFORM [==[${CMAKE_GENERATOR_PLATFORM}]==])
+set(C_COMPILER [==[${CMAKE_C_COMPILER}]==])
+set(CXX_COMPILER [==[${CMAKE_CXX_COMPILER}]==])
+set(C_FLAGS [==[${CMAKE_C_FLAGS}]==])
+set(CXX_FLAGS [==[${CMAKE_CXX_FLAGS}]==])
+set(EXE_LINKER_FLAGS [==[${CMAKE_EXE_LINKER_FLAGS}]==])
+set(KIND [==[${SHEWCHUK_FP_COMPILER_KIND}]==])
+set(COMPILER_ID [==[${CMAKE_CXX_COMPILER_ID}]==])
+set(TOOLCHAIN_FILE [==[${CMAKE_TOOLCHAIN_FILE}]==])
+set(CROSSCOMPILING [==[${CMAKE_CROSSCOMPILING}]==])
+set(SYSTEM_NAME [==[${CMAKE_SYSTEM_NAME}]==])
+set(SYSTEM_PROCESSOR [==[${CMAKE_SYSTEM_PROCESSOR}]==])
+set(EMULATOR [==[${package_emulator}]==])
+set(OSX_ARCHITECTURES [==[${CMAKE_OSX_ARCHITECTURES}]==])
+set(PYTHON [==[${package_python}]==])
+")
+
+if(SHEWCHUK_INSTALL)
+  shewchuk_add_test(library.package
+    "${CMAKE_COMMAND}" "-DFACTS=${package_facts}"
+    "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/installed"
+    -P "${CMAKE_CURRENT_SOURCE_DIR}/Check.cmake")
+else()
+  # A tree of the project that was configured without install rules has
+  # nothing to install.
+  add_test(NAME library.package COMMAND "${CMAKE_COMMAND}" -E echo
+    "SKIPPED: this tree was configured with SHEWCHUK_INSTALL=OFF and has no install rule")
+  set_tests_properties(library.package PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
+endif()
+
+shewchuk_add_test(library.package_subdirectory
+  "${CMAKE_COMMAND}" "-DFACTS=${package_facts}"
+  "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/subdirectory"
+  -P "${CMAKE_CURRENT_SOURCE_DIR}/CheckSubdirectory.cmake")
+
+shewchuk_add_test(library.header_standards
+  "${CMAKE_COMMAND}" "-DFACTS=${package_facts}"
+  "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/header_standards"
+  -P "${CMAKE_CURRENT_SOURCE_DIR}/CheckHeader.cmake")
+shewchuk_add_test(negative_control.header_standards
+  "${CMAKE_COMMAND}" "-DFACTS=${package_facts}"
+  "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/header_standards_control"
+  -DPLANT=inline-constexpr
+  -P "${CMAKE_CURRENT_SOURCE_DIR}/CheckHeader.cmake")
