@@ -65,6 +65,8 @@ import re
 import sys
 from fractions import Fraction
 
+import benchlib
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RESULTS = os.path.join(ROOT, "bench", "results")
 PAGE = os.path.join("docs", "float-filter.md")
@@ -1566,6 +1568,7 @@ def main():
             sys.exit("usage: float_filter_table.py --merge-census PART.json ... --out FILE")
         merge_census(arguments[1:arguments.index("--out")], arguments[arguments.index("--out") + 1])
         return
+    benchlib.only_known_arguments(arguments, __doc__, flags=["--check"])
     path = os.path.join(ROOT, PAGE)
     with open(path, encoding="utf-8", newline="") as file:
         current = file.read().replace("\r\n", "\n")

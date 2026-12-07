@@ -80,9 +80,9 @@ Indirect_Predicates, GeometricPredicates), measured the same way
 ([docs/comparators.md](docs/comparators.md)): this library is the fastest on
 mixtures of random and near-degenerate points and on the hardest cases, by 6x
 to 10x on the hardest `orient3d`, `incircle` and `insphere` inputs. It is not
-the fastest everywhere: on random points Indirect_Predicates' `insphere` is
-about 9% faster with Apple clang, and when coordinates span very different
-magnitudes its `orient2d` is about 1.4x faster.
+the fastest everywhere: on random points GeometricPredicates' `incircle` is
+about 3% faster with Apple clang, and when coordinates span very different
+magnitudes Indirect_Predicates' `orient2d` is about 1.4x faster.
 
 Both implementations return the exact sign on every input tested inside the
 1996 code's exponent range (over 15 million cases checked against exact
@@ -91,9 +91,9 @@ arithmetic); outside it only this library does. The numbers are medians over
 [`bench/results`](bench/results) by `tools/readme_chart.py`, and the same
 numbers as a table, the method, every workload and a third compiler are in
 [docs/benchmarking.md](docs/benchmarking.md). On x86-64, measured on
-GitHub-hosted runners (GCC 15 on 8 runners with 5 processor models; clang 21
+GitHub-hosted runners (GCC 15 on 7 runners with 4 processor models; clang 21
 on 7 runners with 4 processor models), the library was faster than the 1996
 code on all four workloads of the chart for every predicate on every runner,
-by about 1.2x (`orient2d`, 60% near-degenerate) to about 69x (`incircle`,
+by about 1.3x (`orient2d`, hardest cases) to about 71x (`incircle`,
 hardest cases) depending on predicate, workload, compiler and processor
 ([docs/benchmarking.md](docs/benchmarking.md#x86-64)).
