@@ -5,10 +5,13 @@ the argument is written down. The rule of the project: the sign of every
 result is exactly the sign of the determinant, and no change may weaken that.
 
 **Current state.** The library (`src/predicates.cpp`) is a port of the four
-adaptive predicates of the 1996 `predicates.c`, with two additions:
+adaptive predicates of the 1996 `predicates.c`, without stage D of
+`orient3d`, `incircle` and `insphere`, and with two additions:
 
 - an exact integer stage (stage I, `src/integer_stage.h`) that is tried
-  before the adaptive stages B, C and D (for `orient2d`: before stage D);
+  before the adaptive stages B and C (for `orient2d`: before stage D), and
+  that decides, behind stage C of `orient3d`, `incircle` and `insphere`,
+  what the 1996 code decides in its stage D;
 - an input-domain guard (`src/filter_guard.h`): a floating-point stage is
   used only where no overflow or underflow can have affected it, and the
   integer stage decides every other finite input.
@@ -18,12 +21,14 @@ wrong signs, silently, outside an exponent range.
 
 - Apart from the rewrites listed under [The filters](#the-filters), which
   cannot change a returned value, the floating-point stages perform the same
-  operations in the same order as the 1996 code: built without the two
-  additions, the library returns values bit-identical to the pristine file's
-  on the whole test corpus, and with them, every value a floating-point stage
-  returns still is (see [testing.md](testing.md)). Their claims below are
-  therefore the 1996 paper's claims, inherited unchanged. Nothing there has
-  been re-derived yet.
+  operations in the same order as the 1996 code: built without the integer
+  stage in front of them and without the guard, the library returns values
+  bit-identical to the pristine file's on every case of the test corpus that
+  the pristine file decides in a stage the library has, and with the two
+  additions, every value a floating-point stage returns still is (see
+  [testing.md](testing.md)). Their claims below are therefore the 1996
+  paper's claims, inherited unchanged. Nothing there has been re-derived
+  yet.
 - The integer stage is new, and its claim is proved in
   [proofs/integer-stage.md](proofs/integer-stage.md).
 - The guard is new, and what it guarantees, together with the routing of
@@ -1081,12 +1086,15 @@ form of the claim is taken over from `orient2d` and is not tested.
 
 | Stage | Claim | Bound | Proof |
 |---|---|---|---|
-| I | Exact, or declines. Scales the coordinates by one power of two to integers and evaluates the determinant in fixed-width integers: for a width `W` (bit length of the largest scaled magnitude) of at most 317 in a fast tier (`W <= 61`: one 64-bit limb per coordinate difference, `<= 125`: two, `<= 189`: three, `<= 253`: four, `<= 317`: five), for a wider input in the wide tier (as many limbs as the width needs, at most 33, which hold any finite double). Returns the sign as -1.0, 0.0 or +1.0. Declines, leaving the call to the floating-point stages, only if the input is inside the [floating-point domain](#input-domain) (and, where it is asked behind a first filter that could not certify, wider than 317 bits). Reports a coordinate that is not finite. Exact for every finite input it decides, subnormals included. | none | [proofs/integer-stage.md](proofs/integer-stage.md) |
+| I | Exact, or declines. Scales the coordinates by one power of two to integers and evaluates the determinant in fixed-width integers: for a width `W` (bit length of the largest scaled magnitude) of at most 317 in a fast tier (`W <= 61`: one 64-bit limb per coordinate difference, `<= 125`: two, `<= 189`: three, `<= 253`: four, `<= 317`: five), for a wider input in the wide tier (as many limbs as the width needs, at most 33, which hold any finite double). Returns the sign as -1.0, 0.0 or +1.0. Declines, leaving the call to the floating-point stages, only if the input is inside the [floating-point domain](#input-domain) (and, where it is asked behind a first filter that could not certify, wider than 317 bits), and never where it is asked with the request that does not allow it. Reports a coordinate that is not finite. Exact for every finite input it decides, subnormals included. | none | [proofs/integer-stage.md](proofs/integer-stage.md) |
 
 Position: behind stage A for `orient3d`, `incircle` and `insphere`; behind
 stage C for `orient2d` (its stages B and C are cheaper than the integer
 stage). The stages listed after that position in the tables below run only
-when stage I declines, hence only inside the floating-point domain.
+when stage I declines, hence only inside the floating-point domain. For
+`orient3d`, `incircle` and `insphere` the stage is asked a second time
+behind stage C, with the request it cannot decline, in the place of the
+stage D of 1996: the row "I, wide tier" of their table.
 
 ### The guard of the first filter
 
@@ -1117,20 +1125,48 @@ others are stated there. The bound for B is derived in
 
 ### orient3d, incircle, insphere
 
-Same structure, without stage A0. `permanent` is the sum of the absolute
-values of the terms of the determinant, computed in double arithmetic.
+Same structure, without stage A0, and with the integer stage in the place
+of stage D. `permanent` is the sum of the absolute values of the terms of
+the determinant, computed in double arithmetic.
 
 | Stage | Claim | orient3d | incircle | insphere |
 |---|---|---|---|---|
 | A | Certified, plain double arithmetic. Bound: `errboundA * permanent` | (7ε + 56ε²) | (10ε + 96ε²) | (16ε + 224ε²) |
+| I | The integer stage, asked first: decides, or declines an input wider than 317 bits inside the floating-point domain (above) | | | |
 | B | Certified, exact determinant of the rounded differences. Bound: `errboundB * permanent` | (3ε + 28ε²) | (4ε + 48ε²) | (5ε + 72ε²) |
 | Bx | Exact: all difference tails are zero | | | |
 | C | Certified, first-order tail correction. Bound: `errboundC * permanent + resulterrbound * \|det\|` | (26ε² + 288ε³) | (44ε² + 576ε³) | (71ε² + 1408ε³) |
-| D | Exact expansion arithmetic; returns the most significant component | adaptive, reuses stage B | adaptive, reuses stage B | `insphereexact()`: recomputed from the coordinates |
+| I, wide tier | Exact: the integer stage, asked again with the request that never declines. The input is more than 317 bits wide, so its wide tier decides; returns -1.0, 0.0 or +1.0 | 6 to 8 limbs per coordinate difference (up to 506 bits) | 6 or 7 (up to 430 bits) | 6 or 7 (up to 384 bits; six limbs hold 381, so seven at the last three widths of the domain) |
 
 The paper describes these predicates in section 4.4. It does not print the
 derivations of their constants; they are the values computed by `exactinit()`
 in `predicates.c`.
+
+**Stage D of 1996 is not in the library for these three predicates** (issue
+#81): the exact expansion arithmetic that goes on from the expansion of
+stage B (`orient3d`, `incircle`) or starts again from the coordinates
+(`insphereexact()`, with arrays of 214 KB). Where the 1996 code reaches it,
+the library asks its integer stage. The claim it rests on is the integer
+stage's (R3 of [proofs/input-domain.md](proofs/input-domain.md)), not the
+paper's Theorems 13 and 19 for those expansions; that stages B, Bx and C in
+front of it decide what they decided, and that the wide tier decides every
+input that can arrive, is Theorem 3a of that proof. Which stages went was
+decided by measurement, stage by stage, on the inputs concerned
+([benchmarking.md](benchmarking.md#the-sliver)). With six limbs per
+coordinate difference, the wide tier asked in the place of all four stages
+takes 0.50, 0.28 and 0.20 times the cycles of the 1996 stages of `orient3d`,
+`incircle` and `insphere` on the cases that stage D decides, and 1.8 to 9.4
+times their cycles on the cases that stage B, Bx or C decides (for stage C
+of `insphere`: the same cycles), which is why those three stay. With them
+in front of it, as the library has it, a case that stage D decided takes
+0.64, 0.44 and 0.42 times the cycles it took; at the widest widths that
+were measured, 0.54 to 0.56 times for `incircle` (404 to 422 bits, seven
+limbs), 0.49 to 0.50 for `insphere` (382 to 384 bits, the last three widths
+of its domain, seven limbs) and as many cycles as before, or up to 2%
+more, for `orient3d` (479 to 501 bits, eight limbs: 1.004 to 1.022 times,
+by the compiler and the measurement).
+`orient2d` keeps its stage D, which takes less than half the cycles of the
+wide tier.
 
 ## The filters
 
@@ -1317,17 +1353,20 @@ library uses a floating-point stage only where that cannot have happened:
    size of the coordinates, so it holds far outside the 1996 range too.
 2. **The floating-point domain.** With `L` the binary exponent of the lowest
    set bit of any coordinate, `H` the binary exponent of the largest
-   magnitude and `d` the degree of the determinant (2, 3, 4, 5), the stages
-   behind the first filter are used only if
+   magnitude and `d` the degree of the determinant (2, 3, 4, 5), the
+   floating-point stages behind the first filter are used only if
 
        H <= 201   and   d L >= -914,
 
    that is `L >= -457, -304, -228, -182`. Inside this domain no operation of
-   stages A to D overflows, and none is rounded in the subnormal range
-   (proofs/input-domain.md, section 5). `orient2d`'s stages B and C also run
-   under the window of its first test, which is proved to be enough for them.
+   the stages of 1996 that the library has overflows, and none is rounded in
+   the subnormal range (proofs/input-domain.md, section 5). `orient2d`'s
+   stages B and C also run under the window of its first test, which is
+   proved to be enough for them.
 3. **The integer stage for everything else.** It has a tier for every finite
-   input.
+   input: outside the floating-point domain it decides whatever the first
+   filter does not, and inside it, for `orient3d`, `incircle` and
+   `insphere`, whatever stages B, Bx and C leave open.
 
 | Input | What the library returns |
 |---|---|
@@ -1352,7 +1391,12 @@ which changes a sign:
   determinant. The
   reason: there the product of an error-bound constant and a tiny permanent
   is rounded in the subnormal range, which the paper's analysis does not
-  cover.
+  cover;
+- a call of `orient3d`, `incircle` or `insphere` with coordinates more than
+  317 bits wide that the 1996 code decides in its stage D is decided by the
+  wide tier of the integer stage and returns -1, 0 or +1, where stage D
+  returned the largest component of the determinant's expansion. A call the
+  1996 code decides in an earlier stage returns the 1996 code's value.
 
 **What the 1996 code does outside its range** is recorded by
 `library.input_domain` as a negative control: on the rescaled corpus slice it
@@ -1370,7 +1414,7 @@ Each predicate has two entry points (`include/shewchuk/predicates.h`).
 | Function | Finite coordinates | A NaN or infinite coordinate |
 |---|---|---|
 | `shewchuk_<name>_sign()` | `+1`, `0` or `-1`: the exact sign | `SHEWCHUK_SIGN_NOT_FINITE` (2) |
-| `shewchuk_<name>()` | a finite double with the exact sign; its magnitude means nothing (an estimate of the determinant, or -1.0, 0.0, +1.0, depending on the stage that decides) | NaN |
+| `shewchuk_<name>()` | a finite double with the exact sign; its magnitude means nothing (an estimate of the determinant from a stage of 1996, or -1.0, 0.0, +1.0 from the integer stage, depending on the stage that decides) | NaN |
 
 The sign-returning function is the one to use: an input without a
 determinant can never be mistaken for a degenerate one. With the
@@ -1485,12 +1529,16 @@ a link-time-optimized program, and what keeps it from them, is in
 
 ## What is and is not established
 
-- Established by test: built without the integer stage and the guard, the
-  library returns the reference's values bit for bit; with them, every value
+- Established by test: built without the integer stage in front of its
+  stages of 1996 and without the guard, the library returns the reference's
+  values bit for bit wherever the reference decides in a stage the library
+  has, and exactly the oracle's sign where it does not (stage D of
+  `orient3d`, `incircle`, `insphere`); with the two additions, every value
   on the corpus is the reference's or, where the integer stage decides,
   exactly the oracle's sign; the reference's signs equal an exact oracle's
-  on a corpus that reaches every stage above, including stages B to D with
-  inputs too wide for the integer stage; and outside the 1996 range, on
+  on a corpus that reaches every stage above, including stages B and C, and
+  the wide tier behind them, with inputs too wide for the fast tiers of the
+  integer stage (for `orient2d`: stage D); and outside the 1996 range, on
   several hundred thousand inputs up to both ends of the format, the
   library's sign is the oracle's while the reference fails.
 - Proved (and tested): the integer stage, in
@@ -1543,6 +1591,18 @@ a link-time-optimized program, and what keeps it from them, is in
 - The integer stage (above). It changes returned magnitudes, never signs: a
   call it decides returns -1.0, 0.0 or +1.0 where the 1996 code returns an
   approximation of the determinant.
+- **No stage D for `orient3d`, `incircle` and `insphere`** (issue #81).
+  `orient3dadapt()` and `incircleadapt()` end behind the comparison of stage
+  C and `insphereexact()` is gone; the wide tier of the integer stage
+  decides what was left to them (`*_wide_tier()`,
+  [proofs/input-domain.md](proofs/input-domain.md), Theorem 3a). With the
+  code went its arrays: `fin2`, and the part of `fin1` that only stage D
+  wrote, so that `fin1` of `orient3d` has 24 components where the 1996 code
+  has 192 and `fin1` of `incircle` 96 where it has 1152 (the same proof,
+  "The capacities of the arrays"); and the macros that only stage D used
+  (`Square`, `Two_One_Sum`, `Two_Two_Sum`, `Two_One_Product`). Stages B, Bx
+  and C are the 1996 text. What a call returns changes only where the 1996
+  code decides in stage D, and there only in magnitude.
 - The input-domain guard (above). It changes results only where the 1996
   code is outside its analysis: there the library returns the exact sign
   (from the integer stage) where the 1996 code returns whatever its
@@ -1599,7 +1659,11 @@ Same operations, arranged differently (no value changes):
   keeps the compiler from moving operations across it. It emits no instruction and no
   operation changes.
 - **What follows the first filter of `insphere` is never inlined into it**
-  (`insphere_after_filter()`), as for `orient3d` and `incircle`.
+  (`insphere_after_filter()`), as for `orient3d` and `incircle`; and the
+  stages B, Bx and C of the three (`orient3dadapt()`, `incircleadapt()`,
+  `insphereadapt()`) are never inlined into that, nor the `*_wide_tier()`
+  functions into them, so that a call the integer stage decides does not
+  set up the arrays of those stages.
 - **Stages B and C of `orient2d` on pairs.** Where the compiler has a generic
   two-lane vector type (GCC, clang), `orient2dadapt()` computes the two
   products of

@@ -1,8 +1,9 @@
 # Proof: the exact integer stage
 
 Code: [`src/integer_stage.h`](../../src/integer_stage.h). Hook:
-`*_after_filter()`, `*_guard_failed()`, `orient2d_after_stage_c()` and
-`orient2d_outside_window()` in [`src/predicates.cpp`](../../src/predicates.cpp).
+`*_after_filter()`, `*_guard_failed()`, `*_wide_tier()`,
+`orient2d_after_stage_c()` and `orient2d_outside_window()` in
+[`src/predicates.cpp`](../../src/predicates.cpp).
 Ledger: [`docs/exactness.md`](../exactness.md). When the stage is asked, and
 why that makes the predicates exact for every finite input:
 [input-domain.md](input-domain.md).
@@ -30,8 +31,10 @@ exponent domain of the 1996 predicates, whenever it does not refuse.
 
 The claim is about the stage, not about the whole predicate: the stage runs
 only on calls the floating-point stages before it do not decide (stage A;
-for `orient2d` stages A, B and C). That those stages decide only what they
-may is the subject of [input-domain.md](input-domain.md).
+for `orient2d` stages A, B and C; and, where it is asked a second time, for
+`orient3d`, `incircle` and `insphere` stages A, B and C). That those stages
+decide only what they may is the subject of
+[input-domain.md](input-domain.md).
 
 There is no error bound to get wrong in this stage. What could make it wrong
 is: a wrong decomposition of a double, a wrong `W`, an intermediate that does
@@ -447,7 +450,16 @@ and `high` have no meaning; `prefer_floating_point` excludes that case and tier 
 In `predicates.cpp` the stage is called
 - when stage A of `orient3d`, `incircle` or `insphere` has not certified the
   sign (`*_after_filter()`), with the default request; a refusal leads to the
-  adaptive stages of 1996, with the arguments they always received;
+  adaptive stages B, Bx and C of 1996, with the arguments they always
+  received;
+- behind those three stages, when none of them has decided
+  (`*_wide_tier()`), with `always_exact`, where the 1996 code has its stage
+  D. The coordinates are those of the call that was refused: finite, and
+  wider than 317 bits, so the request cannot refuse and no fast tier accepts
+  the width: the wide tier decides, with 6 to 8 limbs per coordinate
+  difference for the widths the floating-point domain admits
+  ([input-domain.md](input-domain.md), Theorem 3a). The stage scales the
+  coordinates a second time for this; the first call keeps nothing;
 - when stage A has certified the sign but its guard does not hold
   (`*_guard_failed()`), with `prefer_floating_point`; a refusal means that
   stage A was valid, and its value is returned;
@@ -459,10 +471,15 @@ In `predicates.cpp` the stage is called
 
 `not_finite` makes every caller return a NaN.
 
-The library built without the integer stage and without the input-domain
-guard (`SHEWCHUK_PREDICATES_NO_INTEGER_STAGE`, test only) still returns the
-1996 values bit for bit on the whole corpus
-(`differential.library_expansion_only`).
+The library built without the integer stage in front of its stages of 1996
+and without the input-domain guard (`SHEWCHUK_PREDICATES_NO_INTEGER_STAGE`,
+test only) still returns the 1996 values bit for bit on every case of the
+corpus that the 1996 code decides in a stage the library has: all of
+`orient2d`, and stages A, B, Bx and C of the other three predicates. Where
+the 1996 code decides one of those three in its stage D, that build asks
+the stage with `always_exact`, as the library does, and returns the sign;
+there a fast tier decides the narrow cases, which is the request's other
+half (`differential.library_expansion_only`).
 
 ## 8. Undefined behavior audit
 
@@ -540,7 +557,10 @@ The double-returning public functions return, when the integer stage decides,
 its sign converted to `double`: exactly `-1.0`, `+0.0` or `+1.0`. The header
 has always said that only the sign of the result is meaningful; this is the
 first stage for which the magnitude is not even an approximation of the
-determinant. The sign-returning public functions (`shewchuk_<name>_sign()`)
+determinant. That holds for both places in which the stage is asked: a call
+of `orient3d`, `incircle` or `insphere` that the wide tier decides behind
+stage C returns one of these three values, where the 1996 code returned the
+largest component of an expansion. The sign-returning public functions (`shewchuk_<name>_sign()`)
 return the sign as an `int` whatever stage decides; see "The two return-value
 contracts" in the ledger.
 

@@ -291,20 +291,21 @@ the stage filter.
 
 One class of input is in none of the workloads above: near-degenerate cases
 whose coordinates span more than 317 bits, the widest the fast tiers of the
-integer stage hold. Such a call is decided by the adaptive stages of 1996 if
-its coordinates are inside the floating-point domain
-([proofs/input-domain.md](proofs/input-domain.md), section 5) and by the wide
-tier of the integer stage, which computes with as many limbs as the width
-needs, if they are not. The `sliver` workloads are a micro-benchmark of
-exactly that class. They are opt-in: a run measures them only when they are
+integer stage hold. Inside the floating-point domain
+([proofs/input-domain.md](proofs/input-domain.md), section 5) such a call is
+decided by stages B, Bx and C of 1996 and, where they leave it open, by the
+wide tier of the integer stage, which computes with as many limbs as the
+width needs (`orient2d`: by its stage D of 1996); outside the domain by the
+wide tier alone. The `sliver` workloads are a micro-benchmark of exactly
+that class. They are opt-in: a run measures them only when they are
 named with `--workload`, so the standard set, the result files and the charts
 are unaffected.
 
 | Workload | Definition |
 |---|---|
 | `sliver` | cases of the `wide_span` families of the corpus (two exponent bands at least 269 binades apart: exactly degenerate, every coordinate moved by up to 2 ulps, one coordinate moved by up to 2^51 ulps) that are at least 318 bits wide and that the first filter leaves open (for `orient2d`: that reach stage D). Inside the floating-point domain |
-| `sliver_B`, `sliver_Bx`, `sliver_C`, `sliver_D` | the `sliver` cases the reference decides in that stage (not `orient2d`, whose `sliver` is all stage D) |
-| `sliver_widest` | the same kind of case with the bands as far apart as the floating-point domain of each predicate allows (`widest_span` families, which are not part of the corpus) |
+| `sliver_B`, `sliver_Bx`, `sliver_C`, `sliver_D` | the `sliver` cases the reference decides in that stage (not `orient2d`, whose `sliver` is all stage D). The library decides the first three in the same stage, and those of `sliver_D` in its wide tier, behind stages B and C |
+| `sliver_widest` | the same kind of case with the bands about as far apart as the floating-point domain of each predicate allows (`widest_span` families, which are not part of the corpus). Its widest cases are five to eight bits short of the widest width of the domain, and for `insphere` that is short of the three widths, 382 to 384 bits, that take a seventh limb |
 | `sliver_shifted`, `sliver_widest_shifted` | the cases of `sliver` and of `sliver_widest` with every coordinate multiplied by 2^100: the same scaled integers and the same sign, outside the floating-point domain (the largest exponent is above 201) |
 
 ```sh
@@ -332,7 +333,246 @@ difference in the wide tier, 382 to 445 is 7, 446 to 509 is 8, 574 to 637 is
 The shifted workloads draw the same cases as the workloads they are named
 after. The reference classifies each case before the shift (it is not exact
 outside the floating-point domain), and the checksum of a shifted workload is
-the reference's on the unshifted cases, which have the same signs.
+the reference's on the unshifted cases, which have the same signs. The
+checksum of every row here is the sum of the signs that the reference
+returns, and it decides a quarter to a third of these cases (of `orient2d`:
+all) in its stage D, which the library has only for `orient2d`. That the
+1996 code is exact there, also below the 2^-142 at which the range of the
+paper ends (the low bands of `sliver_widest` of `orient2d`, `orient3d` and
+`incircle`), is the statement "The 1996 code as a witness" of
+[proofs/input-domain.md](proofs/input-domain.md), section 5.
+
+#### Who decides the sliver, and what that costs
+
+Until issue #81 the library decided the sliver of `orient3d`, `incircle` and
+`insphere` as the 1996 code does, in stages B, Bx, C and D. Whether the wide
+tier of the integer stage should take their place was measured stage by
+stage: the library of that revision against a build of it that asks the wide
+tier as soon as the integer stage has declined (a throwaway build: the
+request `always_exact` in the place of the adaptive stages). CPU cycles per
+call, the 1996 stages → the wide tier asked directly (ratio; "slower" and
+"inconclusive" are the verdicts of the acceptance rule), `tools/compare_revs.py`,
+12 rounds:
+
+| predicate | workload | AppleClang 21.0.0.21000101 (load 8.3 to 8.9) | GNU 16.2.0 (load 8.0 to 10.3) | Clang 22.1.5 (load 7.7 to 8.4) |
+|---|---|--:|--:|--:|
+| orient3d | `sliver` | 1,819 → 2,061 (1.133 slower) | 1,787 → 2,042 (1.141 slower) | 1,847 → 2,056 (1.115 slower) |
+| orient3d | `sliver_B` | 483.9 → 2,042 (4.219 slower) | 451.6 → 2,052 (4.526 slower) | 481.7 → 2,036 (4.226 slower) |
+| orient3d | `sliver_Bx` | 452.7 → 2,038 (4.503 slower) | 419.4 → 1,997 (4.755 slower) | 452.0 → 2,032 (4.498 slower) |
+| orient3d | `sliver_C` | 726.8 → 2,068 (2.847 slower) | 685.7 → 2,037 (2.974 slower) | 722.7 → 2,062 (2.850 slower) |
+| orient3d | `sliver_D` | 4,099 → 2,068 (0.504) | 4,081 → 2,074 (0.508) | 4,117 → 2,061 (0.501) |
+| orient3d | `sliver_widest` | 1,759 → 3,212 (1.824 slower) | 1,724 → 3,185 (1.842 slower) | 1,767 → 3,189 (1.805 slower) |
+| incircle | `sliver` | 4,028 → 3,234 (0.803) | 3,992 → 3,248 (0.814) | 4,081 → 3,222 (0.789) |
+| incircle | `sliver_B` | 348.6 → 3,198 (9.173 slower) | 345.5 → 3,256 (9.422 slower) | 394.3 → 3,190 (8.097 slower) |
+| incircle | `sliver_Bx` | 1,062 → 3,231 (3.043 slower) | 1,080 → 3,220 (2.978 slower) | 1,121 → 3,213 (2.870 slower) |
+| incircle | `sliver_C` | 1,783 → 3,256 (1.829 slower) | 1,759 → 3,238 (1.840 slower) | 1,836 → 3,239 (1.765 slower) |
+| incircle | `sliver_D` | 11,398 → 3,250 (0.285) | 11,250 → 3,274 (0.291) | 11,474 → 3,235 (0.282) |
+| incircle | `sliver_widest` | 4,052 → 4,330 (1.066 slower) | 4,015 → 4,520 (1.124 slower) | 4,117 → 4,299 (1.044 slower) |
+| insphere | `sliver` | 21,226 → 9,475 (0.446) | 21,177 → 9,395 (0.443) | 21,446 → 9,413 (0.439) |
+| insphere | `sliver_B` | 3,009 → 9,421 (3.133 slower) | 3,014 → 9,397 (3.111 slower) | 3,023 → 9,354 (3.092 slower) |
+| insphere | `sliver_Bx` | 3,668 → 9,368 (2.551 slower) | 3,712 → 9,342 (2.508 slower) | 3,671 → 9,290 (2.532 slower) |
+| insphere | `sliver_C` | 9,333 → 9,529 (1.020 slower) | 9,344 → 9,380 (1.002) | 9,405 → 9,462 (1.006) |
+| insphere | `sliver_D` | 46,724 → 9,492 (0.203) | 46,708 → 9,455 (0.203) | 47,295 → 9,438 (0.199) |
+| insphere | `sliver_widest` | 20,519 → 9,475 (0.462) | 20,386 → 9,422 (0.463) | 20,645 → 9,395 (0.455) |
+
+The wide tier costs about the same on every case of a width (2,000 to 2,070
+cycles for `orient3d`, 3,190 to 3,270 for `incircle`, 9,290 to 9,530 for
+`insphere`, with six limbs per coordinate difference), and the stages of
+1996 cost between a ninth and five times that, by the stage that decides.
+So the wide tier beats stage D of each of the three predicates, by a factor
+of 2, 3.5 and 5, and loses to stages B, Bx and C by factors of 1.8 to 9.4;
+for stage C of `insphere` the two are within 2%. Replacing all four stages,
+which a first version of the experiment did, made the sliver of `insphere`
+faster as a whole, that of `orient3d` slower, and every case of stages B
+and Bx several times slower.
+
+The library therefore keeps stages B, Bx and C and has the wide tier where
+stage D was. Stage C of `insphere` stays with them: within 2% either way
+there is nothing to gain from asking the wide tier directly, and behind
+stages B and Bx it cannot be asked directly anyway (a case that stage C
+decides would pay for stage B and then for the wide tier: by the rows above
+about 12,400 cycles where it pays 9,340). The library before that change →
+the library with it, the same way (the rows `sliver_D` are the targets of
+the change; the `_shifted` rows and `orient2d` are controls: nothing they
+execute changed):
+
+| predicate | workload | AppleClang 21.0.0.21000101 (load 4.8 to 6.7) | GNU 16.2.0 (load 6.1 to 8.4) | Clang 22.1.5 (load 5.6 to 8.4) |
+|---|---|--:|--:|--:|
+| orient2d | `sliver` | 212.5 → 211.2 (0.994) | 219.7 → 218.7 (0.993) | 211.4 → 211.7 (1.002) |
+| orient2d | `sliver_shifted` | 458.7 → 456.3 (0.995) | 466.8 → 466.3 (0.999) | 457.5 → 456.9 (1.000) |
+| orient2d | `sliver_widest` | 210.5 → 209.4 (0.995) | 218.4 → 217.9 (0.998) | 209.9 → 210.3 (1.000) |
+| orient2d | `sliver_widest_shifted` | 1,078 → 1,077 (1.000) | 1,082 → 1,079 (0.996) | 1,075 → 1,076 (1.000) |
+| orient3d | `sliver` | 1,813 → 1,334 (0.732) | 1,839 → 1,299 (0.709) | 1,896 → 1,326 (0.699) |
+| orient3d | `sliver_B` | 484.0 → 502.1 (1.037 slower) | 451.6 → 459.3 (1.014 slower) | 485.0 → 493.9 (1.029 slower) |
+| orient3d | `sliver_Bx` | 452.0 → 463.8 (1.027 slower) | 422.1 → 430.8 (1.018 slower) | 449.8 → 457.9 (1.017 slower) |
+| orient3d | `sliver_C` | 722.0 → 731.5 (1.013 inconclusive) | 687.1 → 701.5 (1.018 slower) | 739.8 → 743.0 (1.003 inconclusive) |
+| orient3d | `sliver_D` | 4,094 → 2,638 (0.644) | 4,079 → 2,618 (0.640) | 4,121 → 2,620 (0.634) |
+| orient3d | `sliver_shifted` | 1,987 → 1,990 (1.002) | 1,995 → 2,002 (1.003) | 1,985 → 1,983 (0.999) |
+| orient3d | `sliver_widest` | 1,761 → 1,751 (0.988) | 1,796 → 1,714 (0.957) | 1,814 → 1,736 (0.962) |
+| orient3d | `sliver_widest_shifted` | 3,123 → 3,133 (1.003) | 3,151 → 3,164 (1.005) | 3,128 → 3,127 (1.000) |
+| incircle | `sliver` | 4,025 → 2,368 (0.588) | 3,992 → 2,349 (0.587) | 4,101 → 2,375 (0.579) |
+| incircle | `sliver_B` | 349.6 → 368.5 (1.058 slower) | 345.2 → 345.3 (1.002) | 394.9 → 369.8 (0.936) |
+| incircle | `sliver_Bx` | 1,064 → 1,105 (1.025 slower) | 1,086 → 1,073 (0.996) | 1,123 → 1,087 (0.978) |
+| incircle | `sliver_C` | 1,774 → 1,807 (1.023 slower) | 1,758 → 1,776 (1.010 inconclusive) | 1,840 → 1,830 (0.997) |
+| incircle | `sliver_D` | 11,404 → 5,069 (0.444) | 11,301 → 5,072 (0.448) | 11,483 → 5,090 (0.442) |
+| incircle | `sliver_shifted` | 3,214 → 3,215 (1.002) | 3,220 → 3,223 (1.001) | 3,193 → 3,200 (1.001) |
+| incircle | `sliver_widest` | 4,138 → 2,719 (0.657) | 4,025 → 2,630 (0.651) | 4,206 → 2,705 (0.643) |
+| incircle | `sliver_widest_shifted` | 4,281 → 4,280 (1.000) | 4,522 → 4,483 (0.998 inconclusive) | 4,298 → 4,284 (0.997) |
+| insphere | `sliver` | 21,169 → 11,516 (0.544) | 21,211 → 11,520 (0.543) | 21,433 → 11,528 (0.537) |
+| insphere | `sliver_B` | 3,004 → 3,014 (1.003 slower) | 3,012 → 3,008 (0.997) | 3,013 → 3,006 (0.998) |
+| insphere | `sliver_Bx` | 3,671 → 3,722 (1.013 inconclusive) | 3,743 → 3,800 (0.998 inconclusive) | 3,679 → 3,677 (0.996) |
+| insphere | `sliver_C` | 9,337 → 9,403 (1.007) | 9,344 → 9,339 (0.999 inconclusive) | 9,395 → 9,368 (0.997) |
+| insphere | `sliver_D` | 46,741 → 19,725 (0.422) | 46,758 → 19,711 (0.423) | 47,109 → 19,652 (0.417) |
+| insphere | `sliver_shifted` | 9,383 → 9,378 (0.999) | 9,324 → 9,234 (0.991) | 9,346 → 9,346 (1.000) |
+| insphere | `sliver_widest` | 20,382 → 11,337 (0.557) | 20,324 → 11,272 (0.555) | 20,566 → 11,293 (0.549) |
+| insphere | `sliver_widest_shifted` | 9,381 → 9,374 (1.000) | 9,380 → 9,264 (0.988) | 9,341 → 9,329 (0.998) |
+
+A case of `sliver_D` now pays for stages B and C and then for the wide tier:
+2,620 to 2,640 cycles where stage D took 4,080 to 4,120 (`orient3d`), 5,070
+to 5,090 for 11,300 to 11,480 (`incircle`), 19,650 to 19,730 for 46,740 to
+47,110 (`insphere`). Those are the most expensive of these rows, before
+and after.
+
+**At the widths of `sliver_widest`** the wide tier computes with more
+limbs for two of the predicates (eight for `orient3d`, seven for
+`incircle`; the cases of `insphere` are 358 to 376 bits wide there, which
+is still six limbs: the seven limbs that the last three widths of its
+domain take, 382 to 384 bits, are measured apart, below) and costs
+more, while the stages of 1996 cost
+no more than at six limbs (a case of stage D of `orient3d`: 4,090 cycles
+at six limbs, 3,720 at eight; of `incircle`: 11,400 and 11,360). The same
+comparison on `sliver_widest`, split by the stage of the reference with a
+harness that has those rows (they are not workloads of the tree):
+
+| predicate | workload | AppleClang 21.0.0.21000101 (load 4.6 to 4.9) | GNU 16.2.0 (load 4.4 to 5.8) | Clang 22.1.5 (load 5.7 to 7.2) |
+|---|---|--:|--:|--:|
+| orient3d | `sliver_widest` | 1,749 → 1,747 (0.996) | 1,715 → 1,705 (0.995) | 1,753 → 1,735 (0.988) |
+| orient3d | `sliver_widest_B` | 475.4 → 498.6 (1.047 slower) | 445.0 → 458.8 (1.026 slower) | 475.5 → 491.2 (1.037 slower) |
+| orient3d | `sliver_widest_Bx` | 452.2 → 461.6 (1.020 slower) | 418.4 → 430.8 (1.029 slower) | 451.7 → 456.3 (1.011 slower) |
+| orient3d | `sliver_widest_C` | 695.5 → 695.9 (1.002) | 666.6 → 674.8 (1.013 slower) | 694.4 → 696.1 (1.001) |
+| orient3d | `sliver_widest_D` | 3,720 → 3,763 (1.011 slower) | 3,681 → 3,718 (1.008 inconclusive) | 3,742 → 3,759 (1.004) |
+| incircle | `sliver_widest` | 4,061 → 2,651 (0.653) | 4,012 → 2,623 (0.655) | 4,118 → 2,665 (0.647) |
+| incircle | `sliver_widest_B` | 351.9 → 372.2 (1.057 slower) | 339.8 → 347.5 (1.022 slower) | 396.0 → 372.2 (0.939) |
+| incircle | `sliver_widest_Bx` | 1,097 → 1,083 (0.998 inconclusive) | 1,094 → 1,084 (0.987) | 1,136 → 1,093 (0.976) |
+| incircle | `sliver_widest_C` | 1,756 → 1,794 (1.019 inconclusive) | 1,750 → 1,752 (0.996 inconclusive) | 1,832 → 1,822 (1.004 inconclusive) |
+| incircle | `sliver_widest_D` | 11,361 → 6,101 (0.537) | 11,194 → 6,314 (0.562) | 11,445 → 6,156 (0.537) |
+| insphere | `sliver_widest` | 20,497 → 11,442 (0.559) | 20,325 → 11,271 (0.556) | 20,693 → 11,382 (0.552) |
+| insphere | `sliver_widest_B` | 3,469 → 3,501 (1.009 slower) | 3,466 → 3,472 (1.001 inconclusive) | 3,478 → 3,484 (1.001) |
+| insphere | `sliver_widest_Bx` | 3,642 → 3,647 (1.002 inconclusive) | 3,668 → 3,643 (0.993) | 3,685 → 3,652 (0.991 inconclusive) |
+| insphere | `sliver_widest_C` | 9,112 → 9,145 (1.004) | 9,114 → 9,066 (0.997) | 9,147 → 9,120 (0.997 inconclusive) |
+| insphere | `sliver_widest_D` | 45,252 → 19,487 (0.431) | 44,847 → 19,432 (0.433) | 45,567 → 19,462 (0.426) |
+
+So for `orient3d` the gain of the handoff shrinks from a third at six limbs
+to nothing at eight: a case of stage D costs what it cost or up to 2%
+more, and the wide tier takes there about the cycles that stage D took. (The
+table has 1.004 to 1.011 times, by the compiler. The second review of the
+change measured the same kind of row with a harness of its own, the cases of
+`sliver_widest` that stage D decides: 1.018 [1.015, 1.020] with Apple clang
+over 12 rounds and 1.022 [1.020, 1.026] with GCC 16 over 24, and over the
+places of the library and of the harness about 1.3% more, with ranges that
+do not overlap for Apple clang, 3,693 to 3,707 cycles before and 3,742 to
+3,762 after, and do for GCC.) For `incircle` a case of stage D takes
+0.54 to 0.56 times its cycles at seven limbs (0.44 at six), for `insphere`
+0.43 at 358 to 376 bits, which are six limbs. Measured in these two tables
+were six limbs and the cases of `sliver_widest`; seven limbs of `orient3d`
+were not measured apart.
+
+**The worst case of `insphere`** is not in those tables: six limbs hold 381
+bits, and its floating-point domain admits 384, so at its last three widths
+the wide tier computes with seven. The same comparison on cases of 382 to
+384 bits (the bands of the edge family of `library.input_domain`: exponents
+199 to 201 and -130 to -128), by the stage of the reference, with a harness
+that has those rows (throwaway builds of both revisions with the same five
+rows added; they are not workloads of the tree), 12 rounds;
+`sliver_widest` is the row of the tables above, measured again as a
+control:
+
+| predicate | workload | AppleClang 21.0.0.21000101 (load 3.7) | GNU 16.2.0 (load 3.5) | Clang 22.1.5 (load 4.0 to 4.2) |
+|---|---|--:|--:|--:|
+| insphere | `sliver_edge` | 19,348 → 12,058 (0.623) | 19,202 → 11,868 (0.619) | 19,445 → 12,010 (0.618) |
+| insphere | `sliver_edge_B` | 3,249 → 3,273 (1.008) | 3,223 → 3,240 (1.003) | 3,253 → 3,268 (1.004) |
+| insphere | `sliver_edge_Bx` | 3,690 → 3,702 (1.003) | 3,722 → 3,707 (0.997) | 3,694 → 3,706 (1.003 slower) |
+| insphere | `sliver_edge_C` | 9,250 → 9,280 (1.003) | 9,195 → 9,169 (0.998) | 9,285 → 9,245 (0.996) |
+| insphere | `sliver_edge_D` | 44,546 → 22,243 (0.499) | 44,226 → 21,866 (0.494) | 44,754 → 22,185 (0.496) |
+| insphere | `sliver_widest` | 20,444 → 11,329 (0.554) | 20,348 → 11,260 (0.553) | 20,687 → 11,301 (0.547) |
+
+A call that goes through stages B and C and then the wide tier with seven
+limbs takes 21,870 to 22,240 cycles, where stage D took 44,230 to 44,750:
+0.49 to 0.50 times, against 0.42 at six limbs. That is the most expensive
+call of `insphere` inside its floating-point domain, before and after; the
+seventh limb costs the wide tier about 2,500 cycles. Over the mix of these
+bands the library takes 0.62 times the cycles. The one verdict that is not
+"faster" or "no difference" is `sliver_edge_Bx` with LLVM 22, 1.003
+[1.0003, 1.0128], which the rule calls slower for the upper end of its
+interval; the three rows of the kept stages measured again with 24 rounds
+read 1.003, 1.001 [0.993, 1.005] and 0.997, no difference each.
+
+**The rows of the kept stages moved, although their source did not.**
+Stages B, Bx and C are the text they were, but they are compiled as part of
+a function that is a quarter of its former length (`orient3d`) or a fifth
+(`incircle`), and the compilers make other code of them. With Apple clang,
+`orient3dadapt()` has 64 instructions on two lanes, or on one lane, of a
+vector register among its 463, where the 1,957 of the function with stage D
+had 27: the vectorizer pairs operations that it left scalar before. That
+code executes fewer instructions and takes more cycles.
+Instructions per call (one process each), and CPU cycles per call over the
+places of a scan (`tools/placement_functions.py` with the expansion routines
+and everything behind them moved through the 16 places of a 64-byte line;
+`tools/stack_scan.py` with the stack of the timed calls at eight other
+offsets), the library before → the library with the handoff:
+
+| row | instructions per call, Apple clang | GCC 16 | LLVM 22 |
+|---|--:|--:|--:|
+| `orient3d/sliver_B` | 1,398 → 1,361 | 1,292 → 1,293 | 1,361 → 1,343 |
+| `orient3d/sliver_Bx` | 1,467 → 1,421 | 1,368 → 1,354 | 1,431 → 1,404 |
+| `orient3d/sliver_C` | 1,643 → 1,607 | 1,566 → 1,544 | 1,606 → 1,589 |
+| `incircle/sliver_B` | 1,982 → 1,907 | 1,744 → 1,719 | 1,959 → 1,911 |
+| `incircle/sliver_Bx` | 3,130 → 3,051 | 2,888 → 2,866 | 3,110 → 3,070 |
+| `incircle/sliver_C` | 3,686 → 3,603 | 3,512 → 3,466 | 3,655 → 3,618 |
+| `insphere/sliver_B` | 7,277 → 7,274 | 6,986 → 6,925 | 7,258 → 7,272 |
+| `insphere/sliver_C` | 14,579 → 14,587 | 14,574 → 14,505 | 14,602 → 14,614 |
+
+| scan | row | before: range over the places (median) | with the handoff | the ranges |
+|---|---|--:|--:|---|
+| Apple clang, slot in the 64-byte line (16) | `orient3d/sliver_B` | 479.4 to 485.1 (482.8) | 489.4 to 507.6 (503.2) | do not overlap |
+| Apple clang, slot in the 64-byte line (16) | `orient3d/sliver_Bx` | 449.3 to 454.0 (452.0) | 458.9 to 465.7 (462.8) | do not overlap |
+| Apple clang, slot in the 64-byte line (16) | `orient3d/sliver_C` | 719.6 to 737.4 (729.4) | 714.4 to 747.7 (729.0) | overlap |
+| Apple clang, slot in the 64-byte line (16) | `incircle/sliver_B` | 347.8 to 359.0 (351.9) | 364.0 to 371.9 (369.2) | do not overlap |
+| Apple clang, slot in the 64-byte line (16) | `incircle/sliver_Bx` | 1,060 to 1,105 (1,064) | 1,086 to 1,116 (1,089) | overlap |
+| Apple clang, slot in the 64-byte line (16) | `incircle/sliver_C` | 1,753 to 1,844 (1,793) | 1,794 to 1,852 (1,806) | overlap |
+| Apple clang, stack offset (9) | `orient3d/sliver_B` | 477.2 to 484.9 (482.1) | 489.7 to 505.9 (502.6) | do not overlap |
+| Apple clang, stack offset (9) | `orient3d/sliver_Bx` | 450.3 to 454.9 (452.3) | 462.1 to 465.0 (463.5) | do not overlap |
+| Apple clang, stack offset (9) | `incircle/sliver_B` | 347.9 to 350.1 (348.5) | 369.5 to 371.4 (370.4) | do not overlap |
+| Apple clang, stack offset (9) | `incircle/sliver_Bx` | 1,061 to 1,093 (1,062) | 1,086 to 1,126 (1,087) | overlap |
+| GCC 16, slot in the 64-byte line (11) | `orient3d/sliver_B` | 447.1 to 458.4 (450.3) | 452.2 to 463.1 (456.6) | overlap |
+| GCC 16, slot in the 64-byte line (11) | `orient3d/sliver_Bx` | 420.5 to 426.3 (422.7) | 429.3 to 431.9 (430.5) | do not overlap |
+| GCC 16, slot in the 64-byte line (11) | `orient3d/sliver_C` | 683.4 to 722.3 (686.4) | 694.1 to 713.2 (698.1) | overlap |
+| GCC 16, slot in the 64-byte line (11) | `incircle/sliver_B` | 338.5 to 344.7 (340.7) | 343.0 to 346.6 (344.6) | overlap |
+| GCC 16, slot in the 64-byte line (11) | `incircle/sliver_Bx` | 1,073 to 1,095 (1,089) | 1,044 to 1,091 (1,076) | overlap |
+| GCC 16, slot in the 64-byte line (11) | `incircle/sliver_C` | 1,751 to 1,831 (1,760) | 1,748 to 1,771 (1,754) | overlap |
+
+Where the two ranges of a row do not overlap, no placement of the old code
+is as slow as the fastest placement of the new: the difference is the
+code's, not the place's. That is the case for stages B and Bx of `orient3d`
+with Apple clang (4% and 2.4% between the medians), for stage B of
+`incircle` with Apple clang (5%) and for stage Bx of `orient3d` with GCC
+(1.8%). The other rows of the table overlap; their medians are between
+1.2% lower and 2.4% higher. LLVM 22 was not scanned; its comparison reads
+2.9% and 1.7% slower for stages B and Bx of `orient3d` and 6% and 2%
+**faster** for stages B and Bx of `incircle`. `insphere`, whose
+`insphereadapt()` lost no code (its stage D was a function of its own),
+executes the instructions it did within 0.2% with the two clangs, and its
+rows read between 0.9% lower and 1.3% higher, with intervals that include
+no difference except for stage B with Apple clang (0.3% slower at six
+limbs, 0.9% at the widest width).
+
+So the handoff costs the calls that stage B or Bx of `orient3d` and
+`incircle` decides 1% to 6% with some compilers, by the compiler's choice
+of instructions for an unchanged source, on calls that take 350 to 1,100
+cycles; and it saves the calls that stage D decided 1,450 (`orient3d`),
+6,300 (`incircle`) and 27,000 cycles (`insphere`) at six limbs. Over the
+mix of the corpus's `wide_span` families (`sliver`) that is 27% to 30%
+(`orient3d`), 41% to 42% (`incircle`) and 46% (`insphere`) fewer cycles.
 
 ## Comparing two revisions
 

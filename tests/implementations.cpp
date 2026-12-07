@@ -204,15 +204,15 @@ const std::vector<Implementation>& all_implementations() {
        staged_orient2d, staged_orient3d, staged_incircle, staged_insphere, always_available},
       {"library",
        "the library (src/predicates.cpp): the 1996 filter, the exact integer stage, then the "
-       "1996 adaptive stages",
+       "1996 adaptive stages it has",
        shewchuk_orient2d, shewchuk_orient3d, shewchuk_incircle, shewchuk_insphere,
        always_available},
       {"library_hooked", "the library's test-only build with stage recording",
        shewchuk_hooked_orient2d, shewchuk_hooked_orient3d, shewchuk_hooked_incircle,
        shewchuk_hooked_insphere, always_available},
       {"library_expansion_only",
-       "the library built without its integer stage (test only): bit-identical port of the "
-       "reference",
+       "the library built without the integer stage in front of its 1996 stages (test only): "
+       "the reference's values from the stages it has",
        shewchuk_expansion_only_orient2d, shewchuk_expansion_only_orient3d,
        shewchuk_expansion_only_incircle, shewchuk_expansion_only_insphere, always_available},
       {"library_portable",

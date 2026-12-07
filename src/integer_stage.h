@@ -28,6 +28,11 @@
 // stage existed; or it is not, and the wide tier decides it, with as many
 // limbs as the width needs (at most 33 per coordinate difference, which hold
 // any finite double). A coordinate that is not finite gives `not_finite`.
+// A caller that has nothing else to run asks with the request `always_exact`,
+// under which the wide tier decides what the stage would refuse: orient2d
+// where a stage B of its own overflowed, and orient3d, incircle and insphere
+// behind their stage C, where the 1996 code has a stage D and the library
+// has none.
 //
 // All limb arithmetic is unsigned (no signed overflow is possible), and the
 // only floating-point operation in this file is copying the bits of a double.
@@ -93,7 +98,8 @@ using limb = std::uint64_t;
 // What a predicate of this stage returns when it does not decide; otherwise
 // it returns the sign, -1, 0 or +1.
 //   refused     the coordinates are finite and inside the domain of the
-//               floating-point stages: the caller runs those
+//               floating-point stages: the caller runs those (never under
+//               the request `always_exact`)
 //   not_finite  a coordinate is an infinity or a NaN
 inline constexpr int refused = 2;
 inline constexpr int not_finite = 3;
@@ -133,9 +139,11 @@ static_assert(max_width(wide_tier - 1) < max_finite_width,
 // the binary exponent of the largest magnitude, no operation of the stages A
 // to D of a predicate of degree d overflows or underflows if
 //   H <= floating_point_max_exponent   and   d * L >= floating_point_min_grid.
-// The floating-point stages B, C and D are used only on such inputs (for
-// orient2d: stage D; its stages B and C have their own guard). Every other
-// input is decided by the integer stage.
+// The floating-point stages behind the first filter that the library has (B
+// and C; for orient2d also D) are used only on such inputs (for orient2d:
+// stage D; its stages B and C have their own guard). Every other input is
+// decided by the integer stage, and so is, for orient3d, incircle and
+// insphere, every input that those stages do not decide.
 // ---------------------------------------------------------------------------
 inline constexpr int floating_point_max_exponent = 201;
 // -1074 is the exponent of the smallest subnormal number; 160 covers the
@@ -1215,7 +1223,10 @@ static_assert(num_tiers == 5, "the two macros above list the fast tiers explicit
 // above, which then cannot refuse: under `prefer_floating_point` the
 // coordinates are outside the domain (or all zero), under `always_exact`
 // they fit a fast tier. (The coordinates are scaled twice on these paths.
-// They are rare.)
+// They are rare.) `always_exact` is also what orient3d, incircle and insphere
+// ask with behind their stage C (predicates.cpp, the *_wide_tier()
+// functions): the coordinates are then those of a call that the code above
+// refused, wider than the fast tiers, and the wide tier decides.
 #define SHEWCHUK_INTEGER_STAGE_OTHER_REQUESTS(predicate, count, degree)        \
   if (request != Request::exact_or_floating_point) {                            \
     Scaled<count> s;                                                            \

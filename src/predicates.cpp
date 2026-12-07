@@ -16,8 +16,6 @@
 //   * only the code the four adaptive predicates reach is here;
 //   * fast_expansion_sum_zeroelim() no longer reads one element past the end
 //     of its inputs (see the comment there);
-//   * six array lengths in incircleadapt() are zero-initialized to silence a
-//     false compiler warning;
 //   * every filter (stages A, B and C) takes absolute values with fabs and
 //     compares fabs(det) with the error bound once, instead of the Absolute()
 //     macro and two comparisons; docs/exactness.md ("The filters") shows
@@ -29,22 +27,30 @@
 //     SHEWCHUK_FILTER_HIT(), which marks where a filter compares its estimate
 //     with its error bound, and SHEWCHUK_UNLESS_PASSED_ON(), which marks
 //     where a stage of orient2d returns;
-//   * orient2dadapt(), orient3dadapt() and incircleadapt() are never inlined
-//     into the predicates that call them (SHEWCHUK_NOINLINE, see its comment);
+//   * orient2dadapt(), orient3dadapt(), incircleadapt() and insphereadapt()
+//     are never inlined into the functions that call them
+//     (SHEWCHUK_NOINLINE, see its comment);
 //   * orient2dadapt() is stages B, Bx and C only, written on pairs of doubles
 //     where the compiler has them; stage D is orient2d_stage_d(), which
 //     computes the expansion B and the difference tails again
-//     (docs/exactness.md, "Differences from the 1996 code").
+//     (docs/exactness.md, "Differences from the 1996 code");
+//   * stage D of orient3d, incircle and insphere is not here: the second
+//     half of orient3dadapt() and of incircleadapt(), and insphereexact().
+//     The three functions end behind stage C, in the wide tier of the integer
+//     stage (the *_wide_tier() functions), and the array that stage B of
+//     orient3d and of incircle sums into has the capacity that stage B needs,
+//     not the one stage D needed.
 //
 // Two things are new and not from 1996.
 //
 // The exact integer stage (integer_stage.h). For orient3d, incircle and
 // insphere it is tried when the first filter (stage A) cannot certify the
-// sign, before the adaptive stages B, C and D (the *_after_filter()
-// functions); for orient2d, whose stages B and C are cheaper than it, it is
-// tried before stage D (in orient2d_after_stage_c()). It returns only a sign,
-// so a
-// call it decides returns -1.0, 0.0 or +1.0.
+// sign, before the adaptive stages B, Bx and C (the *_after_filter()
+// functions), and it is asked once more behind them, with a request it
+// cannot refuse, where the 1996 code has its stage D; for orient2d, whose
+// stages B and C are cheaper than it, it is tried before stage D (in
+// orient2d_after_stage_c()). It returns only a sign, so a call it decides
+// returns -1.0, 0.0 or +1.0.
 //
 // The input-domain guard (filter_guard.h, docs/proofs/input-domain.md). The
 // 1996 analysis assumes that no operation overflows or underflows, and the
@@ -61,11 +67,16 @@
 //     tier holds any finite double.
 // So the sign is exact for every finite input. A coordinate that is not
 // finite gives NaN. For inputs inside the range the 1996 paper states, the
-// stages take the decisions they took before, with the same values.
+// stages that are here take the decisions they took before, with the same
+// values.
 //
-// Compiled with SHEWCHUK_PREDICATES_NO_INTEGER_STAGE (test only) both are
-// left out and every returned value is the 1996 code's, bit for bit, on every
-// input: that build is the negative control of the input-domain tests.
+// Compiled with SHEWCHUK_PREDICATES_NO_INTEGER_STAGE (test only) the guard
+// and the integer stage in front of the stages of 1996 are left out, and
+// every value that a stage of 1996 returns is the 1996 code's, bit for bit,
+// on every input; where the 1996 code needs stage D of orient3d, incircle or
+// insphere, that build returns the sign from the integer stage, as the
+// library does. That build is the negative control of the input-domain
+// tests.
 //
 // EXACTNESS DEPENDS ON HOW THIS FILE IS COMPILED. The algorithms need every
 // operation to be one correctly rounded IEEE 754 binary64 operation, exactly
@@ -321,6 +332,13 @@ int shewchuk_hooked_orient2d_pass_on = 0;
 // pair some of its operations into two-lane instructions. That filter is now
 // written on pairs, see "The first filters on pairs" below, and what it
 // costs no longer depends on what stands behind it.)
+//
+// One level down it is the same story: *_after_filter() asks the integer
+// stage, which decides nearly every call that gets there, and only then
+// calls the adaptive stages of 1996, whose arrays are 3 KB to 32 KB. So
+// orient3dadapt(), incircleadapt() and insphereadapt() are marked as well,
+// and the *_wide_tier() functions they end in, so that each of them ends in
+// a jump.
 #if defined(__GNUC__) || defined(__clang__)
 #define SHEWCHUK_NOINLINE __attribute__((noinline))
 #elif defined(_MSC_VER)
@@ -403,7 +421,6 @@ using shewchuk::detail::o3derrboundC;
 using shewchuk::detail::resulterrbound;
 using shewchuk::detail::splitter;
 
-#ifndef SHEWCHUK_PREDICATES_NO_INTEGER_STAGE
 namespace guard = shewchuk::detail::guard;
 namespace integer_stage = shewchuk::detail::integer_stage;
 
@@ -418,6 +435,7 @@ inline double not_a_number() noexcept
   return value;
 }
 
+#ifndef SHEWCHUK_PREDICATES_NO_INTEGER_STAGE
 // The domain of the floating-point stages admits coordinates whose lowest set
 // bit is as low as 2^(floating_point_min_grid / degree). Its proof
 // (docs/proofs/input-domain.md, section 5) needs every product of an
@@ -498,10 +516,12 @@ static_assert(isperrboundA < shewchuk::detail::isperrboundA &&
 #endif
 
 // ---------------------------------------------------------------------------
-// The arithmetic macros of predicates.c (lines 145-306), unchanged except for
-// REAL -> double. They stay macros in this port so that the operation
-// sequence is textually the original's. Each needs certain locals (bvirt, c,
-// abig, _i, ...) declared by the calling function, as in 1996.
+// The arithmetic macros of predicates.c (lines 145-306) that the stages here
+// use, unchanged except for REAL -> double. They stay macros in this port so
+// that the operation sequence is textually the original's. Each needs certain
+// locals (bvirt, c, abig, _i, ...) declared by the calling function, as in
+// 1996. (Square, Two_One_Sum, Two_Two_Sum and Two_One_Product went with
+// stage D of orient3d, incircle and insphere, their only users.)
 // ---------------------------------------------------------------------------
 
 #define Absolute(a)  ((a) >= 0.0 ? (a) : -(a))
@@ -562,38 +582,13 @@ static_assert(isperrboundA < shewchuk::detail::isperrboundA &&
   err3 = err2 - (ahi * blo); \
   y = (alo * blo) - err3
 
-#define Square_Tail(a, x, y) \
-  Split(a, ahi, alo); \
-  err1 = x - (ahi * ahi); \
-  err3 = err1 - ((ahi + ahi) * alo); \
-  y = (alo * alo) - err3
-
-#define Square(a, x, y) \
-  x = (double) (a * a); \
-  Square_Tail(a, x, y)
-
-#define Two_One_Sum(a1, a0, b, x2, x1, x0) \
-  Two_Sum(a0, b , _i, x0); \
-  Two_Sum(a1, _i, x2, x1)
-
 #define Two_One_Diff(a1, a0, b, x2, x1, x0) \
   Two_Diff(a0, b , _i, x0); \
   Two_Sum( a1, _i, x2, x1)
 
-#define Two_Two_Sum(a1, a0, b1, b0, x3, x2, x1, x0) \
-  Two_One_Sum(a1, a0, b0, _j, _0, x0); \
-  Two_One_Sum(_j, _0, b1, x3, x2, x1)
-
 #define Two_Two_Diff(a1, a0, b1, b0, x3, x2, x1, x0) \
   Two_One_Diff(a1, a0, b0, _j, _0, x0); \
   Two_One_Diff(_j, _0, b1, x3, x2, x1)
-
-#define Two_One_Product(a1, a0, b, x3, x2, x1, x0) \
-  Split(b, bhi, blo); \
-  Two_Product_Presplit(a0, b, bhi, blo, _i, x0); \
-  Two_Product_Presplit(a1, b, bhi, blo, _j, _0); \
-  Two_Sum(_i, _0, _k, x1); \
-  Fast_Two_Sum(_j, _k, x3, x2)
 
 // ---------------------------------------------------------------------------
 // Expansion arithmetic
@@ -1324,7 +1319,46 @@ namespace {
 // orient3d
 // ---------------------------------------------------------------------------
 
-/* predicates.c lines 1886-2289: orient3dadapt() */
+// What follows stage C of orient3d: the wide tier of the integer stage.
+// Not from 1996, where stage D follows (the rest of orient3dadapt(), which
+// goes on adding to the expansion of stage B until it is the determinant).
+// A call gets here only with coordinates that are finite, more than 317 bits
+// wide and inside the floating-point domain (orient3d_after_filter()), and
+// only when neither stage B, Bx nor C could decide it. The request
+// `always_exact` never refuses a finite input and returns the exact sign
+// (docs/proofs/integer-stage.md, section 7), so such a call returns -1.0, 0.0
+// or +1.0 where the 1996 code returns the largest component of an expansion.
+// Why the wide tier here and stage D gone: a call that gets here takes
+// about two thirds of the cycles it took with stage D where the wide tier
+// computes with six limbs per coordinate difference, and as many as it took,
+// or up to 2% more, with eight, the most that the floating-point domain of
+// orient3d admits.
+// Asked in front of stages B and C, the wide tier takes several times their
+// cycles on the calls they decide, which is why those stay
+// (docs/benchmarking.md, "The sliver"). The stage scales the coordinates
+// again; that is a few percent of what the wide tier costs (a whole call of
+// narrow coordinates, scaling included, takes about 90 cycles, the wide tier
+// 2,000 and more), and it leaves the first call, the one the calls of narrow
+// coordinates make, as it was. Never inlined: orient3dadapt() ends in a jump.
+SHEWCHUK_NOINLINE double orient3d_wide_tier(const double *pa, const double *pb, const double *pc,
+                                            const double *pd)
+{
+  const int sign = integer_stage::orient3d(pa, pb, pc, pd, integer_stage::Request::always_exact);
+  if (sign == integer_stage::not_finite) {
+    SHEWCHUK_PATH_HIT(SHEWCHUK_PATH_NOT_FINITE);
+    return not_a_number();
+  }
+  SHEWCHUK_INTEGER_STAGE_HIT();
+  return sign;
+}
+
+/* predicates.c lines 1886-2289: orient3dadapt(), stages B, Bx and C. What
+ * follows them is orient3d_wide_tier().
+ *
+ * Not from 1996: the capacity of fin1, 24 components where the 1996 code has
+ * 192. There the array also takes the sums of stage D; here it takes the one
+ * sum of stage B, of abdet and cdet, and a sum has at most as many components
+ * as its two operands together (docs/proofs/input-domain.md, section 5). */
 SHEWCHUK_NOINLINE double orient3dadapt(const double *pa, const double *pb, const double *pc,
                      const double *pd, double permanent)
 {
@@ -1339,36 +1373,17 @@ SHEWCHUK_NOINLINE double orient3dadapt(const double *pa, const double *pb, const
   int alen, blen, clen;
   double abdet[16];
   int ablen;
-  double *finnow, *finother, *finswap;
-  double fin1[192], fin2[192];
+  double fin1[24];
   int finlength;
+  static_assert(sizeof adet == 2 * sizeof bc && sizeof bdet == 2 * sizeof ca &&
+                    sizeof cdet == 2 * sizeof ab,
+                "a scaled expansion has at most twice the components");
+  static_assert(sizeof abdet == sizeof adet + sizeof bdet && sizeof fin1 == sizeof abdet + sizeof cdet,
+                "a sum has at most the components of its two operands together");
 
   double adxtail, bdxtail, cdxtail;
   double adytail, bdytail, cdytail;
   double adztail, bdztail, cdztail;
-  double at_blarge, at_clarge;
-  double bt_clarge, bt_alarge;
-  double ct_alarge, ct_blarge;
-  double at_b[4], at_c[4], bt_c[4], bt_a[4], ct_a[4], ct_b[4];
-  int at_blen, at_clen, bt_clen, bt_alen, ct_alen, ct_blen;
-  double bdxt_cdy1, cdxt_bdy1, cdxt_ady1;
-  double adxt_cdy1, adxt_bdy1, bdxt_ady1;
-  double bdxt_cdy0, cdxt_bdy0, cdxt_ady0;
-  double adxt_cdy0, adxt_bdy0, bdxt_ady0;
-  double bdyt_cdx1, cdyt_bdx1, cdyt_adx1;
-  double adyt_cdx1, adyt_bdx1, bdyt_adx1;
-  double bdyt_cdx0, cdyt_bdx0, cdyt_adx0;
-  double adyt_cdx0, adyt_bdx0, bdyt_adx0;
-  double bct[8], cat[8], abt[8];
-  int bctlen, catlen, abtlen;
-  double bdxt_cdyt1, cdxt_bdyt1, cdxt_adyt1;
-  double adxt_cdyt1, adxt_bdyt1, bdxt_adyt1;
-  double bdxt_cdyt0, cdxt_bdyt0, cdxt_adyt0;
-  double adxt_cdyt0, adxt_bdyt0, bdxt_adyt0;
-  double u[4], v[12], w[16];
-  double u3;
-  int vlength, wlength;
-  double negate;
 
   double bvirt;
   double avirt, bround, around;
@@ -1376,7 +1391,7 @@ SHEWCHUK_NOINLINE double orient3dadapt(const double *pa, const double *pb, const
   double abig;
   double ahi, alo, bhi, blo;
   double err1, err2, err3;
-  double _i, _j, _k;
+  double _i, _j;
   double _0;
 
   adx = (double) (pa[0] - pd[0]);
@@ -1449,293 +1464,17 @@ SHEWCHUK_NOINLINE double orient3dadapt(const double *pa, const double *pb, const
     return det;
   }
 
-  finnow = fin1;
-  finother = fin2;
-
-  if (adxtail == 0.0) {
-    if (adytail == 0.0) {
-      at_b[0] = 0.0;
-      at_blen = 1;
-      at_c[0] = 0.0;
-      at_clen = 1;
-    } else {
-      negate = -adytail;
-      Two_Product(negate, bdx, at_blarge, at_b[0]);
-      at_b[1] = at_blarge;
-      at_blen = 2;
-      Two_Product(adytail, cdx, at_clarge, at_c[0]);
-      at_c[1] = at_clarge;
-      at_clen = 2;
-    }
-  } else {
-    if (adytail == 0.0) {
-      Two_Product(adxtail, bdy, at_blarge, at_b[0]);
-      at_b[1] = at_blarge;
-      at_blen = 2;
-      negate = -adxtail;
-      Two_Product(negate, cdy, at_clarge, at_c[0]);
-      at_c[1] = at_clarge;
-      at_clen = 2;
-    } else {
-      Two_Product(adxtail, bdy, adxt_bdy1, adxt_bdy0);
-      Two_Product(adytail, bdx, adyt_bdx1, adyt_bdx0);
-      Two_Two_Diff(adxt_bdy1, adxt_bdy0, adyt_bdx1, adyt_bdx0,
-                   at_blarge, at_b[2], at_b[1], at_b[0]);
-      at_b[3] = at_blarge;
-      at_blen = 4;
-      Two_Product(adytail, cdx, adyt_cdx1, adyt_cdx0);
-      Two_Product(adxtail, cdy, adxt_cdy1, adxt_cdy0);
-      Two_Two_Diff(adyt_cdx1, adyt_cdx0, adxt_cdy1, adxt_cdy0,
-                   at_clarge, at_c[2], at_c[1], at_c[0]);
-      at_c[3] = at_clarge;
-      at_clen = 4;
-    }
-  }
-  if (bdxtail == 0.0) {
-    if (bdytail == 0.0) {
-      bt_c[0] = 0.0;
-      bt_clen = 1;
-      bt_a[0] = 0.0;
-      bt_alen = 1;
-    } else {
-      negate = -bdytail;
-      Two_Product(negate, cdx, bt_clarge, bt_c[0]);
-      bt_c[1] = bt_clarge;
-      bt_clen = 2;
-      Two_Product(bdytail, adx, bt_alarge, bt_a[0]);
-      bt_a[1] = bt_alarge;
-      bt_alen = 2;
-    }
-  } else {
-    if (bdytail == 0.0) {
-      Two_Product(bdxtail, cdy, bt_clarge, bt_c[0]);
-      bt_c[1] = bt_clarge;
-      bt_clen = 2;
-      negate = -bdxtail;
-      Two_Product(negate, ady, bt_alarge, bt_a[0]);
-      bt_a[1] = bt_alarge;
-      bt_alen = 2;
-    } else {
-      Two_Product(bdxtail, cdy, bdxt_cdy1, bdxt_cdy0);
-      Two_Product(bdytail, cdx, bdyt_cdx1, bdyt_cdx0);
-      Two_Two_Diff(bdxt_cdy1, bdxt_cdy0, bdyt_cdx1, bdyt_cdx0,
-                   bt_clarge, bt_c[2], bt_c[1], bt_c[0]);
-      bt_c[3] = bt_clarge;
-      bt_clen = 4;
-      Two_Product(bdytail, adx, bdyt_adx1, bdyt_adx0);
-      Two_Product(bdxtail, ady, bdxt_ady1, bdxt_ady0);
-      Two_Two_Diff(bdyt_adx1, bdyt_adx0, bdxt_ady1, bdxt_ady0,
-                  bt_alarge, bt_a[2], bt_a[1], bt_a[0]);
-      bt_a[3] = bt_alarge;
-      bt_alen = 4;
-    }
-  }
-  if (cdxtail == 0.0) {
-    if (cdytail == 0.0) {
-      ct_a[0] = 0.0;
-      ct_alen = 1;
-      ct_b[0] = 0.0;
-      ct_blen = 1;
-    } else {
-      negate = -cdytail;
-      Two_Product(negate, adx, ct_alarge, ct_a[0]);
-      ct_a[1] = ct_alarge;
-      ct_alen = 2;
-      Two_Product(cdytail, bdx, ct_blarge, ct_b[0]);
-      ct_b[1] = ct_blarge;
-      ct_blen = 2;
-    }
-  } else {
-    if (cdytail == 0.0) {
-      Two_Product(cdxtail, ady, ct_alarge, ct_a[0]);
-      ct_a[1] = ct_alarge;
-      ct_alen = 2;
-      negate = -cdxtail;
-      Two_Product(negate, bdy, ct_blarge, ct_b[0]);
-      ct_b[1] = ct_blarge;
-      ct_blen = 2;
-    } else {
-      Two_Product(cdxtail, ady, cdxt_ady1, cdxt_ady0);
-      Two_Product(cdytail, adx, cdyt_adx1, cdyt_adx0);
-      Two_Two_Diff(cdxt_ady1, cdxt_ady0, cdyt_adx1, cdyt_adx0,
-                   ct_alarge, ct_a[2], ct_a[1], ct_a[0]);
-      ct_a[3] = ct_alarge;
-      ct_alen = 4;
-      Two_Product(cdytail, bdx, cdyt_bdx1, cdyt_bdx0);
-      Two_Product(cdxtail, bdy, cdxt_bdy1, cdxt_bdy0);
-      Two_Two_Diff(cdyt_bdx1, cdyt_bdx0, cdxt_bdy1, cdxt_bdy0,
-                   ct_blarge, ct_b[2], ct_b[1], ct_b[0]);
-      ct_b[3] = ct_blarge;
-      ct_blen = 4;
-    }
-  }
-
-  bctlen = fast_expansion_sum_zeroelim(bt_clen, bt_c, ct_blen, ct_b, bct);
-  wlength = scale_expansion_zeroelim(bctlen, bct, adz, w);
-  finlength = fast_expansion_sum_zeroelim(finlength, finnow, wlength, w,
-                                          finother);
-  finswap = finnow; finnow = finother; finother = finswap;
-
-  catlen = fast_expansion_sum_zeroelim(ct_alen, ct_a, at_clen, at_c, cat);
-  wlength = scale_expansion_zeroelim(catlen, cat, bdz, w);
-  finlength = fast_expansion_sum_zeroelim(finlength, finnow, wlength, w,
-                                          finother);
-  finswap = finnow; finnow = finother; finother = finswap;
-
-  abtlen = fast_expansion_sum_zeroelim(at_blen, at_b, bt_alen, bt_a, abt);
-  wlength = scale_expansion_zeroelim(abtlen, abt, cdz, w);
-  finlength = fast_expansion_sum_zeroelim(finlength, finnow, wlength, w,
-                                          finother);
-  finswap = finnow; finnow = finother; finother = finswap;
-
-  if (adztail != 0.0) {
-    vlength = scale_expansion_zeroelim(4, bc, adztail, v);
-    finlength = fast_expansion_sum_zeroelim(finlength, finnow, vlength, v,
-                                            finother);
-    finswap = finnow; finnow = finother; finother = finswap;
-  }
-  if (bdztail != 0.0) {
-    vlength = scale_expansion_zeroelim(4, ca, bdztail, v);
-    finlength = fast_expansion_sum_zeroelim(finlength, finnow, vlength, v,
-                                            finother);
-    finswap = finnow; finnow = finother; finother = finswap;
-  }
-  if (cdztail != 0.0) {
-    vlength = scale_expansion_zeroelim(4, ab, cdztail, v);
-    finlength = fast_expansion_sum_zeroelim(finlength, finnow, vlength, v,
-                                            finother);
-    finswap = finnow; finnow = finother; finother = finswap;
-  }
-
-  if (adxtail != 0.0) {
-    if (bdytail != 0.0) {
-      Two_Product(adxtail, bdytail, adxt_bdyt1, adxt_bdyt0);
-      Two_One_Product(adxt_bdyt1, adxt_bdyt0, cdz, u3, u[2], u[1], u[0]);
-      u[3] = u3;
-      finlength = fast_expansion_sum_zeroelim(finlength, finnow, 4, u,
-                                              finother);
-      finswap = finnow; finnow = finother; finother = finswap;
-      if (cdztail != 0.0) {
-        Two_One_Product(adxt_bdyt1, adxt_bdyt0, cdztail, u3, u[2], u[1], u[0]);
-        u[3] = u3;
-        finlength = fast_expansion_sum_zeroelim(finlength, finnow, 4, u,
-                                                finother);
-        finswap = finnow; finnow = finother; finother = finswap;
-      }
-    }
-    if (cdytail != 0.0) {
-      negate = -adxtail;
-      Two_Product(negate, cdytail, adxt_cdyt1, adxt_cdyt0);
-      Two_One_Product(adxt_cdyt1, adxt_cdyt0, bdz, u3, u[2], u[1], u[0]);
-      u[3] = u3;
-      finlength = fast_expansion_sum_zeroelim(finlength, finnow, 4, u,
-                                              finother);
-      finswap = finnow; finnow = finother; finother = finswap;
-      if (bdztail != 0.0) {
-        Two_One_Product(adxt_cdyt1, adxt_cdyt0, bdztail, u3, u[2], u[1], u[0]);
-        u[3] = u3;
-        finlength = fast_expansion_sum_zeroelim(finlength, finnow, 4, u,
-                                                finother);
-        finswap = finnow; finnow = finother; finother = finswap;
-      }
-    }
-  }
-  if (bdxtail != 0.0) {
-    if (cdytail != 0.0) {
-      Two_Product(bdxtail, cdytail, bdxt_cdyt1, bdxt_cdyt0);
-      Two_One_Product(bdxt_cdyt1, bdxt_cdyt0, adz, u3, u[2], u[1], u[0]);
-      u[3] = u3;
-      finlength = fast_expansion_sum_zeroelim(finlength, finnow, 4, u,
-                                              finother);
-      finswap = finnow; finnow = finother; finother = finswap;
-      if (adztail != 0.0) {
-        Two_One_Product(bdxt_cdyt1, bdxt_cdyt0, adztail, u3, u[2], u[1], u[0]);
-        u[3] = u3;
-        finlength = fast_expansion_sum_zeroelim(finlength, finnow, 4, u,
-                                                finother);
-        finswap = finnow; finnow = finother; finother = finswap;
-      }
-    }
-    if (adytail != 0.0) {
-      negate = -bdxtail;
-      Two_Product(negate, adytail, bdxt_adyt1, bdxt_adyt0);
-      Two_One_Product(bdxt_adyt1, bdxt_adyt0, cdz, u3, u[2], u[1], u[0]);
-      u[3] = u3;
-      finlength = fast_expansion_sum_zeroelim(finlength, finnow, 4, u,
-                                              finother);
-      finswap = finnow; finnow = finother; finother = finswap;
-      if (cdztail != 0.0) {
-        Two_One_Product(bdxt_adyt1, bdxt_adyt0, cdztail, u3, u[2], u[1], u[0]);
-        u[3] = u3;
-        finlength = fast_expansion_sum_zeroelim(finlength, finnow, 4, u,
-                                                finother);
-        finswap = finnow; finnow = finother; finother = finswap;
-      }
-    }
-  }
-  if (cdxtail != 0.0) {
-    if (adytail != 0.0) {
-      Two_Product(cdxtail, adytail, cdxt_adyt1, cdxt_adyt0);
-      Two_One_Product(cdxt_adyt1, cdxt_adyt0, bdz, u3, u[2], u[1], u[0]);
-      u[3] = u3;
-      finlength = fast_expansion_sum_zeroelim(finlength, finnow, 4, u,
-                                              finother);
-      finswap = finnow; finnow = finother; finother = finswap;
-      if (bdztail != 0.0) {
-        Two_One_Product(cdxt_adyt1, cdxt_adyt0, bdztail, u3, u[2], u[1], u[0]);
-        u[3] = u3;
-        finlength = fast_expansion_sum_zeroelim(finlength, finnow, 4, u,
-                                                finother);
-        finswap = finnow; finnow = finother; finother = finswap;
-      }
-    }
-    if (bdytail != 0.0) {
-      negate = -cdxtail;
-      Two_Product(negate, bdytail, cdxt_bdyt1, cdxt_bdyt0);
-      Two_One_Product(cdxt_bdyt1, cdxt_bdyt0, adz, u3, u[2], u[1], u[0]);
-      u[3] = u3;
-      finlength = fast_expansion_sum_zeroelim(finlength, finnow, 4, u,
-                                              finother);
-      finswap = finnow; finnow = finother; finother = finswap;
-      if (adztail != 0.0) {
-        Two_One_Product(cdxt_bdyt1, cdxt_bdyt0, adztail, u3, u[2], u[1], u[0]);
-        u[3] = u3;
-        finlength = fast_expansion_sum_zeroelim(finlength, finnow, 4, u,
-                                                finother);
-        finswap = finnow; finnow = finother; finother = finswap;
-      }
-    }
-  }
-
-  if (adztail != 0.0) {
-    wlength = scale_expansion_zeroelim(bctlen, bct, adztail, w);
-    finlength = fast_expansion_sum_zeroelim(finlength, finnow, wlength, w,
-                                            finother);
-    finswap = finnow; finnow = finother; finother = finswap;
-  }
-  if (bdztail != 0.0) {
-    wlength = scale_expansion_zeroelim(catlen, cat, bdztail, w);
-    finlength = fast_expansion_sum_zeroelim(finlength, finnow, wlength, w,
-                                            finother);
-    finswap = finnow; finnow = finother; finother = finswap;
-  }
-  if (cdztail != 0.0) {
-    wlength = scale_expansion_zeroelim(abtlen, abt, cdztail, w);
-    finlength = fast_expansion_sum_zeroelim(finlength, finnow, wlength, w,
-                                            finother);
-    finswap = finnow; finnow = finother; finother = finswap;
-  }
-
-  SHEWCHUK_STAGE_HIT(SHEWCHUK_STAGE_D);
-  return finnow[finlength - 1];
+  return orient3d_wide_tier(pa, pb, pc, pd);
 }
 
 // What runs when stage A cannot certify the sign: the exact integer stage
-// (integer_stage.h), and behind it the adaptive stages of 1996, unchanged.
-// Not from 1996: the integer stage decides every input that fits its fast
-// tiers AND every input outside the floating-point domain; it refuses, and
-// the adaptive stages run, only inside that domain, where no operation of
-// theirs overflows or underflows (docs/proofs/input-domain.md, section 5).
+// (integer_stage.h), and behind it the adaptive stages B, Bx and C of 1996,
+// unchanged. Not from 1996: the integer stage decides every input that fits
+// its fast tiers AND every input outside the floating-point domain; it
+// refuses, and the adaptive stages run, only inside that domain, where no
+// operation of theirs overflows or underflows (docs/proofs/input-domain.md,
+// section 5). What they do not decide either, the wide tier of the integer
+// stage decides (orient3d_wide_tier()).
 // Out of line, so that stage A stays a small leaf function.
 SHEWCHUK_NOINLINE
 double orient3d_after_filter(const double *pa, const double *pb, const double *pc,
@@ -1861,7 +1600,38 @@ namespace {
 // incircle
 // ---------------------------------------------------------------------------
 
-/* predicates.c lines 2651-3223: incircleadapt() */
+// What follows stage C of incircle: the wide tier of the integer stage, in
+// the place of stage D of 1996, for the reasons and under the conditions
+// given at orient3d_wide_tier(). A call that gets here takes less than half
+// of the cycles it took with stage D where the wide tier computes with six
+// limbs per coordinate difference, and a little more than half with seven,
+// the most that the floating-point domain of incircle admits.
+//
+// Code generation: the coordinates by value, as orient2d_exact() takes them.
+// incircleadapt() then hands no pointer on, and clang passes it the eight
+// coordinates in registers, as it did when stage D was a part of it. That
+// keeps incircle_after_filter(), which every call that leaves the first
+// filter goes through, the code and the frame it had (with pointers handed
+// on here its frame was 16 bytes smaller, and the frames of the integer
+// stage below it lay somewhere else in their 64-byte line).
+SHEWCHUK_NOINLINE double incircle_wide_tier(double ax, double ay, double bx, double by, double cx,
+                                            double cy, double dx, double dy)
+{
+  const double a[2] = {ax, ay}, b[2] = {bx, by}, c[2] = {cx, cy}, d[2] = {dx, dy};
+  const int sign = integer_stage::incircle(a, b, c, d, integer_stage::Request::always_exact);
+  if (sign == integer_stage::not_finite) {
+    SHEWCHUK_PATH_HIT(SHEWCHUK_PATH_NOT_FINITE);
+    return not_a_number();
+  }
+  SHEWCHUK_INTEGER_STAGE_HIT();
+  return sign;
+}
+
+/* predicates.c lines 2651-3223: incircleadapt(), stages B, Bx and C. What
+ * follows them is incircle_wide_tier().
+ *
+ * Not from 1996: the capacity of fin1, 96 components where the 1996 code has
+ * 1152, for the reason given at orient3dadapt(). */
 SHEWCHUK_NOINLINE double incircleadapt(const double *pa, const double *pb, const double *pc,
                      const double *pd, double permanent)
 {
@@ -1880,44 +1650,21 @@ SHEWCHUK_NOINLINE double incircleadapt(const double *pa, const double *pb, const
   int cxablen, cxxablen, cyablen, cyyablen, clen;
   double abdet[64];
   int ablen;
-  double fin1[1152], fin2[1152];
-  double *finnow, *finother, *finswap;
+  double fin1[96];
   int finlength;
+  static_assert(sizeof axbc == 2 * sizeof bc && sizeof axxbc == 2 * sizeof axbc &&
+                    sizeof aybc == 2 * sizeof bc && sizeof ayybc == 2 * sizeof aybc &&
+                    sizeof bxca == 2 * sizeof ca && sizeof bxxca == 2 * sizeof bxca &&
+                    sizeof byca == 2 * sizeof ca && sizeof byyca == 2 * sizeof byca &&
+                    sizeof cxab == 2 * sizeof ab && sizeof cxxab == 2 * sizeof cxab &&
+                    sizeof cyab == 2 * sizeof ab && sizeof cyyab == 2 * sizeof cyab,
+                "a scaled expansion has at most twice the components");
+  static_assert(sizeof adet == sizeof axxbc + sizeof ayybc && sizeof bdet == sizeof bxxca + sizeof byyca &&
+                    sizeof cdet == sizeof cxxab + sizeof cyyab &&
+                    sizeof abdet == sizeof adet + sizeof bdet && sizeof fin1 == sizeof abdet + sizeof cdet,
+                "a sum has at most the components of its two operands together");
 
   double adxtail, bdxtail, cdxtail, adytail, bdytail, cdytail;
-  double adxadx1, adyady1, bdxbdx1, bdybdy1, cdxcdx1, cdycdy1;
-  double adxadx0, adyady0, bdxbdx0, bdybdy0, cdxcdx0, cdycdy0;
-  double aa[4], bb[4], cc[4];
-  double aa3, bb3, cc3;
-  double ti1, tj1;
-  double ti0, tj0;
-  double u[4], v[4];
-  double u3, v3;
-  double temp8[8], temp16a[16], temp16b[16], temp16c[16];
-  double temp32a[32], temp32b[32], temp48[48], temp64[64];
-  int temp8len, temp16alen, temp16blen, temp16clen;
-  int temp32alen, temp32blen, temp48len, temp64len;
-  double axtbb[8], axtcc[8], aytbb[8], aytcc[8];
-  int axtbblen, axtcclen, aytbblen, aytcclen;
-  double bxtaa[8], bxtcc[8], bytaa[8], bytcc[8];
-  int bxtaalen, bxtcclen, bytaalen, bytcclen;
-  double cxtaa[8], cxtbb[8], cytaa[8], cytbb[8];
-  int cxtaalen, cxtbblen, cytaalen, cytbblen;
-  double axtbc[8], aytbc[8], bxtca[8], bytca[8], cxtab[8], cytab[8];
-  /* Initialized only to silence GCC's -Wmaybe-uninitialized: each length is
-     set under `if (<tail> != 0.0)` and read under the same condition. */
-  int axtbclen = 0, aytbclen = 0, bxtcalen = 0, bytcalen = 0, cxtablen = 0, cytablen = 0;
-  double axtbct[16], aytbct[16], bxtcat[16], bytcat[16], cxtabt[16], cytabt[16];
-  int axtbctlen, aytbctlen, bxtcatlen, bytcatlen, cxtabtlen, cytabtlen;
-  double axtbctt[8], aytbctt[8], bxtcatt[8];
-  double bytcatt[8], cxtabtt[8], cytabtt[8];
-  int axtbcttlen, aytbcttlen, bxtcattlen, bytcattlen, cxtabttlen, cytabttlen;
-  double abt[8], bct[8], cat[8];
-  int abtlen, bctlen, catlen;
-  double abtt[4], bctt[4], catt[4];
-  int abttlen, bcttlen, cattlen;
-  double abtt3, bctt3, catt3;
-  double negate;
 
   double bvirt;
   double avirt, bround, around;
@@ -2002,448 +1749,17 @@ SHEWCHUK_NOINLINE double incircleadapt(const double *pa, const double *pb, const
     return det;
   }
 
-  finnow = fin1;
-  finother = fin2;
-
-  if ((bdxtail != 0.0) || (bdytail != 0.0)
-      || (cdxtail != 0.0) || (cdytail != 0.0)) {
-    Square(adx, adxadx1, adxadx0);
-    Square(ady, adyady1, adyady0);
-    Two_Two_Sum(adxadx1, adxadx0, adyady1, adyady0, aa3, aa[2], aa[1], aa[0]);
-    aa[3] = aa3;
-  }
-  if ((cdxtail != 0.0) || (cdytail != 0.0)
-      || (adxtail != 0.0) || (adytail != 0.0)) {
-    Square(bdx, bdxbdx1, bdxbdx0);
-    Square(bdy, bdybdy1, bdybdy0);
-    Two_Two_Sum(bdxbdx1, bdxbdx0, bdybdy1, bdybdy0, bb3, bb[2], bb[1], bb[0]);
-    bb[3] = bb3;
-  }
-  if ((adxtail != 0.0) || (adytail != 0.0)
-      || (bdxtail != 0.0) || (bdytail != 0.0)) {
-    Square(cdx, cdxcdx1, cdxcdx0);
-    Square(cdy, cdycdy1, cdycdy0);
-    Two_Two_Sum(cdxcdx1, cdxcdx0, cdycdy1, cdycdy0, cc3, cc[2], cc[1], cc[0]);
-    cc[3] = cc3;
-  }
-
-  if (adxtail != 0.0) {
-    axtbclen = scale_expansion_zeroelim(4, bc, adxtail, axtbc);
-    temp16alen = scale_expansion_zeroelim(axtbclen, axtbc, 2.0 * adx,
-                                          temp16a);
-
-    axtcclen = scale_expansion_zeroelim(4, cc, adxtail, axtcc);
-    temp16blen = scale_expansion_zeroelim(axtcclen, axtcc, bdy, temp16b);
-
-    axtbblen = scale_expansion_zeroelim(4, bb, adxtail, axtbb);
-    temp16clen = scale_expansion_zeroelim(axtbblen, axtbb, -cdy, temp16c);
-
-    temp32alen = fast_expansion_sum_zeroelim(temp16alen, temp16a,
-                                            temp16blen, temp16b, temp32a);
-    temp48len = fast_expansion_sum_zeroelim(temp16clen, temp16c,
-                                            temp32alen, temp32a, temp48);
-    finlength = fast_expansion_sum_zeroelim(finlength, finnow, temp48len,
-                                            temp48, finother);
-    finswap = finnow; finnow = finother; finother = finswap;
-  }
-  if (adytail != 0.0) {
-    aytbclen = scale_expansion_zeroelim(4, bc, adytail, aytbc);
-    temp16alen = scale_expansion_zeroelim(aytbclen, aytbc, 2.0 * ady,
-                                          temp16a);
-
-    aytbblen = scale_expansion_zeroelim(4, bb, adytail, aytbb);
-    temp16blen = scale_expansion_zeroelim(aytbblen, aytbb, cdx, temp16b);
-
-    aytcclen = scale_expansion_zeroelim(4, cc, adytail, aytcc);
-    temp16clen = scale_expansion_zeroelim(aytcclen, aytcc, -bdx, temp16c);
-
-    temp32alen = fast_expansion_sum_zeroelim(temp16alen, temp16a,
-                                            temp16blen, temp16b, temp32a);
-    temp48len = fast_expansion_sum_zeroelim(temp16clen, temp16c,
-                                            temp32alen, temp32a, temp48);
-    finlength = fast_expansion_sum_zeroelim(finlength, finnow, temp48len,
-                                            temp48, finother);
-    finswap = finnow; finnow = finother; finother = finswap;
-  }
-  if (bdxtail != 0.0) {
-    bxtcalen = scale_expansion_zeroelim(4, ca, bdxtail, bxtca);
-    temp16alen = scale_expansion_zeroelim(bxtcalen, bxtca, 2.0 * bdx,
-                                          temp16a);
-
-    bxtaalen = scale_expansion_zeroelim(4, aa, bdxtail, bxtaa);
-    temp16blen = scale_expansion_zeroelim(bxtaalen, bxtaa, cdy, temp16b);
-
-    bxtcclen = scale_expansion_zeroelim(4, cc, bdxtail, bxtcc);
-    temp16clen = scale_expansion_zeroelim(bxtcclen, bxtcc, -ady, temp16c);
-
-    temp32alen = fast_expansion_sum_zeroelim(temp16alen, temp16a,
-                                            temp16blen, temp16b, temp32a);
-    temp48len = fast_expansion_sum_zeroelim(temp16clen, temp16c,
-                                            temp32alen, temp32a, temp48);
-    finlength = fast_expansion_sum_zeroelim(finlength, finnow, temp48len,
-                                            temp48, finother);
-    finswap = finnow; finnow = finother; finother = finswap;
-  }
-  if (bdytail != 0.0) {
-    bytcalen = scale_expansion_zeroelim(4, ca, bdytail, bytca);
-    temp16alen = scale_expansion_zeroelim(bytcalen, bytca, 2.0 * bdy,
-                                          temp16a);
-
-    bytcclen = scale_expansion_zeroelim(4, cc, bdytail, bytcc);
-    temp16blen = scale_expansion_zeroelim(bytcclen, bytcc, adx, temp16b);
-
-    bytaalen = scale_expansion_zeroelim(4, aa, bdytail, bytaa);
-    temp16clen = scale_expansion_zeroelim(bytaalen, bytaa, -cdx, temp16c);
-
-    temp32alen = fast_expansion_sum_zeroelim(temp16alen, temp16a,
-                                            temp16blen, temp16b, temp32a);
-    temp48len = fast_expansion_sum_zeroelim(temp16clen, temp16c,
-                                            temp32alen, temp32a, temp48);
-    finlength = fast_expansion_sum_zeroelim(finlength, finnow, temp48len,
-                                            temp48, finother);
-    finswap = finnow; finnow = finother; finother = finswap;
-  }
-  if (cdxtail != 0.0) {
-    cxtablen = scale_expansion_zeroelim(4, ab, cdxtail, cxtab);
-    temp16alen = scale_expansion_zeroelim(cxtablen, cxtab, 2.0 * cdx,
-                                          temp16a);
-
-    cxtbblen = scale_expansion_zeroelim(4, bb, cdxtail, cxtbb);
-    temp16blen = scale_expansion_zeroelim(cxtbblen, cxtbb, ady, temp16b);
-
-    cxtaalen = scale_expansion_zeroelim(4, aa, cdxtail, cxtaa);
-    temp16clen = scale_expansion_zeroelim(cxtaalen, cxtaa, -bdy, temp16c);
-
-    temp32alen = fast_expansion_sum_zeroelim(temp16alen, temp16a,
-                                            temp16blen, temp16b, temp32a);
-    temp48len = fast_expansion_sum_zeroelim(temp16clen, temp16c,
-                                            temp32alen, temp32a, temp48);
-    finlength = fast_expansion_sum_zeroelim(finlength, finnow, temp48len,
-                                            temp48, finother);
-    finswap = finnow; finnow = finother; finother = finswap;
-  }
-  if (cdytail != 0.0) {
-    cytablen = scale_expansion_zeroelim(4, ab, cdytail, cytab);
-    temp16alen = scale_expansion_zeroelim(cytablen, cytab, 2.0 * cdy,
-                                          temp16a);
-
-    cytaalen = scale_expansion_zeroelim(4, aa, cdytail, cytaa);
-    temp16blen = scale_expansion_zeroelim(cytaalen, cytaa, bdx, temp16b);
-
-    cytbblen = scale_expansion_zeroelim(4, bb, cdytail, cytbb);
-    temp16clen = scale_expansion_zeroelim(cytbblen, cytbb, -adx, temp16c);
-
-    temp32alen = fast_expansion_sum_zeroelim(temp16alen, temp16a,
-                                            temp16blen, temp16b, temp32a);
-    temp48len = fast_expansion_sum_zeroelim(temp16clen, temp16c,
-                                            temp32alen, temp32a, temp48);
-    finlength = fast_expansion_sum_zeroelim(finlength, finnow, temp48len,
-                                            temp48, finother);
-    finswap = finnow; finnow = finother; finother = finswap;
-  }
-
-  if ((adxtail != 0.0) || (adytail != 0.0)) {
-    if ((bdxtail != 0.0) || (bdytail != 0.0)
-        || (cdxtail != 0.0) || (cdytail != 0.0)) {
-      Two_Product(bdxtail, cdy, ti1, ti0);
-      Two_Product(bdx, cdytail, tj1, tj0);
-      Two_Two_Sum(ti1, ti0, tj1, tj0, u3, u[2], u[1], u[0]);
-      u[3] = u3;
-      negate = -bdy;
-      Two_Product(cdxtail, negate, ti1, ti0);
-      negate = -bdytail;
-      Two_Product(cdx, negate, tj1, tj0);
-      Two_Two_Sum(ti1, ti0, tj1, tj0, v3, v[2], v[1], v[0]);
-      v[3] = v3;
-      bctlen = fast_expansion_sum_zeroelim(4, u, 4, v, bct);
-
-      Two_Product(bdxtail, cdytail, ti1, ti0);
-      Two_Product(cdxtail, bdytail, tj1, tj0);
-      Two_Two_Diff(ti1, ti0, tj1, tj0, bctt3, bctt[2], bctt[1], bctt[0]);
-      bctt[3] = bctt3;
-      bcttlen = 4;
-    } else {
-      bct[0] = 0.0;
-      bctlen = 1;
-      bctt[0] = 0.0;
-      bcttlen = 1;
-    }
-
-    if (adxtail != 0.0) {
-      temp16alen = scale_expansion_zeroelim(axtbclen, axtbc, adxtail, temp16a);
-      axtbctlen = scale_expansion_zeroelim(bctlen, bct, adxtail, axtbct);
-      temp32alen = scale_expansion_zeroelim(axtbctlen, axtbct, 2.0 * adx,
-                                            temp32a);
-      temp48len = fast_expansion_sum_zeroelim(temp16alen, temp16a,
-                                              temp32alen, temp32a, temp48);
-      finlength = fast_expansion_sum_zeroelim(finlength, finnow, temp48len,
-                                              temp48, finother);
-      finswap = finnow; finnow = finother; finother = finswap;
-      if (bdytail != 0.0) {
-        temp8len = scale_expansion_zeroelim(4, cc, adxtail, temp8);
-        temp16alen = scale_expansion_zeroelim(temp8len, temp8, bdytail,
-                                              temp16a);
-        finlength = fast_expansion_sum_zeroelim(finlength, finnow, temp16alen,
-                                                temp16a, finother);
-        finswap = finnow; finnow = finother; finother = finswap;
-      }
-      if (cdytail != 0.0) {
-        temp8len = scale_expansion_zeroelim(4, bb, -adxtail, temp8);
-        temp16alen = scale_expansion_zeroelim(temp8len, temp8, cdytail,
-                                              temp16a);
-        finlength = fast_expansion_sum_zeroelim(finlength, finnow, temp16alen,
-                                                temp16a, finother);
-        finswap = finnow; finnow = finother; finother = finswap;
-      }
-
-      temp32alen = scale_expansion_zeroelim(axtbctlen, axtbct, adxtail,
-                                            temp32a);
-      axtbcttlen = scale_expansion_zeroelim(bcttlen, bctt, adxtail, axtbctt);
-      temp16alen = scale_expansion_zeroelim(axtbcttlen, axtbctt, 2.0 * adx,
-                                            temp16a);
-      temp16blen = scale_expansion_zeroelim(axtbcttlen, axtbctt, adxtail,
-                                            temp16b);
-      temp32blen = fast_expansion_sum_zeroelim(temp16alen, temp16a,
-                                              temp16blen, temp16b, temp32b);
-      temp64len = fast_expansion_sum_zeroelim(temp32alen, temp32a,
-                                              temp32blen, temp32b, temp64);
-      finlength = fast_expansion_sum_zeroelim(finlength, finnow, temp64len,
-                                              temp64, finother);
-      finswap = finnow; finnow = finother; finother = finswap;
-    }
-    if (adytail != 0.0) {
-      temp16alen = scale_expansion_zeroelim(aytbclen, aytbc, adytail, temp16a);
-      aytbctlen = scale_expansion_zeroelim(bctlen, bct, adytail, aytbct);
-      temp32alen = scale_expansion_zeroelim(aytbctlen, aytbct, 2.0 * ady,
-                                            temp32a);
-      temp48len = fast_expansion_sum_zeroelim(temp16alen, temp16a,
-                                              temp32alen, temp32a, temp48);
-      finlength = fast_expansion_sum_zeroelim(finlength, finnow, temp48len,
-                                              temp48, finother);
-      finswap = finnow; finnow = finother; finother = finswap;
-
-
-      temp32alen = scale_expansion_zeroelim(aytbctlen, aytbct, adytail,
-                                            temp32a);
-      aytbcttlen = scale_expansion_zeroelim(bcttlen, bctt, adytail, aytbctt);
-      temp16alen = scale_expansion_zeroelim(aytbcttlen, aytbctt, 2.0 * ady,
-                                            temp16a);
-      temp16blen = scale_expansion_zeroelim(aytbcttlen, aytbctt, adytail,
-                                            temp16b);
-      temp32blen = fast_expansion_sum_zeroelim(temp16alen, temp16a,
-                                              temp16blen, temp16b, temp32b);
-      temp64len = fast_expansion_sum_zeroelim(temp32alen, temp32a,
-                                              temp32blen, temp32b, temp64);
-      finlength = fast_expansion_sum_zeroelim(finlength, finnow, temp64len,
-                                              temp64, finother);
-      finswap = finnow; finnow = finother; finother = finswap;
-    }
-  }
-  if ((bdxtail != 0.0) || (bdytail != 0.0)) {
-    if ((cdxtail != 0.0) || (cdytail != 0.0)
-        || (adxtail != 0.0) || (adytail != 0.0)) {
-      Two_Product(cdxtail, ady, ti1, ti0);
-      Two_Product(cdx, adytail, tj1, tj0);
-      Two_Two_Sum(ti1, ti0, tj1, tj0, u3, u[2], u[1], u[0]);
-      u[3] = u3;
-      negate = -cdy;
-      Two_Product(adxtail, negate, ti1, ti0);
-      negate = -cdytail;
-      Two_Product(adx, negate, tj1, tj0);
-      Two_Two_Sum(ti1, ti0, tj1, tj0, v3, v[2], v[1], v[0]);
-      v[3] = v3;
-      catlen = fast_expansion_sum_zeroelim(4, u, 4, v, cat);
-
-      Two_Product(cdxtail, adytail, ti1, ti0);
-      Two_Product(adxtail, cdytail, tj1, tj0);
-      Two_Two_Diff(ti1, ti0, tj1, tj0, catt3, catt[2], catt[1], catt[0]);
-      catt[3] = catt3;
-      cattlen = 4;
-    } else {
-      cat[0] = 0.0;
-      catlen = 1;
-      catt[0] = 0.0;
-      cattlen = 1;
-    }
-
-    if (bdxtail != 0.0) {
-      temp16alen = scale_expansion_zeroelim(bxtcalen, bxtca, bdxtail, temp16a);
-      bxtcatlen = scale_expansion_zeroelim(catlen, cat, bdxtail, bxtcat);
-      temp32alen = scale_expansion_zeroelim(bxtcatlen, bxtcat, 2.0 * bdx,
-                                            temp32a);
-      temp48len = fast_expansion_sum_zeroelim(temp16alen, temp16a,
-                                              temp32alen, temp32a, temp48);
-      finlength = fast_expansion_sum_zeroelim(finlength, finnow, temp48len,
-                                              temp48, finother);
-      finswap = finnow; finnow = finother; finother = finswap;
-      if (cdytail != 0.0) {
-        temp8len = scale_expansion_zeroelim(4, aa, bdxtail, temp8);
-        temp16alen = scale_expansion_zeroelim(temp8len, temp8, cdytail,
-                                              temp16a);
-        finlength = fast_expansion_sum_zeroelim(finlength, finnow, temp16alen,
-                                                temp16a, finother);
-        finswap = finnow; finnow = finother; finother = finswap;
-      }
-      if (adytail != 0.0) {
-        temp8len = scale_expansion_zeroelim(4, cc, -bdxtail, temp8);
-        temp16alen = scale_expansion_zeroelim(temp8len, temp8, adytail,
-                                              temp16a);
-        finlength = fast_expansion_sum_zeroelim(finlength, finnow, temp16alen,
-                                                temp16a, finother);
-        finswap = finnow; finnow = finother; finother = finswap;
-      }
-
-      temp32alen = scale_expansion_zeroelim(bxtcatlen, bxtcat, bdxtail,
-                                            temp32a);
-      bxtcattlen = scale_expansion_zeroelim(cattlen, catt, bdxtail, bxtcatt);
-      temp16alen = scale_expansion_zeroelim(bxtcattlen, bxtcatt, 2.0 * bdx,
-                                            temp16a);
-      temp16blen = scale_expansion_zeroelim(bxtcattlen, bxtcatt, bdxtail,
-                                            temp16b);
-      temp32blen = fast_expansion_sum_zeroelim(temp16alen, temp16a,
-                                              temp16blen, temp16b, temp32b);
-      temp64len = fast_expansion_sum_zeroelim(temp32alen, temp32a,
-                                              temp32blen, temp32b, temp64);
-      finlength = fast_expansion_sum_zeroelim(finlength, finnow, temp64len,
-                                              temp64, finother);
-      finswap = finnow; finnow = finother; finother = finswap;
-    }
-    if (bdytail != 0.0) {
-      temp16alen = scale_expansion_zeroelim(bytcalen, bytca, bdytail, temp16a);
-      bytcatlen = scale_expansion_zeroelim(catlen, cat, bdytail, bytcat);
-      temp32alen = scale_expansion_zeroelim(bytcatlen, bytcat, 2.0 * bdy,
-                                            temp32a);
-      temp48len = fast_expansion_sum_zeroelim(temp16alen, temp16a,
-                                              temp32alen, temp32a, temp48);
-      finlength = fast_expansion_sum_zeroelim(finlength, finnow, temp48len,
-                                              temp48, finother);
-      finswap = finnow; finnow = finother; finother = finswap;
-
-
-      temp32alen = scale_expansion_zeroelim(bytcatlen, bytcat, bdytail,
-                                            temp32a);
-      bytcattlen = scale_expansion_zeroelim(cattlen, catt, bdytail, bytcatt);
-      temp16alen = scale_expansion_zeroelim(bytcattlen, bytcatt, 2.0 * bdy,
-                                            temp16a);
-      temp16blen = scale_expansion_zeroelim(bytcattlen, bytcatt, bdytail,
-                                            temp16b);
-      temp32blen = fast_expansion_sum_zeroelim(temp16alen, temp16a,
-                                              temp16blen, temp16b, temp32b);
-      temp64len = fast_expansion_sum_zeroelim(temp32alen, temp32a,
-                                              temp32blen, temp32b, temp64);
-      finlength = fast_expansion_sum_zeroelim(finlength, finnow, temp64len,
-                                              temp64, finother);
-      finswap = finnow; finnow = finother; finother = finswap;
-    }
-  }
-  if ((cdxtail != 0.0) || (cdytail != 0.0)) {
-    if ((adxtail != 0.0) || (adytail != 0.0)
-        || (bdxtail != 0.0) || (bdytail != 0.0)) {
-      Two_Product(adxtail, bdy, ti1, ti0);
-      Two_Product(adx, bdytail, tj1, tj0);
-      Two_Two_Sum(ti1, ti0, tj1, tj0, u3, u[2], u[1], u[0]);
-      u[3] = u3;
-      negate = -ady;
-      Two_Product(bdxtail, negate, ti1, ti0);
-      negate = -adytail;
-      Two_Product(bdx, negate, tj1, tj0);
-      Two_Two_Sum(ti1, ti0, tj1, tj0, v3, v[2], v[1], v[0]);
-      v[3] = v3;
-      abtlen = fast_expansion_sum_zeroelim(4, u, 4, v, abt);
-
-      Two_Product(adxtail, bdytail, ti1, ti0);
-      Two_Product(bdxtail, adytail, tj1, tj0);
-      Two_Two_Diff(ti1, ti0, tj1, tj0, abtt3, abtt[2], abtt[1], abtt[0]);
-      abtt[3] = abtt3;
-      abttlen = 4;
-    } else {
-      abt[0] = 0.0;
-      abtlen = 1;
-      abtt[0] = 0.0;
-      abttlen = 1;
-    }
-
-    if (cdxtail != 0.0) {
-      temp16alen = scale_expansion_zeroelim(cxtablen, cxtab, cdxtail, temp16a);
-      cxtabtlen = scale_expansion_zeroelim(abtlen, abt, cdxtail, cxtabt);
-      temp32alen = scale_expansion_zeroelim(cxtabtlen, cxtabt, 2.0 * cdx,
-                                            temp32a);
-      temp48len = fast_expansion_sum_zeroelim(temp16alen, temp16a,
-                                              temp32alen, temp32a, temp48);
-      finlength = fast_expansion_sum_zeroelim(finlength, finnow, temp48len,
-                                              temp48, finother);
-      finswap = finnow; finnow = finother; finother = finswap;
-      if (adytail != 0.0) {
-        temp8len = scale_expansion_zeroelim(4, bb, cdxtail, temp8);
-        temp16alen = scale_expansion_zeroelim(temp8len, temp8, adytail,
-                                              temp16a);
-        finlength = fast_expansion_sum_zeroelim(finlength, finnow, temp16alen,
-                                                temp16a, finother);
-        finswap = finnow; finnow = finother; finother = finswap;
-      }
-      if (bdytail != 0.0) {
-        temp8len = scale_expansion_zeroelim(4, aa, -cdxtail, temp8);
-        temp16alen = scale_expansion_zeroelim(temp8len, temp8, bdytail,
-                                              temp16a);
-        finlength = fast_expansion_sum_zeroelim(finlength, finnow, temp16alen,
-                                                temp16a, finother);
-        finswap = finnow; finnow = finother; finother = finswap;
-      }
-
-      temp32alen = scale_expansion_zeroelim(cxtabtlen, cxtabt, cdxtail,
-                                            temp32a);
-      cxtabttlen = scale_expansion_zeroelim(abttlen, abtt, cdxtail, cxtabtt);
-      temp16alen = scale_expansion_zeroelim(cxtabttlen, cxtabtt, 2.0 * cdx,
-                                            temp16a);
-      temp16blen = scale_expansion_zeroelim(cxtabttlen, cxtabtt, cdxtail,
-                                            temp16b);
-      temp32blen = fast_expansion_sum_zeroelim(temp16alen, temp16a,
-                                              temp16blen, temp16b, temp32b);
-      temp64len = fast_expansion_sum_zeroelim(temp32alen, temp32a,
-                                              temp32blen, temp32b, temp64);
-      finlength = fast_expansion_sum_zeroelim(finlength, finnow, temp64len,
-                                              temp64, finother);
-      finswap = finnow; finnow = finother; finother = finswap;
-    }
-    if (cdytail != 0.0) {
-      temp16alen = scale_expansion_zeroelim(cytablen, cytab, cdytail, temp16a);
-      cytabtlen = scale_expansion_zeroelim(abtlen, abt, cdytail, cytabt);
-      temp32alen = scale_expansion_zeroelim(cytabtlen, cytabt, 2.0 * cdy,
-                                            temp32a);
-      temp48len = fast_expansion_sum_zeroelim(temp16alen, temp16a,
-                                              temp32alen, temp32a, temp48);
-      finlength = fast_expansion_sum_zeroelim(finlength, finnow, temp48len,
-                                              temp48, finother);
-      finswap = finnow; finnow = finother; finother = finswap;
-
-
-      temp32alen = scale_expansion_zeroelim(cytabtlen, cytabt, cdytail,
-                                            temp32a);
-      cytabttlen = scale_expansion_zeroelim(abttlen, abtt, cdytail, cytabtt);
-      temp16alen = scale_expansion_zeroelim(cytabttlen, cytabtt, 2.0 * cdy,
-                                            temp16a);
-      temp16blen = scale_expansion_zeroelim(cytabttlen, cytabtt, cdytail,
-                                            temp16b);
-      temp32blen = fast_expansion_sum_zeroelim(temp16alen, temp16a,
-                                              temp16blen, temp16b, temp32b);
-      temp64len = fast_expansion_sum_zeroelim(temp32alen, temp32a,
-                                              temp32blen, temp32b, temp64);
-      finlength = fast_expansion_sum_zeroelim(finlength, finnow, temp64len,
-                                              temp64, finother);
-      finswap = finnow; finnow = finother; finother = finswap;
-    }
-  }
-
-  SHEWCHUK_STAGE_HIT(SHEWCHUK_STAGE_D);
-  return finnow[finlength - 1];
+  return incircle_wide_tier(pa[0], pa[1], pb[0], pb[1], pc[0], pc[1], pd[0], pd[1]);
 }
 
 // What runs when stage A cannot certify the sign: the exact integer stage
-// (integer_stage.h), and behind it the adaptive stages of 1996, unchanged.
-// Not from 1996: the integer stage decides every input that fits its fast
-// tiers AND every input outside the floating-point domain; it refuses, and
-// the adaptive stages run, only inside that domain, where no operation of
-// theirs overflows or underflows (docs/proofs/input-domain.md, section 5).
+// (integer_stage.h), and behind it the adaptive stages B, Bx and C of 1996,
+// unchanged. Not from 1996: the integer stage decides every input that fits
+// its fast tiers AND every input outside the floating-point domain; it
+// refuses, and the adaptive stages run, only inside that domain, where no
+// operation of theirs overflows or underflows (docs/proofs/input-domain.md,
+// section 5). What they do not decide either, the wide tier of the integer
+// stage decides (incircle_wide_tier()).
 // Out of line, so that stage A stays a small leaf function.
 SHEWCHUK_NOINLINE
 double incircle_after_filter(const double *pa, const double *pb, const double *pc,
@@ -2569,262 +1885,46 @@ namespace {
 // insphere
 // ---------------------------------------------------------------------------
 
-/* predicates.c lines 3346-3601: insphereexact() */
-double insphereexact(const double *pa, const double *pb, const double *pc,
-                     const double *pd, const double *pe)
+// What follows stage C of insphere: the wide tier of the integer stage, in
+// the place of stage D of 1996 (insphereexact(), which computed the whole
+// determinant again from the coordinates, in arrays of 214 KB), for the
+// reasons and under the conditions given at orient3d_wide_tier(). A call
+// that gets here takes about two fifths of the cycles it took with stage D
+// where the wide tier computes with six limbs per coordinate difference,
+// and half with seven.
+// Six limbs are NOT all that can arrive here: they hold widths up to 381
+// bits, and the floating-point domain of insphere admits 384 (the largest
+// exponent 201, the lowest set bit 2^-182), so its last three widths take
+// seven limbs. What is asked here must be the wide tier, which takes the
+// number of limbs from the width at hand: a tier compiled for six is not
+// exact above 381 bits (wrong signs were seen at 383 and 384).
+SHEWCHUK_NOINLINE double insphere_wide_tier(const double *pa, const double *pb, const double *pc,
+                                            const double *pd, const double *pe)
 {
-  double axby1, bxcy1, cxdy1, dxey1, exay1;
-  double bxay1, cxby1, dxcy1, exdy1, axey1;
-  double axcy1, bxdy1, cxey1, dxay1, exby1;
-  double cxay1, dxby1, excy1, axdy1, bxey1;
-  double axby0, bxcy0, cxdy0, dxey0, exay0;
-  double bxay0, cxby0, dxcy0, exdy0, axey0;
-  double axcy0, bxdy0, cxey0, dxay0, exby0;
-  double cxay0, dxby0, excy0, axdy0, bxey0;
-  double ab[4], bc[4], cd[4], de[4], ea[4];
-  double ac[4], bd[4], ce[4], da[4], eb[4];
-  double temp8a[8], temp8b[8], temp16[16];
-  int temp8alen, temp8blen, temp16len;
-  double abc[24], bcd[24], cde[24], dea[24], eab[24];
-  double abd[24], bce[24], cda[24], deb[24], eac[24];
-  int abclen, bcdlen, cdelen, dealen, eablen;
-  int abdlen, bcelen, cdalen, deblen, eaclen;
-  double temp48a[48], temp48b[48];
-  int temp48alen, temp48blen;
-  double abcd[96], bcde[96], cdea[96], deab[96], eabc[96];
-  int abcdlen, bcdelen, cdealen, deablen, eabclen;
-  double temp192[192];
-  double det384x[384], det384y[384], det384z[384];
-  int xlen, ylen, zlen;
-  double detxy[768];
-  int xylen;
-  double adet[1152], bdet[1152], cdet[1152], ddet[1152], edet[1152];
-  int alen, blen, clen, dlen, elen;
-  double abdet[2304], cddet[2304], cdedet[3456];
-  int ablen, cdlen;
-  double deter[5760];
-  int deterlen;
-  int i;
-
-  double bvirt;
-  double avirt, bround, around;
-  double c;
-  double abig;
-  double ahi, alo, bhi, blo;
-  double err1, err2, err3;
-  double _i, _j;
-  double _0;
-
-  Two_Product(pa[0], pb[1], axby1, axby0);
-  Two_Product(pb[0], pa[1], bxay1, bxay0);
-  Two_Two_Diff(axby1, axby0, bxay1, bxay0, ab[3], ab[2], ab[1], ab[0]);
-
-  Two_Product(pb[0], pc[1], bxcy1, bxcy0);
-  Two_Product(pc[0], pb[1], cxby1, cxby0);
-  Two_Two_Diff(bxcy1, bxcy0, cxby1, cxby0, bc[3], bc[2], bc[1], bc[0]);
-
-  Two_Product(pc[0], pd[1], cxdy1, cxdy0);
-  Two_Product(pd[0], pc[1], dxcy1, dxcy0);
-  Two_Two_Diff(cxdy1, cxdy0, dxcy1, dxcy0, cd[3], cd[2], cd[1], cd[0]);
-
-  Two_Product(pd[0], pe[1], dxey1, dxey0);
-  Two_Product(pe[0], pd[1], exdy1, exdy0);
-  Two_Two_Diff(dxey1, dxey0, exdy1, exdy0, de[3], de[2], de[1], de[0]);
-
-  Two_Product(pe[0], pa[1], exay1, exay0);
-  Two_Product(pa[0], pe[1], axey1, axey0);
-  Two_Two_Diff(exay1, exay0, axey1, axey0, ea[3], ea[2], ea[1], ea[0]);
-
-  Two_Product(pa[0], pc[1], axcy1, axcy0);
-  Two_Product(pc[0], pa[1], cxay1, cxay0);
-  Two_Two_Diff(axcy1, axcy0, cxay1, cxay0, ac[3], ac[2], ac[1], ac[0]);
-
-  Two_Product(pb[0], pd[1], bxdy1, bxdy0);
-  Two_Product(pd[0], pb[1], dxby1, dxby0);
-  Two_Two_Diff(bxdy1, bxdy0, dxby1, dxby0, bd[3], bd[2], bd[1], bd[0]);
-
-  Two_Product(pc[0], pe[1], cxey1, cxey0);
-  Two_Product(pe[0], pc[1], excy1, excy0);
-  Two_Two_Diff(cxey1, cxey0, excy1, excy0, ce[3], ce[2], ce[1], ce[0]);
-
-  Two_Product(pd[0], pa[1], dxay1, dxay0);
-  Two_Product(pa[0], pd[1], axdy1, axdy0);
-  Two_Two_Diff(dxay1, dxay0, axdy1, axdy0, da[3], da[2], da[1], da[0]);
-
-  Two_Product(pe[0], pb[1], exby1, exby0);
-  Two_Product(pb[0], pe[1], bxey1, bxey0);
-  Two_Two_Diff(exby1, exby0, bxey1, bxey0, eb[3], eb[2], eb[1], eb[0]);
-
-  temp8alen = scale_expansion_zeroelim(4, bc, pa[2], temp8a);
-  temp8blen = scale_expansion_zeroelim(4, ac, -pb[2], temp8b);
-  temp16len = fast_expansion_sum_zeroelim(temp8alen, temp8a, temp8blen, temp8b,
-                                          temp16);
-  temp8alen = scale_expansion_zeroelim(4, ab, pc[2], temp8a);
-  abclen = fast_expansion_sum_zeroelim(temp8alen, temp8a, temp16len, temp16,
-                                       abc);
-
-  temp8alen = scale_expansion_zeroelim(4, cd, pb[2], temp8a);
-  temp8blen = scale_expansion_zeroelim(4, bd, -pc[2], temp8b);
-  temp16len = fast_expansion_sum_zeroelim(temp8alen, temp8a, temp8blen, temp8b,
-                                          temp16);
-  temp8alen = scale_expansion_zeroelim(4, bc, pd[2], temp8a);
-  bcdlen = fast_expansion_sum_zeroelim(temp8alen, temp8a, temp16len, temp16,
-                                       bcd);
-
-  temp8alen = scale_expansion_zeroelim(4, de, pc[2], temp8a);
-  temp8blen = scale_expansion_zeroelim(4, ce, -pd[2], temp8b);
-  temp16len = fast_expansion_sum_zeroelim(temp8alen, temp8a, temp8blen, temp8b,
-                                          temp16);
-  temp8alen = scale_expansion_zeroelim(4, cd, pe[2], temp8a);
-  cdelen = fast_expansion_sum_zeroelim(temp8alen, temp8a, temp16len, temp16,
-                                       cde);
-
-  temp8alen = scale_expansion_zeroelim(4, ea, pd[2], temp8a);
-  temp8blen = scale_expansion_zeroelim(4, da, -pe[2], temp8b);
-  temp16len = fast_expansion_sum_zeroelim(temp8alen, temp8a, temp8blen, temp8b,
-                                          temp16);
-  temp8alen = scale_expansion_zeroelim(4, de, pa[2], temp8a);
-  dealen = fast_expansion_sum_zeroelim(temp8alen, temp8a, temp16len, temp16,
-                                       dea);
-
-  temp8alen = scale_expansion_zeroelim(4, ab, pe[2], temp8a);
-  temp8blen = scale_expansion_zeroelim(4, eb, -pa[2], temp8b);
-  temp16len = fast_expansion_sum_zeroelim(temp8alen, temp8a, temp8blen, temp8b,
-                                          temp16);
-  temp8alen = scale_expansion_zeroelim(4, ea, pb[2], temp8a);
-  eablen = fast_expansion_sum_zeroelim(temp8alen, temp8a, temp16len, temp16,
-                                       eab);
-
-  temp8alen = scale_expansion_zeroelim(4, bd, pa[2], temp8a);
-  temp8blen = scale_expansion_zeroelim(4, da, pb[2], temp8b);
-  temp16len = fast_expansion_sum_zeroelim(temp8alen, temp8a, temp8blen, temp8b,
-                                          temp16);
-  temp8alen = scale_expansion_zeroelim(4, ab, pd[2], temp8a);
-  abdlen = fast_expansion_sum_zeroelim(temp8alen, temp8a, temp16len, temp16,
-                                       abd);
-
-  temp8alen = scale_expansion_zeroelim(4, ce, pb[2], temp8a);
-  temp8blen = scale_expansion_zeroelim(4, eb, pc[2], temp8b);
-  temp16len = fast_expansion_sum_zeroelim(temp8alen, temp8a, temp8blen, temp8b,
-                                          temp16);
-  temp8alen = scale_expansion_zeroelim(4, bc, pe[2], temp8a);
-  bcelen = fast_expansion_sum_zeroelim(temp8alen, temp8a, temp16len, temp16,
-                                       bce);
-
-  temp8alen = scale_expansion_zeroelim(4, da, pc[2], temp8a);
-  temp8blen = scale_expansion_zeroelim(4, ac, pd[2], temp8b);
-  temp16len = fast_expansion_sum_zeroelim(temp8alen, temp8a, temp8blen, temp8b,
-                                          temp16);
-  temp8alen = scale_expansion_zeroelim(4, cd, pa[2], temp8a);
-  cdalen = fast_expansion_sum_zeroelim(temp8alen, temp8a, temp16len, temp16,
-                                       cda);
-
-  temp8alen = scale_expansion_zeroelim(4, eb, pd[2], temp8a);
-  temp8blen = scale_expansion_zeroelim(4, bd, pe[2], temp8b);
-  temp16len = fast_expansion_sum_zeroelim(temp8alen, temp8a, temp8blen, temp8b,
-                                          temp16);
-  temp8alen = scale_expansion_zeroelim(4, de, pb[2], temp8a);
-  deblen = fast_expansion_sum_zeroelim(temp8alen, temp8a, temp16len, temp16,
-                                       deb);
-
-  temp8alen = scale_expansion_zeroelim(4, ac, pe[2], temp8a);
-  temp8blen = scale_expansion_zeroelim(4, ce, pa[2], temp8b);
-  temp16len = fast_expansion_sum_zeroelim(temp8alen, temp8a, temp8blen, temp8b,
-                                          temp16);
-  temp8alen = scale_expansion_zeroelim(4, ea, pc[2], temp8a);
-  eaclen = fast_expansion_sum_zeroelim(temp8alen, temp8a, temp16len, temp16,
-                                       eac);
-
-  temp48alen = fast_expansion_sum_zeroelim(cdelen, cde, bcelen, bce, temp48a);
-  temp48blen = fast_expansion_sum_zeroelim(deblen, deb, bcdlen, bcd, temp48b);
-  for (i = 0; i < temp48blen; i++) {
-    temp48b[i] = -temp48b[i];
+  const int sign =
+      integer_stage::insphere(pa, pb, pc, pd, pe, integer_stage::Request::always_exact);
+  if (sign == integer_stage::not_finite) {
+    SHEWCHUK_PATH_HIT(SHEWCHUK_PATH_NOT_FINITE);
+    return not_a_number();
   }
-  bcdelen = fast_expansion_sum_zeroelim(temp48alen, temp48a,
-                                        temp48blen, temp48b, bcde);
-  xlen = scale_expansion_zeroelim(bcdelen, bcde, pa[0], temp192);
-  xlen = scale_expansion_zeroelim(xlen, temp192, pa[0], det384x);
-  ylen = scale_expansion_zeroelim(bcdelen, bcde, pa[1], temp192);
-  ylen = scale_expansion_zeroelim(ylen, temp192, pa[1], det384y);
-  zlen = scale_expansion_zeroelim(bcdelen, bcde, pa[2], temp192);
-  zlen = scale_expansion_zeroelim(zlen, temp192, pa[2], det384z);
-  xylen = fast_expansion_sum_zeroelim(xlen, det384x, ylen, det384y, detxy);
-  alen = fast_expansion_sum_zeroelim(xylen, detxy, zlen, det384z, adet);
-
-  temp48alen = fast_expansion_sum_zeroelim(dealen, dea, cdalen, cda, temp48a);
-  temp48blen = fast_expansion_sum_zeroelim(eaclen, eac, cdelen, cde, temp48b);
-  for (i = 0; i < temp48blen; i++) {
-    temp48b[i] = -temp48b[i];
-  }
-  cdealen = fast_expansion_sum_zeroelim(temp48alen, temp48a,
-                                        temp48blen, temp48b, cdea);
-  xlen = scale_expansion_zeroelim(cdealen, cdea, pb[0], temp192);
-  xlen = scale_expansion_zeroelim(xlen, temp192, pb[0], det384x);
-  ylen = scale_expansion_zeroelim(cdealen, cdea, pb[1], temp192);
-  ylen = scale_expansion_zeroelim(ylen, temp192, pb[1], det384y);
-  zlen = scale_expansion_zeroelim(cdealen, cdea, pb[2], temp192);
-  zlen = scale_expansion_zeroelim(zlen, temp192, pb[2], det384z);
-  xylen = fast_expansion_sum_zeroelim(xlen, det384x, ylen, det384y, detxy);
-  blen = fast_expansion_sum_zeroelim(xylen, detxy, zlen, det384z, bdet);
-
-  temp48alen = fast_expansion_sum_zeroelim(eablen, eab, deblen, deb, temp48a);
-  temp48blen = fast_expansion_sum_zeroelim(abdlen, abd, dealen, dea, temp48b);
-  for (i = 0; i < temp48blen; i++) {
-    temp48b[i] = -temp48b[i];
-  }
-  deablen = fast_expansion_sum_zeroelim(temp48alen, temp48a,
-                                        temp48blen, temp48b, deab);
-  xlen = scale_expansion_zeroelim(deablen, deab, pc[0], temp192);
-  xlen = scale_expansion_zeroelim(xlen, temp192, pc[0], det384x);
-  ylen = scale_expansion_zeroelim(deablen, deab, pc[1], temp192);
-  ylen = scale_expansion_zeroelim(ylen, temp192, pc[1], det384y);
-  zlen = scale_expansion_zeroelim(deablen, deab, pc[2], temp192);
-  zlen = scale_expansion_zeroelim(zlen, temp192, pc[2], det384z);
-  xylen = fast_expansion_sum_zeroelim(xlen, det384x, ylen, det384y, detxy);
-  clen = fast_expansion_sum_zeroelim(xylen, detxy, zlen, det384z, cdet);
-
-  temp48alen = fast_expansion_sum_zeroelim(abclen, abc, eaclen, eac, temp48a);
-  temp48blen = fast_expansion_sum_zeroelim(bcelen, bce, eablen, eab, temp48b);
-  for (i = 0; i < temp48blen; i++) {
-    temp48b[i] = -temp48b[i];
-  }
-  eabclen = fast_expansion_sum_zeroelim(temp48alen, temp48a,
-                                        temp48blen, temp48b, eabc);
-  xlen = scale_expansion_zeroelim(eabclen, eabc, pd[0], temp192);
-  xlen = scale_expansion_zeroelim(xlen, temp192, pd[0], det384x);
-  ylen = scale_expansion_zeroelim(eabclen, eabc, pd[1], temp192);
-  ylen = scale_expansion_zeroelim(ylen, temp192, pd[1], det384y);
-  zlen = scale_expansion_zeroelim(eabclen, eabc, pd[2], temp192);
-  zlen = scale_expansion_zeroelim(zlen, temp192, pd[2], det384z);
-  xylen = fast_expansion_sum_zeroelim(xlen, det384x, ylen, det384y, detxy);
-  dlen = fast_expansion_sum_zeroelim(xylen, detxy, zlen, det384z, ddet);
-
-  temp48alen = fast_expansion_sum_zeroelim(bcdlen, bcd, abdlen, abd, temp48a);
-  temp48blen = fast_expansion_sum_zeroelim(cdalen, cda, abclen, abc, temp48b);
-  for (i = 0; i < temp48blen; i++) {
-    temp48b[i] = -temp48b[i];
-  }
-  abcdlen = fast_expansion_sum_zeroelim(temp48alen, temp48a,
-                                        temp48blen, temp48b, abcd);
-  xlen = scale_expansion_zeroelim(abcdlen, abcd, pe[0], temp192);
-  xlen = scale_expansion_zeroelim(xlen, temp192, pe[0], det384x);
-  ylen = scale_expansion_zeroelim(abcdlen, abcd, pe[1], temp192);
-  ylen = scale_expansion_zeroelim(ylen, temp192, pe[1], det384y);
-  zlen = scale_expansion_zeroelim(abcdlen, abcd, pe[2], temp192);
-  zlen = scale_expansion_zeroelim(zlen, temp192, pe[2], det384z);
-  xylen = fast_expansion_sum_zeroelim(xlen, det384x, ylen, det384y, detxy);
-  elen = fast_expansion_sum_zeroelim(xylen, detxy, zlen, det384z, edet);
-
-  ablen = fast_expansion_sum_zeroelim(alen, adet, blen, bdet, abdet);
-  cdlen = fast_expansion_sum_zeroelim(clen, cdet, dlen, ddet, cddet);
-  cdelen = fast_expansion_sum_zeroelim(cdlen, cddet, elen, edet, cdedet);
-  deterlen = fast_expansion_sum_zeroelim(ablen, abdet, cdelen, cdedet, deter);
-
-  return deter[deterlen - 1];
+  SHEWCHUK_INTEGER_STAGE_HIT();
+  return sign;
 }
 
-/* predicates.c lines 3937-4155: insphereadapt() */
-double insphereadapt(const double *pa, const double *pb, const double *pc,
+/* predicates.c lines 3937-4155: insphereadapt(), stages B, Bx and C. What
+ * follows them is insphere_wide_tier().
+ *
+ * Never inlined, like orient3dadapt() and incircleadapt(): its arrays are
+ * 32 KB, and inlined into insphere_after_filter(), which is what clang does
+ * with a function that has one caller, they are part of the frame of every
+ * call the integer stage decides (with a stack probe and a stack-protector
+ * check).
+ *
+ * The capacities of its arrays are the 1996 code's. The static_asserts
+ * state each of them as the double, or the sum, of what the array is filled
+ * from, as those of orient3dadapt() and incircleadapt() do
+ * (docs/proofs/input-domain.md, section 5). */
+SHEWCHUK_NOINLINE double insphereadapt(const double *pa, const double *pb, const double *pc,
                      const double *pd, const double *pe, double permanent)
 {
   double aex, bex, cex, dex, aey, bey, cey, dey, aez, bez, cez, dez;
@@ -2849,6 +1949,22 @@ double insphereadapt(const double *pa, const double *pb, const double *pc,
   int ablen, cdlen;
   double fin1[1152];
   int finlength;
+  static_assert(sizeof temp8a == 2 * sizeof ab && sizeof temp8b == sizeof temp8a &&
+                    sizeof temp8c == sizeof temp8a && sizeof bc == sizeof ab &&
+                    sizeof cd == sizeof ab && sizeof da == sizeof ab && sizeof ac == sizeof ab &&
+                    sizeof bd == sizeof ab && sizeof temp48 == 2 * sizeof temp24 &&
+                    sizeof xdet == 2 * sizeof temp48 && sizeof ydet == sizeof xdet &&
+                    sizeof zdet == sizeof xdet,
+                "a scaled expansion has at most twice the components");
+  static_assert(sizeof temp16 == sizeof temp8a + sizeof temp8b &&
+                    sizeof temp24 == sizeof temp8c + sizeof temp16 &&
+                    sizeof xydet == sizeof xdet + sizeof ydet &&
+                    sizeof adet == sizeof xydet + sizeof zdet && sizeof bdet == sizeof adet &&
+                    sizeof cdet == sizeof adet && sizeof ddet == sizeof adet &&
+                    sizeof abdet == sizeof adet + sizeof bdet &&
+                    sizeof cddet == sizeof cdet + sizeof ddet &&
+                    sizeof fin1 == sizeof abdet + sizeof cddet,
+                "a sum has at most the components of its two operands together");
 
   double aextail, bextail, cextail, dextail;
   double aeytail, beytail, ceytail, deytail;
@@ -3039,16 +2155,17 @@ double insphereadapt(const double *pa, const double *pb, const double *pc,
     return det;
   }
 
-  SHEWCHUK_STAGE_HIT(SHEWCHUK_STAGE_D);
-  return insphereexact(pa, pb, pc, pd, pe);
+  return insphere_wide_tier(pa, pb, pc, pd, pe);
 }
 
 // What runs when stage A cannot certify the sign: the exact integer stage
-// (integer_stage.h), and behind it the adaptive stages of 1996, unchanged.
-// Not from 1996: the integer stage decides every input that fits its fast
-// tiers AND every input outside the floating-point domain; it refuses, and
-// the adaptive stages run, only inside that domain, where no operation of
-// theirs overflows or underflows (docs/proofs/input-domain.md, section 5).
+// (integer_stage.h), and behind it the adaptive stages B, Bx and C of 1996,
+// unchanged. Not from 1996: the integer stage decides every input that fits
+// its fast tiers AND every input outside the floating-point domain; it
+// refuses, and the adaptive stages run, only inside that domain, where no
+// operation of theirs overflows or underflows (docs/proofs/input-domain.md,
+// section 5). What they do not decide either, the wide tier of the integer
+// stage decides (insphere_wide_tier()).
 // Out of line, so that stage A stays a small function without the frame of
 // the adaptive stages.
 SHEWCHUK_NOINLINE

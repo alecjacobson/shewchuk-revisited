@@ -16,8 +16,13 @@
 //   * the route that the test-only build reports is one the proofs allow
 //     for this input (the rule of test_input_domain.cpp, restated in
 //     fuzz_property.cpp): a floating-point stage behind the first filter
-//     only inside the floating-point domain, the integer tier that the
-//     width and the domain select, a recheck only inside the domain;
+//     only inside the floating-point domain and only one the library has,
+//     the integer tier that the width and the domain select, the wide tier
+//     inside the domain only for orient3d, incircle and insphere and only
+//     where the 1996 code needs its stage D, a recheck only inside the
+//     domain; and it is a route that the table below has for the predicate
+//     (route_exists()), so that a route the table leaves out is found by the
+//     first call that takes it and is not passed over;
 //   * the first filter was evaluated, and stages B and C of orient2d only
 //     where the proof admits them;
 //   * every filter evaluation that the library is entitled to trust is
@@ -50,6 +55,7 @@ enum Route {
   // domain: the filter's value is returned after all.
   ROUTE_RECHECK,
   // The adaptive stages of 1996, input inside the floating-point domain.
+  // (D: orient2d only. The other three predicates have the wide tier there.)
   ROUTE_B,
   ROUTE_BX,
   ROUTE_C,
@@ -69,10 +75,17 @@ enum Route {
   // ... and outside it.
   ROUTE_TIER_1_OUT,
   ROUTE_TIER_5_OUT = ROUTE_TIER_1_OUT + 4,
-  // The wide tier (always outside the domain), by the number of 64-bit limbs
+  // The wide tier, input outside the domain, by the number of 64-bit limbs
   // per coordinate difference it computes with: 6 to 33.
   ROUTE_WIDE_6,
   ROUTE_WIDE_33 = ROUTE_WIDE_6 + 27,
+  // orient3d, incircle, insphere: the wide tier behind stage C, input inside
+  // the floating-point domain, where the 1996 code has its stage D. By
+  // limbs: 6 to 8 for orient3d (the domain admits 506 bits), 6 and 7 for
+  // incircle (430 bits), 6 and 7 for insphere (384 bits: six limbs hold 381,
+  // so the last three widths of its domain take seven).
+  ROUTE_WIDE_IN_6,
+  ROUTE_WIDE_IN_8 = ROUTE_WIDE_IN_6 + 2,
   // A coordinate is an infinity or a NaN.
   ROUTE_NOT_FINITE,
   NUM_ROUTES
@@ -92,13 +105,17 @@ inline constexpr RouteGroup ROUTE_GROUPS[] = {
     {"B, Bx, C, D", ROUTE_B, ROUTE_D},
     {"tiers, in domain", ROUTE_TIER_1_IN, ROUTE_TIER_5_IN},
     {"tiers, outside", ROUTE_TIER_1_OUT, ROUTE_TIER_5_OUT},
-    {"wide", ROUTE_WIDE_6, ROUTE_WIDE_33}};
-inline constexpr int NUM_ROUTE_GROUPS = 5;
+    {"wide", ROUTE_WIDE_6, ROUTE_WIDE_33},
+    {"wide, in domain", ROUTE_WIDE_IN_6, ROUTE_WIDE_IN_8}};
+inline constexpr int NUM_ROUTE_GROUPS = 6;
 // Whether the guard of the first test (orient2d: its window) can have
 // stopped a call that ends in this group. A fast tier inside the domain and
 // the stages of 1996 are reached that way only by orient2d, whose window is
-// narrower than its floating-point domain.
+// narrower than its floating-point domain; the wide tier inside the domain
+// by none: orient2d has no such route, and a call of the other three that
+// the guard stopped is returned by the recheck inside the domain.
 inline bool guard_can_stop(Pred pred, int group) {
+  if (group == 5) return false;
   return pred == shewchuk_test::ORIENT2D || (group != 1 && group != 2);
 }
 
