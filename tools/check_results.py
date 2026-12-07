@@ -31,6 +31,12 @@ git_dirty of each side). The check fails unless
     that it was placed, and likewise its inputs, the table of a latency
     loop and the lists of a branching loop where the measurement has them
     (null where it has none: whole triangulations are handed no inputs);
+  - no such file is of a harness that was built for the other condition of
+    its summing loops, the sum next to the pointer
+    (SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER, which such a harness names in
+    context.placement.timed_loops): the committed tables are of the harness
+    whose sum and pointer lie in registers of different pairs
+    (docs/benchmarking.md, "The registers of the summing loop");
   - the section "The baseline" of docs/benchmarking.md names that revision
     (its first seven digits, as code), unless --dir names other files.
 
@@ -58,6 +64,9 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 RESULTS = os.path.join(ROOT, "bench", "results")
 PAGE = os.path.join("docs", "benchmarking.md")
 SECTION = "## The baseline"
+# What a harness built for the other condition of its summing loops says in
+# context.placement.timed_loops (bench/placement.h).
+OTHER_CONDITION = "SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER"
 
 
 def revisions_of(data):
@@ -105,6 +114,10 @@ def complaints_of(name, data):
                           ("lists_placed", "the lists of its branching loop")):
             if placement.get(key) not in (True, None):
                 complaints.append(f"{name}: the harness did not place {what} ({key})")
+        if OTHER_CONDITION in str(placement.get("timed_loops")):
+            complaints.append(f"{name}: of a harness built with {OTHER_CONDITION}, whose "
+                              "summing loops keep their sum next to their pointer: not the "
+                              "condition of the committed tables")
     return complaints
 
 
@@ -163,7 +176,8 @@ def main():
     print(f"{len(names)} timed files, all of revision {revision[:12]} and of an unmodified "
           "checkout; none written with --allow-invalid or with too few usable rounds; in every "
           "file of tools/bench_suite.py the stack of the timed calls and what the loops were "
-          "handed lie where the harness puts them")
+          "handed lie where the harness puts them, and none is of a harness built with "
+          f"{OTHER_CONDITION}")
     print(f"not timed (no revision recorded): {', '.join(untimed) if untimed else 'none'}")
 
 

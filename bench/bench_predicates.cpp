@@ -957,10 +957,7 @@ void write_json(std::FILE* out, const Settings& settings, const CounterInfo& cou
                "    \"placement\": {\"period\": %zu, \"timed_loops\": \"%s\", \"stack_offset\": %zu, "
                "\"stack_placed\": %s, \"input_offset\": %zu, \"input_placed\": %s, \"input_at\": %s, "
                "\"table_placed\": %s, \"table_at\": %s, \"lists_placed\": %s, \"lists_at\": %s},\n",
-               PLACEMENT_PERIOD,
-               SHEWCHUK_BENCH_LOOPS_PLACED ? "each at a fixed place in a block of 256 bytes"
-                                           : "where the compiler put them",
-               g_placement.stack_offset,
+               PLACEMENT_PERIOD, SHEWCHUK_BENCH_TIMED_LOOPS_SAY, g_placement.stack_offset,
                placed(g_placement.stack_placements, g_placement.stack_misses),
                g_placement.input_offset,
                placed(g_placement.input_placements, g_placement.input_misses),

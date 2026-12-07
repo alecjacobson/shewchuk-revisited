@@ -59,7 +59,10 @@ inline long long sign_of(double x) { return (x > 0.0) - (x < 0.0); }
 // (SHEWCHUK_BENCH_BEHIND_THE_CALL, placement.h, which says what that is for:
 // the loop then has eight instructions behind its call with GCC 16 and with
 // the two clangs, where with seven some rows read one of several values,
-// differently from process to process).
+// differently from process to process). Its four variables are declared
+// through SHEWCHUK_BENCH_SUMMING_VARIABLE (placement.h): ordinary variables,
+// whose registers the compiler chooses and the check of the built harness
+// reads, unless a build asks for the sum next to the pointer.
 //
 // The latency loop reads the place of a case from a table (see kernel.h);
 // that load is independent of the results and may run ahead, the loads of the
@@ -71,18 +74,19 @@ inline long long sign_of(double x) { return (x > 0.0) - (x < 0.0); }
 #define SHEWCHUK_BENCH_LOOPS(name, num_coords, CALL)                                  \
   SHEWCHUK_BENCH_TIMED_LOOP long long throughput_##name(                             \
       const Implementation& impl, const double* cases, std::size_t count) {          \
-    auto fn = impl.name;                                                              \
-    long long checksum = 0;                                                           \
-    if (count == 0) return checksum;                                                  \
-    const double* p = cases;                                                          \
+    SHEWCHUK_BENCH_SUMMING_VARIABLE(decltype(impl.name), fn, PREDICATE, impl.name);   \
+    SHEWCHUK_BENCH_SUMMING_VARIABLE(long long, checksum, SUM, 0);                     \
+    if (count == 0) return 0;                                                         \
+    SHEWCHUK_BENCH_SUMMING_VARIABLE(const double*, p, POINTER, cases);                \
+    SHEWCHUK_BENCH_SUMMING_VARIABLE(std::size_t, left, COUNT, count);                 \
     SHEWCHUK_BENCH_PLACE_STACK();                                                     \
     SHEWCHUK_BENCH_LOOP_HEAD(SHEWCHUK_BENCH_THROUGHPUT_SLOT, "+r"(fn), "+r"(p),       \
-                             "+r"(count), "+r"(checksum));                            \
+                             "+r"(left), "+r"(checksum));                             \
     do {                                                                              \
       checksum += sign_of(CALL);                                                      \
       SHEWCHUK_BENCH_BEHIND_THE_CALL(p);                                              \
       p += (num_coords);                                                              \
-    } while (--count != 0);                                                           \
+    } while (--left != 0);                                                            \
     return checksum;                                                                  \
   }                                                                                   \
   SHEWCHUK_BENCH_TIMED_LOOP long long latency_##name(                                \

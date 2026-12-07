@@ -197,6 +197,70 @@ inline void note_lists(const void* first) {
 #define SHEWCHUK_BENCH_BEHIND_THE_CALL(pointer) (void)0
 #endif
 
+// The registers of the summing loop of the standard suite.
+//
+// The loop keeps four values across its call: the pointer to the inputs, the
+// number of calls left, the sum of the signs and the predicate. Which
+// registers they live in is the compiler's choice, and it is part of what a
+// row reads for every function that saves registers on the path of its first
+// filter (docs/benchmarking.md, "The registers of the summing loop"; issue
+// #143; measured on the Apple M4). Such a function stores the caller's
+// registers at its entry and loads them at its exit, so the values of the loop
+// pass through its frame on every call. Where the function stores two
+// registers with one instruction as GCC writes it, the lower register first
+// (`stp x19, x20`), and the loop keeps its sum in one of the two and its
+// pointer in the other, the pointer that the loop gets back is not known
+// before the sum that was stored with it, and the sum not before the result
+// of the call before: the calls overlap in twos at most. GCC 16's
+// Indirect_Predicates incircle reads 39.8 cycles on random points that way
+// and 13.6 with the sum in any other register, with the same instructions.
+// This library's first filters save no register and read the same either way.
+//
+// The harness measures calls that do not wait for each other (kernel.h,
+// Mode::Throughput), so its sum and its pointer must not be the two registers
+// of one pair. The compilers of docs/benchmarking.md keep them apart by
+// themselves, and tools/check_loop_placement.py reads the registers in the
+// built harness (the test bench.loop_placement): a compiler or a change of
+// the loop that puts them into one pair fails it. Nothing here names a
+// register for that build.
+//
+// SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER builds the other condition, to measure
+// it: the four variables in named registers, the sum in x19 and the pointer
+// in x20, which is where GCC 16 had them in the harness before the loops got
+// their place. The instructions of the loop are the same but for the
+// registers (and, with GCC, the two that close the loop: a subtraction and a
+// branch on the register where it has one subtraction that sets the flags).
+// A result of such a build says so ("timed_loops" under "placement"), the
+// check refuses its four summing loops (negative_control.loop_registers
+// requires that), and tools/check_results.py refuses its files among the
+// committed results. For arm64 with GCC or clang, which is where the
+// registers have these names; the cases of the loop that the compiler may
+// then keep elsewhere are read by the check, not assumed.
+#if defined(SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER)
+#if !((defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__))
+#error "SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER names registers of arm64 and needs GCC or clang"
+#endif
+#define SHEWCHUK_BENCH_REGISTER_OF_SUM "x19"
+#define SHEWCHUK_BENCH_REGISTER_OF_POINTER "x20"
+#define SHEWCHUK_BENCH_REGISTER_OF_COUNT "x21"
+#define SHEWCHUK_BENCH_REGISTER_OF_PREDICATE "x22"
+#define SHEWCHUK_BENCH_SUMMING_VARIABLE(type, name, WHICH, value)                            \
+  register type name __asm__(SHEWCHUK_BENCH_REGISTER_OF_##WHICH) = (value)
+#else
+#define SHEWCHUK_BENCH_SUMMING_VARIABLE(type, name, WHICH, value) type name = (value)
+#endif
+
+// What a result says about its timed loops ("timed_loops" under "placement").
+#if !SHEWCHUK_BENCH_LOOPS_PLACED
+#define SHEWCHUK_BENCH_TIMED_LOOPS_SAY "where the compiler put them"
+#elif defined(SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER)
+#define SHEWCHUK_BENCH_TIMED_LOOPS_SAY                                                       \
+  "each at a fixed place in a block of 256 bytes; SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER: the "  \
+  "summing loops of the standard suite keep their sum in x19 and their pointer in x20"
+#else
+#define SHEWCHUK_BENCH_TIMED_LOOPS_SAY "each at a fixed place in a block of 256 bytes"
+#endif
+
 // --- 2. The stack -----------------------------------------------------------
 
 #if defined(_MSC_VER) && !defined(__clang__)

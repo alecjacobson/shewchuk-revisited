@@ -620,6 +620,74 @@ else()
     TIMEOUT 120)
 endif()
 
+# The registers of the summing loops (issue #143; bench/placement.h, "The
+# registers of the summing loop of the standard suite"; point 7 of
+# tools/check_loop_placement.py, which bench.loop_placement judges with the
+# other points). A block of its own.
+#   SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER  a build of the harness for the other
+#                                    condition, to measure it: the summing
+#                                    loops of the standard suite keep their
+#                                    sum in x19 and their pointer in x20.
+#                                    Every result of it says so, and
+#                                    tools/check_results.py refuses such a
+#                                    file among the committed results. In
+#                                    that build bench.loop_placement has to
+#                                    fail, and is registered so. Off by
+#                                    default. arm64 with GCC or clang.
+#   negative_control.loop_registers  the loops compiled that way, in a program
+#                                    that runs the contract test of the loops
+#                                    first: the check must refuse the four
+#                                    summing loops of the standard suite and
+#                                    pass the other sixteen. Registered where
+#                                    bench.loop_placement judges every point
+#                                    (macOS for arm64, where the rule was
+#                                    measured); elsewhere it reports itself
+#                                    as skipped, with the reason.
+#   bench.save_pair_probe            bench/save_pair_probe.cpp, the experiment
+#                                    behind the rule (loops and callees in
+#                                    assembly: what a save of two registers
+#                                    costs a summing loop, by the form of the
+#                                    save and by the registers of the loop),
+#                                    run with --check, which times nothing:
+#                                    every callee of a row must return the
+#                                    same signs to every loop. arm64 with GCC
+#                                    or clang.
+option(SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER
+  "Build bench_predicates with the sum of its summing loops next to their pointer (issue #143)"
+  OFF)
+set(loop_registers_skipped "${loop_placement_skipped}")
+if(NOT loop_registers_skipped AND NOT APPLE)
+  set(loop_registers_skipped "what the registers of a summing loop cost was measured on the Apple \
+M4. On other systems the check lists them and does not judge them")
+endif()
+if(SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER)
+  target_compile_definitions(bench_predicates PRIVATE SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER)
+  if(NOT loop_registers_skipped)
+    set_tests_properties(bench.loop_placement PROPERTIES WILL_FAIL TRUE)
+  endif()
+endif()
+if(loop_registers_skipped)
+  add_test(NAME negative_control.loop_registers
+    COMMAND "${CMAKE_COMMAND}" -E echo "SKIPPED: ${loop_registers_skipped}")
+  set_tests_properties(negative_control.loop_registers PROPERTIES
+    SKIP_REGULAR_EXPRESSION "SKIPPED:")
+else()
+  add_executable(loop_registers_control test_kernel.cpp kernel.cpp sign_kernel.cpp)
+  target_compile_definitions(loop_registers_control PRIVATE SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER)
+  target_link_libraries(loop_registers_control PRIVATE shewchuk_test_support)
+  add_test(NAME negative_control.loop_registers COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/check_loop_placement.py" "--nm=${CMAKE_NM}"
+    "--objdump=${CMAKE_OBJDUMP}" ${loop_placement_scope} --run --must-fail
+    "--refused=^throughput_" "$<TARGET_FILE:loop_registers_control>")
+  set_tests_properties(negative_control.loop_registers PROPERTIES TIMEOUT 120)
+endif()
+if(loop_placement_arch MATCHES "^(aarch64|arm64|ARM64)$" AND NOT MSVC
+    AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  add_executable(save_pair_probe save_pair_probe.cpp counters.cpp)
+  add_test(NAME bench.save_pair_probe COMMAND save_pair_probe --check)
+  set_tests_properties(bench.save_pair_probe PROPERTIES TIMEOUT 60)
+endif()
+
 # The options and the tools of the placement (tools/test_harness_placement.py):
 #   bench.placement_smoke    bench_predicates says in every result where it
 #                            put its stack and its inputs, takes the two
