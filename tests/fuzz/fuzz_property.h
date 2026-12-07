@@ -20,7 +20,9 @@
 //     the integer tier that the width and the domain select, the wide tier
 //     inside the domain only for orient3d, incircle and insphere and only
 //     where the 1996 code needs its stage D, a recheck only inside the
-//     domain;
+//     domain; and it is a route that the table below has for the predicate
+//     (route_exists()), so that a route the table leaves out is found by the
+//     first call that takes it and is not passed over;
 //   * the first filter was evaluated, and stages B and C of orient2d only
 //     where the proof admits them;
 //   * every filter evaluation that the library is entitled to trust is
@@ -80,7 +82,8 @@ enum Route {
   // orient3d, incircle, insphere: the wide tier behind stage C, input inside
   // the floating-point domain, where the 1996 code has its stage D. By
   // limbs: 6 to 8 for orient3d (the domain admits 506 bits), 6 and 7 for
-  // incircle (430 bits), 6 for insphere (384 bits).
+  // incircle (430 bits), 6 and 7 for insphere (384 bits: six limbs hold 381,
+  // so the last three widths of its domain take seven).
   ROUTE_WIDE_IN_6,
   ROUTE_WIDE_IN_8 = ROUTE_WIDE_IN_6 + 2,
   // A coordinate is an infinity or a NaN.

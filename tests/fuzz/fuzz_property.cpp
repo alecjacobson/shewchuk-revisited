@@ -212,9 +212,11 @@ bool route_exists(Pred pred, int route) {
     case ROUTE_EXACT_AFTER_B:
     case ROUTE_D: return pred == ORIENT2D;
     // The wide tier inside the floating-point domain: behind stage C of the
-    // three predicates without a stage D, at the widths their domains admit.
-    case ROUTE_WIDE_IN_6: return pred != ORIENT2D;
-    case ROUTE_WIDE_IN_6 + 1: return pred == ORIENT3D || pred == INCIRCLE;
+    // three predicates without a stage D, at the widths their domains admit:
+    // up to 506, 430 and 384 bits, which are 8, 7 and 7 limbs (six limbs hold
+    // 381 bits).
+    case ROUTE_WIDE_IN_6:
+    case ROUTE_WIDE_IN_6 + 1: return pred != ORIENT2D;
     case ROUTE_WIDE_IN_8: return pred == ORIENT3D;
     default: return route >= 0 && route < NUM_ROUTES;
   }
@@ -265,6 +267,12 @@ Outcome check_calls(const Case& one) {
   }
   if (outcome.route < 0 || !route_is_allowed(pred, c, call, tier, outcome.in_domain, exact)) {
     violation(outcome, "ROUTE NOT ALLOWED for this input");
+  } else if (!route_exists(pred, outcome.route)) {
+    // The proofs allow the route and the table says that the predicate has
+    // none such: the table is wrong, and what it then asks of the seed corpus
+    // and counts as reached leaves this route out.
+    violation(outcome, "A ROUTE THE TABLE HAS NOT: route_exists() says that the predicate has "
+                       "no such route");
   }
 
   // The portable build: the same value.

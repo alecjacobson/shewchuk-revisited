@@ -1890,8 +1890,13 @@ namespace {
 // determinant again from the coordinates, in arrays of 214 KB), for the
 // reasons and under the conditions given at orient3d_wide_tier(). A call
 // that gets here takes about two fifths of the cycles it took with stage D
-// (six limbs per coordinate difference: the floating-point domain of
-// insphere admits no more).
+// where the wide tier computes with six limbs per coordinate difference.
+// Six limbs are NOT all that can arrive here: they hold widths up to 381
+// bits, and the floating-point domain of insphere admits 384 (the largest
+// exponent 201, the lowest set bit 2^-182), so its last three widths take
+// seven limbs. What is asked here must be the wide tier, which takes the
+// number of limbs from the width at hand: a tier compiled for six is not
+// exact above 381 bits (wrong signs were seen at 383 and 384).
 SHEWCHUK_NOINLINE double insphere_wide_tier(const double *pa, const double *pb, const double *pc,
                                             const double *pd, const double *pe)
 {
@@ -1912,7 +1917,12 @@ SHEWCHUK_NOINLINE double insphere_wide_tier(const double *pa, const double *pb, 
  * 32 KB, and inlined into insphere_after_filter(), which is what clang does
  * with a function that has one caller, they are part of the frame of every
  * call the integer stage decides (with a stack probe and a stack-protector
- * check). */
+ * check).
+ *
+ * The capacities of its arrays are the 1996 code's. The static_asserts
+ * state each of them as the double, or the sum, of what the array is filled
+ * from, as those of orient3dadapt() and incircleadapt() do
+ * (docs/proofs/input-domain.md, section 5). */
 SHEWCHUK_NOINLINE double insphereadapt(const double *pa, const double *pb, const double *pc,
                      const double *pd, const double *pe, double permanent)
 {
@@ -1938,6 +1948,22 @@ SHEWCHUK_NOINLINE double insphereadapt(const double *pa, const double *pb, const
   int ablen, cdlen;
   double fin1[1152];
   int finlength;
+  static_assert(sizeof temp8a == 2 * sizeof ab && sizeof temp8b == sizeof temp8a &&
+                    sizeof temp8c == sizeof temp8a && sizeof bc == sizeof ab &&
+                    sizeof cd == sizeof ab && sizeof da == sizeof ab && sizeof ac == sizeof ab &&
+                    sizeof bd == sizeof ab && sizeof temp48 == 2 * sizeof temp24 &&
+                    sizeof xdet == 2 * sizeof temp48 && sizeof ydet == sizeof xdet &&
+                    sizeof zdet == sizeof xdet,
+                "a scaled expansion has at most twice the components");
+  static_assert(sizeof temp16 == sizeof temp8a + sizeof temp8b &&
+                    sizeof temp24 == sizeof temp8c + sizeof temp16 &&
+                    sizeof xydet == sizeof xdet + sizeof ydet &&
+                    sizeof adet == sizeof xydet + sizeof zdet && sizeof bdet == sizeof adet &&
+                    sizeof cdet == sizeof adet && sizeof ddet == sizeof adet &&
+                    sizeof abdet == sizeof adet + sizeof bdet &&
+                    sizeof cddet == sizeof cdet + sizeof ddet &&
+                    sizeof fin1 == sizeof abdet + sizeof cddet,
+                "a sum has at most the components of its two operands together");
 
   double aextail, bextail, cextail, dextail;
   double aeytail, beytail, ceytail, deytail;

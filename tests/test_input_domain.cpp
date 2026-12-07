@@ -52,20 +52,26 @@
 //                 bits wide, too wide for the fast tiers of the integer
 //                 stage, with the two exponent bands of the corpus's
 //                 "wide_span" families moved apart in steps of ten binades up
-//                 to the widest that the floating-point domain of each
-//                 predicate admits (506 bits for orient3d, 430 for incircle,
-//                 384 for insphere, 659 for orient2d). The library decides
+//                 to a few bits short of the widest that the floating-point
+//                 domain of each predicate admits (501 of 506 bits for
+//                 orient3d, 422 of 430 for incircle, 376 of 384 for
+//                 insphere, 654 of 659 for orient2d), and for insphere, whose
+//                 last three widths alone take a seventh limb in the wide
+//                 tier, once more with the bands at the edge of the domain
+//                 itself (380 to 384 bits). The library decides
 //                 them in its stages B, Bx and C of 1996, and what those
 //                 leave open in the wide tier of its integer stage (orient2d:
-//                 in its stage D). Required on every case: the oracle's sign;
-//                 the stage that the stage of the 1996 code implies
-//                 (width.h); the 1996 code's value, bit for bit, where a
-//                 stage of 1996 decides, and exactly -1, 0 or +1 where the
-//                 wide tier does. Required over the run: each of B, Bx, C
-//                 and the wide tier decides cases at every number of limbs
-//                 that the domain admits (6, 7 and 8 for orient3d, 6 and 7
-//                 for incircle, 6 for insphere). The corpus reaches the wide
-//                 tier with six limbs only.
+//                 in its stage D). Required on every case: the oracle's sign,
+//                 of the library and of the 1996 code; the stage that the
+//                 stage of the 1996 code implies (width.h); the 1996 code's
+//                 value, bit for bit, where a stage of 1996 decides, and
+//                 exactly -1, 0 or +1 where the wide tier does. Required over
+//                 the run: each of B, Bx, C and the wide tier decides cases
+//                 at every number of limbs that the domain admits (6, 7 and 8
+//                 for orient3d, 6 and 7 for incircle, 6 and 7 for insphere),
+//                 and the wide tier at each of the widths 382, 383 and 384 of
+//                 insphere. The corpus reaches the wide tier with six limbs
+//                 only.
 //
 // Scaling by a power of two is exact as long as no coordinate overflows or
 // loses a bit, and cannot change the sign; all other inputs are simply
@@ -588,14 +594,33 @@ void full_range(const Subjects& subjects, Totals& totals, Rng& r, long per_predi
 int limbs_at(int width) { return (width + 3 + 63) / 64; }
 const int MAX_SLIVER_LIMBS = 11;  // orient2d: up to 659 bits
 
+// The widest width of the floating-point domain of each predicate: the
+// largest exponent 201 and the lowest set bit at 2^-457, 2^-304, 2^-228 and
+// 2^-182 (tests/width.h), so 202 + 457 and so on.
+const int WIDEST_WIDTH[NUM_PREDS] = {659, 506, 430, 384};
+// The widths of the edge family that are counted one by one: the widest and
+// the two below it.
+const int EDGE_WIDTHS = 3;
+
 struct SliverTotals {
   long cases[NUM_PREDS] = {};
   long outside_domain = 0, narrow = 0;
   long wrong = 0, stage_differences = 0, value_differences = 0, tier_differences = 0;
   long hook_value_differences = 0, sign_form_differences = 0;
+  // Cases on which the value of the 1996 code has not the oracle's sign, or
+  // is not finite: the witness is wrong.
+  long witness_wrong = 0;
   // Cases by the stage that decided them in the library and by the limbs of
   // their width.
   long decided[NUM_PREDS][NUM_LIBRARY_STAGES][MAX_SLIVER_LIMBS + 1] = {};
+  // The edge family: the cases it generated outside the floating-point
+  // domain, and its cases at the widest width of the domain and at the two
+  // widths below it (index 0: the widest), all and those that the wide tier
+  // decided.
+  long edge_outside_domain = 0;
+  long wider_than_the_domain = 0;  // cases inside the domain above WIDEST_WIDTH: there are none
+  long edge_cases[NUM_PREDS][EDGE_WIDTHS] = {};
+  long edge_wide_tier[NUM_PREDS][EDGE_WIDTHS] = {};
 };
 
 // The low exponent band of the corpus's "wide_span" families starts 122
@@ -608,22 +633,59 @@ struct SliverTotals {
 // more than 317 bits wide (190 + low_min + 53 > 317).
 const int WIDEST_LOW_MIN[NUM_PREDS] = {396, 243, 167, 121};
 
+// The edge family. The families above stop short of the edge of the domain:
+// their widest cases are 654, 501, 422 and 376 bits wide where the domains
+// admit 659, 506, 430 and 384, because the bands leave room for what the
+// configurations and the perturbations do to an exponent. For orient2d,
+// orient3d and incircle that changes nothing in what runs: 501 bits take the
+// eight limbs per coordinate difference that 506 take, and 422 the seven of
+// 430. For insphere it does. Its widths up to 381 bits take six limbs, and
+// the last three widths of its domain, 382, 383 and 384, take seven; no case
+// above has them. So insphere has the same five families once more with the
+// bands at the edge itself: exponents 199 to 201, the largest that the
+// domain admits, and -130 to -128, where a full significand has its lowest
+// bit at 2^-182 to 2^-180. A case with a value of each band is 380 to 384
+// bits wide, less the trailing zeros of its lowest value. There is no room
+// here: a perturbation that carries a value into the next binade leaves the
+// domain, and such a case is counted and not used. 0: the predicate has no
+// edge family.
+const int EDGE_LOW_MAX[NUM_PREDS] = {0, 0, 0, 130};
+const int EDGE_HIGH_MAX = 201;
+// The edge family has this many times the cases per generator of each of
+// the other steps: about three in five of its cases have one of the three
+// widths, and stage B decides about one in forty of those.
+const long EDGE_CASES_FACTOR = 16;
+
+struct SliverBands {
+  std::string name;
+  int low_min, low_max, high_min, high_max;
+  bool edge;
+};
+
 void sliver(const Subjects& subjects, SliverTotals& totals, long per_generator) {
   for (int p = 0; p < NUM_PREDS; p++) {
     const Pred pred = static_cast<Pred>(p);
+    std::vector<SliverBands> steps;
     for (int low_min = WIDEST_LOW_MIN[p]; low_min >= 75; low_min -= 10) {
-      const std::string name = "sliver_" + std::to_string(low_min);
-      const std::vector<Generator> generators =
-          span_generators(pred, name, low_min, low_min + 5, 190, 197);
+      steps.push_back({"sliver_" + std::to_string(low_min), low_min, low_min + 5, 190, 197, false});
+    }
+    if (EDGE_LOW_MAX[p] != 0) {
+      steps.push_back({"sliver_edge", EDGE_LOW_MAX[p] - 2, EDGE_LOW_MAX[p], EDGE_HIGH_MAX - 2,
+                       EDGE_HIGH_MAX, true});
+    }
+    for (const SliverBands& step : steps) {
+      const std::vector<Generator> generators = span_generators(
+          pred, step.name, step.low_min, step.low_max, step.high_min, step.high_max);
+      const long count = step.edge ? EDGE_CASES_FACTOR * per_generator : per_generator;
       for (const Generator& generator : generators) {
         Hash64 seed;
         for (char ch : generator.name) seed.add(static_cast<unsigned char>(ch));
         Rng rng(seed.value());
-        for (long n = 0; n < per_generator; n++) {
+        for (long n = 0; n < count; n++) {
           double c[MAX_COORDS];
           generator.fn(rng, c);
           if (!in_floating_point_domain(pred, c)) {
-            totals.outside_domain++;
+            (step.edge ? totals.edge_outside_domain : totals.outside_domain)++;
             continue;
           }
           const int width = width_of(c, NUM_COORDS[p]);
@@ -634,6 +696,7 @@ void sliver(const Subjects& subjects, SliverTotals& totals, long per_generator) 
             continue;
           }
           totals.cases[p]++;
+          if (width > WIDEST_WIDTH[p]) totals.wider_than_the_domain++;
           const int exact = oracle_sign(pred, c);
           const double value = subjects.library->call(pred, c);
           if (!std::isfinite(value) || sign_of(value) != exact) {
@@ -646,6 +709,19 @@ void sliver(const Subjects& subjects, SliverTotals& totals, long per_generator) 
           if (library_sign(pred, c) != exact) totals.sign_form_differences++;
           int reference_stage = -1;
           const double reference_value = staged_reference_call(pred, c, &reference_stage);
+          // The witness itself: inside the floating-point domain the 1996
+          // code is exact in every one of its stages, its stage D included,
+          // which the library has not for three of the predicates and which
+          // the checksums of the benchmark's sliver rows rely on
+          // (docs/proofs/input-domain.md, section 5).
+          if (!std::isfinite(reference_value) || sign_of(reference_value) != exact) {
+            if (totals.witness_wrong++ < 3) {
+              std::printf("THE WITNESS IS WRONG in the sliver: the 1996 code returns %a from its "
+                          "stage %d, exact sign %d (width %d)\n",
+                          reference_value, reference_stage, exact, width);
+              print_case(pred, c);
+            }
+          }
           shewchuk_hooked_last_integer_tier = -1;
           shewchuk_hooked_last_path = -1;
           int stage = -1;
@@ -685,6 +761,11 @@ void sliver(const Subjects& subjects, SliverTotals& totals, long per_generator) 
           if (stage >= 0 && stage < NUM_LIBRARY_STAGES && limbs <= MAX_SLIVER_LIMBS) {
             totals.decided[p][stage][limbs]++;
           }
+          const int below_widest = WIDEST_WIDTH[p] - width;
+          if (step.edge && below_widest >= 0 && below_widest < EDGE_WIDTHS) {
+            totals.edge_cases[p][below_widest]++;
+            if (stage == STAGE_I) totals.edge_wide_tier[p][below_widest]++;
+          }
         }
       }
     }
@@ -696,10 +777,12 @@ void check_sliver(const SliverTotals& totals) {
   std::printf("\nthe sliver (inside the floating-point domain, more than %d bits wide): cases by "
               "the stage that decided them and by the limbs of their width\n",
               INTEGER_STAGE_MAX_WIDTH);
-  // The limbs that the domain of each predicate admits: its widest width is
-  // 659, 506, 430 and 384 bits.
-  const int widest_limbs[NUM_PREDS] = {11, 8, 7, 6};
+  // The limbs that the domain of each predicate admits: those of its widest
+  // width, 659, 506, 430 and 384 bits. (384 bits are seven limbs: six hold
+  // 381.)
+  const int widest_limbs[NUM_PREDS] = {11, 8, 7, 7};
   for (int p = 0; p < NUM_PREDS; p++) {
+    CHECK(widest_limbs[p] == limbs_at(WIDEST_WIDTH[p]));
     std::printf("%-9s %7ld cases\n", PRED_NAME[p], totals.cases[p]);
     CHECK(totals.cases[p] >= 2000);
     for (int stage = STAGE_B; stage < NUM_LIBRARY_STAGES; stage++) {
@@ -729,20 +812,37 @@ void check_sliver(const SliverTotals& totals) {
         }
       }
     }
+    // The edge family: cases at the widest width of the domain and at the
+    // two below it, and the wide tier deciding at each of the three.
+    if (EDGE_LOW_MAX[p] != 0) {
+      std::printf("  at the edge:");
+      for (int below = EDGE_WIDTHS - 1; below >= 0; below--) {
+        std::printf("  %d bits: %ld cases, %ld in the wide tier%s", WIDEST_WIDTH[p] - below,
+                    totals.edge_cases[p][below], totals.edge_wide_tier[p][below],
+                    below == 0 ? "\n" : ";");
+        CHECK(totals.edge_cases[p][below] >= 200);
+        CHECK(totals.edge_wide_tier[p][below] >= 50);
+      }
+    }
   }
   std::printf("  %ld generated cases were outside the floating-point domain and %ld were not "
-              "wider than %d bits: not used\n",
-              totals.outside_domain, totals.narrow, INTEGER_STAGE_MAX_WIDTH);
+              "wider than %d bits: not used; of the edge family, where a perturbation can leave "
+              "the domain, %ld more were outside it\n",
+              totals.outside_domain, totals.narrow, INTEGER_STAGE_MAX_WIDTH,
+              totals.edge_outside_domain);
   if (totals.wrong + totals.stage_differences + totals.value_differences +
-          totals.tier_differences + totals.hook_value_differences + totals.sign_form_differences !=
+          totals.tier_differences + totals.hook_value_differences + totals.sign_form_differences +
+          totals.witness_wrong !=
       0) {
     std::printf("  the sliver: %ld wrong results, %ld wrong stages, %ld wrong values, %ld wrong "
                 "tiers or paths, %ld values that differ between the library and its test-only "
-                "build, %ld wrong results of the sign-returning form\n",
+                "build, %ld wrong results of the sign-returning form, %ld wrong results of the "
+                "1996 code\n",
                 totals.wrong, totals.stage_differences, totals.value_differences,
                 totals.tier_differences, totals.hook_value_differences,
-                totals.sign_form_differences);
+                totals.sign_form_differences, totals.witness_wrong);
   }
+  CHECK(totals.witness_wrong == 0);
   CHECK(totals.wrong == 0);
   CHECK(totals.stage_differences == 0);
   CHECK(totals.value_differences == 0);
@@ -750,6 +850,7 @@ void check_sliver(const SliverTotals& totals) {
   CHECK(totals.hook_value_differences == 0);
   CHECK(totals.sign_form_differences == 0);
   CHECK(totals.outside_domain == 0);
+  CHECK(totals.wider_than_the_domain == 0);
 }
 
 // ---------------------------------------------------------------------------

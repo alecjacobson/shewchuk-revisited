@@ -304,7 +304,7 @@ are unaffected.
 |---|---|
 | `sliver` | cases of the `wide_span` families of the corpus (two exponent bands at least 269 binades apart: exactly degenerate, every coordinate moved by up to 2 ulps, one coordinate moved by up to 2^51 ulps) that are at least 318 bits wide and that the first filter leaves open (for `orient2d`: that reach stage D). Inside the floating-point domain |
 | `sliver_B`, `sliver_Bx`, `sliver_C`, `sliver_D` | the `sliver` cases the reference decides in that stage (not `orient2d`, whose `sliver` is all stage D). The library decides the first three in the same stage, and those of `sliver_D` in its wide tier, behind stages B and C |
-| `sliver_widest` | the same kind of case with the bands as far apart as the floating-point domain of each predicate allows (`widest_span` families, which are not part of the corpus) |
+| `sliver_widest` | the same kind of case with the bands about as far apart as the floating-point domain of each predicate allows (`widest_span` families, which are not part of the corpus). Its widest cases are five to eight bits short of the widest width of the domain, and for `insphere` that is short of the three widths, 382 to 384 bits, that take a seventh limb |
 | `sliver_shifted`, `sliver_widest_shifted` | the cases of `sliver` and of `sliver_widest` with every coordinate multiplied by 2^100: the same scaled integers and the same sign, outside the floating-point domain (the largest exponent is above 201) |
 
 ```sh
@@ -332,7 +332,14 @@ difference in the wide tier, 382 to 445 is 7, 446 to 509 is 8, 574 to 637 is
 The shifted workloads draw the same cases as the workloads they are named
 after. The reference classifies each case before the shift (it is not exact
 outside the floating-point domain), and the checksum of a shifted workload is
-the reference's on the unshifted cases, which have the same signs.
+the reference's on the unshifted cases, which have the same signs. The
+checksum of every row here is the sum of the signs that the reference
+returns, and it decides a quarter to a third of these cases (of `orient2d`:
+all) in its stage D, which the library has only for `orient2d`. That the
+1996 code is exact there, also below the 2^-142 at which the range of the
+paper ends (the low bands of `sliver_widest` of `orient2d`, `orient3d` and
+`incircle`), is the statement "The 1996 code as a witness" of
+[proofs/input-domain.md](proofs/input-domain.md), section 5.
 
 #### Who decides the sliver, and what that costs
 
@@ -425,9 +432,12 @@ to 5,090 for 11,300 to 11,480 (`incircle`), 19,650 to 19,730 for 46,740 to
 47,110 (`insphere`). Those are the most expensive of these rows, before
 and after.
 
-**At the widest widths** that the floating-point domains admit the wide
-tier computes with more limbs (eight for `orient3d`, seven for `incircle`;
-`insphere` stays at six) and costs more, while the stages of 1996 cost
+**At the widths of `sliver_widest`** the wide tier computes with more
+limbs for two of the predicates (eight for `orient3d`, seven for
+`incircle`; the cases of `insphere` are 358 to 376 bits wide there, which
+is still six limbs: the seven limbs that the last three widths of its
+domain take, 382 to 384 bits, are not among these cases) and costs
+more, while the stages of 1996 cost
 no more than at six limbs (a case of stage D of `orient3d`: 4,090 cycles
 at six limbs, 3,720 at eight; of `incircle`: 11,400 and 11,360). The same
 comparison on `sliver_widest`, split by the stage of the reference with a
@@ -456,8 +466,9 @@ to nothing at eight: a case of stage D costs what it cost or up to 1.1%
 more (1.004 to 1.011 times, by the compiler), and the wide tier takes there
 about the cycles that stage D took. For `incircle` a case of stage D takes
 0.54 to 0.56 times its cycles at seven limbs (0.44 at six), for `insphere`
-0.43. Measured were six limbs and the widest width of each domain; seven
-limbs of `orient3d` were not measured apart.
+0.43 at 358 to 376 bits, which are six limbs. Measured in these two tables
+were six limbs and the cases of `sliver_widest`; seven limbs of `orient3d`
+were not measured apart.
 
 **The rows of the kept stages moved, although their source did not.**
 Stages B, Bx and C are the text they were, but they are compiled as part of

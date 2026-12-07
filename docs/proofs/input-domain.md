@@ -430,6 +430,58 @@ Nothing that remains rests on the deleted code: a return of stage B, Bx or C
 stands in front of every operation of stage D in the 1996 functions, so the
 values those three stages compute, compare and return never depended on it.
 
+**The 1996 code as a witness: its stage D inside the domain.** The table
+above is about what the library's results rest on. The test suite and the
+benchmark rest on one thing more, because inside the floating-point domain
+they use the 1996 code itself as a witness, stage D included: the pristine
+`reference/predicates.c` and the copy of it that records the stage it
+returns from. For that code the theorem holds as it was stated until issue
+#81:
+
+> For an input in the floating-point domain, no operation of stages A to D
+> of the 1996 code of any of the four predicates overflows, and every value
+> they compute is clean. Hence the 1996 code decides as in F∞ there, and by
+> the paper's claims for its stages (stage D: the expansion arithmetic of
+> its Theorems 13 and 19) it returns a value with the sign of the
+> determinant.
+
+*Proof.* The proof of Theorem 3, with R4 read for all of stages A to D of
+the 1996 functions, which is how R4 was established when this section was
+first written and how it stood until issue #81. Stage D of these functions
+computes the same determinant as the stages in front of it, exactly: every
+product in the second halves of `orient3dadapt()` and `incircleadapt()` is
+a part of one of its terms with a tail in the place of a difference, and
+`insphereexact()` multiplies the coordinates themselves, up to the five
+factors of a term; so the degrees of the factors add up to at most `d`
+everywhere, which is R4. For the overflow half the sum of the magnitudes of
+all terms has one more case: `insphereexact()` works on the coordinates,
+360 terms of size `X^5 <= 2^1010`, together below `2^1019`. ∎
+
+*Status, and who needs it.* By reading the 1996 code (R4) and by the
+paper's statement about overflow, as for Theorem 3; that code was not read
+again for issue #81, and it cannot have changed (`reference/predicates.c`
+is never edited). No result of the library rests on this statement. Two
+things do:
+
+- the checksums of the opt-in `sliver` rows of the benchmark
+  ([benchmarking.md](../benchmarking.md#the-sliver)) are the sums of the
+  signs that the 1996 code returns, and a quarter to a third of the cases
+  of `orient3d`, `incircle` and `insphere` are decided by its stage D (of
+  `orient2d`: all). The paper's own statement does not cover all of
+  them: its range ends at 2^-142, and the low bands of `sliver_widest` are at
+  2^-401 to 2^-396 (`orient2d`), 2^-248 to 2^-243 (`orient3d`) and 2^-172 to
+  2^-167 (`incircle`);
+- the sliver family of `library.input_domain` takes from the 1996 code the
+  stage in which it decides each case, and the value where that stage is one
+  the library has.
+
+It is tested where a test can see it: the same family compares the sign of
+the 1996 code's value with the oracle's on every one of its cases, at every
+width up to the edge of each domain, and requires that the 1996 code decides
+at least 50 of them in its stage D at every number of limbs
+([testing.md](../testing.md)); the checksum of a benchmark row is compared
+with the sum of the library's signs in every run.
+
 ### The capacities of the arrays
 
 The 1996 stages write their expansions into local arrays of fixed size, and
@@ -469,9 +521,10 @@ the expansion of stage B; stage B itself writes one sum into `fin1`, of
 components. `static_assert`s in `orient3dadapt()` and `incircleadapt()`
 state each line of the table for those two predicates as an equation of
 array sizes, so a capacity that is not the sum, or the double, of what it is
-filled from does not compile. (`insphereadapt()` has its 1996 declarations,
-whose sizes follow the same two rules; its `fin1` was never shared with a
-stage D, which for `insphere` was a function of its own.) Stage D of
+filled from does not compile. `insphereadapt()` has its 1996 declarations
+(its `fin1` was never shared with a stage D, which for `insphere` was a
+function of its own), and `static_assert`s state its line of the table in
+the same way. Stage D of
 `orient2d` is unchanged: `B`, `C1`, `C2`, `D` of 4, 8, 12 and 16
 components, each sum with a 4-component operand.
 
@@ -529,7 +582,14 @@ integers, and neither the floating-point domain nor any other exponent
 range is a condition of its proof. Inside the floating-point domain the
 widths that arrive are in fact at most 506, 430 and 384 bits (`H <= 201`
 and `L >= -304, -228, -182`, so `W = H + 1 - L`), that is 6 to 8, 6 to 7
-and 6 limbs, where the tier has room for 33. By R3 the sign is exact.
+and 6 to 7 limbs, where the tier has room for 33. (Six limbs hold widths
+up to `64 * 6 - 3 = 381`. So `insphere` arrives with seven limbs at the
+last three widths of its domain, 382 to 384, and with six everywhere else;
+a version of this proof said six for all of them, which was wrong, and a
+tier compiled for six limbs in this place is not held by the proof of the
+integer stage at those three widths and returns wrong signs there (seen at
+383 and 384 bits). Nothing in the argument depends on the number: the wide
+tier takes it from the width.) By R3 the sign is exact.
 `not_finite` cannot come back, since the first call found the coordinates
 finite; the functions test for it all the same and return a NaN, which is
 what a coordinate that is not finite must give, and not a number that could
@@ -548,11 +608,17 @@ stage-instrumented 1996 code: on the corpus by `library.stages` and
 `differential.library` for the wide cases that reach those stages in the
 shipped library, by `differential.library_expansion_only` for every case
 the first filter leaves open (in the build without the integer stage in
-front), and by the sliver family of `library.input_domain` at every width
-the domain admits. That the wide tier is exact at those widths is tested
-against the oracle by the same family, with 6, 7 and 8 limbs. A test cannot
-show that an error bound of stage B or C is large enough: that is R2, as
-before.
+front), and by the sliver family of `library.input_domain` at every number
+of limbs that each domain admits: 6 to 8 for `orient3d`, 6 and 7 for
+`incircle`, 6 and 7 for `insphere`. That the wide tier is exact there is
+tested against the oracle by the same family. For `insphere` the seventh
+limb is needed at three widths only, 382 to 384 bits, and the family has
+bands of its own at that edge of the domain; the corpus and the seeds of the
+fuzz target that were there before had none, and a tier compiled for six
+limbs in the place of the wide tier passed every test that looks at a
+result (the mutant `handoff.insphere.six-limbs` of
+[mutation.md](../mutation.md)). A test cannot show that an error bound of
+stage B or C is large enough: that is R2, as before.
 
 The domain is smaller than "exponents in [-142, 201]", the range of the
 paper, in one place: for `insphere` the paper's range allows `L` down to
@@ -679,8 +745,8 @@ the same and GCC 16 others where it says so):
   and the six it is summed from are 27 KB). It is a function of its own with every
   compiler, entered only by a call that the integer stage has refused;
 - behind it the wide tier's determinant of `insphere`, 17,296 bytes, and
-  those of `incircle` and `orient3d`; `incircleadapt()` is 3,744 bytes and
-  `orient3dadapt()` 1,072 (GCC: 3,536 and 848), where they were 26,240 and
+  those of `incircle` and `orient3d`; `incircleadapt()` is 3,728 bytes and
+  `orient3dadapt()` 1,072 (GCC: 3,504 and 848), where they were 26,240 and
   4,624;
 - `*adapt()` ends in a jump to `*_wide_tier()` (a tail call with these
   compilers), so the frame of the adaptive stages is released before the
@@ -731,7 +797,7 @@ It is reached only by inputs that are wider than 317 bits and not decided
 by the first filter under its guard: outside the floating-point domain all
 of them, and inside it those of `orient3d`, `incircle` and `insphere` that
 their stages B, Bx and C do not decide either (section 5), with at most 8,
-7 and 6 limbs.
+7 and 7 limbs.
 
 ## 8. Inputs inside the range of the 1996 paper
 
@@ -844,6 +910,7 @@ the `insphere` guard, the wide tier with 32 limbs).
 | `orient3d`, `incircle`, `insphere` behind stage C: the handoff to the wide tier dropped (the estimate of stage C is returned although its bound did not certify it); the wide tier given two points exchanged; the integer stage asked with a request that it refuses | **yes** | (added with issue #81; these rows are from the run of the whole list, not from the table made by hand) |
 | the same three: stages B, Bx and C skipped, the wide tier asked as soon as the integer stage declines | **no** (the wide tier is exact) | the value and the stage of every such call are compared with the 1996 code's: `library.stages`, `differential.library`, `differential.library_expansion_only`, `library.input_domain`, `fuzz.seed_corpus` |
 | the wide tier behind stage C wrong only for coordinates below those of the corpus (2^-200, 2^-150) | **yes** | seen by `library.input_domain` (its family of slivers up to the widest width of each domain), by the metamorphic tests and by `library.filter_soundness`; by no test of the corpus, which has no such case, and by no seed of the fuzz target |
+| `insphere` behind stage C: a tier compiled for six limbs in the place of the wide tier (right up to 381 bits; the domain admits 384) | **yes**, at 383 and 384 bits only | seen by `library.input_domain` (the family at the edge of the domain of `insphere`: 294 wrong signs in its quick tier) and by the two seeds of the fuzz target for that route. By no test of the corpus, which has six limbs only. Until the review of the change of issue #81 it was seen by no test at all: the family ended at 376 bits, and the proof, the tests and a comment in the source said that six limbs were all that could arrive |
 | the array of stage B's expansion one component too small (`orient3d`, `incircle`) | **no** | nothing: no input of the tests fills the array. Does not compile (the `static_assert` on the capacities) |
 
 So the tests have teeth where a mechanism is missing or misdirected: every

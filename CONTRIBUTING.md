@@ -117,8 +117,15 @@ what it needs is the evidence that nothing changed:
   by `differential.library`, `differential.library_hooked` and
   `differential.library_portable`;
 - `differential.library_expansion_only`, which runs `differential` with
-  `--require-identical`, still finds every value of the library built without
-  its integer stage and guard equal to the 1996 reference's, bit for bit;
+  `--stages-of-1996` on the library built without its integer stage and
+  guard in front, still finds what it found: the 1996 reference's value, bit
+  for bit, on every case that the reference decides in a stage the library
+  has (every case of `orient2d`; stages A, B, Bx and C of the other three),
+  and exactly the oracle's sign as -1.0, +0.0 or +1.0 on the cases that the
+  reference decides in its stage D of `orient3d`, `incircle` or `insphere`,
+  which the library has not (135,048 of the 920,000 cases of the quick
+  tier; on 40,959 of them that is another double than the reference
+  returns);
 - the route checks (`library.stages`, `library.input_domain`,
   `library.orient2d_first_test`) pass unchanged;
 - where a floating-point expression is written differently, the argument that

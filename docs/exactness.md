@@ -1136,7 +1136,7 @@ the determinant, computed in double arithmetic.
 | B | Certified, exact determinant of the rounded differences. Bound: `errboundB * permanent` | (3ε + 28ε²) | (4ε + 48ε²) | (5ε + 72ε²) |
 | Bx | Exact: all difference tails are zero | | | |
 | C | Certified, first-order tail correction. Bound: `errboundC * permanent + resulterrbound * \|det\|` | (26ε² + 288ε³) | (44ε² + 576ε³) | (71ε² + 1408ε³) |
-| I, wide tier | Exact: the integer stage, asked again with the request that never declines. The input is more than 317 bits wide, so its wide tier decides; returns -1.0, 0.0 or +1.0 | 6 to 8 limbs per coordinate difference (up to 506 bits) | 6 or 7 (up to 430 bits) | 6 (up to 384 bits) |
+| I, wide tier | Exact: the integer stage, asked again with the request that never declines. The input is more than 317 bits wide, so its wide tier decides; returns -1.0, 0.0 or +1.0 | 6 to 8 limbs per coordinate difference (up to 506 bits) | 6 or 7 (up to 430 bits) | 6 or 7 (up to 384 bits; six limbs hold 381, so seven at the last three widths of the domain) |
 
 The paper describes these predicates in section 4.4. It does not print the
 derivations of their constants; they are the values computed by `exactinit()`
