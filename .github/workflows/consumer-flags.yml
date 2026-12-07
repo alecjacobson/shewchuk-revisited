@@ -2,29 +2,51 @@ name: Consumer flags
 
 # The project's compile options against a consumer's (issue #125;
 # docs/building.md, "A consumer's flags in front of the project's options"),
-# asked of two trees with every compiler of the CI
-# (tools/consumer_flags_evidence.py): the pull request's and the one it
-# starts from.
+# asked with every compiler of the CI (tools/consumer_flags_evidence.py) of
+# the pull request's tree, of the one it starts from, and of a tree without
+# the remedy of that issue.
 #   1. A build that has no flag of the kind gets the objects it got before:
 #      the shipped library, its test-only builds and the 1996 file, built
-#      from both trees in Release, RelWithDebInfo and Debug and compared
-#      byte for byte. (The budget gate of the CI holds sizes, not bytes.)
+#      from the pull request's tree and from the one it starts from in
+#      Release, RelWithDebInfo and Debug and compared byte for byte. (The
+#      budget gate of the CI holds sizes, not bytes.)
 #   2. library.consumer_flags passes on the pull request's tree and fails
-#      on the other, in every row that builds a consumer project: the
-#      negative control of that test, with the compiler of the job.
+#      on the tree without the remedy, in every row that builds a consumer
+#      project: the negative control of that test, with the compiler of the
+#      job.
 #   3. The pragma state of a file included in front of the library's
 #      sources (src/pragma_state.h; tools/forced_include_evidence.py):
-#      library.forced_include with its long list of rows, on both trees,
-#      at its own optimization level and at the one of a Release build.
-#      It passes on the pull request's tree and fails on the other.
+#      library.forced_include with its long list of rows, on those two
+#      trees, at its own optimization level and at the one of a Release
+#      build. It passes on the pull request's tree and fails on the other.
+# The tree without the remedy is main as it was in front of the commit that
+# brought it (CONTROL below). For the pull request of issue #125 that was
+# the tree it started from, and the two negative controls were asked of
+# that. Every pull request since starts from a tree that has the remedy,
+# where the tests pass as they must and a control asked of it shows
+# nothing (the jobs would fail on a pull request that changes nothing of
+# the kind): so the controls have a tree of their own, named by its commit.
 #   * started by hand (it then compares with origin/main);
 #   * on a pull request that changes the options, the test or this file.
+# "The options" are the files that give the library its options and its
+# pragma state, and no other file of src/. The first question has the answer
+# "byte for byte" only for a change that is meant to leave every object
+# alone, which a change of those files is. A pull request that changes the
+# code of the library, or of its test-only builds, changes objects on
+# purpose, and a difference found there says nothing about a consumer's
+# flags (with -g, a line more in a source is enough). What the remedy has in
+# the other files of src/ (the lines that read src/pragma_state.h) is held
+# on the tree of every pull request by library.consumer_flags and
+# library.forced_include in the legs of ci.yml, with every compiler of this
+# workflow but GCC 14.
 # The report of each job is its summary and its artifact.
 on:
   pull_request:
     paths:
       - "cmake/StrictFloatingPoint.cmake"
-      - "src/**"
+      - "src/CMakeLists.txt"
+      - "src/pragma_state.h"
+      - "src/pragma_state_again.h"
       - "tests/consumer_flags/**"
       - "tests/forced_include/**"
       - "cmake/CheckForcedInclude.cmake"
@@ -41,6 +63,11 @@ concurrency:
 # The jobs read the repository and upload artifacts; nothing is written back.
 permissions:
   contents: read
+
+# main in front of the commit that brought the remedy of issue #125
+# (40f540c): the tree that the two tests of the remedy must fail on.
+env:
+  CONTROL: 5e0d1656dcad44221b67e763185397a683d86651
 
 jobs:
   # The compilers of the legs of ci.yml (docs/building.md), and GCC 14, which
@@ -67,19 +94,21 @@ jobs:
         with:
           path: head
           fetch-depth: 0
-      - name: The tree to compare with
+      - name: The trees to compare with
         run: |
           base="${{ github.event.pull_request.base.sha }}"
           if [ -z "$base" ]; then base=$(git -C head rev-parse origin/main); fi
           echo "base: $base"
           git -C head worktree add --detach ../base "$base"
+          echo "without the remedy: $CONTROL"
+          git -C head worktree add --detach ../control "$CONTROL"
           git -C head log -1 --format='head: %H %s'
       - name: Compiler
         run: ${{ matrix.target.cxx }} --version
       - name: The objects without a flag, and the test on both trees
         run: >
           python3 head/tools/consumer_flags_evidence.py
-          --base base --head head --work "$RUNNER_TEMP/consumer-flags"
+          --base base --head head --control control --work "$RUNNER_TEMP/consumer-flags"
           --markdown report.md
           --cmake-arg=-DCMAKE_C_COMPILER=${{ matrix.target.cc }}
           --cmake-arg=-DCMAKE_CXX_COMPILER=${{ matrix.target.cxx }}
@@ -89,7 +118,7 @@ jobs:
         if: always()
         run: >
           python3 head/tools/forced_include_evidence.py
-          --base base --head head --work "$RUNNER_TEMP/forced-include"
+          --base control --head head --work "$RUNNER_TEMP/forced-include"
           --markdown forced-include.md "--level=-O3 -DNDEBUG"
           --cmake-arg=-DCMAKE_C_COMPILER=${{ matrix.target.cc }}
           --cmake-arg=-DCMAKE_CXX_COMPILER=${{ matrix.target.cxx }}
@@ -148,19 +177,21 @@ jobs:
         with:
           path: head
           fetch-depth: 0
-      - name: The tree to compare with
+      - name: The trees to compare with
         shell: bash
         run: |
           base="${{ github.event.pull_request.base.sha }}"
           if [ -z "$base" ]; then base=$(git -C head rev-parse origin/main); fi
           echo "base: $base"
           git -C head worktree add --detach ../base "$base"
+          echo "without the remedy: $CONTROL"
+          git -C head worktree add --detach ../control "$CONTROL"
           git -C head log -1 --format='head: %H %s'
       - name: The objects without a flag, and the test on both trees
         shell: bash
         run: >
           python head/tools/consumer_flags_evidence.py
-          --base base --head head --work "$RUNNER_TEMP/consumer-flags"
+          --base base --head head --control control --work "$RUNNER_TEMP/consumer-flags"
           --markdown report.md
           ${{ matrix.target.toolset && format('--cmake-arg=-T --cmake-arg=ClangCL') || '' }}
       # Inside the developer environment: the script compiles the sources
@@ -172,7 +203,7 @@ jobs:
         run: |
           for /f "usebackq tokens=*" %%i in (`"%ProgramFiles(x86)%\Microsoft Visual Studio\Installer\vswhere.exe" -latest -products * -requires Microsoft.VisualStudio.Component.VC.Tools.x86.x64 -property installationPath`) do set "VSROOT=%%i"
           call "%VSROOT%\VC\Auxiliary\Build\vcvars64.bat" || exit /b 1
-          python head\tools\forced_include_evidence.py --base base --head head --work "%RUNNER_TEMP%\forced-include" --markdown forced-include.md ${{ matrix.target.toolset && '--cmake-arg=-T --cmake-arg=ClangCL' || '' }}
+          python head\tools\forced_include_evidence.py --base control --head head --work "%RUNNER_TEMP%\forced-include" --markdown forced-include.md ${{ matrix.target.toolset && '--cmake-arg=-T --cmake-arg=ClangCL' || '' }}
       - name: The report
         if: always()
         shell: bash
