@@ -26,8 +26,16 @@ pragma in a file that a flag includes in front of the source
 (`-include <file>`, `/FI<file>`), which no option takes back, and which
 the sources now take back or refuse themselves
 ([Pragma state from a forced include](#pragma-state-from-a-forced-include)).
-Not defended is a file in front that is written to break the library, with
-macros or declarations. What
+The review of that work found a fourth way, with a wrong sign too: a
+directory that a consumer gives every target (`include_directories()`,
+`-I`) is searched in front of the system's, and a header of it that
+stands in the place of one of the standard library's is read by the
+library's sources behind their first line, with whatever pragma it
+leaves in force. The sources now put the state back behind every file
+that is not the library's own (the same section).
+Not defended is what a file in front does with macros and declarations;
+for the second an ordinary prefix header is enough, one that includes the
+library's public header under an option of its own. What
 the flags of a caller can and cannot do to the library's code in a
 link-time-optimized program is in
 [exactness.md](exactness.md#callers-flags-and-link-time-optimization). With
@@ -154,7 +162,12 @@ the project's options take back what stands in front of them. That is the
 argument, and until issue #125 nothing but the argument held it. Three
 kinds of flag got past it. All three are closed, and
 `library.consumer_flags` builds a consumer for each of them, for the
-second by each of the five ways and for the third by two.
+second by each of the five ways and for the third by two. A fourth way,
+which is no flag about floating point at all, was found when the remedies
+were reviewed: a header of a consumer's own include directory, read in
+the place of one of the standard library's. It is closed with the third
+kind, and `library.forced_include` has it
+([A header of a consumer's directory](#pragma-state-from-a-forced-include)).
 
 **(A) An option of the project that the consumer gives too, and then
 contradicts.** CMake removes repetitions from the options of a target and
@@ -197,9 +210,26 @@ that CMake 4.0 writes). What is left is the very text of the project's
 group, copied from the target. Among the options that a directory
 inherits it is refused at configure time, with a message that names the
 entry (`library.refuses_unknown_compiler`, and a row of
-`library.consumer_flags`). In a generator expression it is not seen:
-CMake then drops the project's group without a word, as it did (read on
-the command line once; no test).
+`library.consumer_flags`). In two places it is not seen, and CMake then
+drops the project's group without a word, as it did: in a generator
+expression (read on the command line once; no test), and among the
+options of an INTERFACE library that the consumer gives every target
+with `link_libraries()` in front of `add_subdirectory()`. The refusal
+reads the options that a directory inherits, not what the libraries of a
+directory bring: with `target_compile_options(consumer_iface INTERFACE
+"SHELL: -fno-fast-math  -ffp-contract=off" -ffp-contract=fast)` and
+`link_libraries(consumer_iface)` the library's command line ends in
+`-fno-fast-math -ffp-contract=off -ffp-contract=fast -fno-lto` (GCC 16.2,
+CMake 4.0; read on the command line, no test), and with `SHELL: -fno-lto`
+and `-flto` there in `-fno-lto -flto -fno-fast-math -ffp-contract=off`.
+Such a library without the copied text stands in front of the project's
+options, which take it back.
+
+The project's options are one entry of the target `shewchuk_strict_fp`
+since then: a consumer that reads its `INTERFACE_COMPILE_OPTIONS` gets
+that one text and no list of options. The list is the variable
+`SHEWCHUK_STRICT_FP_OPTIONS` of the project's own directory, which a
+directory above does not see.
 
 **(B) Contraction asked of clang's compiler proper.**
 `-Xclang <option>` hands an option on to the compiler proper as it is,
@@ -277,9 +307,9 @@ did not arrive, or that does nothing for the target, would show nothing).
 | `pair-fp-model` | MSVC | `add_compile_options()` with the project's `/fp:precise` or `/fp:strict`, then with `/fp:fast` |
 | `pair-xclang-ffp-contract` | clang, clang-cl | `add_compile_options(-Xclang -ffp-contract=off)`, then `-Xclang -ffp-contract=fast` |
 | `xclang-fast-in-flags` | clang, clang-cl | `-Xclang -ffp-contract=fast` in `CMAKE_CXX_FLAGS` |
-| `xclang-on-in-config-flags` | clang, clang-cl | `-Xclang -ffp-contract=on` in `CMAKE_CXX_FLAGS_RELEASE` |
-| `xclang-fast-honor-pragmas-in-env` | clang, clang-cl | `-Xclang -ffp-contract=fast-honor-pragmas` in the environment variable `CXXFLAGS` |
-| `xclang-on-in-toolchain-file` | clang, clang-cl | `-Xclang -ffp-contract=on` in `CMAKE_CXX_FLAGS_INIT` of a toolchain file |
+| `xclang-fast-in-config-flags` | clang, clang-cl | `-Xclang -ffp-contract=fast` in `CMAKE_CXX_FLAGS_RELEASE` |
+| `xclang-fast-in-env` | clang, clang-cl | `-Xclang -ffp-contract=fast` in the environment variable `CXXFLAGS` |
+| `xclang-fast-in-toolchain-file` | clang, clang-cl | `-Xclang -ffp-contract=fast` in `CMAKE_CXX_FLAGS_INIT` of a toolchain file |
 | `xclang-fast-in-options` | clang, clang-cl | `add_compile_options(-Xclang -ffp-contract=fast)` |
 | `group-as-typed` | all | the project's options as a group of the consumer's own, in the usual spacing (with GCC also `SHELL:-fno-lto`), then their opposite |
 | `include-contract-fast-in-flags` | clang, clang-cl | a file with `#pragma clang fp contract(fast)`, included in front of every source by `-include <file>` (`/FI<file>`) in `CMAKE_CXX_FLAGS` |
@@ -292,8 +322,17 @@ did not arrive, or that does nothing for the target, would show nothing).
 | `unity-build` | all | no flag: `CMAKE_UNITY_BUILD=ON`. The library's target is never a unity build, and its objects are the two of the reference |
 | `group-copied`, `group-fno-lto-copied` | all; GCC | the text of the project's group, then the opposite: **refused** at configure time, with the entry named |
 
-Each of the three contraction modes stands in at least one row and each
-of the five ways in one; not every mode by every way. The file of an
+Kind (B) has the mode `fast` by each of the five ways. It is the mode
+that nothing but the project's `-Xclang -ffp-contract=off` takes back.
+`on` and `fast-honor-pragmas` in front of the project's options are taken
+back twice, by that option and by the pragma that the sources have of
+their own (`#pragma clang fp contract(off)`, `src/pragma_state.h`), so a
+row with one of them passes with the project's option taken out: three
+rows of this test had them, by `CMAKE_CXX_FLAGS_RELEASE`, by the
+environment variable and by a toolchain file, and passed that way, so that
+those three ways were not tested for this kind. All three modes in front
+of the project's options are asked by `tools/cc1_option_scan.py`, in the
+workflow `Consumer flags`. The file of an
 `include-` row is written by the test, and also defines a macro that the
 consumer's own source asks for, so that the consumer's own object changes
 wherever the file was read in front of it; that each pragma changes code
@@ -322,8 +361,23 @@ given in the usual spacing.
   says what the source refuses there and what it cannot see;
   `-Xclang -ffp-contract=fast` there still contracts (with clang-cl it is
   refused: for a Windows target clang names contraction with a macro).
+- Two flags that stand in FRONT of the project's options and put an
+  option behind them all the same, because they speak to the driver about
+  what it hands to the compiler proper. GCC's `-specs=<file>`, with a file
+  of the two lines `*cc1_options:` and `+ -ffp-contract=fast`: the
+  compiler proper gets that option behind the project's, and GCC 16.2 for
+  arm64 makes the object of `-ffp-contract=fast` behind them, with 998
+  scalar and 33 two-lane fused multiply-adds (`-O3`). And clang's
+  environment variable `CCC_OVERRIDE_OPTIONS`, which is no flag of the
+  build at all: with `+-Xclang +-ffp-contract=fast` in it the driver adds
+  the two words at the end of every command line (and says so on its
+  standard error), and the object has the fused multiply-adds of
+  `-Xclang -ffp-contract=fast` behind the project's options, 536 with
+  Apple clang 21 and 519 with LLVM clang 22 for arm64. No source can
+  defend against either, and nothing in the build sees them.
 - The text of the project's group in a generator expression among a
-  consumer's options (above).
+  consumer's options, or among the options of an INTERFACE library that
+  the consumer gives every target with `link_libraries()` (above).
 - The options of the compiler proper of the table above that give another
   object and are not one of the four of its third row: they change code
   generation and not floating-point semantics, and nothing was run with
@@ -417,6 +471,74 @@ the pragma. MSVC's three lines were chosen among five candidates on hosted
 runners, by what each took back; the other two, `float_control(except,
 off)` and `fenv_access(off)`, would take back what the project leaves.
 
+**A header of a consumer's directory, in the place of one of the standard
+library's.** Such state can also come from a file that is read behind the
+first line of the source: a header that the source asks for. A directory
+that a consumer gives every target (`include_directories()` in a
+directory above the library's, `-I` in `CMAKE_CXX_FLAGS`) stands on the
+library's command line in front of the project's own and is searched in
+front of the system's. A file of it with the name of a header of the
+standard library, a `float.h` or a `math.h` of the consumer's own that
+goes on to the system's with `#include_next`, is read where `<cfloat>` or
+`<cmath>` asks for that header. With `src/pragma_state.h` read once, in
+front of the other files, which is what the sources did until the review
+of this work (the pull request of issue #125 at 22bf078), a consumer with
+
+```cmake
+include_directories("${CMAKE_CURRENT_SOURCE_DIR}/compat")
+add_subdirectory(shewchuk-revisited)
+```
+
+and a `compat/float.h` of two lines, `#pragma GCC
+optimize("fp-contract=fast")` and `#include_next <float.h>`, got without
+a message, from GCC 16.2 for arm64, a library with 998 scalar and 33
+two-lane fused multiply-adds, whose `shewchuk_orient2d` returns
+0x1.87860af423938p+212 for the points of kind (A), where the exact sign is
+negative, and whose `incircle` returns -0x1.f9e32e36e1b58p-264 for the
+points of kind (B), where the determinant is zero. With `#pragma clang fp
+contract(fast)` in that file, Apple clang 21 for x86-64-v3 gave 518 (424
+scalar, 94 packed), and -0x1.3b8ec354ec74ap-235 for that `incircle`. The
+objects are those that `main` made under the same pragma in a file
+included by a flag.
+
+So the state is put back, or refused, again behind every file that is not
+the library's own. `src/fp_environment.cpp` reads `src/pragma_state.h`
+again in the two places where it includes such files, and the four
+headers of the library that include headers of the standard library
+(`constants.h`, `filter_guard.h`, `integer_stage.h`,
+`fp_environment_bits.h`) read it behind them, through
+`src/pragma_state_again.h`. No line of the library's code and no
+declaration of it then stands between a file that is not the library's
+and a read of `src/pragma_state.h`. That holds for a file without an
+include guard too, which is read again each time a header of the library
+names the header it stands for (a `cstring` of the consumer's, named by
+`filter_guard.h` and by `integer_stage.h` behind the sources' own
+includes): the reason why the sources do not simply read the file a
+second time behind their own includes. `src/pragma_state_again.h` does
+nothing in a translation unit that is not a source of the library: a test
+or the benchmark harness that includes a header of the library keeps the
+pragma state it has. Each read stands in the place of a blank line, and
+no file that the sources include moved, so the compiler sees the tokens
+it saw, in their order.
+
+What the library cannot put back is the state in which the standard
+library's own headers behind such a file are compiled: their code is not
+the library's. The library calls `std::fabs` and `std::memcpy` of them
+(and `std::fegetround` where it reads no control register). No object of
+the library differed for that where it was tried: under a pragma that
+changes how every function behind it is compiled, in a `float.h` of the
+consumer's, which is the first header that the source of the predicates
+reads (`clang optimize off` with Apple clang 21 and LLVM clang 22, `GCC
+optimize("align-functions=64")` with GCC 16.2; by hand, at `-O3`), and in
+a `stdint.h` (rows of the test, below). A standard library whose
+`std::fabs` is a function that such a pragma changes would give another
+object there, with the library's own code as it is; none of the CI is
+known to. And a file of such a directory can stand in the place of a file
+of the library itself: the directory is searched in front of the
+project's own `include`, so a `shewchuk/predicates.h` of the consumer's
+would be read for the library's public header. That is a file in front
+with declarations, and not defended (below).
+
 **With GCC 16 the guard comes first.** `src/predicates.cpp` reads its guard
 in front of `src/pragma_state.h`, and GCC 16 changes `__FAST_MATH__`,
 `__ASSOCIATIVE_MATH__` and `__FINITE_MATH_ONLY__` for an `optimize` pragma
@@ -424,7 +546,9 @@ before the guard is read. So a file with `GCC optimize("fast-math")` (or
 one of the other three of that row) is refused there, by the `#error`
 that names the option of that meaning, as it was on `main`; with GCC 13.3
 to 15.2 the pragma is taken back and the object is the project's. Either
-way no such build is made without a word.
+way no such build is made without a word. (In a header of a consumer's
+directory the same pragma is read behind the guard, and is taken back by
+GCC 16 too.)
 
 **Left as they are.** Pragmas that ask for stricter exception semantics:
 `clang fp exceptions(strict)` and `(maytrap)`, `STDC FENV_ACCESS ON`,
@@ -456,12 +580,34 @@ require it.
 define a macro that the guard tests, or a macro over a name that the
 library uses, or declare a function of the library under the state it
 sets (GCC keeps the optimization options of the first declaration of a
-function). The line is: the library puts back, or refuses, the compiler
-state that a pragma leaves and that a source can put back or see. It does
-not defend against the macros and the declarations of a file in front,
-which is a file written to break it. `SHEWCHUK_PRAGMA_STATE_AS_FOUND` is
-such a macro, and the project's own: it leaves `src/pragma_state.h` out,
-for the scan and for one negative control (below).
+function). For the last no file written to break the library is needed.
+An ordinary prefix header is enough: one that sets an option for its own
+code, includes the library's public header, and puts the options back,
+
+```c++
+#pragma GCC optimize("fp-contract=fast")
+#include <shewchuk/predicates.h>
+#pragma GCC reset_options
+```
+
+given with `-include` in `CMAKE_CXX_FLAGS`. The predicates are then
+compiled with the options of their first declaration, and the library's
+`#pragma GCC reset_options` behind it changes nothing about that: GCC
+16.2 for arm64 at `-O3` makes an object with 22 scalar and 24 two-lane
+fused multiply-adds (with `optimize("O3")` in that place the object is
+the project's). The line is: the library puts back, or refuses, the
+compiler state that a pragma leaves and that a source can put back or
+see. It does not defend against the macros and the declarations of a file
+in front. `SHEWCHUK_PRAGMA_STATE_AS_FOUND` is such a macro, and the
+project's own: it leaves `src/pragma_state.h` out, for the scan and for
+one negative control (below).
+
+Nor is pragma state that is not about how arithmetic is compiled put
+back: `#pragma pack(1)` in a file in front gives another object of
+`src/predicates.cpp` (Apple clang 21, which warns about it, and GCC
+16.2), and `#pragma GCC visibility push(hidden)` another object of both
+sources, without a fused multiply-add. The same on `main`. Nothing was
+run with such objects.
 
 **What it changes for a build that has no such file: nothing.** The six
 objects of the shipped library and of its test-only builds are byte for
@@ -479,6 +625,19 @@ comment of `src/predicates.cpp` changed (clang-cl also records its command
 line, which has one more option since the remedy for kind (B)). The
 sections of code and of data and their relocations are the same, one by
 one.
+
+One kind of object is not the same file: the bitcode that a clang makes
+for link-time optimization (`-flto`, `-flto=thin`: the copies of the
+library that the test suite builds that way, and the library of a consumer
+who asks for it). It records, for each statement of inline assembly, where
+in the translation unit the statement stands, and the lines that include
+`src/pragma_state.h` moved that. Disassembled, the bitcode of both sources
+differs from `main`'s in that metadata (`!srcloc`) and, for thin link-time
+optimization, in the hash of the module, which is made from the file; no
+instruction and no attribute of a function differs (LLVM clang 22 for
+arm64 at `-O3`, thin and full, with `llvm-dis`; the review of the pull
+request read 13 pairs of such objects of Apple clang 21 the same way,
+with debug information also the checksum of the source file).
 
 **What it changes besides.** Three things, each wanted:
 
@@ -501,9 +660,12 @@ one.
   clang 21 for arm64 at `-O2`). Not `fast`: `-Xclang -ffp-contract=fast`
   behind the project's options, and `-ffp-contract=fast` in a build
   without them, tell the code generator to fuse whatever the source says,
-  and still do (536 and 520 fused multiply-adds with Apple clang 21 for arm64 and x86-64-v3, 519 and 415 with LLVM clang 22, at `-O3`). GCC's line puts the command line back and
-  so takes back no option; nor do MSVC's take back `/fp:contract` or
-  `/fp:fast`, which the guard refuses.
+  and still do (536 and 523 fused multiply-adds with Apple clang 21 for
+  arm64 and x86-64-v3, 519 and 415 with LLVM clang 22, at `-O3`; with
+  Apple clang 21 these are byte for byte the objects that `main` makes
+  with that flag in front of the project's options). GCC's line puts the
+  command line back and so takes back no option; nor do MSVC's take back
+  `/fp:contract` or `/fp:fast`, which the guard refuses.
 - *A copy of the library that is to contract needs the macro.*
   `negative_control.lto_fast_math_caller` builds one with
   `-ffp-contract=fast` and link-time optimization, where the code is
@@ -522,14 +684,32 @@ contents of the included file differ. A third source,
 the reference objects, the control's object must NOT be its reference, or
 the pragma did nothing for the target and the row shows nothing.
 
+The rows named `directory-` have the pragma in a header of a consumer's
+directory instead: every compilation has a directory on its command line
+where a consumer's stand, in front of the system's, which is empty but in
+those rows. There it holds one file with the name of a header of the
+standard library, which has the pragma and then reads the header that it
+stands in front of (`#include_next`; with MSVC, which has no such
+directive, by the full path that the compiler names for the header). The
+control of those rows is `tests/forced_include/control_behind.cpp`, the
+same functions behind the headers of the standard library, so that its
+object changes only if the directory is searched in front of the
+system's.
+
 | Rows | Compilers | Required |
 |---|---|---|
 | `clang fp contract(fast)`, `STDC FP_CONTRACT ON`, `float_control(precise, on)`, `clang optimize off`; with clang-cl also `optimize("", off)` | clang, clang-cl | both objects of the library are the reference objects, byte for byte, and the control's is not |
 | `STDC FENV_ROUND FE_UPWARD`, `FE_DOWNWARD`, `FE_TOWARDZERO` | clang, clang-cl | `src/predicates.cpp` does not compile, at the line that names the cause; or, where clang ignores the pragma for the target, the control's object and the library's are the reference objects |
-| `GCC optimize("fp-contract=fast")` (for x86 with `GCC target("fma")` in front of it), `GCC target("fpmath=387")` (x86) | GCC | the reference objects, and the control's is not |
+| `GCC optimize("fp-contract=fast")` (for x86 with `GCC target("fma")` in front of it), `GCC target("fpmath=387")` (x86), `GCC optimize("align-functions=64")` | GCC | the reference objects, and the control's is not. The third is there for `src/fp_environment.cpp`, whose object the pragmas about arithmetic do not change: without it no row of GCC's required that this source reads `src/pragma_state.h` |
 | `GCC optimize` with `"fast-math"`, with the three options of reassociation, with `"finite-math-only"` | GCC | the reference objects (13.3 to 15.2), or the refusal of the guard that names the option (16.2) |
 | `fp_contract(on)`, `optimize("", off)`, `float_control(precise, off)` | MSVC | the reference objects, and the control's is not; for the third, where the model is `/fp:strict`, MSVC's own refusal of the pragma |
 | `STDC FENV_ACCESS ON`; `fenv_access(on)` with clang-cl and MSVC, `float_control(except, on)` with MSVC | all but GCC | nothing: printed |
+| `directory-`: `clang fp contract(fast)` in a `float.h` | clang, clang-cl | the reference objects, and the control's is not: the consumer of the review |
+| `directory-`: `clang fp contract(fast)` in a `cstring` | clang, clang-cl | the same. Two headers of the library name `<cstring>` behind the sources' own includes, and the file, which has no include guard, is read each time: the row needs the read of `src/pragma_state.h` behind the last of them, in `integer_stage.h` |
+| `directory-`: `STDC FENV_ROUND FE_UPWARD` in a `math.h` | clang, clang-cl | refused at the line that names the cause, or ignored for the target: the refusal holds behind a header as it holds behind a file that a flag includes |
+| `directory-`: `clang optimize off` in a `stdint.h`, and for x86 in an `xmmintrin.h` | clang, clang-cl | the reference objects, and the control's is not. Both sources read `<cstdint>`, so the first asks `src/fp_environment.cpp` too, whose object the pragmas about arithmetic do not change; the second is the header that this source includes for x86 behind a header of the library, and needs the read behind it |
+| `directory-`: `GCC optimize("fp-contract=fast")` in a `float.h` and in a `cstring`; `GCC optimize("align-functions=64")` in a `stdint.h` and, for x86, in an `xmmintrin.h` | GCC | the reference objects, and the control's is not |
+| `directory-`: `fp_contract(on)` in a `float.h` and in a `cstring`; `optimize("", off)` in a `stdint.h` and in an `xmmintrin.h` | MSVC | the reference objects, and the control's is not |
 
 It runs in every leg (20 to 61 seconds with a clang, 29 to 65 with GCC, 50 to 74 with MSVC, 27 with clang-cl, 33 for WebAssembly). Where the target has no fused
 multiply-add (WebAssembly) the rows that need one are not run, and the
