@@ -476,3 +476,171 @@ if(Python3_FOUND)
     "${CMAKE_CURRENT_BINARY_DIR}/compare_latency_smoke")
   set_tests_properties(bench.compare_latency_smoke PROPERTIES TIMEOUT 600)
 endif()
+
+# --- The harness's own placement (placement.h; docs/benchmarking.md, "The
+# harness's own placement"). A block of its own: the revision string as data
+# in a translation unit of its own, and the checks that the timed loops, the
+# stack of the timed calls and the inputs lie where the harness puts them.
+# No timing is judged anywhere here.
+target_sources(bench_predicates PRIVATE git_revision.cpp)
+
+# The stack of the timed calls and the buffers (test_placement.cpp says what
+# is checked, and where the offset itself is judged):
+#   bench.stack_placement   every call of each of the 20 timed loops finds its
+#                           stack pointer at one place, whatever the stack of
+#                           the caller; a loop of the test's own that does not
+#                           place its stack must not (the control). Reported
+#                           as skipped under AddressSanitizer.
+#   bench.buffer_placement  a PlacedBuffer starts at its offset.
+add_executable(test_bench_placement test_placement.cpp kernel.cpp sign_kernel.cpp)
+target_link_libraries(test_bench_placement PRIVATE shewchuk_test_support)
+add_test(NAME bench.stack_placement COMMAND test_bench_placement stack)
+add_test(NAME bench.buffer_placement COMMAND test_bench_placement buffers)
+set_tests_properties(bench.stack_placement PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
+set_tests_properties(bench.stack_placement bench.buffer_placement PROPERTIES TIMEOUT 60)
+
+# The revision string cannot move code or data (git_revision.h):
+#   bench.revision_moves_nothing  the harness linked once more with the
+#                                 objects it has and a revision string of
+#                                 another length: every symbol of the two
+#                                 programs has the same address. And no
+#                                 source of the harness but git_revision.cpp
+#                                 names the generated header or its macros
+#                                 (cmake/CheckSameLayout.cmake).
+# For toolchains with an nm: not registered with MSVC.
+if(CMAKE_NM AND NOT MSVC)
+  add_library(bench_other_revision OBJECT git_revision.cpp)
+  target_compile_definitions(bench_other_revision PRIVATE SHEWCHUK_BENCH_OTHER_REVISION)
+  target_include_directories(bench_other_revision PRIVATE "${git_revision_dir}")
+  # Compiled as the harness's own translation unit is: with what the test
+  # support library asks of its users (a sanitizer's flags among it).
+  target_link_libraries(bench_other_revision PRIVATE shewchuk_test_support)
+  add_dependencies(bench_other_revision shewchuk_bench_git_revision)
+  # The objects of the harness in their order, the one with the string last,
+  # as in the harness.
+  add_executable(bench_predicates_other_revision
+    "$<FILTER:$<TARGET_OBJECTS:bench_predicates>,EXCLUDE,git_revision[.]cpp[.](o|obj)$>"
+    "$<TARGET_OBJECTS:bench_other_revision>")
+  set_target_properties(bench_predicates_other_revision PROPERTIES LINKER_LANGUAGE CXX)
+  target_link_libraries(bench_predicates_other_revision PRIVATE shewchuk_test_support)
+  add_dependencies(bench_predicates_other_revision bench_predicates)
+  add_test(NAME bench.revision_moves_nothing COMMAND "${CMAKE_COMMAND}"
+    "-DNM=${CMAKE_NM}" "-DPROGRAM=$<TARGET_FILE:bench_predicates>"
+    "-DOTHER=$<TARGET_FILE:bench_predicates_other_revision>"
+    "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
+    "-DSOURCES=$<TARGET_PROPERTY:bench_predicates,SOURCES>"
+    -P "${PROJECT_SOURCE_DIR}/cmake/CheckSameLayout.cmake")
+  set_tests_properties(bench.revision_moves_nothing PROPERTIES TIMEOUT 120)
+endif()
+
+# The timed loops lie where no link can cut one with a 4 KiB boundary or put
+# a branch that closes one at a place that costs a tenth of a cycle
+# (tools/check_loop_placement.py states the rule; measured on the Apple M4):
+#   bench.loop_placement             the 20 loops of this build's harness. On
+#                                    macOS every point of the rule is judged;
+#                                    on other systems for arm64 the place of
+#                                    the closing branches is listed, not
+#                                    judged (--structure-only): nothing was
+#                                    measured on their processors. Among
+#                                    the points: the number of instructions
+#                                    behind the call of the standard suite's
+#                                    loop.
+#   negative_control.loop_placement  the same loops built without their place
+#                                    (SHEWCHUK_BENCH_UNPLACED_LOOPS), in a
+#                                    program that runs the contract test of
+#                                    the loops first: the check must refuse
+#                                    every one of the 20.
+#   bench.loop_placement_tool        the script on made-up symbol tables and
+#                                    disassemblies, every leg, no compiler.
+# The first two are registered in every build and report themselves as
+# skipped, with the reason, where they cannot run.
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+  add_test(NAME bench.loop_placement_tool COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/test_check_loop_placement.py")
+  set_tests_properties(bench.loop_placement_tool PROPERTIES TIMEOUT 120)
+endif()
+set(loop_placement_arch "${CMAKE_SYSTEM_PROCESSOR}")
+if(CMAKE_OSX_ARCHITECTURES)
+  set(loop_placement_arch "${CMAKE_OSX_ARCHITECTURES}")
+endif()
+# Why the two tests cannot run in this build: empty where they can. (No
+# semicolon in a reason: it is one argument of a command.)
+set(loop_placement_skipped "")
+if(MSVC OR NOT CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  set(loop_placement_skipped "the timed loops have a place of their own with GCC and clang \
+only (an assembler directive), and this build is ${CMAKE_CXX_COMPILER_ID}")
+elseif(NOT loop_placement_arch MATCHES "^(aarch64|arm64|ARM64)$")
+  set(loop_placement_skipped "the rule for the place of a timed loop was measured on the Apple \
+M4, and the check reads arm64 code. This build is for ${loop_placement_arch}")
+elseif(CMAKE_CONFIGURATION_TYPES OR NOT CMAKE_BUILD_TYPE MATCHES "^(Release|RelWithDebInfo|MinSizeRel)$")
+  set(loop_placement_skipped "not an optimized single-configuration build (CMAKE_BUILD_TYPE \
+is '${CMAKE_BUILD_TYPE}'): the loops of an unoptimized build are longer than their blocks, \
+and nobody measures with one")
+elseif(SHEWCHUK_SANITIZE)
+  set(loop_placement_skipped "a sanitizer build (${SHEWCHUK_SANITIZE}): its loops are not the \
+ones that are measured")
+elseif(NOT Python3_FOUND)
+  set(loop_placement_skipped "no Python 3 was found to run tools/check_loop_placement.py")
+elseif(NOT CMAKE_NM)
+  set(loop_placement_skipped "no nm was found to read the addresses of the loops")
+elseif(NOT CMAKE_OBJDUMP)
+  set(loop_placement_skipped "no objdump was found to read the loops")
+endif()
+if(loop_placement_skipped)
+  message(STATUS "bench.loop_placement will be skipped: ${loop_placement_skipped}")
+  foreach(loop_placement_test bench.loop_placement negative_control.loop_placement)
+    add_test(NAME ${loop_placement_test}
+      COMMAND "${CMAKE_COMMAND}" -E echo "SKIPPED: ${loop_placement_skipped}")
+    set_tests_properties(${loop_placement_test} PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
+  endforeach()
+else()
+  set(loop_placement_scope "")
+  if(NOT APPLE)
+    set(loop_placement_scope --structure-only)
+  endif()
+  # Point 6 of the check: the summing loop of the standard suite has eight
+  # instructions behind its call (SHEWCHUK_BENCH_BEHIND_THE_CALL of
+  # placement.h), not the seven with which rows of the slow stages read
+  # several values per process. Measured with GCC 16 and with the two clangs:
+  # asked of every compiler.
+  list(APPEND loop_placement_scope --behind-the-call=8)
+  add_test(NAME bench.loop_placement COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/check_loop_placement.py" "--nm=${CMAKE_NM}"
+    "--objdump=${CMAKE_OBJDUMP}" ${loop_placement_scope} "$<TARGET_FILE:bench_predicates>")
+  add_executable(loop_placement_control test_kernel.cpp kernel.cpp sign_kernel.cpp)
+  target_compile_definitions(loop_placement_control PRIVATE SHEWCHUK_BENCH_UNPLACED_LOOPS)
+  target_link_libraries(loop_placement_control PRIVATE shewchuk_test_support)
+  add_test(NAME negative_control.loop_placement COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/check_loop_placement.py" "--nm=${CMAKE_NM}"
+    "--objdump=${CMAKE_OBJDUMP}" --run --must-fail "$<TARGET_FILE:loop_placement_control>")
+  set_tests_properties(bench.loop_placement negative_control.loop_placement PROPERTIES
+    TIMEOUT 120)
+endif()
+
+# The options and the tools of the placement (tools/test_harness_placement.py):
+#   bench.placement_smoke    bench_predicates says in every result where it
+#                            put its stack and its inputs, takes the two
+#                            options, refuses offsets it cannot give, and
+#                            reports the same placement from a longer path,
+#                            with longer arguments and in a larger environment;
+#                            tools/stack_scan.py scans this build, and
+#                            tools/compare_revs.py compares a copy at a longer
+#                            path with the program and says nothing about
+#                            their paths.
+#   bench.stack_scan_unit    tools/stack_scan.py and the note of
+#                            tools/compare_revs.py on made-up programs.
+if(Python3_FOUND)
+  add_test(NAME bench.stack_scan_unit COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/test_harness_placement.py")
+  set(placement_smoke_sanitizer --no-sanitizer)
+  if(SHEWCHUK_SANITIZE)
+    set(placement_smoke_sanitizer --sanitizer)
+  endif()
+  add_test(NAME bench.placement_smoke COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/test_harness_placement.py" --smoke
+    "$<TARGET_FILE:bench_predicates>" "${CMAKE_CURRENT_BINARY_DIR}/placement_smoke"
+    ${placement_smoke_sanitizer})
+  set_tests_properties(bench.stack_scan_unit PROPERTIES TIMEOUT 120)
+  set_tests_properties(bench.placement_smoke PROPERTIES TIMEOUT 600)
+endif()
