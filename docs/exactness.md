@@ -416,10 +416,36 @@ keeps the library out of link-time optimization:
 "Of its own": a flag that a consuming project also puts on the command
 line of `src/predicates.cpp`, in `CMAKE_CXX_FLAGS`, is a flag of the
 library's build. The project's options stand behind it and undo the
-fast-math family and contraction there, with two exceptions that are open
-(issue #125): an option given with `-Xclang`, and a pragma in a file
-included with `-include`
-([building.md](building.md#options-behind-the-projects-own)).
+fast-math family and contraction there, also where the flag asks clang's
+compiler proper to contract (`-Xclang -ffp-contract=fast`) and where the
+consumer has given one of the project's own options before its opposite,
+which made CMake drop the project's. One kind of flag is no option, and
+the project's options do nothing about it: a flag that includes a file in
+front of the source (`-include`, `/FI`), whose pragmas set the state the
+source is compiled in. The sources put that state back themselves, or
+refuse it (`src/pragma_state.h`, issue #125): contraction, an
+optimization pragma, a rounding direction for constants, and with a clang
+the value-safe model itself (no reassociation, no arithmetic that may
+ignore the sign of a zero, a NaN or an infinity). They do so again
+behind every file that is not the library's own, because such a file can
+be the consumer's as well: a directory that a consumer gives every target
+is searched in front of the system's, and a `float.h` or a `math.h` of it
+is read where the sources ask for the standard library's, with whatever
+pragma it leaves in force (a wrong sign with GCC and with clang for
+x86-64, found by the review of that work; and wrong signs with a clang
+under `#pragma float_control(precise, off)` in such a header, found by a
+second review: the guard of `src/predicates.cpp`, which refuses that
+pragma in a file that a flag includes, is read in front of every header,
+and the lines that put state back had none for it). And behind the
+library's own public header, which the sources find on the include path
+as they find a header of the standard library, so that a
+`shewchuk/predicates.h` of a consumer's directory is read in its place
+(wrong signs with GCC and with a clang under a pragma that such a file
+leaves behind the library's header, found by a third review: nothing
+read the state again behind that include). What a file in front
+does with macros and declarations is not defended against, nor is what a
+pragma does that is not about how arithmetic is compiled
+([building.md](building.md#pragma-state-from-a-forced-include)).
 
 Observed on arm64 with GCC 16, LLVM 22 and Apple clang (thin and full LTO),
 in the caller of the test named below: clang inlines `shewchuk_orient2d`
@@ -821,8 +847,11 @@ an `-flto` there it cannot see.
 That the target a consumer links gets the option is tested where it
 matters: `library.consumer_lto` builds a consumer project that takes the
 library with `add_subdirectory()` and asks for link-time optimization, once
-with `CMAKE_INTERPROCEDURAL_OPTIMIZATION` and once with `-flto` in the
-flags, and requires that no object of `shewchuk_predicates` holds GCC's
+with `CMAKE_INTERPROCEDURAL_OPTIMIZATION`, once with `-flto` in the
+flags and once with `add_compile_options(-fno-lto)` followed by
+`add_compile_options(-flto)` (the project's own option, given by the
+consumer first, which made CMake drop the project's as a repetition until
+issue #125), and requires that no object of `shewchuk_predicates` holds GCC's
 link-time representation and that the consumer's own object does. (Until
 the review of the pull request of this issue nothing asked the shipped
 target: with the line that links it to the INTERFACE library deleted, every

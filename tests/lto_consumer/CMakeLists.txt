@@ -4,12 +4,21 @@
 # looks at the objects that the target shewchuk_predicates is then made of.
 #
 #   cmake -S tests/lto_consumer -B <directory> -DSHEWCHUK_ROOT=<the repository>
-#         -DSHEWCHUK_CONSUMER_REQUEST=ipo|flags
+#         -DSHEWCHUK_CONSUMER_REQUEST=ipo|flags|options
 #
-#   ipo    CMAKE_INTERPROCEDURAL_OPTIMIZATION is ON, set before the library is
-#          added, so that it holds for every target, the library's among them;
-#   flags  -flto stands in CMAKE_C_FLAGS and CMAKE_CXX_FLAGS, which are the
-#          flags of every target too.
+#   ipo      CMAKE_INTERPROCEDURAL_OPTIMIZATION is ON, set before the library
+#            is added, so that it holds for every target, the library's among
+#            them;
+#   flags    -flto stands in CMAKE_C_FLAGS and CMAKE_CXX_FLAGS, which are the
+#            flags of every target too;
+#   options  add_compile_options(-fno-lto) and then
+#            add_compile_options(-flto), in front of the library: a consumer
+#            that gives the project's own option first and then asks. CMake
+#            drops an option that the options of a target have already and
+#            keeps the first, so the project's -fno-lto, given as a single
+#            option, was dropped behind these two, and the consumer's -flto
+#            had the last word (issue #125). The project gives it as a group
+#            (cmake/StrictFloatingPoint.cmake, shewchuk_option_group()).
 #
 # The library is taken as the README says, with add_subdirectory(), and
 # nothing of it is changed. The consumer's own code is one object
@@ -23,8 +32,11 @@ if(SHEWCHUK_CONSUMER_REQUEST STREQUAL "ipo")
 elseif(SHEWCHUK_CONSUMER_REQUEST STREQUAL "flags")
   string(APPEND CMAKE_C_FLAGS " -flto")
   string(APPEND CMAKE_CXX_FLAGS " -flto")
+elseif(SHEWCHUK_CONSUMER_REQUEST STREQUAL "options")
+  add_compile_options(-fno-lto)
+  add_compile_options(-flto)
 else()
-  message(FATAL_ERROR "SHEWCHUK_CONSUMER_REQUEST must be ipo or flags, and is "
+  message(FATAL_ERROR "SHEWCHUK_CONSUMER_REQUEST must be ipo, flags or options, and is "
     "'${SHEWCHUK_CONSUMER_REQUEST}'")
 endif()
 

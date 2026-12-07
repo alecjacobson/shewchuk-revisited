@@ -1522,8 +1522,9 @@ endif()
 # CMake what the target shewchuk_predicates gets. This one does. It
 # configures and builds a consumer project (lto_consumer/CMakeLists.txt:
 # the library by add_subdirectory(), once with
-# CMAKE_INTERPROCEDURAL_OPTIMIZATION and once with -flto in the flags) and
-# requires that no object of shewchuk_predicates is compiled for link-time
+# CMAKE_INTERPROCEDURAL_OPTIMIZATION, once with -flto in the flags and once
+# with add_compile_options(-fno-lto) followed by add_compile_options(-flto))
+# and requires that no object of shewchuk_predicates is compiled for link-time
 # optimization there, and that the consumer's own object is. With GCC, the
 # one compiler the project gives such an option; the script reads GCC's
 # objects.
@@ -1563,11 +1564,13 @@ endif()
 #                              Windows target (cmake/CheckRefusesClangCl.cmake):
 #                              the source without the project's options, also
 #                              with no option at all (clang-cl's default
-#                              contracts), and a request to contract, to
-#                              assume that no value is a NaN or an infinity,
-#                              or to reorder, behind the project's options;
-#                              and the project's options compile, alone and
-#                              behind a consumer's /fp:fast
+#                              contracts), and a request to the compiler
+#                              proper to contract, or a request to assume
+#                              that no value is a NaN or an infinity or to
+#                              reorder, behind the project's options; and
+#                              the project's options compile, alone, behind
+#                              a consumer's /fp:fast or request to contract,
+#                              and in front of such a request to the driver
 #   negative_control.no_fma_conditional
 #                              32-bit Arm only, where the build's flags give
 #                              the compiler a fused multiply-add: the check
@@ -1612,4 +1615,155 @@ if(target_arch MATCHES "^(arm|armv[0-9][a-z0-9]*)$" AND SHEWCHUK_TARGET_HAS_FMA)
     -P "${PROJECT_SOURCE_DIR}/cmake/CheckNoFma.cmake")
   set_tests_properties(negative_control.no_fma_conditional PROPERTIES
     SKIP_REGULAR_EXPRESSION "SKIPPED:")
+endif()
+
+# --- A consumer's flags do not reach the library (issue 125; docs/building.md,
+# "A consumer's flags in front of the project's options"). A block of its
+# own: it depends on nothing above but shewchuk_add_test(), target_arch,
+# SHEWCHUK_TARGET_HAS_FMA and lto_supported.
+#   library.consumer_flags   configures and builds a consumer project
+#                            (consumer_flags/CMakeLists.txt: the library by
+#                            add_subdirectory()) once without a flag and once
+#                            per way in which a flag of the consumer got to
+#                            the library's translation units. An option of
+#                            the project given by the consumer too and then
+#                            its opposite, which made CMake drop the
+#                            project's own as a repetition
+#                            (add_compile_options(-ffp-contract=off) and
+#                            then -ffp-contract=fast; the same for
+#                            -fno-fast-math, for the -fno-lto of GCC, for
+#                            MSVC's /fp:precise and for the forms of
+#                            clang-cl). And, with a clang, each contraction
+#                            mode asked of the compiler proper
+#                            (-Xclang -ffp-contract=fast, =on,
+#                            =fast-honor-pragmas), by CMAKE_CXX_FLAGS,
+#                            CMAKE_CXX_FLAGS_RELEASE, the environment
+#                            variable CXXFLAGS, a toolchain file and
+#                            add_compile_options(). Requires that every
+#                            object of shewchuk_predicates is, byte for
+#                            byte, the one of the consumer project without
+#                            the flag, and that the consumer's own object is
+#                            not. The same of a consumer that gives the
+#                            project's options as a group of its own; and a
+#                            consumer that copies the very text of the
+#                            project's group is refused at configure time
+#                            (consumer_flags/Check.cmake).
+#                            With the compiler, the generator and the flags
+#                            of this tree, two consumer projects at a time
+set(consumer_flags_has_fma OFF)
+if(target_arch MATCHES "^(aarch64|arm64|ARM64)$" OR SHEWCHUK_TARGET_HAS_FMA)
+  set(consumer_flags_has_fma ON)
+endif()
+set(consumer_flags_target "")
+if(CMAKE_TOOLCHAIN_FILE)
+  list(APPEND consumer_flags_target "-DTOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}")
+elseif(CMAKE_CROSSCOMPILING)
+  list(APPEND consumer_flags_target "-DSYSTEM_NAME=${CMAKE_SYSTEM_NAME}"
+    "-DSYSTEM_PROCESSOR=${CMAKE_SYSTEM_PROCESSOR}")
+endif()
+if(CMAKE_OSX_ARCHITECTURES)
+  list(APPEND consumer_flags_target "-DOSX_ARCHITECTURES=${CMAKE_OSX_ARCHITECTURES}")
+endif()
+string(REPLACE ";" " " consumer_flags_strict "${SHEWCHUK_STRICT_FP_OPTIONS}")
+# The entry that the target has them as, where it is one for both languages
+# (a consumer that copies it is refused).
+get_target_property(consumer_flags_group shewchuk_strict_fp INTERFACE_COMPILE_OPTIONS)
+if(NOT consumer_flags_group OR consumer_flags_group MATCHES "[$;]")
+  set(consumer_flags_group "")
+endif()
+shewchuk_add_test(library.consumer_flags
+  "${CMAKE_COMMAND}" "-DROOT=${PROJECT_SOURCE_DIR}"
+  "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/consumer_flags"
+  "-DGENERATOR=${CMAKE_GENERATOR}" "-DMAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}"
+  "-DGENERATOR_TOOLSET=${CMAKE_GENERATOR_TOOLSET}"
+  "-DGENERATOR_PLATFORM=${CMAKE_GENERATOR_PLATFORM}"
+  "-DC_COMPILER=${CMAKE_C_COMPILER}" "-DCXX_COMPILER=${CMAKE_CXX_COMPILER}"
+  "-DC_FLAGS=${CMAKE_C_FLAGS}" "-DCXX_FLAGS=${CMAKE_CXX_FLAGS}"
+  "-DKIND=${SHEWCHUK_FP_COMPILER_KIND}" "-DCOMPILER_ID=${CMAKE_CXX_COMPILER_ID}"
+  "-DSTRICT=${consumer_flags_strict}" "-DSTRICT_GROUP=${consumer_flags_group}"
+  "-DTARGET_ARCH=${target_arch}"
+  "-DHAS_FMA=${consumer_flags_has_fma}" "-DLTO_SUPPORTED=${lto_supported}"
+  ${consumer_flags_target}
+  -P "${PROJECT_SOURCE_DIR}/tests/consumer_flags/Check.cmake")
+set_tests_properties(library.consumer_flags PROPERTIES
+  SKIP_REGULAR_EXPRESSION "SKIPPED:" PROCESSORS 2)
+
+# --- The pragma state of a file in front of the library's sources does not
+# reach the library (issue 125, kind C; docs/building.md, "Pragma state from
+# a forced include"; src/pragma_state.h). A block of its own: it depends on
+# nothing above but shewchuk_add_test(), target_arch and
+# SHEWCHUK_TARGET_HAS_FMA.
+#   library.forced_include   compiles the two sources of the library with
+#                            the build's flags and the project's options,
+#                            and with a file included in front of them by a
+#                            flag that stands where a consumer's flags
+#                            stand (-include; /FI): once empty and once per
+#                            pragma that such a file can leave in force.
+#                            Requires, by the pragma: both objects are,
+#                            byte for byte, those of the empty file, while
+#                            the object of a control without the lines of
+#                            src/pragma_state.h is not (contraction in every
+#                            spelling, "clang optimize off", "GCC optimize"
+#                            and "GCC target", MSVC's "fp_contract(on)",
+#                            "float_control(precise, off)" and
+#                            "optimize("", off)"); or the source is
+#                            refused, with what was found named (a
+#                            rounding direction, with clang; where clang
+#                            ignores that pragma for the target, the row
+#                            has to show that). Pragmas that ask for
+#                            stricter exception semantics are printed and
+#                            not required (cmake/CheckForcedInclude.cmake).
+#                            The same of a pragma in a header that the
+#                            sources read themselves: a file with the name
+#                            of a header of the standard library (float.h,
+#                            stdint.h, climits; xmmintrin.h for x86) in a
+#                            directory that stands in front of the
+#                            system's, where a consumer's
+#                            include_directories() stand. The
+#                            sources and the headers of the library read
+#                            src/pragma_state.h again behind every file
+#                            that is not the library's own. And of a file
+#                            in the place of the library's own public
+#                            header, shewchuk/predicates.h, which the
+#                            sources find on the include path too, behind
+#                            that directory: one row has a file of that
+#                            name there, which reads the library's header
+#                            and then has a pragma that changes every
+#                            function. The sources read src/pragma_state.h
+#                            behind that header as well. With a clang
+#                            such a header also has the pragmas that the
+#                            guard of src/predicates.cpp answers in a file
+#                            that a flag includes ("float_control(precise,
+#                            off)", "clang fp reassociate(on)"): a header
+#                            is read behind the guard. And with a clang
+#                            one row has no pragma: its file leaves the
+#                            lines of src/pragma_state.h out
+#                            (SHEWCHUK_PRAGMA_STATE_AS_FOUND), and the
+#                            objects must be those with the lines.
+#                            One compilation at a time, in one directory.
+#                            library.consumer_flags has rows with such a
+#                            flag among a consumer's flags, built through
+#                            the generator.
+set(forced_include_has_fma OFF)
+if(target_arch MATCHES "^(aarch64|arm64|ARM64)$" OR SHEWCHUK_TARGET_HAS_FMA)
+  set(forced_include_has_fma ON)
+endif()
+string(REPLACE ";" " " forced_include_strict "${SHEWCHUK_STRICT_FP_OPTIONS}")
+shewchuk_add_test(library.forced_include
+  "${CMAKE_COMMAND}" "-DCXX=${CMAKE_CXX_COMPILER}" "-DFLAGS=${CMAKE_CXX_FLAGS}"
+  "-DSTRICT=${forced_include_strict}" "-DKIND=${SHEWCHUK_FP_COMPILER_KIND}"
+  "-DCOMPILER_ID=${CMAKE_CXX_COMPILER_ID}" "-DROOT=${PROJECT_SOURCE_DIR}"
+  "-DSYSROOT=${CMAKE_OSX_SYSROOT}" "-DTARGET_ARCH=${target_arch}"
+  "-DHAS_FMA=${forced_include_has_fma}"
+  "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/forced_include"
+  -P "${PROJECT_SOURCE_DIR}/cmake/CheckForcedInclude.cmake")
+set_tests_properties(library.forced_include PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
+# The negative control of library.lto_fast_math_caller is a copy of the
+# library built with -ffp-contract=fast and without the project's options.
+# With a clang the line of src/pragma_state.h that takes contraction back
+# has the last word over that option too, and the copy would not contract:
+# it is compiled without those lines.
+if(TARGET shewchuk_predicates_lto_contracted)
+  target_compile_definitions(shewchuk_predicates_lto_contracted PRIVATE
+    SHEWCHUK_PRAGMA_STATE_AS_FOUND)
 endif()
