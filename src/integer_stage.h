@@ -75,7 +75,7 @@
 #include <intrin.h>
 #define SHEWCHUK_INTEGER_STAGE_MSVC_INTRINSICS 1
 #endif
-
+#include "pragma_state_again.h"  // in a source of the library: the pragma state that the files above may have left is put back, or refused
 #if defined(_MSC_VER) && !defined(__clang__)
 #define SHEWCHUK_INTEGER_STAGE_INLINE __forceinline
 #define SHEWCHUK_INTEGER_STAGE_NOINLINE __declspec(noinline)

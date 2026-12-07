@@ -50,7 +50,13 @@ The library must be built by its own CMake files: they compile it with the
 floating-point flags that exactness depends on (no contraction into fused
 multiply-add, no fast-math), and copying the source into a build with other
 flags can silently give wrong signs. Your own code can use any flags,
-including link-time optimization. Tested in CI: GCC and clang on Linux
+including link-time optimization. Flags and include directories that your
+project gives to every target, the library's among them (`CMAKE_CXX_FLAGS`, a
+toolchain file, `add_compile_options()` or `include_directories()` above the
+library), are another matter: the build takes back or refuses what they would
+do to the library's arithmetic, and what it cannot is listed in
+[docs/building.md](docs/building.md#a-consumers-flags-in-front-of-the-projects-options).
+Tested in CI: GCC and clang on Linux
 (x86-64, 32-bit x86 with SSE2, arm64), Apple clang on macOS (arm64), MSVC and
 clang-cl on Windows (x86-64); also GCC for big-endian s390x and for 32-bit Arm
 under an emulator, and Emscripten for wasm32 under Node.js. Which builds are

@@ -57,7 +57,10 @@
 #              them from reassociation and refuses them too; GCC shows
 #              -freciprocal-math by a macro that is refused, and
 #              -fno-signed-zeros by one that is not), and contraction, which
-#              no compiler shows and the library cannot refuse.
+#              no compiler shows and the library cannot refuse. (With a
+#              clang the two rows of contraction compile and do not
+#              contract: the project's -Xclang -ffp-contract=off is read by
+#              the compiler proper behind every option of the driver.)
 #
 # Prints a line starting with "SKIPPED:" and exits successfully for a kind of
 # compiler it has no options for; the test that runs this script declares
@@ -280,9 +283,10 @@ if(REFUSAL_FAILURES EQUAL 0)
   if(has_macro OR has_pragma_error)
     message(STATUS "the library refuses to compile where the compiler may reassociate, as it "
       "must, and compiles where the project's options come last. NOT refused, in "
-      "${REFUSAL_UNDETECTED} rows above: contraction, which no compiler shows, and with GCC "
-      "-fno-signed-zeros, which changes no sign (docs/building.md, \"What the guards cannot "
-      "see\")")
+      "${REFUSAL_UNDETECTED} rows above: contraction, which no compiler shows (and which a "
+      "clang does not do in these rows: the project's option for its compiler proper is read "
+      "last), and with GCC -fno-signed-zeros, which changes no sign (docs/building.md, "
+      "\"What the guards cannot see\")")
   else()
     message(STATUS "the library compiles where the project's options come last. NOT refused "
       "with this compiler, in ${REFUSAL_UNDETECTED} rows above: reassociation, which it does "

@@ -14,8 +14,13 @@
 # link-time optimization, builds the library's target and one object of the
 # consumer's own, and reads the object files. Once per way of asking:
 #
-#   ipo    CMAKE_INTERPROCEDURAL_OPTIMIZATION is ON;
-#   flags  -flto stands in CMAKE_C_FLAGS and CMAKE_CXX_FLAGS.
+#   ipo      CMAKE_INTERPROCEDURAL_OPTIMIZATION is ON;
+#   flags    -flto stands in CMAKE_C_FLAGS and CMAKE_CXX_FLAGS;
+#   options  add_compile_options(-fno-lto), then add_compile_options(-flto):
+#            the project's own option, given by the consumer first. Given as
+#            a single option, the project's was dropped by CMake as a
+#            repetition and the library was compiled for link-time
+#            optimization again (issue #125).
 #
 # Required, in each: no object of shewchuk_predicates is compiled for
 # link-time optimization, and the consumer's own object IS (the control:
@@ -65,7 +70,7 @@ file(REMOVE_RECURSE "${WORK_DIR}")
 file(MAKE_DIRECTORY "${WORK_DIR}")
 set(library_objects_for_lto 0)
 set(controls_not_seen 0)
-foreach(request ipo flags)
+foreach(request ipo flags options)
   set(build "${WORK_DIR}/${request}")
   execute_process(
     COMMAND "${CMAKE_COMMAND}" -S "${ROOT}/tests/lto_consumer" -B "${build}" ${generator_args}

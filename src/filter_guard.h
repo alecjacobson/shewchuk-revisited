@@ -27,7 +27,7 @@
 #include <climits>
 #include <cstdint>
 #include <cstring>
-
+#include "pragma_state_again.h"  // in a source of the library: the pragma state that the files above may have left is put back, or refused
 #if defined(_MSC_VER) && !defined(__clang__)
 #define SHEWCHUK_GUARD_INLINE __forceinline
 #elif defined(__GNUC__)

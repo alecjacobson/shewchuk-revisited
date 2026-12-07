@@ -109,6 +109,26 @@ class ReadFunctions(unittest.TestCase):
         # The fused operation of main() belongs to no caller's function.
         self.assertNotIn("main", scan.read_functions(ARM64_COPY))
 
+    def test_every_fused_form_of_x86_64_is_counted(self):
+        # The forms that add in one lane and subtract in the next, and those
+        # of FMA4, are fused multiply-adds like the others: an object with
+        # three of the first kind was counted as having 520 where
+        # library.no_fma reads 523.
+        found = scan.read_functions("""
+0000000000001240 <scan_orient3d>:
+    1240:\tvfmaddsub213pd %ymm1,%ymm2,%ymm0
+    1245:\tvfmsubadd231pd %ymm3,%ymm4,%ymm5
+    124a:\tvfmaddsd %xmm0,%xmm1,%xmm2,%xmm3
+    124f:\tvfnmsub231sd %xmm1,%xmm2,%xmm0
+    1254:\tvaddsubpd %ymm1,%ymm2,%ymm0
+    1258:\tret
+""")
+        self.assertEqual(found["orient3d"], {"instructions": 6, "fma": 4, "calls": 0})
+        for mnemonic in ("vfmaddsub132ps", "vfmsubadd213pd", "vfmaddsubpd", "vfnmaddss"):
+            self.assertTrue(scan.FMA.search("    10:\t%s %%xmm0,%%xmm1,%%xmm2" % mnemonic), mnemonic)
+        for mnemonic in ("vaddsubpd", "vmulsd", "fmul", "vfpclasssd"):
+            self.assertFalse(scan.FMA.search("    10:\t%s %%xmm0,%%xmm1,%%xmm2" % mnemonic), mnemonic)
+
 
 class Cells(unittest.TestCase):
     ENTRY = {"cases": 500000, "other_values": 0, "other_signs": 0, "values_not_finite": 0,
@@ -243,11 +263,11 @@ class TheOptionOfTheBuild(unittest.TestCase):
 
     def test_the_mutant_of_the_docstring_applies_exactly_once(self):
         text = library_cmakelists()
-        find = "target_compile_options(shewchuk_kept_out_of_callers INTERFACE -fno-lto)"
+        find = "shewchuk_target_option_group(shewchuk_kept_out_of_callers INTERFACE -fno-lto)"
         self.assertIn(find, scan.__doc__)
         self.assertEqual(text.count(find), 1)
         mutated = text.replace(
-            find, "target_compile_options(shewchuk_kept_out_of_callers INTERFACE)")
+            find, "shewchuk_target_option_group(shewchuk_kept_out_of_callers INTERFACE)")
         self.assertEqual(scan.REMEDY_LINE.search(mutated).group(1).split(), [])
 
     def test_only_gcc_is_given_it(self):
@@ -255,7 +275,63 @@ class TheOptionOfTheBuild(unittest.TestCase):
         self.assertEqual(scan.REMEDY_COMPILERS, ("gcc",))
         guarded = text[text.index('if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")'):]
         self.assertTrue(guarded.split("\n")[1].strip().startswith(
-            "target_compile_options(shewchuk_kept_out_of_callers INTERFACE"))
+            "shewchuk_target_option_group(shewchuk_kept_out_of_callers INTERFACE"))
+
+    def test_the_line_of_a_tree_before_the_option_groups_is_read_too(self):
+        found = scan.REMEDY_LINE.findall(
+            "target_compile_options(shewchuk_kept_out_of_callers INTERFACE -fno-lto)")
+        self.assertEqual([entry.split() for entry in found], [["-fno-lto"]])
+
+
+class TheFloatingPointOptionsOfTheBuild(unittest.TestCase):
+    """The scan compiles the library with constants of its own: they must be
+    the options that cmake/StrictFloatingPoint.cmake gives each kind of
+    compiler, in its order."""
+
+    def module(self):
+        path = os.path.join(ROOT, "cmake", "StrictFloatingPoint.cmake")
+        with open(path, encoding="utf-8") as source:
+            return source.read()
+
+    def test_gcc(self):
+        self.assertEqual(
+            self.module().count("    set(options " + " ".join(scan.GNU_STRICT) + ")\n"), 2,
+            "once for GCC and clang, once for a compiler derived from them")
+
+    def test_clang_has_the_option_of_the_compiler_proper_in_front(self):
+        in_front = scan.CLANG_STRICT[:len(scan.CLANG_STRICT) - len(scan.GNU_STRICT)]
+        self.assertEqual(in_front + scan.GNU_STRICT, scan.CLANG_STRICT)
+        self.assertEqual(in_front, ["-Xclang", "-ffp-contract=off"])
+        self.assertEqual(
+            self.module().count("      list(PREPEND options " + " ".join(in_front) + ")\n"), 1)
+
+    def test_clang_cl(self):
+        self.assertEqual(
+            self.module().count("    set(options " + " ".join(scan.CLANG_CL_STRICT) + ")\n"), 1)
+
+    def test_the_rows_for_clang_cl_have_them_too(self):
+        # cmake/CheckRefusesClangCl.cmake compiles the source with the
+        # project's options, which it restates.
+        path = os.path.join(ROOT, "cmake", "CheckRefusesClangCl.cmake")
+        with open(path, encoding="utf-8") as source:
+            self.assertEqual(
+                source.read().count("\nset(strict " + " ".join(scan.CLANG_CL_STRICT) + ")\n"), 1)
+
+    def test_msvc(self):
+        self.assertEqual(
+            self.module().count("      set(options " + " ".join(scan.MSVC_STRICT) + ")\n"), 1)
+
+    def test_each_kind_of_compiler_is_given_its_own(self):
+        def strict(name):
+            kind = object.__new__(scan.Kind)
+            kind.name = name
+            holder = object.__new__(scan.Scan)
+            holder.kind = kind
+            return holder.strict()
+        self.assertEqual(strict("gcc"), scan.GNU_STRICT)
+        self.assertEqual(strict("clang"), scan.CLANG_STRICT)
+        self.assertEqual(strict("clang-cl"), scan.CLANG_CL_STRICT)
+        self.assertEqual(strict("msvc"), scan.MSVC_STRICT)
 
 
 if __name__ == "__main__":
