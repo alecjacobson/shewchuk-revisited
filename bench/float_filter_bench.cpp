@@ -268,11 +268,12 @@ struct Settings {
 // else touches (`scratch`), so its pages were touched once in eight chunks,
 // always inside the timed region; in between, macOS took the state from some
 // of them, and the next write to such a page cost about 3,300 instructions of
-// the kernel, counted with the process. In 40 processes, 8 to 13 of the 640
-// timed chunks of `narrow` retired 3,300 to 53,000 instructions more than the
+// the kernel, counted with the process. In 40 processes, 6 to 13 of the 640
+// timed chunks of `narrow` retired 3,200 to 80,000 instructions more than the
 // others and took 1.1 to 3.8 times their cycles. The arrays that lay_out()
-// writes right before a chunk is timed had it by less: 3 of 1,920 chunks of
-// the batch filters and of the scalar call, with 3, 13 and 24 pages.
+// writes right before a chunk is timed had it by less: two of 2,560 chunks
+// of the batch filters and of the scalar call, with what 13 and 24 pages
+// cost.
 //
 // Where the arrays lie, modulo a page of 16 KiB (the columns of a chunk
 // compete for the first-level cache by that: the comment at the top), is

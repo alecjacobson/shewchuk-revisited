@@ -794,13 +794,15 @@ endif()
 #                           arrays, and says what a program that writes and
 #                           wires them says on its system. Where the program
 #                           counts what the system does for the process, as
-#                           above: of the timed chunks of the kernel `narrow`
-#                           of 40 fresh processes, which writes an array that
-#                           nothing else touches, at most six retire 2,000
-#                           instructions more than the median chunk, or three
-#                           times the share of the chunks of the batch filters
-#                           that do. Elsewhere that part reports itself as
-#                           skipped, with the reason.
+#                           above, and keeps its chunks (it runs on
+#                           performance cores: not under `taskpolicy -b`): of
+#                           the kept chunks of the kernel `narrow` of 40 fresh
+#                           processes, which writes an array that nothing else
+#                           touches, at most six retire 2,000 instructions
+#                           more than the median chunk, or three times the
+#                           share of the chunks of the batch filters that do.
+#                           Elsewhere that part reports itself as skipped,
+#                           with the reason.
 #   bench.first_batch_tool  those two scripts and tools/check_code_behind.py
 #                           on made-up results and programs, every leg.
 #   bench.page_aging_smoke  the experiment behind the section runs (macOS).

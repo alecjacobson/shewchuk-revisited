@@ -2967,6 +2967,29 @@ and every row with another verdict:
   rows of a slow stage with few calls. Apple clang's two over 24 rounds,
   these rows alone: `orient2d/mix_surface` 1.0004 [0.9983, 1.0020],
   `orient3d/degenerate_lattice` 0.9982 [0.9946, 1.0017].
+- **Measured again when `main` had moved** (`40f540c`, whose programs
+  have a longer string of the build flags; with Apple clang 21 the
+  driver's code is 16 bytes longer for it, and the 20 loops and the
+  library lie where they lay): the program of that commit against this
+  harness, 12 rounds. All
+  50 rows are "no difference" with Apple clang 21 (0.9958 to 1.0029;
+  load average 4.1 to 4.3) and with GCC 16 (0.9977 to 1.0041; 6.2 to
+  3.3). With LLVM 22 (6.1 to 6.0), 49 are (0.9982 to 1.0026), and
+  **`orient2d/mix_surface` is "slower", 39.05 → 39.49, 1.0047 [1.0004,
+  1.0130]**: the other of the two rows that scatter. It did not repeat
+  either. Over 24 rounds of the 14 rows of `orient2d` (load average 2.1
+  to 2.8) the two programs read it 39.12 and 39.41, 1.0022 [0.9968,
+  1.0075], "no difference" like the 13 other rows, where `main`'s
+  program against itself (4.6 to 4.1) read 39.38 and 39.38, 0.9995
+  [0.9931, 1.0055]; and with the loops at each of their 16 places it
+  reads 39.34 to 39.54 in `main`'s program and 39.04 to 39.53 in this
+  one at fifteen places, and 40.05 and 40.17 at the sixteenth (2,560
+  bytes of padding, as before). So of three comparisons of 12 rounds of
+  these two harnesses with LLVM 22, two called one of the two rows
+  "slower", a different one each time, and over 24 rounds neither is.
+  (A first run of Apple clang's comparison is not used: one disturbed
+  process took a round from 20 rows, and five rows were undecided. Those
+  five over 24 rounds: 0.9965 to 1.0008, each "no difference".)
 
 ### The other timed program
 
@@ -3123,8 +3146,9 @@ difference" by the rule.
 On every system: a result of the program says what it did with the arrays
 of a chunk, in the words of a program that writes and wires them on its
 system. Where the counters count what the system does for the process
-(macOS, on a machine of its own): 40 fresh processes, the streams and
-rotations of the reproduction; of the 640 timed chunks of the narrowing,
+(macOS, on a machine of its own, at the default priority): 40 fresh
+processes, the streams and rotations of the reproduction; of the 640 timed
+chunks of the narrowing,
 those that read more may be six, or three times the share of the chunks
 of the three batch filters that do (interrupts cost every kernel alike:
 one or two of 640 chunks of a kernel on a quiet machine, many on a busy
@@ -6158,8 +6182,12 @@ chunks, on `orient3d` of `delaunay3d_uniform` and `incircle` of
 `delaunay2d_uniform`, and fails if more of the 640 timed chunks of the
 kernel `narrow` retire over 2,000 instructions above the median chunk of
 their stream and process than six, or than three times the share of such
-chunks of the three batch filters; elsewhere that part reports itself as
-skipped, with the reason, unless the first part failed.
+chunks of the three batch filters, counting the chunks that the program
+kept. Where the counters do not count the kernel, and where the program
+kept fewer than half of its chunks (at a low priority, as under
+`taskpolicy -b`, it runs on efficiency cores and keeps none), that part
+reports itself as skipped, with the reason, unless the first part failed:
+so on every hosted leg.
 `bench.first_batch_tool` (`tools/test_check_first_batch.py`)
 gives the first script made-up results on every leg: the first batch of
 the issue (14 of 27 chunks that read more) and one with four such chunks
@@ -6173,9 +6201,10 @@ seven do not; nine pass next to nine of the 960 of the batch filters and
 ten do not; on a busy machine 16 of 320 pass next to 48 of 960 of the
 batch filters, and so does a chunk in every process, which the check
 cannot tell from the machine there, and two in every process do not; the
-kernels whose instructions depend on the calls are not counted; fewer
-than 64 chunks judge nothing; and a result that says nothing of its
-buffers, one of
+kernels whose instructions depend on the calls are not counted, nor is
+a chunk that the program did not keep; fewer than 64 chunks judge
+nothing, and neither does a program that kept no chunk; and a result
+that says nothing of its buffers, one of
 macOS that says they were not wired and one of Linux that says they were
 are refused. And it gives `tools/check_code_behind.py` made-up programs.
 `bench.code_behind` runs that script on the built harness (macOS, a
