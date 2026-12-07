@@ -26,7 +26,9 @@
 // file). A pragma of such a file sets the state in which the source is then
 // compiled. It is no option: the project's options, which stand behind the
 // consumer's flags and take them back, do not take it back, wherever the
-// flag stands. Measured on the source without the lines below:
+// flag stands. Measured on the source without the lines below (the counts
+// here and further down are of the source as it was then; it has fewer
+// expressions to contract since stage D of 1996 left three predicates):
 //   "#pragma clang fp contract(fast)"            fused multiply-adds, and a
 //   "#pragma GCC optimize("fp-contract=fast")"   wrong sign for a finite
 //                                                input (clang for

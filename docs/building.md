@@ -189,6 +189,24 @@ state again behind the headers of the standard library and not behind
 the library's own public header, which the sources find on the same
 path.
 
+The counts of this section and of the next (fused multiply-adds in an
+object that contracts, and the digests and returned values that go with
+them) are of the source as it was when each was measured: `main` from
+87b1975 to 5a51fb1, and the trees of the pull request of the issue as
+they are named. Issue #81 has since taken stage D of 1996 out of
+`orient3d`, `incircle` and `insphere`, and the source has fewer
+expressions to contract. On `main` at 5e0d165 the same rows of the
+workflow `Consumer flags` give, at `-O3` (MSVC: `/O2 /arch:AVX2`): 414
+fused multiply-adds under
+`GCC optimize("fp-contract=fast")` where there were 1,028 (GCC 13.3,
+14.2, 15.2); 247, 178, 172 and 182 under `clang fp contract(fast)` where
+there were 609, 502, 518 and 526 (clang 18.1 for arm64, clang 21.1 for
+x86-64 with `-mfma` and for x86-64-v3, Apple clang 21); 255 under `clang
+optimize off` where there were 641; 337 under MSVC's `fp_contract(on)`
+where there were 790. Which build contracts, which is refused and which
+is the project's is as the two sections say, and the tests hold it on the
+source as it is.
+
 **(A) An option of the project that the consumer gives too, and then
 contradicts.** CMake removes repetitions from the options of a target and
 keeps the first. A consumer with
@@ -611,14 +629,15 @@ goes on to the library's header and leaves a pragma behind it,
 #pragma GCC optimize("fp-contract=fast")
 ```
 
-in the directory of the consumer above, gave without a message (Release;
-the review found it, and each number was made again):
+in the directory of the consumer above, gave without a message on the
+tree of 93c970c (Release; the review found it, and each number was made
+again):
 
 | The second line | Compiler | The library |
 |---|---|---|
-| `#pragma GCC optimize("fp-contract=fast")` | GCC 16.2, arm64 | 1,031 fused multiply-adds, byte for byte the object that `main` makes for the kinds (A) and (C); `shewchuk_orient2d` returns 0x1.87860af423938p+212 for the points of kind (A), where the exact sign is negative, and `incircle` -0x1.f9e32e36e1b58p-264 for those of kind (B), where the determinant is zero |
+| `#pragma GCC optimize("fp-contract=fast")` | GCC 16.2, arm64 | 1,031 fused multiply-adds, byte for byte the object that `main` at 5a51fb1 makes for the kinds (A) and (C); `shewchuk_orient2d` returns 0x1.87860af423938p+212 for the points of kind (A), where the exact sign is negative, and `incircle` -0x1.f9e32e36e1b58p-264 for those of kind (B), where the determinant is zero |
 | `#pragma GCC optimize("fast-math")` | GCC 16.2, arm64 | no fused multiply-add; **1,512 wrong signs** on 20,000 near-degenerate calls (5,000 of each predicate), 0 for the first input of the second review where the exact sign is +1, and +1 in the place of `SHEWCHUK_SIGN_NOT_FINITE`. GCC 16's guard, which refuses this pragma in a file that a flag includes, is read in front of the header |
-| `#pragma float_control(precise, off)` | Apple clang 21, arm64 | 39 fused multiply-adds, byte for byte the object that `main` makes under that pragma in a `float.h`; 0 and -0x1p-46 for the two inputs of the second review, **1,512 wrong signs** of those 20,000, -1 for a coordinate that is not finite |
+| `#pragma float_control(precise, off)` | Apple clang 21, arm64 | 39 fused multiply-adds, byte for byte the object that `main` at 5a51fb1 makes under that pragma in a `float.h`; 0 and -0x1p-46 for the two inputs of the second review, **1,512 wrong signs** of those 20,000, -1 for a coordinate that is not finite |
 | `#pragma clang fp contract(fast)`; `#pragma clang optimize off` | Apple clang 21, arm64 | 526 and 641 fused multiply-adds (no wrong sign on those calls) |
 
 So `src/predicates.cpp` reads `src/pragma_state.h` once more, behind that
@@ -1019,13 +1038,15 @@ changes only if that file was read in the header's place.
 | `directory-`: `fp_contract(on)` in a `float.h` and in a `climits`; `optimize("", off)` in a `stdint.h` and in an `xmmintrin.h` | MSVC | the reference objects, and the control's is not |
 | `directory-public-header-`: a `shewchuk/predicates.h` that reads the library's header and then has `clang optimize off` (clang, clang-cl), `GCC optimize("align-functions=64")` (GCC) or `optimize("", off)` (MSVC) | all | the reference objects, and the control's is not: the file of the third review. A pragma that changes every function behind it, so that the row asks both sources on every target: it needs the read of `src/pragma_state.h` behind the public header in `src/predicates.cpp` (the object of the predicates) and the second one in `fp_environment_bits.h` (the object of the other source, where the target has a control register that it reads). The pragmas that gave wrong signs in that place (`GCC optimize("fp-contract=fast")` and `("fast-math")`, `float_control(precise, off)`, `clang fp contract(fast)`) and a rounding direction are rows of the long list, which the workflow `Consumer flags` runs |
 
-It runs in every leg (37 to 92 seconds with a clang and 76 and 118 in the
-two sanitizer legs, 44 to 106 with GCC, 74 to 110 with MSVC, 55 with
-clang-cl, 65 for WebAssembly; run 47811169248, with the rows of both
-reviews: four or five files more for a header of a consumer's directory,
-and since the second review three more with a clang and one more with
-GCC, each a file to compile the three sources under; the third review
-brought one more with every compiler, which that run does not have yet).
+It runs in every leg (62 to 107 seconds with a clang on Linux, 108 and 75
+in the two sanitizer legs and 28 with Apple clang, 37 to 81 with GCC, 81
+to 104 with MSVC, 60 with clang-cl; run 47881472731, with the rows of
+the three reviews: four or five files more for a header of a consumer's
+directory, since the second review three more with a clang and one more
+with GCC, and since the third one more with every compiler, each a file
+to compile the three sources under. For WebAssembly it was 33 and 65
+seconds in two runs before the third review's row; in that run the leg
+did not get to its tests, its compiler's installation hung).
 Where the target
 has no fused multiply-add
 (WebAssembly) the rows that need one are not run, and the test says so.
