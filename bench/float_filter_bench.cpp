@@ -86,6 +86,7 @@
 #include "float_filter_kernels.h"
 #include "implementations.h"
 #include "kernel.h"
+#include "placement.h"
 #include "point_sets.h"
 #include "stages.h"
 #include "workloads.h"
@@ -255,24 +256,55 @@ struct Settings {
 };
 
 // One chunk, laid out for every kernel.
+//
+// Every array is memory of the harness's own, taken as bench_predicates takes
+// the inputs of its timed loops (PlacedBuffer, placement.h): written whole
+// when it is taken and, on macOS, wired, so that the system does not take the
+// "referenced" state from its pages while a kernel is timed on them (issue
+// 141; docs/benchmarking.md, "The pages of the inputs").
+//
+// What happened without that. The arrays were std::vectors: written once,
+// with zeros, and not wired. The kernel `narrow` writes an array that nothing
+// else touches (`scratch`), so its pages were touched once in eight chunks,
+// always inside the timed region; in between, macOS took the state from some
+// of them, and the next write to such a page cost about 3,300 instructions of
+// the kernel, counted with the process. In 40 processes, 8 to 13 of the 640
+// timed chunks of `narrow` retired 3,300 to 53,000 instructions more than the
+// others and took 1.1 to 3.8 times their cycles. The arrays that lay_out()
+// writes right before a chunk is timed had it by less: 3 of 1,920 chunks of
+// the batch filters and of the scalar call, with 3, 13 and 24 pages.
+//
+// Where the arrays lie, modulo a page of 16 KiB (the columns of a chunk
+// compete for the first-level cache by that: the comment at the top), is
+// where the allocator put the std::vectors: every array on a multiple of
+// 16 KiB, but the verdicts of the second chunk of a stream, which lay half a
+// page behind those of the first (two blocks of 8 KiB in one page). So the
+// offset of the verdicts is an argument. (What is no longer as it was: the
+// verdicts of the first chunk of the first stream of a process, which lay
+// 4,416 to 6,624 bytes into a page, differently from process to process.)
 struct Chunk {
-  std::size_t stride;            // of the columns, in values
-  std::vector<double> aos;       // call after call (the library's loop)
-  std::vector<double> columns;   // structure of arrays
-  std::vector<float> narrowed;   // the same in binary32, around the origin
-  std::vector<float> scratch;    // where the kernel `narrow` writes
-  std::vector<float> alpha;      // per call
-  std::vector<signed char> verdicts;
-  float radius = 0.0f;           // what the kernel `narrow` returns
+  std::size_t stride;                 // of the columns, in values
+  PlacedBuffer<double> aos;           // call after call (the library's loop)
+  PlacedBuffer<double> columns;       // structure of arrays
+  PlacedBuffer<float> narrowed;       // the same in binary32, around the origin
+  PlacedBuffer<float> scratch;        // where the kernel `narrow` writes
+  PlacedBuffer<float> alpha;          // per call
+  PlacedBuffer<signed char> verdicts;
+  float radius = 0.0f;                // what the kernel `narrow` returns
 
-  Chunk(int coords, long column_stride)
-      : stride(static_cast<std::size_t>(column_stride)),
-        aos(static_cast<std::size_t>(CHUNK_CALLS * coords)),
-        columns(stride * static_cast<std::size_t>(coords)),
-        narrowed(columns.size()),
-        scratch(columns.size()),
-        alpha(static_cast<std::size_t>(CHUNK_CALLS)),
-        verdicts(static_cast<std::size_t>(CHUNK_CALLS)) {}
+  // `verdicts_offset`: bytes from a multiple of PLACEMENT_PERIOD up to the
+  // verdicts (below PLACEMENT_PERIOD).
+  Chunk(int coords, long column_stride, std::size_t verdicts_offset)
+      : stride(static_cast<std::size_t>(column_stride)) {
+    const std::size_t calls = static_cast<std::size_t>(CHUNK_CALLS);
+    const std::size_t values = stride * static_cast<std::size_t>(coords);
+    aos.reserve(calls * static_cast<std::size_t>(coords), 0);
+    columns.reserve(values, 0);
+    narrowed.reserve(values, 0);
+    scratch.reserve(values, 0);
+    alpha.reserve(calls, 0);
+    verdicts.reserve(calls, verdicts_offset);
+  }
 };
 
 // The point set of variant C for a stream: one origin and one alpha for all
@@ -297,10 +329,10 @@ void lay_out(Pred pred, const PointSet& set, Chunk* chunk) {
     }
     float narrowed[MAX_COORDS];
     const float largest = ff::narrow_call(pred, c, origin, narrowed);
-    chunk->alpha[i] = set.per_call ? ff::alpha_of_radius(largest) : set.alpha;
+    chunk->alpha.data()[i] = set.per_call ? ff::alpha_of_radius(largest) : set.alpha;
     for (int k = 0; k < coords; k++) {
-      chunk->columns[static_cast<std::size_t>(k) * stride + i] = c[k];
-      chunk->narrowed[static_cast<std::size_t>(k) * stride + i] = narrowed[k];
+      chunk->columns.data()[static_cast<std::size_t>(k) * stride + i] = c[k];
+      chunk->narrowed.data()[static_cast<std::size_t>(k) * stride + i] = narrowed[k];
     }
   }
 }
@@ -427,7 +459,8 @@ bool measure(const Settings& settings, const CounterInfo& counters,
   }
   // Two chunks: the one being timed and the one before it, which warms the
   // kernel up. The first chunk of the stream is only ever a warm-up.
-  Chunk first(coords, settings.column_stride), second(coords, settings.column_stride);
+  Chunk first(coords, settings.column_stride, 0);
+  Chunk second(coords, settings.column_stride, PLACEMENT_PERIOD / 2);
   Chunk* current = &first;
   Chunk* previous = &second;
   if (!fill(previous->aos.data())) return false;
@@ -494,7 +527,7 @@ bool measure(const Settings& settings, const CounterInfo& counters,
     }
     if (kernel != K_LIBRARY && kernel != K_NARROW) {
       for (std::size_t i = 0; i < signs.size(); i++) {
-        const int verdict = current->verdicts[i];
+        const int verdict = current->verdicts.data()[i];
         if (verdict != ff::CANNOT_TELL) {
           result.certified++;
           if (verdict != signs[i]) wrong++;
@@ -560,7 +593,12 @@ void write_json(std::FILE* out, const Settings& settings, const CounterInfo& cou
   std::fprintf(out, "    \"strict_fp_flags\": \"%s\",\n", json_escape(SHEWCHUK_BENCH_STRICT_FP_FLAGS).c_str());
   std::fprintf(out, "    \"git_revision\": \"%s\",\n", json_escape(SHEWCHUK_BENCH_GIT_REVISION).c_str());
   std::fprintf(out, "    \"git_dirty\": %s,\n", SHEWCHUK_BENCH_GIT_DIRTY ? "true" : "false");
-  std::fprintf(out, "    \"kernels\": \"%s\",\n", ff::batch_backend());
+  // "buffers": what the program did with every array of a chunk when it took
+  // it (SHEWCHUK_BENCH_BUFFERS, placement.h), in the words bench_predicates
+  // has for its buffers under "placement".
+  std::fprintf(out,
+               "    \"kernels\": \"%s\",\n    \"buffers\": \"" SHEWCHUK_BENCH_BUFFERS "\",\n",
+               ff::batch_backend());
   std::fprintf(out, "    \"counters\": \"%s\",\n", counters.backend.c_str());
   std::fprintf(out, "    \"counters_fallback_reason\": \"%s\",\n",
                json_escape(counters.fallback_reason).c_str());

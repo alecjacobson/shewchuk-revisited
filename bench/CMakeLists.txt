@@ -755,7 +755,7 @@ if(TARGET bench_predicates_other_revision)
   set(behind_other_revision bench_predicates_other_revision)
 endif()
 shewchuk_bench_code_behind(shewchuk_bench_buffers buffers.cpp
-  bench_predicates ${behind_other_revision} test_bench_placement)
+  bench_predicates ${behind_other_revision} test_bench_placement float_filter_bench)
 shewchuk_bench_code_behind(shewchuk_bench_widest_workloads widest_workloads.cpp
   bench_predicates ${behind_other_revision} delaunay_streams float_filter_census
   float_filter_bench)

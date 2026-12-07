@@ -18,7 +18,9 @@ may have names of different lengths: the harness puts the stack of its timed
 calls at a fixed offset, whatever the path, the arguments and the environment
 of the process put on it. A program of a revision before the harness did that
 does not say in its results that it places its stack; for such a program at a
-path of another length the tool prints a note under its verdict)
+path of another length the tool prints a note under its verdict, and one
+where the two sides do not say the same of the memory of their timed loops:
+a harness of a revision before issue 141 was fixed says nothing of it)
 and what is measured:
     --latency                        each call waits for the result of the one
                                      before (default: throughput)
@@ -312,6 +314,33 @@ def placement_notes(context_a, context_b, path_lengths, unplaced_processes=None)
     return notes
 
 
+def buffers_notes(context_a, context_b):
+    """What the tool says under its verdict about the memory that the timed loops of the
+    two sides read and write: nothing if both say the same of it.
+
+    A harness says in the context of every result what it did with that
+    memory when it took it ("buffers" under "placement"; bench/placement.h):
+    written whole, and on macOS wired. One of a revision before says
+    nothing: it took its buffers as the allocator gave them, and where a
+    buffer was new, macOS aged its pages while they were timed (issue 141).
+    """
+    said = [benchlib.buffers_of(context) for context in (context_a, context_b)]
+    if said[0] == said[1]:
+        return []
+
+    def named(side, statement):
+        if statement is None:
+            return (f"{side} says nothing of the memory that its timed loops read and write (a "
+                    "harness of a revision before it wrote and wired that memory when it took it)")
+        return f"{side} says of that memory `{statement}`"
+
+    return [f"Note: {named('A', said[0])}, and {named('B', said[1])}. With a harness that does "
+            "not wire its buffers, chunks behind a new buffer are timed now and then with work "
+            "of the system on the pages of their inputs: the first batch of a replayed Delaunay "
+            "stream read 13.7 cycles per call as 16 (docs/benchmarking.md, \"The pages of the "
+            "inputs\"). A difference between A and B on such a row may be that."]
+
+
 def classify(ratio, low, high):
     if ratio <= FASTER_RATIO and high < FASTER_UPPER:
         return "faster"
@@ -450,6 +479,7 @@ def main():
     contexts = {side: [results[side]["context"] for results in rounds] for side in "AB"}
     for side in "AB":
         notes += misplaced_notes(side, contexts[side])
+    notes += buffers_notes(context_a, context_b)
     for note in notes:
         print("\n" + note)
 
@@ -465,6 +495,8 @@ def main():
                        "misplaced": [[{"what": what, "processes": missed, "at": at}
                                       for what, missed, at in misplaced_blocks(contexts[side])]
                                      for side in "AB"],
+                       "buffers": [benchlib.buffers_of(context_a),
+                                   benchlib.buffers_of(context_b)],
                        "verdict": overall, "rows": rows,
                        "rule": {"faster_ratio": FASTER_RATIO, "faster_upper": FASTER_UPPER,
                                 "regression_upper": REGRESSION_UPPER, "confidence": CONFIDENCE},

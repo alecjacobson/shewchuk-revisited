@@ -1,19 +1,23 @@
 #!/usr/bin/env python3
-"""tools/check_first_batch.py and tools/check_code_behind.py on made-up results
-and made-up programs: no benchmark runs and nothing is linked.
+"""tools/check_first_batch.py, tools/check_chunk_pages.py and
+tools/check_code_behind.py on made-up results and made-up programs: no
+benchmark runs and nothing is linked.
 
     tools/test_check_first_batch.py
 
-Each case that must be refused is one of the defects the two checks exist
+Each case that must be refused is one of the defects the three checks exist
 for: a first batch that retires more instructions per call than the chunks
-behind it (issue #141), and code of the harness that lies among the code it
-must not move.
+behind it, timed chunks of the narrowing of float_filter_bench that retire
+more instructions than the others (both issue #141), a result that does not
+say what its program did with its buffers, and code of the harness that lies
+among the code it must not move.
 """
 
 import contextlib
 import io
 import sys
 
+import check_chunk_pages
 import check_code_behind
 import check_first_batch
 
@@ -114,6 +118,115 @@ def test_first_batch():
         pass
 
 
+def kernel_result(more, rotation=0, chunks=8, buffers="written and wired when taken",
+                  counters="macos-proc_pid_rusage", system="macOS 26.6.2"):
+    """A result of one process of float_filter_bench with one stream of `orient3d`: every
+    kernel on `chunks` chunks. `more` is {kernel: {position of the chunk: instructions more}}."""
+    level = {"library": 770000, "double": 580000, "d": 520000, "c": 410000,
+             "double_then_library": 600000, "d_then_library": 540000, "c_then_library": 430000,
+             "narrow": 344000}
+    benchmarks = []
+    for position, (kernel, count) in enumerate(level.items()):
+        counts = [count + (index * 7) % 60 for index in range(chunks)]
+        for index, above in more.get(kernel, {}).items():
+            counts[index] += above
+        benchmarks.append({"name": f"orient3d/delaunay3d_uniform/{kernel}", "kernel": kernel,
+                           "chunk_index": [(position - rotation) % 8 + 8 * index
+                                           for index in range(chunks)],
+                           "chunk_instructions": counts})
+    context = {"counters": counters, "os": system}
+    if buffers is not None:
+        context["buffers"] = buffers
+    return {"context": context, "benchmarks": benchmarks}
+
+
+def test_chunk_pages():
+    pages = check_chunk_pages
+
+    def processes(count, more_of=lambda process: {}):
+        return [(f"process {process + 1}", kernel_result(more_of(process), rotation=process % 8))
+                for process in range(count)]
+
+    # 40 processes, 320 chunks of each kernel, none that reads more.
+    ok, text = pages.judge(processes(40))
+    expect(ok and "Of the 320 timed chunks of `narrow`, 0 retired" in text,
+           "chunks that all retire the same instructions are refused: " + text)
+    # What the program with std::vectors read: 13 chunks of `narrow` of 640 with 1 to 16
+    # pages of 3,317 instructions, next to 5 interrupted chunks of 1,920 of the batch
+    # filters. Here in half as many chunks.
+    def defect(process):
+        more = {}
+        if process % 5 == 0:
+            more["narrow"] = {process % 8: 3317 * (1 + process % 16)}
+        if process % 13 == 0:
+            more["double"] = {3: 5050}
+        return more
+    ok, text = pages.judge(processes(40, defect))
+    expect(not ok and "8 retired more" in text and "At most 4 of" in text,
+           "8 chunks of the narrowing of 320 with the cost of 1 to 16 pages are not refused: "
+           + text)
+    expect("process 6: orient3d/delaunay3d_uniform/narrow, chunk 42: 19912 instructions more"
+           in text, "the chunks that read more are not listed with what they read: " + text)
+    # An interrupt in two chunks of the narrowing passes, also where no chunk of the batch
+    # filters has one.
+    ok, text = pages.judge(processes(40, lambda process: {"narrow": {2: 5100}} if process < 2
+                                     else {}))
+    expect(ok, "two interrupted chunks of the narrowing of 320 are taken for the defect: " + text)
+    ok, text = pages.judge(processes(40, lambda process: {"narrow": {2: 5100}} if process < 3
+                                     else {}))
+    expect(not ok, "three chunks of the narrowing of 320 that read more pass where no chunk of "
+                   "the batch filters does")
+    # A busy machine: a twentieth of the chunks of every kernel is interrupted. 16 of 320
+    # chunks of the narrowing pass next to 48 of 960 of the batch filters, and 40 do not.
+    def busy(process, defect=False):
+        more = {kernel: ({1: 4000, 5: 9000} if process % 5 == 0 else {})
+                for kernel in ("double", "d", "c")}
+        if defect:
+            more["narrow"] = {process % 8: 30000}
+        elif process % 5 == 0:
+            more["narrow"] = {0: 4000, 6: 4000}
+        return more
+    ok, text = pages.judge(processes(40, busy))
+    expect(ok and "16 retired more" in text and "960 of the batch filters (double, d, c), 48" in text,
+           "a busy machine is taken for the defect: " + text)
+    ok, text = pages.judge(processes(40, lambda process: busy(process, defect=True)))
+    expect(not ok and "40 retired more" in text,
+           "a chunk of the narrowing per process that reads more passes on a busy machine: " + text)
+    # What an interrupt costs the scalar call or a pipeline, whose instructions depend on
+    # the calls, is not counted.
+    ok, text = pages.judge(processes(40, lambda process: {"library": {1: 90000},
+                                                          "c_then_library": {2: 90000}}))
+    expect(ok and "(double, d, c), 0." in text, "the kernels whose instructions depend on their "
+           "input are judged: " + text)
+    # Too few chunks judge nothing.
+    try:
+        pages.judge(processes(4))
+        expect(False, "32 chunks of the narrowing are judged")
+    except pages.CheckError:
+        pass
+
+    # What a result says of the arrays of a chunk.
+    said = lambda **values: pages.statement_complaint(kernel_result({}, **values)["context"], "x")
+    expect(said() is None, "a result of macOS that says `written and wired when taken` is refused")
+    expect(said(buffers="written when taken", system="Linux 6.8") is None,
+           "a result of Linux that says `written when taken` is refused")
+    expect(said(buffers=None) is not None and "does not say" in said(buffers=None),
+           "a result that says nothing of its buffers is not refused")
+    expect(said(buffers="written when taken") is not None
+           and "`written and wired when taken` on macOS" in said(buffers="written when taken"),
+           "a result of macOS whose program did not wire its buffers is not refused")
+    expect(said(buffers="written and wired when taken", system="Linux 6.8") is not None,
+           "a result of Linux that says its buffers were wired is not refused")
+    # Where the counters cannot show the work of the system.
+    expect(pages.why_not_here({"counters": "macos-proc_pid_rusage"}) is None,
+           "the counters of macOS are taken not to count the kernel")
+    expect("user mode only" in pages.why_not_here({"counters": "linux-perf_event_open"}),
+           "the counters of Linux are taken to count the kernel")
+    expect("no instruction counter" in pages.why_not_here(
+        {"counters": "wall-clock", "counters_fallback_reason": "a virtual machine"}),
+        "a program without counters is judged")
+
+
 def test_code_behind():
     loops = {f"__ZN14shewchuk_bench12_GLOBAL__N_1{len(kind) + 1 + len(pred)}{kind}_{pred}E": 0x2000
              + 256 * index
@@ -183,13 +296,16 @@ Section
 
 def main():
     test_first_batch()
+    test_chunk_pages()
     test_code_behind()
     if FAILURES:
         print(f"{len(FAILURES)} checks failed")
         return 1
     print("check_first_batch.py refuses a first batch that reads more than the chunks behind it "
-          "and accepts one that does not; check_code_behind.py refuses new code among the timed "
-          "loops and the library")
+          "and accepts one that does not; check_chunk_pages.py refuses chunks of the narrowing "
+          "that read more than the others where the batch filters do not, and a result that "
+          "does not say what its program did with its buffers; check_code_behind.py refuses new "
+          "code among the timed loops and the library")
     return 0
 
 
