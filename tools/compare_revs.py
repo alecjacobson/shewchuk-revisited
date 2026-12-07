@@ -18,7 +18,10 @@ may have names of different lengths: the harness puts the stack of its timed
 calls at a fixed offset, whatever the path, the arguments and the environment
 of the process put on it. A program of a revision before the harness did that
 does not say in its results that it places its stack; for such a program at a
-path of another length the tool prints a note under its verdict)
+path of another length the tool prints a note under its verdict. It prints
+one as well if a side was built with -DSHEWCHUK_BENCH_SUM_NEXT_TO_POINTER=ON:
+the table then compares two conditions of the harness's summing loop, not
+two revisions)
 and what is measured:
     --latency                        each call waits for the result of the one
                                      before (default: throughput)
@@ -312,6 +315,48 @@ def placement_notes(context_a, context_b, path_lengths, unplaced_processes=None)
     return notes
 
 
+# What a harness that was built for the other condition of its summing loops
+# says about its timed loops under "placement" in the context of a result
+# (bench/placement.h).
+OTHER_CONDITION = "SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER"
+
+
+def other_condition(contexts):
+    """Whether a process of one side was of a harness built with the sum of its summing loops
+    next to their pointer (-DSHEWCHUK_BENCH_SUM_NEXT_TO_POINTER=ON)."""
+    return any(OTHER_CONDITION in str((context.get("placement") or {}).get("timed_loops"))
+               for context in contexts)
+
+
+def condition_notes(contexts_a, contexts_b):
+    """What the tool says under its verdict about the condition of the summing loops of its
+    two sides: nothing unless a side was built with the sum next to the pointer.
+
+    Such a build is the same revision in the other condition of the harness's
+    loop (docs/benchmarking.md, "The registers of the summing loop"): a row
+    of a function that saves the loop's registers reads otherwise in it, by
+    up to three times, with the same instructions of the function. A table
+    with one such side is a comparison of the two conditions, and a verdict
+    of "slower" or "faster" in it says nothing about a revision.
+    """
+    sides = [side for side, contexts in (("A", contexts_a), ("B", contexts_b))
+             if other_condition(contexts)]
+    if not sides:
+        return []
+    where = "docs/benchmarking.md, \"The registers of the summing loop\""
+    if len(sides) == 2:
+        return [f"Note: A and B were both built with {OTHER_CONDITION}: their summing loops keep "
+                "the sum next to the pointer, which is the other condition of the harness's "
+                f"loop and not the one of the committed tables ({where})."]
+    other = "B" if sides[0] == "A" else "A"
+    return [f"Note: {sides[0]} was built with {OTHER_CONDITION} (the summing loops of the "
+            f"standard suite keep their sum in x19 and their pointer in x20) and {other} was "
+            "not. This table compares the two conditions of the harness's summing loop, not "
+            "two revisions: a row of a function that saves those registers on every call "
+            "reads otherwise by the loop alone, and the verdict above is about the loop "
+            f"({where})."]
+
+
 def classify(ratio, low, high):
     if ratio <= FASTER_RATIO and high < FASTER_UPPER:
         return "faster"
@@ -450,6 +495,7 @@ def main():
     contexts = {side: [results[side]["context"] for results in rounds] for side in "AB"}
     for side in "AB":
         notes += misplaced_notes(side, contexts[side])
+    notes += condition_notes(contexts["A"], contexts["B"])
     for note in notes:
         print("\n" + note)
 
@@ -465,6 +511,7 @@ def main():
                        "misplaced": [[{"what": what, "processes": missed, "at": at}
                                       for what, missed, at in misplaced_blocks(contexts[side])]
                                      for side in "AB"],
+                       "sum_next_to_pointer": [other_condition(contexts[side]) for side in "AB"],
                        "verdict": overall, "rows": rows,
                        "rule": {"faster_ratio": FASTER_RATIO, "faster_upper": FASTER_UPPER,
                                 "regression_upper": REGRESSION_UPPER, "confidence": CONFIDENCE},
