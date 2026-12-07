@@ -161,6 +161,19 @@ set(unsafe_math "is illegal when precise is disabled")
 # every other line; a header stands behind the guard, and
 # src/pragma_state.h has to put that state back.
 #
+# And with a clang one row has no pragma at all ("lines-left-out"): its file
+# defines SHEWCHUK_PRAGMA_STATE_AS_FOUND, the macro (test only) that leaves
+# the lines of src/pragma_state.h out. Required as of every row "same": both
+# objects are the reference objects, which says that the lines change
+# nothing where no file left anything to put back, and the control's object
+# is not its reference (the control has a function behind that macro: the
+# file was read). The row is there for the line that takes contraction
+# back. The line in front of it, "#pragma float_control(precise, on)",
+# allows contraction within an expression, in every compilation: without
+# the line for contraction the reference objects contract as the objects of
+# every row do, and the rows that ask for contraction, which compare with
+# the reference, pass. This row then fails.
+#
 # With GCC a "directory-..." row that asks for contraction does not ask for
 # the instruction in its file, as the other rows of GCC do with "GCC
 # target("fma")": it is run where the flags of the build have a fused
@@ -196,6 +209,7 @@ if(KIND STREQUAL "gnu" AND is_clang)
     "fenv-round-downward@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_DOWNWARD"
     "fenv-round-towardzero@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_TOWARDZERO"
     "fenv-access-on@left@@STDC FENV_ACCESS ON"
+    "lines-left-out@same@@define SHEWCHUK_PRAGMA_STATE_AS_FOUND"
     "directory-float-h-contract-fast@same@contraction@clang fp contract(fast)@float.h"
     "directory-float-h-float-control-precise-off@same-or-ignored@@float_control(precise, off)@float.h"
     "directory-float-h-reassociate-on@same@@clang fp reassociate(on)@float.h"
@@ -279,6 +293,7 @@ elseif(KIND STREQUAL "clang-cl")
     "fenv-round-downward@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_DOWNWARD"
     "fenv-round-towardzero@refused-or-ignored:${fenv_round}@@STDC FENV_ROUND FE_TOWARDZERO"
     "fenv-access-on@left@@fenv_access(on)"
+    "lines-left-out@same@@define SHEWCHUK_PRAGMA_STATE_AS_FOUND"
     "directory-float-h-contract-fast@same@contraction@clang fp contract(fast)@float.h"
     "directory-float-h-float-control-precise-off@same-or-ignored@@float_control(precise, off)@float.h"
     "directory-float-h-reassociate-on@same@@clang fp reassociate(on)@float.h"
@@ -489,6 +504,13 @@ foreach(row IN LISTS rows)
   endif()
   string(REPLACE "|" "\n#pragma " contents "#pragma ${pragmas}\n")
   string(REPLACE "|" "; #pragma " shown "#pragma ${pragmas}")
+  set(what "pragma")
+  if(pragmas MATCHES "^define ")
+    # No pragma: the macro that leaves the lines of src/pragma_state.h out.
+    set(contents "#${pragmas}\n")
+    set(shown "#${pragmas}")
+    set(what "macro")
+  endif()
   if(header)
     string(APPEND shown ", in a file ${header} of a directory in front of the system's")
   endif()
@@ -605,19 +627,28 @@ foreach(row IN LISTS rows)
       set(not_acted_on ON)
     elseif(control_digest STREQUAL row_reference_control)
       set(wrong "THE CONTROL FAILED. The object of tests/forced_include/${control}.cpp is the "
-        "one without the pragma: the pragma did not reach the compiler, or it changes nothing "
+        "one without the ${what}: the ${what} did not reach the compiler, or it changes nothing "
         "for this target with these flags, and the row says nothing about the library")
     else()
-      message(STATUS "${name}:   ok: the control's object changed with the pragma")
+      message(STATUS "${name}:   ok: the control's object changed with the ${what}")
     endif()
     if(outcome STREQUAL "another")
       message(STATUS "${name}:   WRONG: not the reference object: predicates${object_suffix}=${predicates_digest}")
       if(wrong)
         string(APPEND wrong ". And: ")
       endif()
-      string(APPEND wrong "THE OBJECT OF src/predicates.cpp IS NOT THE ONE WITHOUT THE PRAGMA. "
-        "The pragma state of the file in front reached the library: its code is no longer what "
-        "the project's options make it, and the predicates may not be exact (issue #125)")
+      if(what STREQUAL "macro")
+        string(APPEND wrong "THE OBJECT OF src/predicates.cpp IS ANOTHER ONE WITHOUT THE LINES OF "
+          "src/pragma_state.h, where no file in front of it left anything to put back. The lines "
+          "change how the library is compiled: one of them sets what another one is there to "
+          "take back (with a clang, \"#pragma float_control(precise, on)\" allows contraction "
+          "within an expression, and the line for contraction has to stand behind it), and the "
+          "reference objects of this test are then not what the project's options make")
+      else()
+        string(APPEND wrong "THE OBJECT OF src/predicates.cpp IS NOT THE ONE WITHOUT THE PRAGMA. "
+          "The pragma state of the file in front reached the library: its code is no longer what "
+          "the project's options make it, and the predicates may not be exact (issue #125)")
+      endif()
     endif()
     if(NOT fp_environment_result EQUAL 0)
       if(wrong)
@@ -629,7 +660,7 @@ foreach(row IN LISTS rows)
       if(wrong)
         string(APPEND wrong ". And: ")
       endif()
-      string(APPEND wrong "the object of src/fp_environment.cpp is not the one without the pragma")
+      string(APPEND wrong "the object of src/fp_environment.cpp is not the one without the ${what}")
     endif()
     if(NOT wrong AND not_acted_on)
       message(STATUS "${name}: ok: ignored: for this target the compiler does not act on the "
@@ -637,7 +668,7 @@ foreach(row IN LISTS rows)
         "${shown}")
       math(EXPR rows_ignored "${rows_ignored} + 1")
     elseif(NOT wrong)
-      message(STATUS "${name}: ok: both objects of the library are those without the pragma, "
+      message(STATUS "${name}: ok: both objects of the library are those without the ${what}, "
         "byte for byte: ${shown}")
       math(EXPR rows_same "${rows_same} + 1")
     endif()

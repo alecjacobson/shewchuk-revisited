@@ -24,6 +24,11 @@
 //   level, another
 //   target
 //
+// And one function for the row whose file has no pragma and defines
+// SHEWCHUK_PRAGMA_STATE_AS_FOUND, the macro that leaves the lines of
+// src/pragma_state.h out: it is there only behind that macro, so that the
+// object changes where the file was read.
+//
 // It includes nothing.
 double shewchuk_forced_include_control_muladd(double a, double b, double c) { return a * b + c; }
 double shewchuk_forced_include_control_reassociate(double a, double b) { return (a + b) - a; }
@@ -31,3 +36,6 @@ double shewchuk_forced_include_control_reassociate_alone(double a) { return (a *
 double shewchuk_forced_include_control_signed_zero(double a) { return a + 0.0; }
 int shewchuk_forced_include_control_nan(double a) { return a != a; }
 double shewchuk_forced_include_control_rounding() { return 1.0 / 3.0; }
+#if defined(SHEWCHUK_PRAGMA_STATE_AS_FOUND)
+int shewchuk_forced_include_control_lines_left_out() { return 1; }
+#endif
