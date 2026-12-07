@@ -38,6 +38,7 @@ import math
 import os
 import sys
 
+import benchlib
 from figure_text import text_width
 from readme_chart import (BAR_GAP, COLUMN_GAP, GROUP_GAP, HEAD, LABEL_GAP, MONO, NAME_GAP,
                           PANEL_HEAD, THEMES, TICK, bar_path, coordinate, frame, heading, surface,
@@ -326,6 +327,7 @@ def with_table(document, text, begin=BEGIN, end=END, name=TABLE_FILE):
 
 def main():
     arguments = sys.argv[1:]
+    benchlib.only_known_arguments(arguments, __doc__, flags=["--check", "--losses", "--readme"])
     if "--losses" in arguments:
         sys.stdout.write(losses())
         return

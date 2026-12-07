@@ -31,6 +31,7 @@ import math
 import os
 import sys
 
+import benchlib
 from figure_text import text_width, wrapped
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -319,6 +320,7 @@ def with_table(document, text):
 
 
 def main():
+    benchlib.only_known_arguments(sys.argv[1:], __doc__, flags=["--check"])
     data = measurements()
     wanted = {path: chart(data, theme, variant) for (variant, theme), path in CHART_FILES.items()}
     with open(os.path.join(ROOT, TABLE_FILE), encoding="utf-8") as file:

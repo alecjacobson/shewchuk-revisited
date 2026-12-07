@@ -7,7 +7,10 @@ it and hand it to every process they start. Also here, because it needs the
 same made-up program: the note compare_revs.py prints when its two programs
 stand at paths of different lengths (docs/benchmarking.md, "Comparing two
 revisions"). No benchmark runs here: the "benchmark" is a made-up program
-that writes down the arguments it was started with. Standard library only.
+that writes down the arguments it was started with. And, as the third thing
+benchlib.py has: the tools that rewrite the generated tables and charts when
+they are given no option stop at an option they do not have, and write
+nothing then (only_known_arguments()). Standard library only.
 """
 import argparse
 import json
@@ -82,6 +85,63 @@ class SelectionArguments(unittest.TestCase):
                 parser.parse_args(["--use", "product"])
             finally:
                 sys.stderr = stderr
+
+
+class OnlyKnownArguments(unittest.TestCase):
+    """A tool that writes when it is given no option stops at one it does not have."""
+
+    def status(self, arguments, **known):
+        """The exit status with which only_known_arguments() stops, or None if it returns."""
+        with open(os.devnull, "w") as null:
+            streams = sys.stdout, sys.stderr
+            sys.stdout = sys.stderr = null
+            try:
+                benchlib.only_known_arguments(arguments, "usage", **known)
+            except SystemExit as stop:
+                return stop.code
+            finally:
+                sys.stdout, sys.stderr = streams
+        return None
+
+    def test_the_options_of_the_tool_pass(self):
+        self.assertIsNone(self.status([], flags=["--check"]))
+        self.assertIsNone(self.status(["--check"], flags=["--check"]))
+        self.assertIsNone(self.status(["--all", "--dir", "runs"], flags=["--all"], with_value=["--dir"]))
+
+    def test_an_unknown_or_misspelled_option_stops_with_status_2(self):
+        self.assertEqual(self.status(["--chekc"], flags=["--check"]), 2)
+        self.assertEqual(self.status(["--check", "extra"], flags=["--check"]), 2)
+        self.assertEqual(self.status(["--readme"], flags=["--check"]), 2)
+
+    def test_an_option_without_its_value_stops_with_status_2(self):
+        self.assertEqual(self.status(["--dir"], with_value=["--dir"]), 2)
+
+    def test_the_value_of_an_option_is_not_read_as_an_option(self):
+        self.assertIsNone(self.status(["--dir", "--check"], with_value=["--dir"]))
+
+    def test_help_prints_the_usage_and_stops_with_status_0(self):
+        for spelling in ("-h", "--help"):
+            self.assertEqual(self.status([spelling], flags=["--check"]), 0)
+            self.assertEqual(self.status(["--check", spelling], flags=["--check"]), 0)
+
+    def test_no_generator_takes_an_unknown_option_for_none(self):
+        """Each of the six stops and writes none of its files; with --help it prints its usage."""
+        root = os.path.dirname(TOOLS)
+        written = [os.path.join(root, "docs", name)
+                   for name in ("benchmarking.md", "comparators.md", "float-filter.md")]
+        images = os.path.join(root, "docs", "img")
+        written += [os.path.join(images, name) for name in sorted(os.listdir(images))]
+        before = [os.stat(path).st_mtime_ns for path in written]
+        for tool in ("readme_chart.py", "comparator_table.py", "hosted_table.py",
+                     "delaunay_table.py", "float_filter_table.py", "sign_table.py"):
+            for arguments, status in ((["--no-such-option"], 2), (["--help"], 0)):
+                process = subprocess.run([sys.executable, os.path.join(TOOLS, tool), *arguments],
+                                         capture_output=True, text=True)
+                self.assertEqual(process.returncode, status, f"{tool} {arguments}: {process.stderr}")
+                if status == 0:
+                    self.assertIn(tool, process.stdout)
+        self.assertEqual([os.stat(path).st_mtime_ns for path in written], before,
+                         "a tool wrote a file although it was given an option it does not have")
 
 
 @unittest.skipIf(os.name == "nt", "the made-up benchmark is a script with a #! line")

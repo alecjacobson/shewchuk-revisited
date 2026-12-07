@@ -50,6 +50,8 @@ import json
 import os
 import sys
 
+import benchlib
+
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MACHINE = "apple-m4"
 # The first two are required; a further one is shown if its files exist.
@@ -351,6 +353,7 @@ def with_tables(document, texts):
 
 
 def main():
+    benchlib.only_known_arguments(sys.argv[1:], __doc__, flags=["--check"])
     path = os.path.join(ROOT, TABLE_FILE)
     with open(path, encoding="utf-8", newline="") as file:
         current = file.read().replace("\r\n", "\n")

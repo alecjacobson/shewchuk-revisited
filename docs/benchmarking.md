@@ -3888,7 +3888,11 @@ ratios understate the difference between the predicates themselves.
 "No predicate" is the triangulation with `--impl recorded`. The share of the
 predicates is what a triangulation costs above it, and the last two columns
 divide that by the number of predicate calls: what one call costs where it
-is used.
+is used. They are differences of two measurements: in the plane, where a
+point costs about 1,300 cycles and 18 calls, one percent of a triangulation
+is 0.7 cycles per call in those two columns, and the two largest random
+point sets can read a percent or two more in one session than in another
+([Limits](#limits)).
 
 ### What the streams show
 

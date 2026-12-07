@@ -658,6 +658,8 @@ def hand_written_numbers(document):
 
 def main():
     arguments = sys.argv[1:]
+    benchlib.only_known_arguments(arguments, __doc__, flags=["--check", "--readme", "--all"],
+                                  with_value=["--dir"])
     directory = arguments[arguments.index("--dir") + 1] if "--dir" in arguments else None
     runs, checks = load("paired", directory), load("selfcheck", directory)
     if not runs:
