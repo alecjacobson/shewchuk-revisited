@@ -81,8 +81,8 @@
 // SHEWCHUK_FP_ENVIRONMENT_PORTABLE (test only) selects the last row of the
 // table on every target, so that the fallback is compiled and tested
 // everywhere.
+#include "pragma_state.h"
 #include "shewchuk/predicates.h"
-
 #include <cstdint>
 
 #include "fp_environment_bits.h"
@@ -102,10 +102,10 @@
 #else
 #define SHEWCHUK_FP_ENVIRONMENT_READS_NOTHING 1
 #endif
-
+#include "pragma_state.h"  // again: behind the files above that are not the library's own
 #if defined(SHEWCHUK_FP_ENVIRONMENT_READS_NOTHING)
 #include <cfenv>
-
+#include "pragma_state.h"  // again: behind <cfenv>
 namespace {
 
 #if defined(FE_TONEAREST)

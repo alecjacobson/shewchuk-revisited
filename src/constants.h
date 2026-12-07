@@ -14,7 +14,7 @@
 #pragma once
 
 #include <limits>
-
+#include "pragma_state_again.h"  // in a source of the library: the pragma state that the files above may have left is put back, or refused
 namespace shewchuk::detail {
 
 static_assert(std::numeric_limits<double>::is_iec559 && std::numeric_limits<double>::radix == 2 &&

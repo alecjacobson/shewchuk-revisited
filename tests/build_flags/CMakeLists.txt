@@ -38,11 +38,11 @@
 #                                 measurement: the rows never fail it, its
 #                                 control and its two negative controls do.
 
-# The project's options as the library gets them, not restated here.
-get_target_property(strict_options shewchuk_strict_fp INTERFACE_COMPILE_OPTIONS)
-if(NOT strict_options)
-  set(strict_options "")
-endif()
+# The project's options as the library gets them, not restated here: the
+# list that cmake/StrictFloatingPoint.cmake makes the target's group of
+# (library.refuses_unknown_compiler requires that the target has that list
+# and nothing else).
+set(strict_options ${SHEWCHUK_STRICT_FP_OPTIONS})
 string(REPLACE ";" " " strict_text "${strict_options}")
 
 shewchuk_add_test(library.refuses_finite_math
@@ -150,6 +150,19 @@ if(error_count LESS 5 OR NOT float_control_count EQUAL 1 OR NOT pragma_count EQU
     "diagnostic an error; the scan expects at least 5, exactly 1 and exactly 1, each on one "
     "line, and takes them out")
 endif()
+# One thing more is left out, and not by taking a line out (issue 125): what
+# src/pragma_state.h does, which both sources include and which puts back,
+# or refuses, the pragma state that a file in front of a source left
+# (docs/building.md, "Pragma state from a forced include"). The rows
+# "pragma:..." are such files, and with those lines a row would measure the
+# remedy and not the pragma. Every build of the scan is compiled with
+# SHEWCHUK_PRAGMA_STATE_AS_FOUND, the macro of that file for it; the source
+# must include the file, or the macro would say nothing.
+if(NOT unguarded_source MATCHES "\n#include \"pragma_state.h\"\n")
+  message(FATAL_ERROR "SHEWCHUK_FLAG_SCAN: src/predicates.cpp does not include pragma_state.h: "
+    "the scan builds its rows with SHEWCHUK_PRAGMA_STATE_AS_FOUND, which is a macro of that "
+    "file")
+endif()
 # No directive may be left in: one that is indented, or written as "# error".
 # The check is on the text, so it also stops at a comment that has the word
 # with its "#" inside a line; such a comment has to be worded otherwise.
@@ -210,8 +223,13 @@ function(shewchuk_add_scan_row index entry)
     if(NOT forced_before STREQUAL "#pragma ${pragma_text}\n")
       file(WRITE "${forced}" "#pragma ${pragma_text}\n")
     endif()
-    set(options_text "-include \"${forced}\"")
-    set(label "-include <a file with: #pragma ${pragma_text}>")
+    if(SHEWCHUK_FP_COMPILER_KIND STREQUAL "msvc")
+      set(options_text "/FI\"${forced}\"")
+      set(label "/FI<a file with: #pragma ${pragma_text}>")
+    else()
+      set(options_text "-include \"${forced}\"")
+      set(label "-include <a file with: #pragma ${pragma_text}>")
+    endif()
   endif()
   separate_arguments(row_options NATIVE_COMMAND "${options_text}")
   shewchuk_fp_predefined_macros(row_macros "${CMAKE_CXX_COMPILER}" "${SHEWCHUK_FP_COMPILER_KIND}"
@@ -242,6 +260,12 @@ function(shewchuk_add_scan_row index entry)
     endif()
     shewchuk_fp_guard_verdict(verdict "${CMAKE_CXX_COMPILER}" "${SHEWCHUK_FP_COMPILER_KIND}"
       "${PROJECT_SOURCE_DIR}" ${scan_front} ${strict_options} ${row_options})
+    if(is_pragma AND verdict MATCHES "^fails elsewhere: (.*)$")
+      # The compiler does not take the pragma itself with these options
+      # (MSVC under /fp:strict: "float_control(precise, off)"), which the
+      # preprocessor alone did not say: nothing to build.
+      set(status "${CMAKE_MATCH_1}")
+    endif()
   endif()
   string(APPEND scan_rows_text "${index}\t${status}\t${label}\t${changes}\t${verdict}\n")
   set(scan_rows_text "${scan_rows_text}" PARENT_SCOPE)
@@ -267,11 +291,17 @@ function(shewchuk_add_scan_row index entry)
     set(scan_object_arguments "${scan_object_arguments}" PARENT_SCOPE)
   endif()
   foreach(target IN LISTS row_targets)
+    target_compile_definitions(${target} PRIVATE SHEWCHUK_PRAGMA_STATE_AS_FOUND)
     target_include_directories(${target} PRIVATE
       "${PROJECT_SOURCE_DIR}/include" "${PROJECT_SOURCE_DIR}/src")
     # The project's options, and the row's behind them. SHELL: keeps CMake
-    # from dropping an option of the row that the project's list has already.
-    target_compile_options(${target} PRIVATE ${strict_options})
+    # from dropping an option that stands there a second time: one of the
+    # project's that its own list repeats (a clang gets -ffp-contract=off
+    # twice, once for the compiler proper), and one of the row that the
+    # project's list has already.
+    if(strict_text)
+      target_compile_options(${target} PRIVATE "SHELL:${strict_text}")
+    endif()
     if(options_text)
       target_compile_options(${target} PRIVATE "SHELL:${options_text}")
     endif()
