@@ -697,7 +697,11 @@ endif()
 # the code they had:
 #   buffers.cpp           takes the memory of a PlacedBuffer, writes it and,
 #                         on macOS, wires it; the driver calls it where it
-#                         called the allocator, with the same arguments;
+#                         called the allocator, with the same arguments
+#                         (float_filter_bench, whose chunks have their arrays
+#                         from it, links it the same way: the code of its own
+#                         driver is not what it was, and the page says what
+#                         moved);
 #   widest_workloads.cpp  all_workloads(): the list of workloads.cpp, whose
 #                         function keeps its code under another name, and the
 #                         new rows behind it.
@@ -783,8 +787,22 @@ endif()
 #                           counts what the system does for the process:
 #                           macOS on a machine of its own. Elsewhere the test
 #                           reports itself as skipped, with the reason.
-#   bench.first_batch_tool  that script and tools/check_code_behind.py on
-#                           made-up results and programs, every leg.
+#   bench.float_filter_pages  the other timed program, float_filter_bench,
+#                           whose chunks have arrays of their own
+#                           (tools/check_chunk_pages.py). On every leg: a
+#                           result says what the program did with those
+#                           arrays, and says what a program that writes and
+#                           wires them says on its system. Where the program
+#                           counts what the system does for the process, as
+#                           above: of the timed chunks of the kernel `narrow`
+#                           of 40 fresh processes, which writes an array that
+#                           nothing else touches, at most six retire 2,000
+#                           instructions more than the median chunk, or three
+#                           times the share of the chunks of the batch filters
+#                           that do. Elsewhere that part reports itself as
+#                           skipped, with the reason.
+#   bench.first_batch_tool  those two scripts and tools/check_code_behind.py
+#                           on made-up results and programs, every leg.
 #   bench.page_aging_smoke  the experiment behind the section runs (macOS).
 if(Python3_FOUND)
   add_test(NAME bench.first_batch_tool COMMAND "${Python3_EXECUTABLE}"
@@ -792,9 +810,13 @@ if(Python3_FOUND)
   add_test(NAME bench.first_batch COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/check_first_batch.py"
     --binary "$<TARGET_FILE:bench_predicates>")
-  set_tests_properties(bench.first_batch PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
+  add_test(NAME bench.float_filter_pages COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/check_chunk_pages.py"
+    --binary "$<TARGET_FILE:float_filter_bench>")
+  set_tests_properties(bench.first_batch bench.float_filter_pages PROPERTIES
+    SKIP_REGULAR_EXPRESSION "SKIPPED:")
   set_tests_properties(bench.first_batch_tool PROPERTIES TIMEOUT 60)
-  set_tests_properties(bench.first_batch PROPERTIES TIMEOUT 600)
+  set_tests_properties(bench.first_batch bench.float_filter_pages PROPERTIES TIMEOUT 600)
 endif()
 if(APPLE)
   add_executable(page_aging page_aging.cpp)

@@ -16,10 +16,11 @@ region. In the program that took the arrays of a chunk as std::vectors,
 macOS took the "referenced" state from pages of that array between two such
 chunks, the next write to such a page cost about 3,300 instructions of the
 kernel, and the counters of the program count them with the process: in 40
-processes, 8 to 13 of the 640 timed chunks of `narrow` retired 3,300 to
-53,000 instructions more than the others and took 1.1 to 3.8 times their
+processes, 6 to 13 of the 640 timed chunks of `narrow` retired 3,200 to
+80,000 instructions more than the others and took 1.1 to 3.8 times their
 cycles. (The arrays that are written right before a chunk is timed had it by
-less: 3 of 1,920 chunks of the batch filters and of the scalar call.)
+less: single chunks of the batch filters and of the scalar call with 13 and
+24 pages.)
 
 What is judged.
 
@@ -28,26 +29,40 @@ What is judged.
      program that writes and wires them says on its system: `written and
      wired when taken` on macOS, `written when taken` elsewhere.
   2. Where the counters count what the system does on behalf of the process
-     (macOS with `proc_pid_rusage`, on a machine of its own): a chunk "reads
-     more" if it retires more than TOLERANCE instructions above the median
-     chunk of its kernel, stream and process. Over all processes, the share
-     of the chunks of `narrow` that read more may be 0.4%, or 0.4% more than
-     twice the share of the chunks of the three batch filters that do, and at
-     least two chunks. An interrupt costs a chunk instructions too (about
-     3,600 or 5,100 were seen), in every kernel alike, and on a busy machine
-     or at a low priority that is many chunks: the batch filters are what
-     that is read from.
+     (macOS with `proc_pid_rusage`, on a machine of its own), and the
+     program ran as it is measured, on performance cores: of the chunks that
+     the program kept (it keeps a chunk that ran on one performance core
+     from start to end), one "reads more" if it retires more than TOLERANCE
+     instructions above the median chunk of its kernel, stream and process.
+     Over all processes, the chunks of `narrow` that read more may be six
+     (of the 640 of 40 processes; 0.6% of them where that is more), or three
+     times the share of the chunks of the three batch filters that do: as
+     many chunks as those three kernels have together. An interrupt costs a
+     chunk instructions too (about 3,600, 5,100 or 9,100 were seen), in
+     every kernel alike: one or two of 640 chunks of a kernel on a quiet
+     machine. The batch filters are what that is read from.
 
-Where 2 cannot be judged (the counters of Linux count the instructions of
-the process in user mode only; a virtual machine has none) the check says so
-in a line that starts with SKIPPED: after it has judged 1.
+Where 2 cannot be judged the check says so after it has judged 1, in a line
+that starts with SKIPPED: if 1 passed. That is where the counters do not
+count the kernel (those of Linux count the instructions of the process in
+user mode only; a virtual machine has none), and where the program kept
+fewer than half of its chunks: at a low priority (`taskpolicy -b`) it runs
+on efficiency cores, keeps no chunk, and an eighth of the chunks of every
+kernel are interrupted or preempted, among which a page is not to be seen.
+With --binary the check stops behind the first process then.
 
-A program without the fix fails 2 only while the system is taking the state
-from pages, which it does when it is short of free memory; at another moment
-such a program passes. And a program that wrote `scratch` before every timed
-chunk without wiring anything would pass 2 as well: that the arrays are
-wired is held by bench.buffer_placement, for the class that all of them are
-(PlacedBuffer).
+What 2 can tell. A program without the fix fails it only while the system
+is taking the state from pages, and how many pages that is changes from
+minute to minute. Of six runs of 40 processes of the program with
+std::vectors (8 December 2026), four had 8 to 13 such chunks of `narrow`
+next to 2 to 7 of the batch filters and are refused, and two had 5 and 7
+next to 4 and 8 and pass (the review that found the defect counted 8 and 13
+in two runs). Of two runs of a program with the arrays of this one, written
+and not wired, one had 13 next to 8 and is refused, and one had 1 and
+passes. What holds in every run is bench.buffer_placement: the arrays are of
+the class it checks (PlacedBuffer), every byte of which is written and, on
+macOS, wired. And a program that wrote `scratch` before every timed chunk
+without wiring anything would pass 2 as well.
 
 Exit status: 0 as it should be (or 2 could not be judged: SKIPPED: ...);
 1 a result does not say what it should of its buffers, or the chunks of
@@ -68,17 +83,27 @@ import benchlib
 # Instructions that a chunk may retire above the median chunk of its kernel.
 # The kernels judged here retire the same instructions on every chunk within
 # about 60; one page whose state was taken costs about 3,300, and an
-# interrupt about 3,600 or 5,100.
+# interrupt about 3,600, 5,100 or 9,100.
 TOLERANCE = 2000
 NARROW = "narrow"
 CONTROL = ("double", "d", "c")
-# The share of the chunks of `narrow` that may read more, besides twice the
-# share of the control: one interrupted chunk in 250.
-MARGIN = 0.004
+# The chunks of `narrow` that may read more whatever the control says: with
+# the arrays wired, 0 to 2 of 640 did (interrupts), and seven or more of 640
+# by chance once in 2,000 runs at that rate.
+FLOOR = 6
+# The same as a share, for more processes than 40.
+FLOOR_SHARE = 0.006
+# And the share of them that may, as a multiple of the share of the chunks of
+# the control that do: interrupts cost every kernel alike.
+TIMES_THE_CONTROL = 3
 NUM_KERNELS = 8
-# Fewer chunks of `narrow` than this judge nothing: the defect reached 1 to 2
-# of 100.
+# Fewer kept chunks of `narrow` than this judge nothing: the defect reached 1
+# to 2 of 100.
 MIN_CHUNKS = 64
+# The share of the chunks of the judged kernels that the program must have
+# kept: on performance cores at the default priority it keeps 99 of 100, and
+# at a low priority, on efficiency cores, none.
+MIN_KEPT_SHARE = 0.5
 COUNTS_THE_KERNEL = "macos-proc_pid_rusage"
 
 
@@ -100,8 +125,8 @@ def statement_complaint(context, label):
 
 
 def chunks_that_read_more(result, tolerance=TOLERANCE):
-    """{kernel: [chunks, [(name, chunk index, instructions above the median)]]} for the
-    kernels judged, over the streams of one process."""
+    """{kernel: [timed chunks, kept chunks, [(name, chunk index, instructions above the
+    median)] of the kept chunks]} for the kernels judged, over the streams of one process."""
     found = {}
     for benchmark in result["benchmarks"]:
         kernel = benchmark["kernel"]
@@ -111,35 +136,60 @@ def chunks_that_read_more(result, tolerance=TOLERANCE):
         if not counts:
             continue
         level = statistics.median(counts)
-        entry = found.setdefault(kernel, [0, []])
+        entry = found.setdefault(kernel, [0, 0, []])
         entry[0] += len(counts)
-        for index, count in zip(benchmark["chunk_index"], counts):
+        for index, count, kept in zip(benchmark["chunk_index"], counts, benchmark["chunk_kept"]):
+            if not kept:
+                continue
+            entry[1] += 1
             if count - level > tolerance:
-                entry[1].append((benchmark["name"], index, count - level))
+                entry[2].append((benchmark["name"], index, count - level))
     return found
+
+
+def count(results, tolerance=TOLERANCE):
+    """(timed chunks of the judged kernels, kept chunks of `narrow`, those that read more
+    [(label, name, chunk index, instructions more)], kept chunks of the control, how many of
+    them read more) over the processes `results` ([(label, result)])."""
+    timed, narrow, narrow_more, control, control_more = 0, 0, [], 0, 0
+    for label, result in results:
+        for kernel, (chunks, kept, more) in chunks_that_read_more(result, tolerance).items():
+            timed += chunks
+            if kernel == NARROW:
+                narrow += kept
+                narrow_more += [(label, *entry) for entry in more]
+            else:
+                control += kept
+                control_more += len(more)
+    return timed, narrow, narrow_more, control, control_more
+
+
+def kept_too_few(results):
+    """Why the processes `results` judge nothing: the program did not keep its chunks. None if
+    it kept at least MIN_KEPT_SHARE of them."""
+    timed, narrow, _, control, _ = count(results)
+    if timed and narrow + control >= MIN_KEPT_SHARE * timed:
+        return None
+    return (f"the program kept {narrow + control} of the {timed} timed chunks of `{NARROW}` and "
+            "of the batch filters (a chunk is kept if it ran on one performance core from start "
+            "to end): at a low priority, as under `taskpolicy -b`, it runs on efficiency cores "
+            "and its chunks are interrupted and preempted too often to tell a page among them")
 
 
 def judge(results, tolerance=TOLERANCE):
     """(ok, text) for the processes `results` ([(label, result)]), or raises CheckError if
-    they have too few chunks to judge."""
-    narrow, narrow_more, control, control_more = 0, [], 0, 0
-    for label, result in results:
-        for kernel, (chunks, more) in chunks_that_read_more(result, tolerance).items():
-            if kernel == NARROW:
-                narrow += chunks
-                narrow_more += [(label, *entry) for entry in more]
-            else:
-                control += chunks
-                control_more += len(more)
+    they have too few kept chunks to judge."""
+    _, narrow, narrow_more, control, control_more = count(results, tolerance)
     if narrow < MIN_CHUNKS or control < MIN_CHUNKS:
-        raise CheckError(f"{narrow} timed chunks of `{NARROW}` and {control} of the batch filters: "
+        raise CheckError(f"{narrow} kept chunks of `{NARROW}` and {control} of the batch filters: "
                          f"too few to judge (at least {MIN_CHUNKS} of each)")
-    allowed = max(2, math.ceil(narrow * (MARGIN + 2 * control_more / control)))
+    allowed = max(FLOOR, math.ceil(narrow * FLOOR_SHARE),
+                  -(-narrow * TIMES_THE_CONTROL * control_more // control))
     ok = len(narrow_more) <= allowed
-    lines = [f"{len(results)} processes. Of the {narrow} timed chunks of `{NARROW}`, "
-             f"{len(narrow_more)} retired more than {tolerance} instructions above the median "
-             f"chunk of their stream and process; of the {control} of the batch filters "
-             f"({', '.join(CONTROL)}), {control_more}. At most {allowed} of `{NARROW}` may"]
+    lines = [f"{len(results)} processes. Of the {narrow} timed chunks of `{NARROW}` that the "
+             f"program kept, {len(narrow_more)} retired more than {tolerance} instructions above "
+             f"the median chunk of their stream and process; of the {control} of the batch "
+             f"filters ({', '.join(CONTROL)}), {control_more}. At most {allowed} of `{NARROW}` may"]
     for label, name, index, more in narrow_more[:40]:
         lines.append(f"    {label}: {name}, chunk {index}: {more:.0f} instructions more")
     if len(narrow_more) > 40:
@@ -204,6 +254,7 @@ def main():
                 with open(probe) as file:
                     results.append(("a smoke run", json.load(file)))
                 if why_not_here(results[0][1]["context"]) is None:
+                    del results[0]  # the smoke run has too few chunks to count
                     for process in range(options.processes):
                         for rotation in range(NUM_KERNELS):
                             path = os.path.join(directory, f"process-{process + 1}-{rotation}.json")
@@ -213,7 +264,10 @@ def main():
                             with open(path) as file:
                                 results.append((f"process {process + 1}, rotation {rotation}",
                                                 json.load(file)))
-                    del results[0]  # the smoke run has too few chunks to count
+                            if kept_too_few(results[:1]):
+                                break  # nothing will be judged: no need for 39 more
+                        if kept_too_few(results[:1]):
+                            break
         failed = False
         # 1. What the results say of the arrays of a chunk.
         complaints = [complaint for complaint in
@@ -226,12 +280,18 @@ def main():
         else:
             print(f"{len(results)} result{'s' if len(results) != 1 else ''}: the program says of "
                   f"the arrays of a chunk `{benchlib.buffers_of(results[0][1]['context'])}`")
-        # 2. The instructions of the timed chunks.
+        # 2. The instructions of the timed chunks. A failed check must not
+        # read as a skipped one (ctest takes a line with SKIPPED: for the
+        # verdict of a test).
+        skipped = "" if failed else "SKIPPED: "
         judged = [(label, result) for label, result in results
                   if result["context"]["counters"] == COUNTS_THE_KERNEL]
         if not judged:
             reason = why_not_here(results[0][1]["context"])
-            print(f"SKIPPED: the instructions of the timed chunks were not judged: {reason}")
+            print(f"{skipped}the instructions of the timed chunks were not judged: {reason}")
+        elif kept_too_few(judged):
+            print(f"{skipped}the instructions of the timed chunks were not judged: "
+                  f"{kept_too_few(judged)}")
         else:
             ok, text = judge(judged, options.tolerance)
             print(("" if ok else "FAILED: ") + text)

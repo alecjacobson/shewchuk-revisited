@@ -119,9 +119,10 @@ def test_first_batch():
 
 
 def kernel_result(more, rotation=0, chunks=8, buffers="written and wired when taken",
-                  counters="macos-proc_pid_rusage", system="macOS 26.6.2"):
+                  counters="macos-proc_pid_rusage", system="macOS 26.6.2", not_kept=()):
     """A result of one process of float_filter_bench with one stream of `orient3d`: every
-    kernel on `chunks` chunks. `more` is {kernel: {position of the chunk: instructions more}}."""
+    kernel on `chunks` chunks. `more` is {kernel: {position of the chunk: instructions more}},
+    `not_kept` the positions of the chunks of every kernel that the program did not keep."""
     level = {"library": 770000, "double": 580000, "d": 520000, "c": 410000,
              "double_then_library": 600000, "d_then_library": 540000, "c_then_library": 430000,
              "narrow": 344000}
@@ -133,6 +134,8 @@ def kernel_result(more, rotation=0, chunks=8, buffers="written and wired when ta
         benchmarks.append({"name": f"orient3d/delaunay3d_uniform/{kernel}", "kernel": kernel,
                            "chunk_index": [(position - rotation) % 8 + 8 * index
                                            for index in range(chunks)],
+                           "chunk_kept": [0 if index in not_kept else 1
+                                          for index in range(chunks)],
                            "chunk_instructions": counts})
     context = {"counters": counters, "os": system}
     if buffers is not None:
@@ -149,10 +152,10 @@ def test_chunk_pages():
 
     # 40 processes, 320 chunks of each kernel, none that reads more.
     ok, text = pages.judge(processes(40))
-    expect(ok and "Of the 320 timed chunks of `narrow`, 0 retired" in text,
+    expect(ok and "Of the 320 timed chunks of `narrow` that the program kept, 0 retired" in text,
            "chunks that all retire the same instructions are refused: " + text)
     # What the program with std::vectors read: 13 chunks of `narrow` of 640 with 1 to 16
-    # pages of 3,317 instructions, next to 5 interrupted chunks of 1,920 of the batch
+    # pages of 3,317 instructions, next to 7 interrupted chunks of 1,920 of the batch
     # filters. Here in half as many chunks.
     def defect(process):
         more = {}
@@ -162,36 +165,57 @@ def test_chunk_pages():
             more["double"] = {3: 5050}
         return more
     ok, text = pages.judge(processes(40, defect))
-    expect(not ok and "8 retired more" in text and "At most 4 of" in text,
+    expect(not ok and "8 retired more" in text and "At most 6 of" in text,
            "8 chunks of the narrowing of 320 with the cost of 1 to 16 pages are not refused: "
            + text)
     expect("process 6: orient3d/delaunay3d_uniform/narrow, chunk 42: 19912 instructions more"
            in text, "the chunks that read more are not listed with what they read: " + text)
-    # An interrupt in two chunks of the narrowing passes, also where no chunk of the batch
-    # filters has one.
-    ok, text = pages.judge(processes(40, lambda process: {"narrow": {2: 5100}} if process < 2
+    # Interrupts: six chunks of the narrowing pass, also where no chunk of the batch
+    # filters has one, and seven do not.
+    ok, text = pages.judge(processes(40, lambda process: {"narrow": {2: 5100}} if process < 6
                                      else {}))
-    expect(ok, "two interrupted chunks of the narrowing of 320 are taken for the defect: " + text)
-    ok, text = pages.judge(processes(40, lambda process: {"narrow": {2: 5100}} if process < 3
+    expect(ok, "six interrupted chunks of the narrowing of 320 are taken for the defect: " + text)
+    ok, text = pages.judge(processes(40, lambda process: {"narrow": {2: 5100}} if process < 7
                                      else {}))
-    expect(not ok, "three chunks of the narrowing of 320 that read more pass where no chunk of "
+    expect(not ok, "seven chunks of the narrowing of 320 that read more pass where no chunk of "
                    "the batch filters does")
+    # The allowance follows the batch filters: 9 of their 960 chunks allow 9 of the
+    # narrowing's 320, three times their share, and not 10.
+    def with_control(narrow_chunks):
+        return lambda process: {
+            **({"narrow": {1: 6700}} if process < narrow_chunks else {}),
+            **({"d": {4: 5050}} if 20 <= process < 29 else {})}
+    ok, text = pages.judge(processes(40, with_control(9)))
+    expect(ok and "At most 9 of" in text, "9 chunks of the narrowing are refused next to 9 of the "
+           "batch filters: " + text)
+    ok, text = pages.judge(processes(40, with_control(10)))
+    expect(not ok, "10 chunks of the narrowing pass next to 9 of the batch filters")
     # A busy machine: a twentieth of the chunks of every kernel is interrupted. 16 of 320
-    # chunks of the narrowing pass next to 48 of 960 of the batch filters, and 40 do not.
-    def busy(process, defect=False):
+    # chunks of the narrowing pass next to 48 of 960 of the batch filters. What the check
+    # cannot tell there: a chunk of the narrowing in every process passes too (40, where
+    # 48 may); two in every process do not.
+    def busy(process, defect=0):
         more = {kernel: ({1: 4000, 5: 9000} if process % 5 == 0 else {})
                 for kernel in ("double", "d", "c")}
         if defect:
-            more["narrow"] = {process % 8: 30000}
+            more["narrow"] = {(process + index) % 8: 30000 for index in range(defect)}
         elif process % 5 == 0:
             more["narrow"] = {0: 4000, 6: 4000}
         return more
     ok, text = pages.judge(processes(40, busy))
     expect(ok and "16 retired more" in text and "960 of the batch filters (double, d, c), 48" in text,
            "a busy machine is taken for the defect: " + text)
-    ok, text = pages.judge(processes(40, lambda process: busy(process, defect=True)))
-    expect(not ok and "40 retired more" in text,
-           "a chunk of the narrowing per process that reads more passes on a busy machine: " + text)
+    ok, text = pages.judge(processes(40, lambda process: busy(process, defect=1)))
+    expect(ok and "40 retired more" in text and "At most 48 of" in text,
+           "the allowance of a busy machine is not three times the share of the batch filters: "
+           + text)
+    ok, text = pages.judge(processes(40, lambda process: busy(process, defect=2)))
+    expect(not ok and "80 retired more" in text,
+           "two chunks of the narrowing per process that read more pass on a busy machine: " + text)
+    # More processes: 0.6% of the chunks of the narrowing where that is more than six.
+    ok, text = pages.judge(processes(160, lambda process: {"narrow": {2: 5100}} if process < 8
+                                     else {}))
+    expect(ok and "At most 8 of" in text, "8 of 1,280 chunks of the narrowing are refused: " + text)
     # What an interrupt costs the scalar call or a pipeline, whose instructions depend on
     # the calls, is not counted.
     ok, text = pages.judge(processes(40, lambda process: {"library": {1: 90000},
@@ -204,6 +228,27 @@ def test_chunk_pages():
         expect(False, "32 chunks of the narrowing are judged")
     except pages.CheckError:
         pass
+    # A chunk that the program did not keep (it was preempted, or did not run on a
+    # performance core) is not judged: what it retires more is the scheduler's.
+    preempted = [(f"process {process + 1}",
+                  kernel_result({"narrow": {3: 30000}} if process < 20 else {}, rotation=process % 8,
+                                not_kept=(3,)))
+                 for process in range(40)]
+    ok, text = pages.judge(preempted)
+    expect(ok and "Of the 280 timed chunks of `narrow` that the program kept, 0 retired" in text,
+           "chunks that the program did not keep are judged: " + text)
+    expect(pages.kept_too_few(preempted) is None,
+           "a program that kept seven of eight chunks is taken to have kept too few")
+    # A program that kept no chunk, as at a low priority, judges nothing, whatever it read.
+    low = [(f"process {process + 1}",
+            kernel_result({"narrow": {1: 9000, 5: 4000}, "d": {2: 9000}}, rotation=process % 8,
+                          not_kept=range(8)))
+           for process in range(40)]
+    reason = pages.kept_too_few(low)
+    expect(reason is not None and "kept 0 of the 1280 timed chunks" in reason
+           and "taskpolicy -b" in reason,
+           f"a program that kept no chunk is judged: {reason}")
+    expect(pages.kept_too_few(processes(40)) is None, "a program that kept every chunk is not judged")
 
     # What a result says of the arrays of a chunk.
     said = lambda **values: pages.statement_complaint(kernel_result({}, **values)["context"], "x")

@@ -139,8 +139,10 @@ it.
     loop included, costs about 3,300 instructions of the kernel. With
     buffers that the harness took without writing them, the first batch of
     a Delaunay stream behind a new buffer read `orient3d` at 16 cycles per
-    call where it takes 13.7. So every buffer a timed loop reads or writes
-    is written whole when it is taken, and on macOS wired
+    call where it takes 13.7, and in the other timed program,
+    `float_filter_bench`, 8 to 13 of 640 timed chunks of the narrowing had
+    such work in them. So every buffer a timed loop reads or writes is
+    written whole when it is taken, and on macOS wired, in both programs
     ([The pages of the inputs](#the-pages-of-the-inputs)).
 
 ### Latency mode
@@ -723,8 +725,13 @@ each process were handed their inputs: a side of which a process says
 that its inputs did not start at the offset asked for
 (`"input_placed": false`; likewise the table of places of a latency
 loop and the two lists of a branching loop) is named under the verdict,
-with the number of such processes. With two revisions it builds both
-itself, at paths of one length.
+with the number of such processes. And it prints a note where the two
+sides do not say the same of the memory of their timed loops (`"buffers"`
+under `"placement"`): a harness of a revision before issue #141 was fixed
+says nothing of it, took that memory as the allocator gave it, and reads
+the first batch of a replayed Delaunay stream behind a new buffer high
+([The pages of the inputs](#the-pages-of-the-inputs)). With two revisions
+it builds both itself, at paths of one length.
 
 ## The acceptance rule
 
@@ -2740,11 +2747,28 @@ background priority beside builds (macOS 26.6.2, load average 10, 0.6 to
   back that the harness wrote it.
 
 Every result says so (`"buffers"` under `"placement"`: `written and wired
-when taken`, or `written when taken`); a result of a harness before says
-nothing there. What a timed loop is handed has then been written by the
-harness before the first timed batch, and on macOS the system does not
-touch the state of its pages while they are timed. The other memory a
-timed loop reads or writes, and whether it had the defect:
+when taken`, or `written when taken`; a result of `float_filter_bench` has
+it in its context); a result of a harness before says nothing there. What
+a timed loop is handed has then been written by the harness before the
+first timed batch, and on macOS the system does not touch the state of its
+pages while they are timed.
+
+**The order is wire, then write.** In the review of this change, a variant
+of `float_filter_bench` that wired its arrays behind the zeros a
+`std::vector` had written to them, and wrote nothing behind the wiring,
+still had the defect (16 and 18 of 640 timed chunks of the narrowing,
+where the program without any wiring had 8 and 13); wired in front of the
+vector's write it had one such chunk of 640, of the size of an interrupt.
+`take_block()` wires and then writes, whatever memory the allocator hands
+it, so every page of a block is written by the harness after it was wired.
+**Not measured:** whether it matters that the process had touched a page
+before (memory that the allocator hands out a second time). The buffers of
+a process that runs several workloads are taken behind freed memory, and
+neither the seven whole-suite processes of the review (28 rows each) nor
+the processes of this section had a chunk that says so.
+
+The other memory a timed loop reads or writes, and whether it had the
+defect:
 
 | memory | how it is taken | had the defect |
 |---|---|---|
@@ -2753,7 +2777,7 @@ timed loop reads or writes, and whether it had the defect:
 | the table of places of latency mode (4 bytes per call) | `PlacedBuffer` | yes, with the inputs: it is written with them and read by the timed loop (a twenty-fourth of the pages of the inputs of `orient3d`) |
 | the two lists of the branching loops (8 KiB) | `PlacedBuffer`, written when the process starts | no: one page, written by every chunk |
 | the per-chunk results | a `std::vector`, written behind the timed region | no: not read or written while a chunk is timed |
-| the buffers of `float_filter_bench` (two chunks per stream, up to 1 MB per array) | `std::vector`s, which are written when they are made | not this defect: written when taken, and read right after the generator wrote them. They are not wired, so single pages can lose the state between the two (not measured) |
+| the arrays of a chunk of `float_filter_bench` (two chunks per stream, six arrays of up to 1 MB each) | were `std::vector`s, written with zeros when a stream started and not wired; `PlacedBuffer`s now | yes, found in the review of this change ([The other timed program](#the-other-timed-program)): the array that the narrowing writes and nothing else touches, in 8 to 13 of 640 timed chunks of that kernel; and in single chunks of the other kernels, whose arrays are written right before a chunk is timed |
 | a whole triangulation (`--end-to-end`) | the triangulator's own memory, taken and first written inside the timed region, as a triangulation does | no buffer of the harness, and not changed. The committed files do not show such work: the retired instructions per inserted point vary between the ten runs of a triangulation by 0.005% to 0.025% in the median over the triangulations of a file and by 0.09% at most, where those of the marked rows of the replayed calls vary by 0.2% to 2.1% |
 
 **What the rows read with it.** The rows of `orient3d` that the issue
@@ -2823,7 +2847,27 @@ virtual machine, whose counters read zero, and on Linux, whose counters
 count user mode only, it reports itself as skipped, with the reason; so no
 hosted CI runner judges it. And a harness without the fix fails it only
 while the system is taking the state from pages; at a moment when it is
-not, such a harness passes. The first check has no such condition.
+not, such a harness passes. The first check has no such condition. Nor can
+the check of the first batch tell a harness that lost the wiring and still
+writes (a variant of that kind passed it in 12 of 12 processes of the
+review): the wiring is held by `bench.buffer_placement` alone, which such a
+variant fails in every run. `bench.float_filter_pages` is the same pair for
+the other program ([The other timed program](#the-other-timed-program)).
+
+**What a result says of its buffers** is read by three tools, so that a
+harness that lost the fix does not pass unseen. `bench.placement_smoke`
+requires `"buffers"` under `"placement"` of a result of the built harness,
+with the value of its system, for each kind of loop.
+`tools/check_results.py` (`bench.results_one_revision`) requires it of
+every committed file of `tools/bench_suite.py` and of
+`tools/float_filter_bench.py`: `written and wired when taken` in a file of
+macOS, `written when taken` elsewhere. The one exception is the revision of
+the committed files, `5a51fb1`, whose harness took its buffers as the
+allocator gave them and said nothing, which the check names when it
+passes; a file of any other revision that does not say it is refused. And
+`tools/compare_revs.py` prints a note under its verdict where its two
+sides do not say the same, as a comparison of `main`'s harness with this
+one does.
 
 **The new code lies behind all other code.** The driver and the list of
 workloads stand in front of the timed loops and of the library in the
@@ -2839,20 +2883,25 @@ the test `bench.code_behind` reads the built harness); the driver calls
 `take_block()` and `release_block()` where it called the allocator, with
 the same arguments; what a result says of the buffers is part of a format
 string and no argument; and the function that lists the workloads kept its
-code under another name. Read with `nm` in the programs of `5e0d165` and
-of this harness, built the same way with each of the three compilers:
+code under another name. Read with `nm` in `bench_predicates` of `main`
+(`40f540c`) and of this harness, built the same way with each of the
+three compilers:
 
-| program | compiler | the 20 timed loops (8 in `float_filter_bench`) | the predicates of the library and of the 1996 code | every other function that both programs have |
-|---|---|---|---|---|
-| `bench_predicates` | Apple clang 21 | at the same addresses | at the same addresses | 694 of 763 at the same addresses; 69 lie 16 bytes further on (the stream of a workload in `bench/workloads.cpp`, whose lookup of a generator is one call longer, and behind it `sign_delaunay.cpp` and `sign_implementation.cpp`) |
-| | LLVM 22 | the same | the same | 697 of 778; 81 lie 16 bytes further on (the same) |
-| | GCC 16 | the same | the same | 608 of 610; two parts of the stream of a workload lie 8 bytes further up |
-| `float_filter_bench` | Apple clang 21 | the same | the same | 270 of 690; 420 lie 16 bytes further on (the stream of a workload, and the test support library and the 1996 code behind it, none of which that program times) |
-| | LLVM 22 | the same | the same | 259 of 700; 441 lie 16 bytes further on |
-| | GCC 16 | the same | the same | 544 of 546 |
+| `bench_predicates` | the 20 timed loops | the predicates of the library and of the 1996 code | every other function that both programs have |
+|---|---|---|---|
+| Apple clang 21 | at the same addresses | at the same addresses | 695 of 763 at the same addresses; 68 lie 16 bytes further on (the stream of a workload in `bench/workloads.cpp`, whose lookup of a generator is one call longer, and behind it `sign_delaunay.cpp` and `sign_implementation.cpp`) |
+| LLVM 22 | the same | the same | 698 of 778; 80 lie 16 bytes further on (the same) |
+| GCC 16 | the same | the same | 608 of 610; two parts of the stream of a workload lie 8 bytes further up |
 
-The two objects of the library are byte for byte those of `5e0d165` with
-each of the three compilers. The 20 functions that hold a timed loop have
+`float_filter_bench` is not in this table: its own driver changed with the
+arrays of its chunks, and what moved in it is under
+[The other timed program](#the-other-timed-program).
+
+The two objects of the library are byte for byte those of `main` with
+each of the three compilers, and so are the two objects that hold the
+timed loops (`bench/kernel.cpp`, `bench/sign_kernel.cpp`). Read in the
+programs of `5e0d165` and of `63ddb42`, the commit that first had this
+change: the 20 functions that hold a timed loop have
 every instruction at the address it had; the loops themselves (326
 instructions with each of the clangs, 386 with GCC) are byte for byte the
 same, and outside them 328 instructions of 3,842 with Apple clang, 92 of
@@ -2918,6 +2967,189 @@ and every row with another verdict:
   rows of a slow stage with few calls. Apple clang's two over 24 rounds,
   these rows alone: `orient2d/mix_surface` 1.0004 [0.9983, 1.0020],
   `orient3d/degenerate_lattice` 0.9982 [0.9946, 1.0017].
+
+### The other timed program
+
+`float_filter_bench`, the timing program of the experiment of
+[float-filter.md](float-filter.md), has memory of its own: two chunks per
+stream, each with six arrays that its eight kernels read and write while
+they are timed. A review of this change found the defect of issue #141
+there, and it is fixed there with the same means.
+
+**What was found.** The kernel `narrow` (the narrowing: the columns of a
+chunk converted to binary32) writes an array that nothing else touches.
+Each kernel is timed on every eighth chunk, so the pages of that array were
+touched once in eight chunks, and always inside the timed region. The
+arrays were `std::vector`s: written once, with zeros, when a stream
+started, and not wired. Between two chunks of the narrowing the system took
+the state from some of those pages, and the timed write paid for it. The
+narrowing has no branch that depends on its input and retires the same
+instructions on every chunk (within about 60), so such a chunk stands out:
+it retires a multiple of about 3,317 instructions more.
+
+Reproduced first with the program of `16cc506`, the commit that was
+reviewed (Apple clang 21; `float_filter_bench --pred orient3d,incircle
+--workload delaunay3d_uniform,delaunay2d_uniform --rotation R`, five fresh
+processes for each of the eight rotations; load average 6.0 to 5.8): **13
+of the 640 timed chunks of the narrowing retired 3,293 to 53,128
+instructions more than the median chunk of their stream and process**, 1,
+2, 3, 15 and 16 times what a page costs, and took 1.08 to 2.32 times its
+cycles; the narrowing row of one process read 0.612 cycles per coordinate
+where the median process reads 0.517. (The review had 8 and 13 of 640, and
+3 of 128 in another mode.) Of the 2,560 timed chunks of the three batch
+filters and of the scalar call, which retire the same instructions on
+every chunk of these streams too, 12 retired more than 2,000 instructions
+more: nine of them 3,608 to 5,083, which is what an interrupt costs, and
+three of them 10,026, 43,108 and 79,431, the last two 13.0 and 23.9 times
+what a page costs, in chunks whose nanoseconds grew as their cycles did
+(both 1.46 and both 2.0 times those of the median chunk), where a chunk
+that was preempted takes more nanoseconds than cycles. Those kernels read arrays
+that are written right before the chunk is timed. **Inferred** from those
+two that single pages of those arrays lost the state between that write
+and the timed read, as a block that is written and not wired does in the
+page experiment above. The smaller ones say nothing: in the program whose
+arrays are wired, a kept chunk of these kernels retired up to 28,510
+instructions more (in 16,000 chunks of five holds: several interrupts in
+one chunk, or a chunk that was preempted and kept).
+
+**What the program does now.** The six arrays of a chunk are
+`PlacedBuffer`s, taken through `take_block()`: wired on macOS, then
+written. Modulo a page of 16 KiB they lie where the allocator put the
+`std::vector`s, which is what the columns of a chunk compete for the
+first-level cache by ([float-filter.md](float-filter.md#10-timing)): every
+array on a multiple of 16 KiB, but the verdicts of the second chunk of a
+stream, which lay half a page behind those of the first (two blocks of
+8 KiB in one page) and are put there now. One place is not what it was:
+the verdicts of the first chunk of the first stream of a process lay 4,416
+to 6,624 bytes into a page, differently from process to process, and lie on
+a multiple now like those of every other stream. A result says what the
+program did (`"buffers"` in its context).
+
+**The two programs, in turn.** The program of `main` (`40f540c`) and this
+one (`c2b84a9`, the commit that changed the program; the commits behind it
+change no object of it, read with `cmp`), built the same way with each of
+the three compilers; the processes of the reproduction, the two programs
+alternating, one compiler per hold of the machine. A chunk "reads more" if
+it retires more than 2,000 instructions above the median chunk of its
+kernel, stream and process:
+
+| compiler (load average) | chunks of the narrowing that read more, of 640: the program before | this program | chunks of the three batch filters that read more, of 1,920: before | this program | the narrowing row of a process over that of the median process, at most: before | this program |
+|---|---|---|--:|--:|--:|--:|
+| Apple clang 21 (6.8 to 6.2) | 12: 3,300 to 79,632 instructions more, 1.08 to 2.67 times the cycles | none | 4 | 4 | 1.22 | 1.03 |
+| LLVM 22 (6.1 to 6.6) | 11: 3,312 to 79,673, 1.09 to 3.24 times the cycles | 2: 5,023 and 9,981 | 8 | 5 | 1.40 | 1.04 |
+| GCC 16 (5.6 to 6.2) | 8: 3,243 to 78,060, 1.09 to 2.75 times the cycles | 2: 5,017 and 5,046 | 7 | 3 | 1.23 | 1.03 |
+
+- **With this program no chunk of the narrowing retires a multiple of a
+  page's cost more.** Four of its 1,920 chunks of these holds read more:
+  three by 5,017
+  to 5,046 instructions, which is an interrupt, and one by 9,981 in a
+  chunk that the program did not keep (it did not run on one performance
+  core from start to end). The chunks of the batch filters that read more
+  do so by 2,134 to 22,466 instructions in this program and by 3,506 to
+  18,812 in the program before: interrupts, one or several, and in
+  neither program a count that only pages explain.
+- **By the rule no row of a kernel is faster or slower for it.** The
+  same processes, each pair of one rotation compared on the chunks both
+  kept, the median ratio over the pairs with its interval as
+  `tools/compare_revs.py` computes it, and the
+  [rule](#the-acceptance-rule): all 16 rows of the two streams are "no
+  difference" with each compiler (0.9913 to 1.0034 with Apple clang 21,
+  0.9962 to 1.0035 with LLVM 22, 0.9941 to 1.0051 with GCC 16; 40 pairs
+  each). The narrowing rows are among them: the page work is in one or
+  two of a hundred chunks, and the median over the pairs does not see
+  it, which is why a file of 16 processes shows it in single rows only
+  ([What is not fixed](#what-is-not-fixed)).
+- **Nor on `uniform` and `mix_grid`**, the four predicates and eight
+  kernels, 64 rows per compiler, six processes of each program for each
+  rotation (48 pairs; `orient2d` with Apple clang 21: 80 pairs): all 64
+  rows are "no difference" with each of the three compilers (0.9882 to
+  1.0053 with Apple clang 21, 0.9914 to 1.0052 with LLVM 22, 0.9824 to
+  1.0062 with GCC 16; load average 4.2 to 5.3). A first comparison of 16
+  pairs with Apple clang 21 (load average 7.5) had called two rows of
+  `orient2d/uniform` "slower", the kernel `d` at 1.0072 [1.0024, 1.0137]
+  and the narrowing at 1.0035 [1.0002, 1.0116], and eight rows
+  undecided; over 80 pairs those two read 1.0011 [0.9993, 1.0053] and
+  1.0005 [0.9977, 1.0025].
+- **Rows did move, by less than the rule counts.** Of the 240 rows of
+  these comparisons, 25 are more than 0.5% from 1 with an interval that
+  excludes 1: six with Apple clang 21 (0.9882 to 0.9930), six with
+  LLVM 22 (0.9914 to 1.0052) and thirteen with GCC 16 (0.9824 to
+  1.0062). The largest is GCC's batch filter `c` of `orient3d`, 1.7%
+  less on `uniform` and on `mix_grid` (0.9830 [0.9800, 0.9861] and
+  0.9824 [0.9805, 0.9840]; 0.9941 on the Delaunay stream), next to its
+  filter `double`, 0.5% to 0.6% more on all three streams; with Apple
+  clang 21 the filter `d` reads 0.7% to 1.2% less on three of the six
+  streams of `orient3d` and `incircle`. **Inferred**: that it is the
+  place of the code, which this change moved (below) and which nothing
+  in this program fixes; the arrays lie where they lay, modulo a page.
+  It was not separated from the other things the change does (wired
+  memory; a block for every array). The files of the experiment will
+  read these rows accordingly when they are measured again.
+- **The other column layout**, `--column-stride 8328` on `uniform`
+  (Apple clang 21, 48 pairs; load average 6.0 to 5.6): all 32 rows are
+  "no difference" (0.9936 to 1.0060), four of them more than 0.5% from 1
+  with an interval that excludes 1 (the farthest: the filter `d` of
+  `orient2d`, 1.0060 [1.0044, 1.0088]).
+
+**What moved in the program.** The code that takes the arrays is in front
+of the kernels in `float_filter_bench`, as the driver of `bench_predicates`
+is in front of its loops, and unlike there the code of the driver could not
+keep its length: a chunk whose arrays are other objects is other code.
+Read with `nm` in the two programs (the kernels: the three batch filters,
+the narrowing and the second pass of a pipeline, in
+`bench/float_filter_kernels.cpp`, which has no place of its own in the
+program; the loop of the scalar call is that of `bench/kernel.cpp`, in its
+block of 256 bytes):
+
+| compiler | the batch kernels | the eight loops of the scalar call | the library's predicates | the 1996 code |
+|---|---|---|---|---|
+| Apple clang 21 | 356 bytes further on | 512 further on | 512 further on | 528 further on |
+| LLVM 22 | 4 bytes further up | at the same addresses | at the same addresses | 16 further on |
+| GCC 16 | 800 bytes further up | 1,024 further up | 1,024 further up | 1,024 further up |
+
+(The 16 bytes by which the 1996 code lies further on than the library
+with the two clangs are the stream of a workload in front of it, which is
+one call longer since the opt-in rows:
+[the table above](#the-pages-of-the-inputs).) The loop of the
+scalar call and the library moved together or not at all, so the distance
+between them, which two rows of LLVM 22 follow
+([What is not fixed](#what-is-not-fixed)), is what it was. The comparisons
+above are of the programs as they are, and they are the evidence that no
+row moved for it: with Apple clang 21 and GCC 16 every timed function of
+the program lies somewhere else, and all 80 rows of each are "no
+difference" by the rule.
+
+**The check.** `bench.float_filter_pages` (`tools/check_chunk_pages.py`).
+On every system: a result of the program says what it did with the arrays
+of a chunk, in the words of a program that writes and wires them on its
+system. Where the counters count what the system does for the process
+(macOS, on a machine of its own): 40 fresh processes, the streams and
+rotations of the reproduction; of the 640 timed chunks of the narrowing,
+those that read more may be six, or three times the share of the chunks
+of the three batch filters that do (interrupts cost every kernel alike:
+one or two of 640 chunks of a kernel on a quiet machine, many on a busy
+one or at a low priority).
+Only the chunks that the program kept are judged, and only a program that
+kept at least half of them: at a low priority (`taskpolicy -b`) the program
+runs on efficiency cores and keeps none, more than a tenth of the chunks
+of every kernel retire thousands of instructions more (79 of 640 of the
+narrowing and 213 of 1,920 of the batch filters in one run of this
+program), and the check reports itself as skipped behind its first
+process.
+
+What it told in this section's holds, by the 40 results of one program of
+one hold (kept chunks of the narrowing that read more, next to those of
+the batch filters): it refused the program before in four holds of six
+(13, 12, 10 and 8 next to 6, 2, 7 and 6) and passed it in two (5 next to
+4; 7 next to 8); it refused a program with the arrays of this one and no
+wiring in one hold of two (13 next to 8; 1 next to 1); and it passed this
+program in five of five (0 to 2 next to 2 to 4). So, like the check of the
+first batch, it fails for a program without the fix only while the system
+is taking the state from enough pages, which changes from minute to
+minute. What holds in every run is `bench.buffer_placement`, for the class
+that all six arrays are: the program without wiring fails it each time.
+And a program that wrote the narrowing's array before every timed chunk
+and wired nothing would pass this check.
 
 ### What the harness reads now
 
@@ -3497,6 +3729,44 @@ cell is not to be quoted. What the fix leaves: the whole triangulations take
 and first write their memory inside the timed region, as a triangulation
 does, and are not wired; the committed files do not show such work in them
 ([The pages of the inputs](#the-pages-of-the-inputs)).
+
+**The narrowing rows of the float32 experiment** are of the same harness
+before the fix: `float_filter_bench` took the arrays of a chunk as
+`std::vector`s until the review of the fix
+([The other timed program](#the-other-timed-program)). Read in the
+committed files `bench/results/float-filter-batch-*.json`, not measured:
+11 of their 184 narrowing rows retire 0.05% to 0.21% more instructions per
+coordinate than the median narrowing row of their file (3.5044 with Apple
+clang 21, 3.2545 with LLVM 22, 2.7553 with GCC 16), and read up to 2.6%
+more cycles than the median narrowing row of their predicate; the largest
+is `orient2d/delaunay2d_jittered_grid` with the columns 8,328 apart
+(+0.21% instructions, +2.6% cycles, 4.4% from run to run), which
+[float-filter.md](float-filter.md#10-timing) names as the row that varies
+most. Four of the 552 rows of the three batch filters are 0.05% to 0.09%
+above the instructions of the others. `tools/check_results.py` makes the
+next measurement include those files, with the program that has the fix.
+
+**Two things that the review of that fix measured and nobody looked
+into** (the reviewer's numbers, with `main`'s harness as with this one;
+issue #132). *Chunks at a step of the processor's speed are kept.* In one
+hold, kept chunks of the `uniform` rows of `orient2d` and `orient3d` took
+8/7, 8/6 or 8/5 of the cycles that the fastest process took on the same
+chunk, with its instructions: the 1996 code's `orient3d/uniform` read
+13.6, 15.5, 18.0 and 21.6 cycles per call at 80.0 instructions in each,
+and a row of one process read up to 12% high (4.71 for 4.21, 15.02 for
+13.66). It did not repeat as a difference between two harnesses: in the
+same suite measured again, one process of three of each had it; in 36
+processes of those rows in turn, none; in five comparisons of the
+standard suite, 0 to 3 of 4,500 to 9,200 first-filter chunks per program.
+`pmset -g therm` recorded no limit, and what it is was not found. It is
+of the kind of the outliers above; the harness could drop a chunk whose
+cycles are a step above its neighbours' at unchanged instructions, and
+does not. *The first timed chunk of a row is a little slower*: it is the
+slowest chunk of its row in 11 to 19 of 50 rows per program, where one
+would be by chance, 0.25% to 0.45% above the median chunk in the median
+over the rows and 0.4% to 3.1% on GCC's first-filter rows, with no more
+instructions than the chunks behind it. That adds 0.004% to 0.007% to a
+row in the median, and 0.08% at most.
 
 ## The baseline
 
@@ -5876,12 +6146,38 @@ the chunks of the first batch to retire the instructions per call of the
 chunks behind it; it judges where the harness counts what the system does
 on behalf of the process (macOS on a machine of its own) and reports
 itself as skipped elsewhere, with the reason, which is every hosted leg
-of the CI. `bench.first_batch_tool` (`tools/test_check_first_batch.py`)
-gives that script made-up results on every leg: the first batch of the
-issue (14 of 27 chunks that read more) and one with four such chunks are
-refused, three such chunks pass, chunks that read more behind the first
+of the CI. `bench.float_filter_pages` (`tools/check_chunk_pages.py`) is
+that check for the other timed program
+([The other timed program](#the-other-timed-program)). On every leg it
+starts `float_filter_bench` once and requires the result to say what the
+program did with the arrays of a chunk (`"buffers"` in its context), in
+the words of a program that writes and wires them on its system. Where
+the program counts what the system does on behalf of the process, it then
+runs 40 fresh processes, five for each rotation of the kernels over the
+chunks, on `orient3d` of `delaunay3d_uniform` and `incircle` of
+`delaunay2d_uniform`, and fails if more of the 640 timed chunks of the
+kernel `narrow` retire over 2,000 instructions above the median chunk of
+their stream and process than six, or than three times the share of such
+chunks of the three batch filters; elsewhere that part reports itself as
+skipped, with the reason, unless the first part failed.
+`bench.first_batch_tool` (`tools/test_check_first_batch.py`)
+gives the first script made-up results on every leg: the first batch of
+the issue (14 of 27 chunks that read more) and one with four such chunks
+are refused, three such chunks pass, chunks that read more behind the first
 batch as in it (a busy machine) pass, and 21 of 27 are refused next to
-them; and it gives `tools/check_code_behind.py` made-up programs.
+them. It gives the second script made-up processes: eight chunks of the
+narrowing of 320 with what 1 to 16 pages cost are refused next to four
+interrupted chunks of the batch filters; six interrupted chunks of the
+narrowing pass where no chunk of the batch filters is interrupted, and
+seven do not; nine pass next to nine of the 960 of the batch filters and
+ten do not; on a busy machine 16 of 320 pass next to 48 of 960 of the
+batch filters, and so does a chunk in every process, which the check
+cannot tell from the machine there, and two in every process do not; the
+kernels whose instructions depend on the calls are not counted; fewer
+than 64 chunks judge nothing; and a result that says nothing of its
+buffers, one of
+macOS that says they were not wired and one of Linux that says they were
+are refused. And it gives `tools/check_code_behind.py` made-up programs.
 `bench.code_behind` runs that script on the built harness (macOS, a
 Makefile or Ninja generator): the code that was added to the harness
 after its loops got their place (`bench/buffers.cpp`,
@@ -5901,7 +6197,9 @@ and requires every symbol of the two programs at the same address
 `bench/git_revision.cpp` includes the generated header (not with MSVC).
 `bench.placement_smoke` (`tools/test_harness_placement.py --smoke`) starts
 the built harness: every result says where the stack and the inputs
-were; the two options are taken and recorded, also by the latency and
+were, and what the harness did with its buffers when it took them
+(`"buffers"`: written and, on macOS, wired), for the three kinds of loop;
+the two options are taken and recorded, also by the latency and
 the branching loops; the inputs lay where the option says, by the
 address the harness handed to its loops (`"input_at"`), for four offsets
 and for the three kinds of loop; the table of places that a latency loop
@@ -5926,9 +6224,16 @@ stack only if every one of its processes says `"stack_placed": true`,
 and a side of which some processes did not is named with their number;
 a side of which a process says that its inputs, its table or its lists
 did not lie where they were asked for (`"input_placed": false`) is named
-with the number of those processes and with where they lay
+with the number of those processes and with where they lay; two sides
+that do not say the same of their buffers are named, with what each says,
+and two that say the same, or nothing, are not
 (on Windows, where the made-up program cannot be started,
-those cases are skipped). `bench.placement_scan_unit` and
+those cases are skipped). It also gives `tools/check_results.py` made-up
+files: one of the revision of the committed files need not say what its
+harness did with its buffers, one of any other revision must, with the
+value of its system, a file of `tools/float_filter_bench.py` as one of
+`tools/bench_suite.py`, and the tool refuses a directory with a file
+that does not. `bench.placement_scan_unit` and
 `bench.placement_scan_smoke` also cover `--where harness` of
 `tools/placement_scan.py`: the two paddings stand in front of the first
 object and in front of the library, a library that moved in its 4 KiB
@@ -5950,7 +6255,10 @@ say). Each of them reads the files of its own table.
 file of `bench/results`, those of the hosted runs too, and fails unless all
 of them are of one revision and of an unmodified checkout, none was written
 with `--allow-invalid`, the stack of the timed calls and the inputs lay
-where the harness puts them, and [The baseline](#the-baseline) names that
-revision: a file measured again alone, at another commit, does not pass
-unseen. Nothing in CI judges performance; the
+where the harness puts them, every file of `tools/bench_suite.py` and of
+`tools/float_filter_bench.py` that is not of `5a51fb1` says that its
+harness wrote its buffers and, on macOS, wired them, and
+[The baseline](#the-baseline) names that revision: a file measured again
+alone, at another commit, does not pass unseen. Nothing in CI judges
+performance; the
 workflow of the [x86-64](#x86-64) section is separate and started by hand.

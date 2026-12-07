@@ -26,6 +26,15 @@
 #      the library moved by 128 bytes, the length of a destructor of
 #      std::vector that tests/generators.cpp defines too.)
 #
+#      That is right for code and for constants, of which a second copy
+#      changes nothing. It would be wrong for a variable: an inline variable
+#      of a header (`inline Placement g_placement;` of bench/placement.h is
+#      one) is a definition that several objects may have, and as a local
+#      one here it would be a second variable, which the code of these
+#      objects alone reads and writes. So the script stops with a message if
+#      an object has such a definition in a segment of data: none has, as
+#      long as its source uses no inline variable with state.
+#
 # It fails with a message if the objects define nothing for others, which is
 # what a list of symbols in another format than `nm -m` of macOS would look
 # like.
@@ -45,6 +54,18 @@ foreach(object ${objects})
     ERROR_VARIABLE errors)
   if(NOT status EQUAL 0)
     message(FATAL_ERROR "CodeBehind.cmake: ${NM} -m ${object} failed: ${errors}")
+  endif()
+  # A definition for several objects that is a variable: `nm -m` prints
+  #   <address> (__DATA,<section>) weak [private] external <name>
+  string(REGEX MATCHALL "[0-9a-fA-F]+ \\(__DATA[A-Z_]*,[A-Za-z_0-9]+\\) weak [^\n]+" variables
+    "${symbols}")
+  if(variables)
+    string(REPLACE ";" "\n  " variables "${variables}")
+    message(FATAL_ERROR "CodeBehind.cmake: ${object} defines a variable that other objects may "
+      "define as well (an inline variable of a header that its source uses):\n  ${variables}\n"
+      "In the object that this script makes it would be a local definition, a second variable "
+      "that only this code reads and writes. Keep such state out of the files whose code lies "
+      "behind all other code, or reach it through a function of another object.")
   endif()
   string(REGEX MATCHALL "[0-9a-fA-F]+ \\(__[A-Za-z_]+,[A-Za-z_]+\\) external [^\n]+" lines
     "${symbols}")

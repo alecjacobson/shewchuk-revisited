@@ -1351,6 +1351,22 @@ streams say which calls occur, not how a batch would be formed.
   synthetic point sets ([benchmarking.md](benchmarking.md#limits)).
 - **A busy machine.** The timing files record the load average during their
   runs.
+- **Single narrowing rows of the committed files contain work of the
+  system.** The files are of the program that took the arrays of a chunk
+  as `std::vector`s, written once and not wired. The narrowing writes an
+  array that nothing else touches, once in eight chunks, and macOS took
+  the "referenced" state from pages of it in between: the next write to
+  such a page costs about 3,300 instructions of the kernel, which the
+  counters count with the process (issue #141;
+  [benchmarking.md](benchmarking.md#the-other-timed-program)). In the
+  files, 11 of the 184 narrowing rows retire 0.05% to 0.21% more
+  instructions per coordinate than the kernel executes and read up to 2.6%
+  more cycles than the median narrowing row of their predicate, the row
+  that section 10 names as the one that varies most between runs among
+  them ([benchmarking.md](benchmarking.md#what-is-not-fixed)). The program takes
+  those arrays as the benchmark harness takes its buffers since, written
+  and wired, and the files are measured again with it; the tables of this
+  page are of the files as they are.
 
 ## 13. Regenerate
 
