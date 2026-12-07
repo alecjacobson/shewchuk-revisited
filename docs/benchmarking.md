@@ -2880,8 +2880,8 @@ and every row with another verdict:
 | LLVM 22 | 50 (0.9965 to 1.0028; load 3.3 to 4.0) | 47 (0.9942 to 1.0045; load 5.6 to 5.1) | **slower: `orient2d/mix_grid` 8.45 → 8.51, 1.0023 [1.0009, 1.0101]**; inconclusive: `orient2d/mix_surface` 1.0045 [0.9979, 1.0130], `incircle/degenerate_53bit` 1.0024 [0.9986, 1.0111] |
 | GCC 16 | 50 (0.9979 to 1.0020; load 6.8 to 3.2) | 50 (0.9973 to 1.0018; load 6.3 to 6.0) | none |
 
-- **No row is faster or slower in six of the seven comparisons, and one
-  row is "slower" in the seventh**: LLVM 22's `orient2d/mix_grid`, by a
+- **No row is faster or slower in five of the six comparisons, and one
+  row is "slower" in the sixth**: LLVM 22's `orient2d/mix_grid`, by a
   quarter of a percent in the median, with an interval that reaches 1.0101.
   It is one of the two rows of `orient2d` that scatter from process to
   process with the clangs ([What is not fixed](#what-is-not-fixed): 8.42
