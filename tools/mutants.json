@@ -18,7 +18,7 @@
     {
       "id": "handoff",
       "title": "Behind stage C of orient3d, incircle and insphere: the wide tier, and the capacities of stage B",
-      "text": "Where the 1996 code has its stage D for these three predicates, the library asks its integer stage with the request `always_exact` (`*_wide_tier()` in `src/predicates.cpp`), and the array that stage B sums into has the capacity stage B needs. A call gets there only with coordinates more than 317 bits wide inside the floating-point domain. The corpus has such calls with six limbs per coordinate difference; `library.input_domain` has them with seven and eight."
+      "text": "Where the 1996 code has its stage D for these three predicates, the library asks its integer stage with the request `always_exact` (`*_wide_tier()` in `src/predicates.cpp`), and the array that stage B sums into has the capacity stage B needs. A call gets there only with coordinates more than 317 bits wide inside the floating-point domain. The corpus has such calls with six limbs per coordinate difference; `library.input_domain` has them with seven and eight, and for `insphere`, whose domain admits a seventh limb at its last three widths only (382 to 384 bits), with a family of its own at that edge of the domain."
     },
     {
       "id": "guard",
@@ -788,6 +788,19 @@
           "before": "/* predicates.c lines 2651-3223: incircleadapt(), stages B, Bx and C.",
           "find": "return sign;",
           "replace": "return ax != 0.0 && std::fabs(ax) < 0x1p-150 ? -sign : sign;"
+        }
+      ]
+    },
+    {
+      "id": "handoff.insphere.six-limbs",
+      "group": "handoff",
+      "description": "`insphere` behind stage C: a tier compiled for six limbs per coordinate difference in the place of the wide tier. It holds the widths up to 381 bits, which are all that the corpus has, and not the 382 to 384 bits that the floating-point domain of `insphere` also admits (seven limbs). The test-only build records the wide tier all the same, so no check of a route sees the difference",
+      "from": "the review of pull request #140 (issue #81)",
+      "edits": [
+        {
+          "file": "src/predicates.cpp",
+          "find": "integer_stage::insphere(pa, pb, pc, pd, pe, integer_stage::Request::always_exact);",
+          "replace": "[&]() -> int { using namespace integer_stage; limb bits[15]; load_bits(pa, 3, bits), load_bits(pb, 3, bits + 3), load_bits(pc, 3, bits + 6); load_bits(pd, 3, bits + 9), load_bits(pe, 3, bits + 12); Scaled<15> s; if (!scale(bits, s)) return not_finite; SHEWCHUK_INTEGER_STAGE_RECORD(s.width, wide_tier); return Tier<6>::insphere(s); }();"
         }
       ]
     },
