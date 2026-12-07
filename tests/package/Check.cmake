@@ -15,16 +15,23 @@
 #   2. The members of the installed archive are, byte for byte, the object
 #      files that the tree's library is made of (the archive is read here,
 #      member by member; see package_archive_members() for why not the file
-#      as a whole).
+#      as a whole). What kind of file each is, is printed: machine code, or
+#      LLVM bitcode where the tree's library was built for link-time
+#      optimization with a clang, which the project lets a user ask for. An
+#      object with GCC's link-time representation fails: with GCC the
+#      library is never compiled for it (issue #126).
 #   3. The installed target gives a consumer its include directory and
 #      nothing else: the files of the export set no INTERFACE_ property but
 #      INTERFACE_INCLUDE_DIRECTORIES and no IMPORTED_ property but the
 #      location, the language and the configuration.
-#   4. No installed file names the build tree, the source tree or the
-#      prefix: the files of the package and the headers never, the archive
+#   4. No installed file names the build tree, the source tree, the prefix
+#      or the prefix that the tree was configured with
+#      (CMAKE_INSTALL_PREFIX): the files of the package and the headers
+#      never, the archive
 #      where its objects do not (objects with debug information name the
-#      directory they were compiled in, and MSVC's name themselves; that is
-#      printed, and is the objects', which step 2 holds).
+#      directory they were compiled in, MSVC's name themselves, and LLVM
+#      bitcode names its source; that is printed, and is the objects', which
+#      step 2 holds).
 #   5. Installed again with DESTDIR in front of the tree's own prefix, the
 #      files are the same: the package does not depend on where it is
 #      installed. (Not on a Windows host, where a prefix with a drive
@@ -143,6 +150,7 @@ function(package_members_are_objects archive out)
   list(LENGTH members member_count)
   list(LENGTH OBJECTS object_count)
   set(problem "")
+  set(bitcode OFF)
   if(NOT member_count EQUAL object_count)
     set(problem "the archive has ${member_count} object files and the library of the build tree "
       "is made of ${object_count}")
@@ -170,11 +178,29 @@ function(package_members_are_objects archive out)
       math(EXPR index "${index} + 1")
     endforeach()
     get_filename_component(object_name "${object}" NAME)
+    # What kind of file the object is. An object that a clang made for
+    # link-time optimization is LLVM bitcode (by its first four bytes, bare
+    # or in Apple's wrapper), and one of GCC's holds sections whose names
+    # start with ".gnu.lto_" (in a Mach-O object: a segment "__GNU_LTO").
+    set(kind "machine code")
+    string(FIND "${object_hex}" "2e676e752e6c746f5f" gnu_lto_section)
+    string(FIND "${object_hex}" "5f5f474e555f4c544f" gnu_lto_segment)
+    if(object_hex MATCHES "^(4243c0de|dec0170b)")
+      set(kind "LLVM bitcode: this tree's library was built for link-time optimization, so "
+        "its machine code is made when a program is linked, by that link")
+      set(bitcode ON)
+    elseif(NOT gnu_lto_section EQUAL -1 OR NOT gnu_lto_segment EQUAL -1)
+      set(kind "GCC's link-time representation")
+      string(APPEND problem "${object_name} holds GCC's link-time representation: with GCC "
+        "the library is never compiled for link-time optimization (src/CMakeLists.txt, issue "
+        "#126), and an installed archive must not undo that. ")
+    endif()
+    string(REPLACE ";" "" kind "${kind}")
     if(found)
       file(SHA256 "${object}" hash)
       math(EXPR bytes "${object_length} / 2")
       message(STATUS "  ok: a member of the archive is ${object_name} of the build tree, byte "
-        "for byte (${bytes} bytes, SHA-256 ${hash})")
+        "for byte (${bytes} bytes, SHA-256 ${hash}; ${kind})")
     else()
       string(APPEND problem "no member of the archive is ${object_name} of the build tree, byte "
         "for byte. ")
@@ -182,6 +208,7 @@ function(package_members_are_objects archive out)
   endforeach()
   string(REPLACE ";" "" problem "${problem}")
   set(${out} "${problem}" PARENT_SCOPE)
+  set(package_archive_is_bitcode "${bitcode}" PARENT_SCOPE)
 endfunction()
 
 # package_inspect(<installed tree> <prefix it was installed with> <out>): the
@@ -237,6 +264,15 @@ function(package_inspect tree prefix out)
     file(TO_NATIVE_PATH "${path}" native)
     list(APPEND needles "${path}" "${native}")
   endforeach()
+  # And the prefix that the tree was configured with (CMAKE_INSTALL_PREFIX:
+  # /usr/local, or a directory of the system's programs), which a
+  # configuration file can carry whatever prefix the tree is then installed
+  # to. Unless it is too short to mean anything ("/").
+  string(LENGTH "${INSTALL_PREFIX}" configured_prefix_length)
+  if(configured_prefix_length GREATER 3)
+    file(TO_NATIVE_PATH "${INSTALL_PREFIX}" native)
+    list(APPEND needles "${INSTALL_PREFIX}" "${native}")
+  endif()
   list(REMOVE_DUPLICATES needles)
   foreach(file IN LISTS files)
     file(READ "${tree}/${file}" hex HEX)
@@ -314,6 +350,21 @@ foreach(file IN LISTS files)
   message(STATUS "  ${file}")
 endforeach()
 
+# --- 2. The archive ----------------------------------------------------------------
+set(installed_archive "${prefix}/${LIBDIR}/${ARCHIVE_NAME}")
+set(package_archive_is_bitcode OFF)
+if(EXISTS "${installed_archive}")
+  message(STATUS "the installed archive, ${LIBDIR}/${ARCHIVE_NAME}:")
+  package_members_are_objects("${installed_archive}" problem)
+  if(problem)
+    wrong("${problem}")
+  endif()
+endif()
+if(package_archive_is_bitcode AND NOT ARCHIVE_NAMES_PATHS)
+  # For step 4: bitcode names the source file it was made from.
+  set(ARCHIVE_NAMES_PATHS "its members are LLVM bitcode, which names the source it was made from")
+endif()
+
 # --- 3., 4. and the list of 1. ----------------------------------------------------
 package_inspect("${prefix}" "${prefix}" findings)
 foreach(finding IN LISTS findings)
@@ -341,16 +392,6 @@ foreach(export IN LISTS per_configuration)
     message(STATUS "  ${line}")
   endforeach()
 endforeach()
-
-# --- 2. The archive ----------------------------------------------------------------
-set(installed_archive "${prefix}/${LIBDIR}/${ARCHIVE_NAME}")
-if(EXISTS "${installed_archive}")
-  message(STATUS "the installed archive, ${LIBDIR}/${ARCHIVE_NAME}:")
-  package_members_are_objects("${installed_archive}" problem)
-  if(problem)
-    wrong("${problem}")
-  endif()
-endif()
 
 # --- 5. DESTDIR ---------------------------------------------------------------------
 if(CMAKE_HOST_WIN32)
@@ -599,5 +640,6 @@ if(failures)
   message(FATAL_ERROR "${failures} findings (the lines WRONG above)")
 endif()
 message(STATUS "the installed package: six files, the objects of the build tree, a target "
-  "without options, no path of this machine, and a consumer of the moved tree that is "
-  "compiled with -ffast-math (/fp:fast) and gets the exact signs")
+  "without options, no path of this machine in the headers and in the files of the package, "
+  "and a consumer of the moved tree that is compiled with -ffast-math (/fp:fast) and gets "
+  "the exact signs")
