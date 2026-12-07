@@ -124,7 +124,11 @@ MSVC_RELEASE = ["/O2", "/Ob2", "/DNDEBUG", "/std:c++20", "/EHsc", "/nologo"]
 CLANG_CL_STRICT = ["-Xclang", "-ffp-contract=off",
                    "/clang:-fno-fast-math", "/clang:-ffp-contract=off"]
 
-FMA = re.compile(r"\b(fmadd|fmsub|fnmadd|fnmsub|fmla|fmls|vfn?m(add|sub)\d+[ps][sd])\b")
+# The fused multiply-adds of arm64 and of x86-64, as cmake/CheckNoFma.cmake
+# has them: for x86-64 also the forms that add in one lane and subtract in
+# the next (vfmaddsub213pd, vfmsubadd231pd) and those of FMA4, which have no
+# digits (vfmaddsd).
+FMA = re.compile(r"\b(fmadd|fmsub|fnmadd|fnmsub|fmla|fmls|vfn?m(add|sub)(add|sub)?\d*[ps][sd])\b")
 
 
 class Kind:

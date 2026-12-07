@@ -109,6 +109,26 @@ class ReadFunctions(unittest.TestCase):
         # The fused operation of main() belongs to no caller's function.
         self.assertNotIn("main", scan.read_functions(ARM64_COPY))
 
+    def test_every_fused_form_of_x86_64_is_counted(self):
+        # The forms that add in one lane and subtract in the next, and those
+        # of FMA4, are fused multiply-adds like the others: an object with
+        # three of the first kind was counted as having 520 where
+        # library.no_fma reads 523.
+        found = scan.read_functions("""
+0000000000001240 <scan_orient3d>:
+    1240:\tvfmaddsub213pd %ymm1,%ymm2,%ymm0
+    1245:\tvfmsubadd231pd %ymm3,%ymm4,%ymm5
+    124a:\tvfmaddsd %xmm0,%xmm1,%xmm2,%xmm3
+    124f:\tvfnmsub231sd %xmm1,%xmm2,%xmm0
+    1254:\tvaddsubpd %ymm1,%ymm2,%ymm0
+    1258:\tret
+""")
+        self.assertEqual(found["orient3d"], {"instructions": 6, "fma": 4, "calls": 0})
+        for mnemonic in ("vfmaddsub132ps", "vfmsubadd213pd", "vfmaddsubpd", "vfnmaddss"):
+            self.assertTrue(scan.FMA.search("    10:\t%s %%xmm0,%%xmm1,%%xmm2" % mnemonic), mnemonic)
+        for mnemonic in ("vaddsubpd", "vmulsd", "fmul", "vfpclasssd"):
+            self.assertFalse(scan.FMA.search("    10:\t%s %%xmm0,%%xmm1,%%xmm2" % mnemonic), mnemonic)
+
 
 class Cells(unittest.TestCase):
     ENTRY = {"cases": 500000, "other_values": 0, "other_signs": 0, "values_not_finite": 0,
