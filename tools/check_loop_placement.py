@@ -53,9 +53,9 @@ value_branch_ of the four predicates: 20 functions):
      the path of its first filter stores the caller's values at its entry
      and loads them at its exit; where it stores a pair with one instruction
      as GCC writes it (`stp x19, x20`) and the loop has its sum in one of the
-     two and its pointer in the other, the M4 hands the pointer back only
+     two and its pointer in the other, the loop gets its pointer back only
      when the sum that was stored with it is known, which is behind the
-     result of the call before, and the calls overlap in twos at most: GCC
+     result of the call before, and two calls are under way at a time: GCC
      16's Indirect_Predicates incircle read 39.8 cycles on random points
      where the same instructions take 13.6 (issue #143; docs/benchmarking.md,
      "The registers of the summing loop"). The compilers keep the two apart
@@ -394,7 +394,7 @@ def check_function(name, instructions, out, structure_only=False, behind_the_cal
                            f"two registers of one pair ({pair_of(argument)}): a function that "
                            "saves the pair with one `stp`, the lower register first, on every "
                            "call hands the pointer back only when the sum is known, and the "
-                           "calls overlap in twos at most (issue #143: 39.8 cycles where the "
+                           "calls wait for each other in twos (issue #143: 39.8 cycles where the "
                            "same instructions take 13.6; docs/benchmarking.md, \"The registers "
                            "of the summing loop\")")
         if problem and structure_only:
