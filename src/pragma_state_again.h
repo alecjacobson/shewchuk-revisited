@@ -7,15 +7,15 @@
 // that are not the library's own, in the place of a blank line. Such a file
 // can be one of a consuming project: a directory that the project gives every
 // target (include_directories() in a directory above the library's, -I among
-// its flags) is searched in front of the system's, and a float.h, a math.h
-// or a string.h of such a directory is read where the standard library's is
+// its flags) is searched in front of the system's, and a float.h or a
+// stdint.h of such a directory is read where the standard library's is
 // asked for, behind the first read of pragma_state.h. A pragma that it leaves
 // in force reached the library's code that way (pragma_state.h, "THE
 // HAZARD", has what was measured). So the state is put back, or refused,
 // again behind every such file: no line of the library's code and no
 // declaration of it stands between a file that is not the library's and a
-// read of pragma_state.h. The two sources read it themselves where they
-// include such files; this file is for the headers, which other translation
+// read of pragma_state.h. fp_environment.cpp reads it itself where it
+// includes such files; this file is for the headers, which other translation
 // units include too.
 //
 // In those (a test, the benchmark harness) it does nothing: they have not

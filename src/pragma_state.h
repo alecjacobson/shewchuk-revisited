@@ -71,9 +71,9 @@
 // the source: a header that the source asks for. A directory that a
 // consuming project gives every target (include_directories() in a directory
 // above the library's, -I among its flags) is searched in front of the
-// system's, and a float.h, a math.h or a string.h of such a directory is
-// read where the standard library's is asked for. Measured with this file
-// read once, in front of the other files: a float.h of "#pragma GCC
+// system's, and a float.h or a stdint.h of such a directory is read where
+// <cfloat> or <cstdint> asks for that header. Measured with this file read
+// once, in front of the other files: a float.h of "#pragma GCC
 // optimize("fp-contract=fast")" and "#include_next <float.h>" in such a
 // directory gave the library the fused multiply-adds and the wrong sign of
 // the first row (GCC 16.2), and one with "#pragma clang fp contract(fast)"
@@ -115,13 +115,13 @@
 // the first declaration of a function, and the predicates are then compiled
 // with them (GCC 16.2, "fp-contract=fast": fused multiply-adds in the
 // object). Nor the code of the standard library's own headers behind a file
-// of a consumer's directory: it is compiled in the state that the file
-// left, which is not the library's to put back (the library calls
-// std::fabs and std::memcpy; with the compilers that were tried no object
-// differed for it). And not what a pragma does that is not about how
-// arithmetic is compiled ("#pragma pack", "#pragma GCC visibility"). The
-// lines below put back the state that a pragma leaves and that a source can
-// put back, for the library's own code.
+// of a consumer's directory, which is compiled in the state that the file
+// left (the library calls std::fabs and std::memcpy: no object differed
+// for it where it was tried, and GCC stops where glibc's inline memcpy is
+// then of another target than the library's). Nor what a pragma does that
+// is not about how arithmetic is compiled ("#pragma pack", "#pragma GCC
+// visibility"). The lines below put back the state that a pragma leaves and
+// that a source can put back, for the library's own code.
 //
 // SHEWCHUK_PRAGMA_STATE_AS_FOUND (test only) leaves all of this out. With a
 // clang the line that takes contraction back is a pragma of the source, and

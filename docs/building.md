@@ -474,19 +474,19 @@ off)` and `fenv_access(off)`, would take back what the project leaves.
 **A header of a consumer's directory, in the place of one of the standard
 library's.** Such state can also come from a file that is read behind the
 first line of the source: a header that the source asks for. A directory
-that a consumer gives every target (`include_directories()` in a
-directory above the library's, `-I` in `CMAKE_CXX_FLAGS`) stands on the
-library's command line in front of the project's own and is searched in
-front of the system's. A file of it with the name of a header of the
-standard library, a `float.h` or a `stdint.h` of the consumer's own that
-goes on to the system's with `#include_next`, is read where `<cfloat>` or
-`<cstdint>` asks for that header. (Which headers can be had that way
-depends on the standard library: the `<cmath>` of libstdc++ asks for
-`math.h` with `#include_next` itself, which does not search a directory
-in front of its own, and the one of libc++ and of MSVC's library with
-`#include`.) With `src/pragma_state.h` read once, in
-front of the other files, which is what the sources did until the review
-of this work (the pull request of issue #125 at 22bf078), a consumer with
+that a consumer gives every target (`include_directories()` in a directory
+above the library's, `-I` in `CMAKE_CXX_FLAGS`) stands on the library's
+command line in front of the project's own and is searched in front of the
+system's. A file of it with the name of a header of the standard library,
+a `float.h` or a `stdint.h` of the consumer's own that goes on to the
+system's with `#include_next`, is read where `<cfloat>` or `<cstdint>`
+asks for that header. (Which headers can be had that way depends on the
+standard library: the `<cmath>` of libstdc++ asks for `math.h` with
+`#include_next` itself, which does not search a directory in front of its
+own, and the one of libc++ and of MSVC's library with `#include`.) With
+`src/pragma_state.h` read once, in front of the other files, which is what
+the sources did until the review of this work (the pull request at
+22bf078), a consumer with
 
 ```cmake
 include_directories("${CMAKE_CURRENT_SOURCE_DIR}/compat")
@@ -494,8 +494,8 @@ add_subdirectory(shewchuk-revisited)
 ```
 
 and a `compat/float.h` of two lines, `#pragma GCC
-optimize("fp-contract=fast")` and `#include_next <float.h>`, got without
-a message, from GCC 16.2 for arm64, a library with 998 scalar and 33
+optimize("fp-contract=fast")` and `#include_next <float.h>`, got without a
+message, from GCC 16.2 for arm64, a library with 998 scalar and 33
 two-lane fused multiply-adds, whose `shewchuk_orient2d` returns
 0x1.87860af423938p+212 for the points of kind (A), where the exact sign is
 negative, and whose `incircle` returns -0x1.f9e32e36e1b58p-264 for the
@@ -505,31 +505,31 @@ scalar, 94 packed), and -0x1.3b8ec354ec74ap-235 for that `incircle`. The
 objects are those that `main` made under the same pragma in a file
 included by a flag. Every compiler of the CI did the same on that tree
 (the workflow `Consumer flags`, run once against it; `-O3`): 1,028 fused
-multiply-adds with GCC 13.3, 14.2 and 15.2, 609 with clang 18.1 for
-arm64, 502 and 518 with clang 21.1 for x86-64 with `-mfma` and for
-x86-64-v3, 526 with Apple clang 21, 633 with clang-cl 22.1 (`-O1`), and
-with MSVC 19.52 and `#pragma fp_contract(on)` in that file 790 (659 where
-the model is `/fp:strict`), which are the counts of the table above.
+multiply-adds with GCC 13.3, 14.2 and 15.2, 609 with clang 18.1 for arm64,
+502 and 518 with clang 21.1 for x86-64 with `-mfma` and for x86-64-v3, 526
+with Apple clang 21, 633 with clang-cl 22.1 (`-O1`), and with MSVC 19.52
+and `#pragma fp_contract(on)` in that file 790 (659 where the model is
+`/fp:strict`), which are the counts of the table above.
 
 So the state is put back, or refused, again behind every file that is not
 the library's own. `src/fp_environment.cpp` reads `src/pragma_state.h`
-again in the two places where it includes such files, and the four
-headers of the library that include headers of the standard library
+again in the two places where it includes such files, and the four headers
+of the library that include headers of the standard library
 (`constants.h`, `filter_guard.h`, `integer_stage.h`,
 `fp_environment_bits.h`) read it behind them, through
 `src/pragma_state_again.h`. No line of the library's code and no
-declaration of it then stands between a file that is not the library's
-and a read of `src/pragma_state.h`. That holds for a file without an
-include guard too, which is read again each time a header of the library
-names the header it stands for (a `climits` of the consumer's, named by
+declaration of it then stands between a file that is not the library's and
+a read of `src/pragma_state.h`. That holds for a file without an include
+guard too, which is read again each time a header of the library names the
+header it stands for (a `climits` of the consumer's, named by
 `filter_guard.h` and by `integer_stage.h` behind the sources' own
-includes): the reason why the sources do not simply read the file a
-second time behind their own includes. `src/pragma_state_again.h` does
-nothing in a translation unit that is not a source of the library: a test
-or the benchmark harness that includes a header of the library keeps the
-pragma state it has. Each read stands in the place of a blank line, and
-no file that the sources include moved, so the compiler sees the tokens
-it saw, in their order.
+includes): the reason why the sources do not simply read the file a second
+time behind their own includes. `src/pragma_state_again.h` does nothing in
+a translation unit that is not a source of the library: a test or the
+benchmark harness that includes a header of the library keeps the pragma
+state it has. Each read stands in the place of a blank line, and no file
+that the sources include moved, so the compiler sees the tokens it saw, in
+their order.
 
 What the library cannot put back is the state in which the standard
 library's own headers behind such a file are compiled: their code is not
@@ -546,22 +546,22 @@ object there, with the library's own code as it is; none of the CI is
 known to. One case of this kind stops the build, with GCC for x86 on
 Linux: behind a header of the consumer's with `#pragma GCC target("fma")`
 that stands in front of `<string.h>`, the C library's own `memcpy` is a
-function for that target (glibc defines it inline where
-`_FORTIFY_SOURCE` is on), and GCC does not inline it into the library's
-code, which is compiled for the target of the command line: "inlining
-failed in call to 'always_inline' 'void* memcpy(void*, const void*,
-size_t) noexcept': target specific option mismatch" (GCC 15.2 for
-baseline x86-64 and for 32-bit x86, with that pragma in a `cstring` and
-in a `climits`: the first two forms of a row of the test, in the legs
-`linux gcc -O2` and `linux gcc i386 sse2`). A build that does not build,
-at a message of GCC's own that names neither the header nor the pragma.
-The rows of GCC that ask for contraction in such a header therefore ask
-for no instruction in their file, and are run where the flags of the
-build have one. And a file of such a directory can stand in the place of a file
-of the library itself: the directory is searched in front of the
-project's own `include`, so a `shewchuk/predicates.h` of the consumer's
-would be read for the library's public header. That is a file in front
-with declarations, and not defended (below).
+function for that target (glibc defines it inline where `_FORTIFY_SOURCE`
+is on), and GCC does not inline it into the library's code, which is
+compiled for the target of the command line: "inlining failed in call to
+'always_inline' 'void* memcpy(void*, const void*, size_t) noexcept':
+target specific option mismatch" (GCC 15.2 for baseline x86-64 and for
+32-bit x86, with that pragma in a `cstring` and in a `climits`: the first
+two forms of a row of the test, in the legs `linux gcc -O2` and `linux gcc
+i386 sse2`). A build that does not build, at a message of GCC's own that
+names neither the header nor the pragma. The rows of GCC that ask for
+contraction in such a header therefore ask for no instruction in their
+file, and are run where the flags of the build have one. And a file of
+such a directory can stand in the place of a file of the library itself:
+the directory is searched in front of the project's own `include`, so a
+`shewchuk/predicates.h` of the consumer's would be read for the library's
+public header. That is a file in front with declarations, and not defended
+(below).
 
 **With GCC 16 the guard comes first.** `src/predicates.cpp` reads its guard
 in front of `src/pragma_state.h`, and GCC 16 changes `__FAST_MATH__`,
@@ -735,10 +735,14 @@ system's.
 | `directory-`: `GCC optimize("fp-contract=fast")` in a `float.h` and in a `climits`, where the flags of the build have a fused multiply-add (arm64, s390x, 32-bit Arm with VFPv4, x86-64-v3; not baseline x86-64 and 32-bit x86); `GCC optimize("align-functions=64")` in a `stdint.h` and, for x86, in an `xmmintrin.h` | GCC | the reference objects, and the control's is not |
 | `directory-`: `fp_contract(on)` in a `float.h` and in a `climits`; `optimize("", off)` in a `stdint.h` and in an `xmmintrin.h` | MSVC | the reference objects, and the control's is not |
 
-It runs in every leg (20 to 61 seconds with a clang, 29 to 65 with GCC, 50 to 74 with MSVC, 27 with clang-cl, 33 for WebAssembly). Where the target has no fused
-multiply-add (WebAssembly) the rows that need one are not run, and the
-test says so. `library.consumer_flags` has rows of this kind in a consumer
-project, built through the generator
+It runs in every leg (33 to 60 seconds with a clang and 96 and 100 in the
+two sanitizer legs, 38 to 91 with GCC, 90 to 115 with MSVC, 71 with
+clang-cl, 50 for WebAssembly; run 47755289681, with the rows for a header
+of a consumer's directory, which are four or five more files to compile
+the three sources under). Where the target has no fused multiply-add
+(WebAssembly) the rows that need one are not run, and the test says so.
+`library.consumer_flags` has rows of this kind in a consumer project,
+built through the generator
 ([above](#a-consumers-flags-in-front-of-the-projects-options)). Given
 `main`'s tree in place of its own (`-DROOT=<directory>`), every required
 row fails (`WRONG: not the reference object`, `NOT REFUSED`), with every
@@ -746,7 +750,13 @@ compiler it was asked of: GCC 13.3, 14.2 and 15.2, clang 18.1 and 21.1,
 Apple clang 21, clang-cl 22.1 and MSVC 19.52 on hosted runners (the
 workflow `Consumer flags`: `tools/forced_include_evidence.py`, which runs
 a longer list of rows, at the test's optimization level and at `-O3`), and
-GCC 16.2, Apple clang 21 and LLVM clang 22 on the development machine.
+GCC 16.2, Apple clang 21 and LLVM clang 22 on the development machine. On
+the tree of the pull request before its review (22bf078), which read
+`src/pragma_state.h` once, the rows named `directory-` fail and the others
+pass: with the three compilers of the development machine, and in the
+workflow, run once against that tree, with every compiler of the CI (the
+rows for contraction and for a pragma that changes every function; the row
+for a rounding direction with Apple clang 21 and clang-cl 22.1).
 
 ### Supported: what CI builds and tests
 
