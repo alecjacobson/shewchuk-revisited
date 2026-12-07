@@ -659,18 +659,35 @@ wide tier's in every case, and they never run together with it: at most
 most 32,224 unoptimized (Apple clang; GCC: 30,832). So they change none of
 the worst cases below.
 
-What that does to the library's worst-case stack use, which `insphere` sets:
-the largest frame the library had before, and still has, holds the arrays of
-`insphereexact()`: about 214,000 bytes optimized, 181,000 unoptimized.
+What that does to the library's worst-case stack use, which `insphere` sets.
+Until issue #81 the largest frame of the library held the arrays of
+`insphereexact()`, the stage D of 1996: about 214,000 bytes optimized
+(with clang as a part of `insphere_after_filter()`, so on every call that
+left the first filter) and 181,000 unoptimized. That function is gone, and
+with it the second half of `incircleadapt()`, whose frame was 26 KB. What
+is left, optimized (`-O3`; the numbers are Apple clang 21's, LLVM 22 has
+the same and GCC 16 others where it says so):
 
-- GCC keeps `insphereadapt()` (with `insphereexact()` inlined) a function of
-  its own, which the wide tier never runs together with: the worst case stays
-  at about 214 KB.
-- clang inlines it into `shewchuk_insphere()`, whose frame is therefore
-  214 KB on every call; the wide tier's 17 KB and the entry functions' 2 KB
-  come on top: about 233 KB, up from about 216 KB without the wide tier.
-- Unoptimized, the deepest chain is still the exact stage (about 215 KB);
-  the wide tier's is about 90 KB.
+- the largest frame is that of `insphereadapt()`, stages B, Bx and C of
+  `insphere`: 33,152 bytes (GCC: 33,104; its 1996 arrays, of which `fin1`
+  and the six it is summed from are 27 KB). It is a function of its own with every
+  compiler, entered only by a call that the integer stage has refused;
+- behind it the wide tier's determinant of `insphere`, 17,296 bytes, and
+  those of `incircle` and `orient3d`; `incircleadapt()` is 3,744 bytes and
+  `orient3dadapt()` 1,072 (GCC: 3,536 and 848), where they were 26,240 and
+  4,624;
+- `*adapt()` ends in a jump to `*_wide_tier()` (a tail call with these
+  compilers), so the frame of the adaptive stages is released before the
+  wide tier's is set up, and the deepest chain of `insphere` is the 33 KB of
+  `insphereadapt()` with the few hundred bytes of the expansion routines
+  below it. Counted as if every frame of the call graph stayed (which is
+  what `library.budgets` does, and what an unoptimized build does), the
+  chain below `shewchuk_insphere()` is 53,264 bytes with Apple clang, where
+  it was 233,312.
+- Unoptimized (`-O0`), the largest frame is now the wide tier's determinant
+  of `insphere`, 84,800 bytes with Apple clang and 78,896 with GCC, and
+  `insphereadapt()` is 33,584 and 33,344; the chain through both is about
+  120 KB, where the exact stage alone took 181 KB.
 
 These numbers are measurements of three compilers on one target, not a
 guarantee for every compiler; the wide tier's functions are never inlined
@@ -704,8 +721,11 @@ fewer with GCC on the `sliver_shifted` workloads of
 [benchmarking.md](../benchmarking.md), which measure it in CPU cycles: about
 460, 2,000, 3,200 and 9,500 cycles per call with six limbs per difference.)
 
-It is reached only by inputs that are wider than 317 bits, outside the
-floating-point domain, and not decided by the first filter under its guard.
+It is reached only by inputs that are wider than 317 bits and not decided
+by the first filter under its guard: outside the floating-point domain all
+of them, and inside it those of `orient3d`, `incircle` and `insphere` that
+their stages B, Bx and C do not decide either (section 5), with at most 8,
+7 and 6 limbs.
 
 ## 8. Inputs inside the range of the 1996 paper
 

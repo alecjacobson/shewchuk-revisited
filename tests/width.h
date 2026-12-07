@@ -9,8 +9,10 @@
 // coordinate is zero.
 //
 // The library's exact integer stage (src/integer_stage.h) decides exactly the
-// calls that reach it whose width is at most INTEGER_STAGE_MAX_WIDTH, and
-// every call that reaches it from outside the floating-point domain (below).
+// calls that reach it whose width is at most INTEGER_STAGE_MAX_WIDTH, every
+// call that reaches it from outside the floating-point domain (below), and,
+// for orient3d, incircle and insphere, every call that the stages behind it
+// leave open (expected_library_stage() below).
 // This header shares no code with it: it uses frexp and ldexp where the
 // library reads the bits of the double.
 #pragma once
@@ -106,9 +108,9 @@ inline int width_of(const double* coords, int count) {
 // again here independently of the library: the largest coordinate has a
 // binary exponent of at most 201, and the degree of the determinant times
 // the exponent of the lowest set bit of any coordinate is at least -914.
-// Inside it the library may use the adaptive floating-point stages of 1996;
-// outside it, its integer stage decides whatever the first filter and its
-// guard do not.
+// Inside it the library may use the adaptive floating-point stages of 1996
+// that it has; outside it, its integer stage decides whatever the first
+// filter and its guard do not.
 inline constexpr int DEGREE[NUM_PREDS] = {2, 3, 4, 5};
 inline constexpr int FLOATING_POINT_MAX_EXPONENT = 201;
 inline constexpr int FLOATING_POINT_MIN_GRID = -914;

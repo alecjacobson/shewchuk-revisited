@@ -445,9 +445,11 @@ GeneratorFn insphere_degenerate(ValueStyle style) {
 // The library's exact integer stage (src/integer_stage.h) takes every call
 // the first filter cannot decide, provided all coordinates, scaled to
 // integers by one common power of two, fit in 317 bits. Inputs with a wider
-// span are the only ones that still reach the adaptive stages B, C and D of
-// the library, so the corpus needs near-degenerate cases of that kind for
-// every one of those stages. The "wide_span" families take their coordinates
+// span are the only ones that still reach the adaptive stages B and C of
+// the library, the wide tier of the integer stage behind them, and stage D
+// of orient2d, so the corpus needs near-degenerate cases of that kind for
+// every one of those: of every stage B, Bx, C and D of the reference. The
+// "wide_span" families take their coordinates
 // from the two exponent bands of WIDE_SPAN above, inside the paper's domain.
 // The "span_tier_4" and "span_tier_5" families are the same with bands that
 // are closer together: near-degenerate cases for the two widest fast tiers

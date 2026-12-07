@@ -41,8 +41,9 @@ namespace {
 using Expansion = std::vector<double>;
 
 const double CANARY = 0x1.badc0ffee0ddp+300;
-// The largest sum any predicate asks for is 2880 + 2880 components
-// (insphereexact, into deter[5760]).
+// The largest sum the 1996 code asks for is 2880 + 2880 components
+// (insphereexact, into deter[5760]). The library's largest is 576 + 576
+// (stage B of insphere, into fin1[1152]): it has no insphereexact().
 const int LONGEST_INPUT = 2880;
 
 bool same_bits(double a, double b) { return std::memcmp(&a, &b, sizeof a) == 0; }
