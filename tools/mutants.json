@@ -665,7 +665,7 @@
       "edits": [
         {
           "file": "src/predicates.cpp",
-          "find": "return incircle_wide_tier(pa, pb, pc, pd);",
+          "find": "return incircle_wide_tier(pa[0], pa[1], pb[0], pb[1], pc[0], pc[1], pd[0], pd[1]);",
           "replace": "return det;"
         }
       ]
@@ -678,8 +678,8 @@
       "edits": [
         {
           "file": "src/predicates.cpp",
-          "find": "return incircle_wide_tier(pa, pb, pc, pd);",
-          "replace": "return incircle_wide_tier(pb, pa, pc, pd);"
+          "find": "return incircle_wide_tier(pa[0], pa[1], pb[0], pb[1], pc[0], pc[1], pd[0], pd[1]);",
+          "replace": "return incircle_wide_tier(pb[0], pb[1], pa[0], pa[1], pc[0], pc[1], pd[0], pd[1]);"
         }
       ]
     },
@@ -691,8 +691,8 @@
       "edits": [
         {
           "file": "src/predicates.cpp",
-          "find": "integer_stage::incircle(pa, pb, pc, pd, integer_stage::Request::always_exact);",
-          "replace": "integer_stage::incircle(pa, pb, pc, pd, integer_stage::Request::exact_or_floating_point);"
+          "find": "integer_stage::incircle(a, b, c, d, integer_stage::Request::always_exact);",
+          "replace": "integer_stage::incircle(a, b, c, d, integer_stage::Request::exact_or_floating_point);"
         }
       ]
     },
@@ -705,7 +705,7 @@
         {
           "file": "src/predicates.cpp",
           "find": "return incircleadapt(pa, pb, pc, pd, permanent);",
-          "replace": "return incircle_wide_tier(pa, pb, pc, pd);"
+          "replace": "return incircle_wide_tier(pa[0], pa[1], pb[0], pb[1], pc[0], pc[1], pd[0], pd[1]);"
         }
       ]
     },

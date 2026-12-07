@@ -510,9 +510,10 @@ suffice (Lemma L and the table above).
 
 (ii) *The wide tier decides everything that can arrive.* If none of the
 three returns, `*_wide_tier()` asks the integer stage with `always_exact`.
-The stage reads the same coordinates again (`scale()` is a function of
-their bit patterns and of nothing else, so it finds what the first call
-found: finite, the same width `W > 317`). Under `always_exact` it returns
+The stage reads the same coordinates again (for `incircle` copies of them,
+which the function is handed by value; `scale()` is a function of their bit
+patterns and of nothing else, so it finds what the first call found:
+finite, the same width `W > 317`). Under `always_exact` it returns
 `refused` for no input ([integer-stage.md](integer-stage.md), section 7);
 with `W > 317` no fast tier accepts the width, so it is the wide tier that
 runs, with `ceil((W + 3) / 64)` limbs per coordinate difference. That tier

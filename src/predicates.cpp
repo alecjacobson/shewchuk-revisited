@@ -1598,10 +1598,19 @@ namespace {
 // the place of stage D of 1996, for the reasons and under the conditions
 // given at orient3d_wide_tier(). On these inputs it takes less than a third
 // of the cycles of stage D.
-SHEWCHUK_NOINLINE double incircle_wide_tier(const double *pa, const double *pb, const double *pc,
-                                            const double *pd)
+//
+// Code generation: the coordinates by value, as orient2d_exact() takes them.
+// incircleadapt() then hands no pointer on, and clang passes it the eight
+// coordinates in registers, as it did when stage D was a part of it. That
+// keeps incircle_after_filter(), which every call that leaves the first
+// filter goes through, the code and the frame it had (with pointers handed
+// on here its frame was 16 bytes smaller, and the frames of the integer
+// stage below it lay somewhere else in their 64-byte line).
+SHEWCHUK_NOINLINE double incircle_wide_tier(double ax, double ay, double bx, double by, double cx,
+                                            double cy, double dx, double dy)
 {
-  const int sign = integer_stage::incircle(pa, pb, pc, pd, integer_stage::Request::always_exact);
+  const double a[2] = {ax, ay}, b[2] = {bx, by}, c[2] = {cx, cy}, d[2] = {dx, dy};
+  const int sign = integer_stage::incircle(a, b, c, d, integer_stage::Request::always_exact);
   if (sign == integer_stage::not_finite) {
     SHEWCHUK_PATH_HIT(SHEWCHUK_PATH_NOT_FINITE);
     return not_a_number();
@@ -1732,7 +1741,7 @@ SHEWCHUK_NOINLINE double incircleadapt(const double *pa, const double *pb, const
     return det;
   }
 
-  return incircle_wide_tier(pa, pb, pc, pd);
+  return incircle_wide_tier(pa[0], pa[1], pb[0], pb[1], pc[0], pc[1], pd[0], pd[1]);
 }
 
 // What runs when stage A cannot certify the sign: the exact integer stage
