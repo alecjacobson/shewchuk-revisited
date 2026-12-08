@@ -52,10 +52,10 @@
 //        components in the window: the sum has the shape (S), adds up
 //        exactly, Lemma H and Lemma R hold at every addition, and its last
 //        component has the sign of the value; for both orders of two
-//        components of the same magnitude. And the port of fast_expansion_sum_zeroelim()
-//        returns, component for component, what the algorithm of the page
-//        gives with the order that the routine's comparison takes (section
-//        7);
+//        components of the same magnitude. And the port of
+//        fast_expansion_sum_zeroelim() returns, component for component,
+//        what the algorithm of the page gives with the order that the
+//        routine's comparison takes (section 7);
 //   (Z)  zeros among the components of an operand, at every place they can
 //        stand in an array of four, change nothing of what the routine
 //        returns (section 7);

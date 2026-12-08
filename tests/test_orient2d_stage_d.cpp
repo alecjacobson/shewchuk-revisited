@@ -57,8 +57,9 @@
 // test REQUIRES THAT THERE ARE SOME: an operand of the second or of the
 // third sum that is not strongly nonoverlapping is outside the hypothesis of
 // Theorem 13, and with it the statement that the paper's proof does not
-// reach this stage is pinned. On the corpus they are C2 and D; for C1 the
-// test has inputs that a search found (NOT_STRONGLY).
+// reach this stage is pinned. The corpus and the family have them (a C1 of
+// that kind is rare: one in each in the quick tier), and the test has
+// inputs that a search found for each of the three (NOT_STRONGLY).
 //
 // THE INPUTS. Every case of orient2d of the corpus; a family of its own,
 // near-degenerate cases whose three points are spread over up to 60 binades
