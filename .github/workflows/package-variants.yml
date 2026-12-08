@@ -149,6 +149,12 @@ jobs:
   # the tests of the package, of the documents and of the release among the
   # others, and must report them as passed: a suite in which they were not
   # registered (no Python found by that CMake, say) would pass without them.
+  # One of them cannot pass whole here: library.package_subdirectory has a
+  # step for a consumer that redirects find_package() to the project
+  # (OVERRIDE_FIND_PACKAGE, a declaration of CMake 3.24), which a consumer
+  # configured by this CMake cannot write. The test asks its other steps,
+  # says that this one was not asked, and reports itself as skipped; the job
+  # requires exactly that of it, with that reason.
   minimum-cmake:
     name: CMake 3.20, ${{ matrix.compiler.name }}
     runs-on: ubuntu-latest
@@ -206,6 +212,8 @@ jobs:
           set -e
           grep -n "CMAKE_COMMAND:INTERNAL\|CMAKE_CACHE_MAJOR_VERSION\|CMAKE_CACHE_MINOR_VERSION" build/CMakeCache.txt
           sh tools/ci_show_tests.sh build "^(library[.]package|library[.]package_subdirectory|library[.]header_standards|negative_control[.]header_standards|release[.]version|release[.]notes|release[.]tool|docs[.]links|docs[.]links_tool)$"
-          for name in library.package library.package_subdirectory library.header_standards negative_control.header_standards release.version release.notes release.tool docs.links docs.links_tool; do
+          for name in library.package library.header_standards negative_control.header_standards release.version release.notes release.tool docs.links docs.links_tool; do
             grep -E "Test +#[0-9]+: $name \.+ +Passed" build/ctest-console.log || { echo "NOT PASSED: $name"; exit 1; }
           done
+          grep -E "Test +#[0-9]+: library\.package_subdirectory \.+\*+Skipped" build/ctest-console.log || { echo "NOT REPORTED AS SKIPPED: library.package_subdirectory, whose step for a consumer that redirects find_package() cannot be asked with this CMake"; exit 1; }
+          grep -F "the step redirected was not asked. Everything else of this test was asked and holds" build/Testing/Temporary/LastTest.log || { echo "library.package_subdirectory is skipped, and not for the step that this CMake cannot be asked"; exit 1; }
