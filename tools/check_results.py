@@ -18,6 +18,12 @@ git_dirty of each side). The check fails unless
   - all of them name one revision, and every side of a file of
     tools/bench_rounds.py names it;
   - none was built from a modified checkout;
+  - every one of them says which of the three tools wrote it: the first two
+    in context.suite_command, which begins with the tool's name, the third in
+    its format. What a file has to say of its harness (the points below) is
+    asked by its tool, so a timed file of no tool would be asked nothing: the
+    output of one process of bench_predicates, say, or a file whose
+    suite_command was lost. Such a file is refused;
   - no file of tools/bench_suite.py or tools/float_filter_bench.py was
     written with --allow-invalid, with which those tools write a file
     although a benchmark has too few valid runs. (tools/bench_rounds.py
@@ -120,6 +126,17 @@ def complaints_of(name, data):
         if too_few:
             complaints.append(f"{name}: fewer than {bench_rounds.MIN_VALID_ROUNDS} usable rounds "
                               f"for {', '.join(too_few)}")
+    elif not suite_command.startswith(SAYS_ITS_BUFFERS):
+        # Everything below is asked of a file by the tool that wrote it. A
+        # timed file of no known tool would pass without having said anything.
+        complaints.append(
+            f"{name}: records a revision and does not say which tool wrote it: "
+            + ("no context.suite_command" if not suite_command
+               else f"context.suite_command begins with `{suite_command.split(' ')[0]}`")
+            + ", and the file is not of tools/bench_rounds.py. A timed file is written by "
+            "tools/bench_suite.py, tools/float_filter_bench.py or tools/bench_rounds.py, and "
+            "what it has to say of its harness is asked by its tool")
+        return complaints
     if suite_command.startswith(SAYS_ITS_BUFFERS):
         said, expected = benchlib.buffers_of(context), benchlib.expected_buffers(context)
         if said != expected:

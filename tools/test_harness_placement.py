@@ -9,7 +9,7 @@ Without arguments no benchmark runs: tools/stack_scan.py and the notes of
 tools/compare_revs.py are tried on a made-up program that writes down how it
 was started and whose cycles depend on the stack offset it is given, and
 tools/check_results.py on made-up files (what a timed file must say of the
-buffers of its harness). With
+buffers of its harness, and that it must say which tool wrote it). With
 --smoke the real bench_predicates is started the ways the tools start it
 (class Smoke); nothing is timed. With --sanitizer the stack of the timed
 calls may be reported as not placed (AddressSanitizer's alloca() takes more
@@ -26,6 +26,7 @@ import sys
 import tempfile
 import unittest
 
+import bench_rounds
 import benchlib
 import check_results
 import compare_revs
@@ -504,6 +505,46 @@ class Results(unittest.TestCase):
             self.assertIn("each of the 2 files of tools/bench_suite.py and "
                           "tools/float_filter_bench.py says that its harness wrote the memory of "
                           "its timed loops when it took it and, on macOS, wired it", process.stdout)
+            # A third file of that revision that names no tool: nothing would ask it for
+            # its placement, its loops or its buffers, and the tool refuses it.
+            write("no-tool.json", self.stripped(self.file(buffers=benchlib.BUFFERS_WIRED)))
+            process = check()
+            self.assertNotEqual(process.returncode, 0)
+            self.assertIn("no-tool.json: records a revision and does not say which tool wrote it",
+                          process.stderr)
+            self.assertNotIn("suite.json", process.stderr)
+
+    @staticmethod
+    def stripped(data):
+        """The file without what says which tool wrote it, and without everything that the
+        check asks of a file of that tool."""
+        for key in ("suite_command", "placement", "loops_read", "buffers"):
+            data["context"].pop(key, None)
+        return data
+
+    def test_a_timed_file_must_say_which_tool_wrote_it(self):
+        # What a file has to say of its harness is asked by the tool that wrote it,
+        # which the check reads from context.suite_command. A file without that entry,
+        # and with it without its placement, its loops and its buffers, passed.
+        for float_filter in (False, True):
+            data = self.file(buffers=benchlib.BUFFERS_WIRED, float_filter=float_filter)
+            self.assertEqual(check_results.complaints_of("a.json", data), [])
+            complaints = check_results.complaints_of("a.json", self.stripped(data))
+            self.assertEqual(len(complaints), 1, complaints)
+            self.assertIn("a.json: records a revision and does not say which tool wrote it: no "
+                          "context.suite_command", complaints[0])
+        # The command of something else is named: here one process of the harness.
+        data = self.file(buffers=benchlib.BUFFERS_WIRED)
+        data["context"]["suite_command"] = "build/bench/bench_predicates --out a.json"
+        complaints = check_results.complaints_of("a.json", data)
+        self.assertEqual(len(complaints), 1, complaints)
+        self.assertIn("context.suite_command begins with `build/bench/bench_predicates`",
+                      complaints[0])
+        # A file of tools/bench_rounds.py says which tool wrote it by its format, and
+        # has no such command.
+        rounds = {"format": bench_rounds.FORMAT, "benchmarks": [],
+                  "sides": [{"git_revision": self.OTHER, "git_dirty": False}]}
+        self.assertEqual(check_results.complaints_of("a.json", rounds), [])
 
 
 class Smoke(unittest.TestCase):
