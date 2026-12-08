@@ -12,8 +12,8 @@
   "c_flags": " -O3 -DNDEBUG",
   "cxx_compiler": "AppleClang 21.0.0.21000101",
   "cxx_flags": " -O3 -DNDEBUG",
-  "strict_fp_flags": "-fno-fast-math -ffp-contract=off",
-  "git_revision": "5a51fb186194e37a07c2489eb7809547303fa980",
+  "strict_fp_flags": "-Xclang -ffp-contract=off -fno-fast-math -ffp-contract=off",
+  "git_revision": "294a26d35ddbdd5b0f6ee7349e638bb22af3ec5e",
   "git_dirty": false,
   "placement": {
    "period": 16384,
@@ -26,7 +26,8 @@
    "table_placed": true,
    "table_at": 0,
    "lists_placed": null,
-   "lists_at": null
+   "lists_at": null,
+   "buffers": "written and wired when taken"
   },
   "counters": "macos-proc_pid_rusage",
   "counters_fallback_reason": "",
@@ -35,8 +36,8 @@
   "min_pcore_share": 0.999,
   "scheduling_request": "QOS_CLASS_USER_INTERACTIVE",
   "read_overhead": {
-   "cycles": 1297,
-   "instructions": 5939,
+   "cycles": 1274,
+   "instructions": 5853,
    "ns": 250
   },
   "implementation": "reference",
@@ -51,28 +52,28 @@
    "runs_verified": 10,
    "loops": {
     "orient2d": {
-     "shuffled": 16.65935,
-     "random_order": 16.4533,
-     "shuffled_low": 16.59325,
-     "random_order_low": 16.40185
+     "shuffled": 16.65385,
+     "random_order": 16.4469,
+     "shuffled_low": 16.578850000000003,
+     "random_order_low": 16.39845
     },
     "orient3d": {
-     "shuffled": 17.00525,
-     "random_order": 16.7073,
-     "shuffled_low": 16.943350000000002,
-     "random_order_low": 16.636499999999998
+     "shuffled": 17.006050000000002,
+     "random_order": 16.72905,
+     "shuffled_low": 16.89115,
+     "random_order_low": 16.6299
     },
     "incircle": {
-     "shuffled": 16.958350000000003,
-     "random_order": 16.599800000000002,
-     "shuffled_low": 16.8562,
-     "random_order_low": 16.542749999999998
+     "shuffled": 16.9169,
+     "random_order": 16.6044,
+     "shuffled_low": 16.8479,
+     "random_order_low": 16.551250000000003
     },
     "insphere": {
-     "shuffled": 17.06065,
-     "random_order": 16.721899999999998,
-     "shuffled_low": 16.981450000000002,
-     "random_order_low": 16.66235
+     "shuffled": 17.0541,
+     "random_order": 16.75945,
+     "shuffled_low": 16.9861,
+     "random_order_low": 16.67015
     }
    }
   },
@@ -80,14 +81,86 @@
   "suite": "delaunay",
   "seed": 0,
   "scale": 1,
-  "date": "2026-12-07T00:53:10Z",
+  "date": "2026-12-08T06:26:52Z",
   "suite_command": "tools/bench_suite.py --build-dir build-bench-appleclang --suite delaunay --runs 10 --latency --impl reference,library --workload uniform,delaunay2d_uniform,delaunay3d_uniform --out bench/results/delaunay-latency-{impl}-apple-m4-appleclang-21.json",
   "runs": 10,
   "aggregate": "median over fresh processes; *_cv_percent is the run-to-run variation. A Delaunay stream or triangulation (aggregate_name 'median per chunk'): the median of every chunk over the runs that kept it, summed over the chunks (a chunk no run kept, counted in chunks_never_kept, takes the mean of its nearest kept neighbours); its *_cv_percent is the variation, between runs, of a run's kept chunks relative to those medians",
-  "load_avg_1min_before": 6.0712890625,
-  "load_avg_1min_after": 8.75244140625,
-  "noise_cv_percent_median": 0.14784240924829545,
-  "noise_cv_percent_max": 6.013604619614971,
+  "load_avg_1min_before": 1.755859375,
+  "load_avg_1min_after": 3.22607421875,
+  "loops_read": {
+   "judged": true,
+   "passed": true,
+   "refused": [],
+   "summing_loops": {
+    "throughput_orient2d": {
+     "sum": [
+      "x22"
+     ],
+     "arguments_from": [
+      "x20"
+     ]
+    },
+    "throughput_orient3d": {
+     "sum": [
+      "x22"
+     ],
+     "arguments_from": [
+      "x20"
+     ]
+    },
+    "throughput_incircle": {
+     "sum": [
+      "x22"
+     ],
+     "arguments_from": [
+      "x20"
+     ]
+    },
+    "throughput_insphere": {
+     "sum": [
+      "x22"
+     ],
+     "arguments_from": [
+      "x20"
+     ]
+    },
+    "sign_sum_orient2d": {
+     "sum": [
+      "x22"
+     ],
+     "arguments_from": [
+      "x20"
+     ]
+    },
+    "sign_sum_orient3d": {
+     "sum": [
+      "x22"
+     ],
+     "arguments_from": [
+      "x20"
+     ]
+    },
+    "sign_sum_incircle": {
+     "sum": [
+      "x22"
+     ],
+     "arguments_from": [
+      "x20"
+     ]
+    },
+    "sign_sum_insphere": {
+     "sum": [
+      "x22"
+     ],
+     "arguments_from": [
+      "x20"
+     ]
+    }
+   },
+   "by": "tools/check_loop_placement.py --behind-the-call 8, before the first process"
+  },
+  "noise_cv_percent_median": 0.09871871652101238,
+  "noise_cv_percent_max": 0.1420663859334938,
   "noise_cv_percent_max_benchmark": "reference/orient3d/delaunay3d_uniform"
  },
  "workloads": [
@@ -292,16 +365,16 @@
    "checksum_ok": true,
    "input_hash": "3034beca33e79832",
    "iterations": 2097152,
-   "real_time": 11.0782445,
-   "cpu_time": 11.0782445,
-   "ns_min": 10.844666,
-   "ns_cv_percent": 0.7202579990472965,
-   "cycles": 44.60389,
-   "cycles_min": 44.499242,
-   "cycles_max": 44.680641,
-   "cycles_cv_percent": 0.14784240924829545,
-   "instructions": 38.0585645,
-   "instructions_cv_percent": 0.006884397334389376
+   "real_time": 13.535768000000001,
+   "cpu_time": 13.535768000000001,
+   "ns_min": 10.259964,
+   "ns_cv_percent": 15.472034440715884,
+   "cycles": 44.6178075,
+   "cycles_min": 44.515329,
+   "cycles_max": 44.670609,
+   "cycles_cv_percent": 0.11450750911029269,
+   "instructions": 38.0600225,
+   "instructions_cv_percent": 0.009826512694301692
   },
   {
    "name": "reference/orient2d/delaunay2d_uniform",
@@ -318,7 +391,7 @@
    "runs": 10,
    "runs_valid": 10,
    "chunks": 178,
-   "chunk_runs_min": 10,
+   "chunk_runs_min": 9,
    "chunk_runs_median": 10.0,
    "chunks_never_kept": 0,
    "checksum": -117320,
@@ -326,16 +399,16 @@
    "checksum_ok": true,
    "input_hash": "d3c58cf1c21287e7",
    "iterations": 4441812,
-   "real_time": 9.110189490235067,
-   "cpu_time": 9.110189490235067,
-   "ns_min": 8.961178230866143,
-   "ns_cv_percent": 1.5331608912973163,
-   "cycles": 36.72884309376444,
-   "cycles_min": 36.58736141916857,
-   "cycles_max": 37.99747963218615,
-   "cycles_cv_percent": 1.2674145217805128,
-   "instructions": 38.619140679524484,
-   "instructions_cv_percent": 0.7405373068473551
+   "real_time": 11.10721930599494,
+   "cpu_time": 11.10721930599494,
+   "ns_min": 8.509994569783682,
+   "ns_cv_percent": 11.37515641823296,
+   "cycles": 36.54784826552767,
+   "cycles_min": 36.522536973649494,
+   "cycles_max": 36.63882255794792,
+   "cycles_cv_percent": 0.09644428656097269,
+   "instructions": 38.54141192828512,
+   "instructions_cv_percent": 0.004129798016505043
   },
   {
    "name": "reference/orient3d/uniform",
@@ -356,16 +429,16 @@
    "checksum_ok": true,
    "input_hash": "c0d936419e8257a3",
    "iterations": 2097152,
-   "real_time": 10.181322999999999,
-   "cpu_time": 10.181322999999999,
-   "ns_min": 10.153793,
-   "ns_cv_percent": 0.3429864044752966,
-   "cycles": 41.0141315,
-   "cycles_min": 40.955215,
-   "cycles_max": 41.0862,
-   "cycles_cv_percent": 0.09892885521280792,
-   "instructions": 85.009375,
-   "instructions_cv_percent": 0.004413014336822031
+   "real_time": 12.315159999999999,
+   "cpu_time": 12.315159999999999,
+   "ns_min": 10.109264,
+   "ns_cv_percent": 6.849993886830673,
+   "cycles": 40.5780945,
+   "cycles_min": 40.54119,
+   "cycles_max": 40.695832,
+   "cycles_cv_percent": 0.13856719185462243,
+   "instructions": 85.011256,
+   "instructions_cv_percent": 0.004543965741977025
   },
   {
    "name": "reference/orient3d/delaunay3d_uniform",
@@ -390,16 +463,16 @@
    "checksum_ok": true,
    "input_hash": "175284cd4ab557f8",
    "iterations": 1682906,
-   "real_time": 11.149570148302995,
-   "cpu_time": 11.149570148302995,
-   "ns_min": 10.697519053351762,
-   "ns_cv_percent": 6.5798794888237975,
-   "cycles": 45.18631046534982,
-   "cycles_min": 43.4129161105849,
-   "cycles_max": 51.77942004628034,
-   "cycles_cv_percent": 6.013604619614971,
-   "instructions": 87.00042753427702,
-   "instructions_cv_percent": 1.494023661927764
+   "real_time": 12.4670240049058,
+   "cpu_time": 12.4670240049058,
+   "ns_min": 9.916157527514907,
+   "ns_cv_percent": 8.347009864923397,
+   "cycles": 40.537055248480904,
+   "cycles_min": 40.41598817759281,
+   "cycles_max": 40.63602007479919,
+   "cycles_cv_percent": 0.1420663859334938,
+   "instructions": 85.0065244285777,
+   "instructions_cv_percent": 0.0035806498834083226
   },
   {
    "name": "reference/incircle/uniform",
@@ -420,16 +493,16 @@
    "checksum_ok": true,
    "input_hash": "cbcf11a01f595a4c",
    "iterations": 2097152,
-   "real_time": 11.0347225,
-   "cpu_time": 11.0347225,
-   "ns_min": 10.999469,
-   "ns_cv_percent": 0.2994421648238149,
-   "cycles": 44.393153999999996,
-   "cycles_min": 44.324161,
-   "cycles_max": 44.437551,
-   "cycles_cv_percent": 0.07885610659563637,
-   "instructions": 88.01028249999999,
-   "instructions_cv_percent": 0.003318946747969805
+   "real_time": 13.477793,
+   "cpu_time": 13.477793,
+   "ns_min": 11.161427,
+   "ns_cv_percent": 8.892141735835255,
+   "cycles": 44.3958635,
+   "cycles_min": 44.339417,
+   "cycles_max": 44.439369,
+   "cycles_cv_percent": 0.07380400625435211,
+   "instructions": 88.011964,
+   "instructions_cv_percent": 0.00698671530756382
   },
   {
    "name": "reference/incircle/delaunay2d_uniform",
@@ -454,16 +527,16 @@
    "checksum_ok": true,
    "input_hash": "2de981a0b0392b3f",
    "iterations": 4506840,
-   "real_time": 11.019512895953707,
-   "cpu_time": 11.019512895953707,
-   "ns_min": 10.678149213195944,
-   "ns_cv_percent": 1.297014277737918,
-   "cycles": 44.432191180516725,
-   "cycles_min": 44.44276899113348,
-   "cycles_max": 44.603078920050784,
-   "cycles_cv_percent": 0.10156847388088054,
-   "instructions": 88.00590935111963,
-   "instructions_cv_percent": 0.030212360764266283
+   "real_time": 13.62266665779127,
+   "cpu_time": 13.62266665779127,
+   "ns_min": 12.282080792750575,
+   "ns_cv_percent": 5.9882286944184235,
+   "cycles": 44.42224540920024,
+   "cycles_min": 44.449674272882994,
+   "cycles_max": 44.483711688232425,
+   "cycles_cv_percent": 0.030436488731263388,
+   "instructions": 88.00656868226962,
+   "instructions_cv_percent": 0.0016802486224721427
   },
   {
    "name": "reference/insphere/uniform",
@@ -484,16 +557,16 @@
    "checksum_ok": true,
    "input_hash": "34be7289ac4cb41d",
    "iterations": 2097152,
-   "real_time": 13.317933,
-   "cpu_time": 13.317933,
-   "ns_min": 13.277015,
-   "ns_cv_percent": 0.523772963107622,
-   "cycles": 53.664147,
-   "cycles_min": 53.60749,
-   "cycles_max": 53.733618,
-   "cycles_cv_percent": 0.09061672541499453,
-   "instructions": 209.011268,
-   "instructions_cv_percent": 0.0012340028521356928
+   "real_time": 17.3454695,
+   "cpu_time": 17.3454695,
+   "ns_min": 14.84076,
+   "ns_cv_percent": 5.58066285882107,
+   "cycles": 53.712447499999996,
+   "cycles_min": 53.608229,
+   "cycles_max": 53.734351,
+   "cycles_cv_percent": 0.06767831370403316,
+   "instructions": 209.0145925,
+   "instructions_cv_percent": 0.0018692558639190487
   },
   {
    "name": "reference/insphere/delaunay3d_uniform",
@@ -518,16 +591,16 @@
    "checksum_ok": true,
    "input_hash": "78c33f0c71e1f00f",
    "iterations": 4275513,
-   "real_time": 13.719065992782621,
-   "cpu_time": 13.719065992782621,
-   "ns_min": 13.5085565170776,
-   "ns_cv_percent": 0.8112786322857632,
-   "cycles": 55.36731217984836,
-   "cycles_min": 54.60887991686612,
-   "cycles_max": 56.10216183551786,
-   "cycles_cv_percent": 0.7660380911619051,
-   "instructions": 209.84606443717982,
-   "instructions_cv_percent": 0.10486222961038832
+   "real_time": 16.65389755568513,
+   "cpu_time": 16.65389755568513,
+   "ns_min": 16.123600372633646,
+   "ns_cv_percent": 5.241579233634149,
+   "cycles": 53.732948888238674,
+   "cycles_min": 53.74510099723705,
+   "cycles_max": 53.95124889106875,
+   "cycles_cv_percent": 0.09871871652101238,
+   "instructions": 209.006704926403,
+   "instructions_cv_percent": 0.0009063072020638768
   }
  ]
 }

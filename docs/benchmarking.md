@@ -119,7 +119,8 @@ it.
    cycle slower, and the length of the program's path moved rows of the
    slow stages by 1%. One dependence is left: how far a loop lies from the
    code it calls within a 4 KiB period, which any change of the harness
-   can move, and with which two rows of LLVM 22 read up to 2% more
+   can move, and with which two rows of LLVM 22 read up to 2% more with
+   the library of the measurements of that section
    ([What is not fixed](#what-is-not-fixed)). And the loop must not make
    one call wait for another by what it does with the results: it keeps
    its sum of the signs and its pointer to the inputs in registers of
@@ -201,7 +202,7 @@ it takes 54. So in latency mode:
   cycle counter nothing is judged.
 - **A latency number includes the loop's part of the chain**: the load of
   the input and the way of the result into the next address. The probe's
-  number, 16.7 to 18.4 cycles on the M4 depending on the compiler (under the
+  number, 16.6 to 18.4 cycles on the M4 depending on the compiler (under the
   [latency table](#cycles-per-call) below), is that part plus one
   subtraction.
 
@@ -3950,9 +3951,12 @@ stack of its timed calls), and under none of the self-comparisons.
   the kind of difference [Link placement](#link-placement) describes,
   and it was not explained further.
 
-**The committed results are of this harness**: they were measured again on
-7 December 2026 at `5a51fb1` ([The baseline](#the-baseline)). The files
-they replace were older than both programs of the comparison above: of 27
+**The results committed on 7 December 2026 were the first of this
+harness** (measured at `5a51fb1`; the committed files of today are of a
+later commit with the same timed loops, [The baseline](#the-baseline),
+and what moved between the two is at the end of this section). The files
+that those of 7 December replaced were older than both programs of the
+comparison above: of 27
 November 2026 (`26a8eda`), before the Delaunay streams were added to the
 harness and before the changes of the library since (among them the
 dispatch of the integer stage, the aligned entry of `orient2d`, the
@@ -4002,10 +4006,12 @@ its own):
 
 ### What is not fixed
 
-**Two rows of LLVM 22 follow the distance between the loop and the
-library.** `orient3d/mix_grid` and `orient3d/mix_surface` read up to 2.3%
+**Two rows of LLVM 22 followed the distance between the loop and the
+library, with the library as it was until 7 December 2026** (with the one
+of the committed files they are flat: the last bullet of this
+paragraph). `orient3d/mix_grid` and `orient3d/mix_surface` read up to 2.3%
 and 2.2% more at some of the 16 places of the loops than at others, with
-the library where it is. A second review of pull request #129 found it:
+the library where it was. A second review of pull request #129 found it:
 the scans that were made for the loops had the rows of the first test and
 `uniform` alone. The harness of the second version of that pull request
 (the loop of seven; `tools/placement_scan.py --where harness --pads
@@ -4074,19 +4080,38 @@ further on:
   built: which distance to hold is a choice like that of the stack's
   offset, and a caller of the library gets whatever its own link gives
   (issue #132).
-- **Where the committed results stand: at the lower values.** The program
-  the committed files of LLVM 22 were measured with is the link at
-  padding 0 of the last scan of the table: the block of its `orient3d`
-  loop starts 3,152 bytes in front of `shewchuk_orient3d()` modulo 4,096,
-  not 1,360 or 1,616. A scan of that program made with the files (7
-  December 2026, load average 3.9) read `mix_grid` 21.58 as linked, 21.46
-  to 21.80 at thirteen other places, and 21.90 and 21.91 at 1,536 and
-  1,792 bytes of padding; `mix_surface` 81.22 as linked, 81.15 to 81.81
-  at fourteen other places and 82.68 at 1,792. The files have 21.50 and
-  81.32. GCC's `incircle/stage_C`, which reads more at one place of its
-  loop ([above](#what-the-harness-reads-now)), read 103.0 as linked in
-  the same scan of GCC's program, 102.5 to 103.7 at fourteen other places
-  and 104.1 at 2,560 bytes of padding; the file has 102.9.
+- **Where the committed results stand: with the library of the committed
+  files the two rows are flat.** The program of the files of 7 December
+  2026 (`5a51fb1`) was the link at padding 0 of the last scan of the
+  table: the block of its `orient3d` loop started 3,152 bytes in front of
+  `shewchuk_orient3d()` modulo 4,096, not 1,360 or 1,616. A scan of that
+  program (load average 3.9) read `mix_grid` 21.58 as linked, 21.46 to
+  21.80 at thirteen other places, and 21.90 and 21.91 at 1,536 and 1,792
+  bytes of padding; `mix_surface` 81.22 as linked, 81.15 to 81.81 at
+  fourteen other places and 82.68 at 1,792; those files had 21.50 and
+  81.32. In the program of the committed files (`294a26d`) the loops lie
+  where they lay and the library lies 2,560 bytes further on, because code
+  that is linked in front of it grew: `shewchuk_orient3d()` now lies 1,616
+  bytes behind the start of the block of the loop, one of the two
+  distances at which the library of then read more. The same scan of this
+  program (8 December 2026, load average 2.2 to 2.5) reads `mix_grid`
+  21.64 to 21.74 at all sixteen places (21.65 as linked) and
+  `mix_surface` 80.85 to 81.53 (81.53 as linked, 80.85 to 81.25 at the
+  fifteen others); the files have 21.65 and 81.05. So with the library as
+  it is since stage D of 1996 left it
+  ([Who decides the sliver](#who-decides-the-sliver-and-what-that-costs))
+  the two rows do not follow the place of the loop by more than 0.4% and
+  0.8%, and `mix_grid` reads at every place what the library before read
+  at fourteen of its sixteen (21.46 to 21.80), not the 21.90 of its two
+  slow ones. That scan moves the loops and not the library; whether another place
+  of this library brings the two values back was not measured. GCC's
+  `incircle/stage_C`, which reads more at one place of its loop
+  ([above](#what-the-harness-reads-now)), read 103.0 as linked in the
+  scan of the program of 7 December, 102.5 to 103.7 at fourteen other
+  places and 104.1 at 2,560 bytes of padding. In the program of the
+  committed files it reads 103.2 as linked, 102.7 to 103.4 at fourteen
+  other places and 103.5 at 2,560, the highest again but by a tenth of a
+  cycle; the file has 102.6.
 
 **Rows that scatter from process to process, with the two clangs.**
 `orient2d/mix_surface` reads 38.9 to 39.8 cycles in single processes of
@@ -4302,13 +4327,14 @@ commands with `--impl library` added). The performance chart of the README
 below are generated from the two sets of files by `tools/readme_chart.py`;
 the test `bench.readme_chart` fails if either disagrees with the files.
 How the two files of a chart are drawn, and why two: [Figures](#figures).
-Cycles per call include the harness's loop: 3.0 cycles per call for
-`orient2d` and `incircle`, 3.1 to 3.2 for `orient3d` and 3.6 for
-`insphere`, with
-each of the three compilers (the rows `overhead/<predicate>/uniform` that
-`--overhead` adds to the six files: the loop around a function that
-subtracts two of its coordinates). So ratios on the cheapest workloads
-understate the difference.
+The same tool writes the next sentence from the rows of the harness's own
+loop in those files, and the same test holds it:
+
+<!-- harness-loop:begin -->
+Cycles per call include the harness's loop: 3.0 cycles per call for `orient2d` and `incircle`, 3.1 to 3.2 for `orient3d` and 3.6 for `insphere`, over the six files of the three compilers (the rows `overhead/<predicate>/uniform` that `--overhead` adds to them: the loop around a function that subtracts two of its coordinates).
+<!-- harness-loop:end -->
+
+So ratios on the cheapest workloads understate the difference.
 
 <!-- performance-table:begin -->
 **Apple clang 21**, CPU cycles per call, 1996 code → this library:
@@ -5173,87 +5199,73 @@ CPU cycles per call, 1996 code → this library:
 
 | predicate | calls | Apple clang 21 | GCC 16 | LLVM 22 |
 |---|---|--:|--:|--:|
-| `orient2d` | independent random points (`uniform`) | 34.2 → 4.2 (**8.1x**) | 44.1 → 4.2 (**10.5x**) | 34.3 → 4.2 (**8.2x**) |
-| `orient2d` | `delaunay2d_uniform` | 23.1 → 4.6 (**5.0x**)† | 29.8 → 4.6 (**6.5x**)† | 23.0 → 4.6 (**5.0x**)† |
-| `orient2d` | `delaunay2d_grid` | 22.7 → 9.6 (**2.4x**) | 25.4 → 10.0 (**2.5x**) | 22.6 → 9.6 (**2.3x**) |
-| `orient2d` | `delaunay2d_jittered_grid` | 23.7 → 4.5 (**5.2x**)† | 29.7 → 4.7 (**6.3x**)† | 23.7 → 4.5 (**5.3x**)† |
-| `orient2d` | `delaunay2d_rotated_grid` | 23.1 → 5.6 (**4.1x**) | 29.8 → 5.8 (**5.2x**) | 23.1 → 5.6 (**4.1x**) |
-| `orient2d` | `delaunay2d_circle` | 16.3 → 4.5 (**3.7x**) | 24.1 → 4.5 (**5.4x**) | 16.7 → 4.5 (**3.7x**) |
-| `orient2d` | `delaunay2d_clusters` | 22.8 → 4.5 (**5.1x**)† | 29.4 → 4.5 (**6.6x**)† | 22.7 → 4.7 (**4.8x**)† |
+| `orient2d` | independent random points (`uniform`) | 34.2 → 4.2 (**8.1x**) | 44.1 → 4.2 (**10.5x**) | 34.2 → 4.2 (**8.1x**) |
+| `orient2d` | `delaunay2d_uniform` | 22.8 → 4.3 (**5.3x**) | 29.4 → 4.3 (**6.9x**) | 22.9 → 4.3 (**5.4x**) |
+| `orient2d` | `delaunay2d_grid` | 22.8 → 9.6 (**2.4x**) | 25.4 → 10.0 (**2.5x**) | 22.6 → 9.6 (**2.4x**) |
+| `orient2d` | `delaunay2d_jittered_grid` | 23.4 → 4.3 (**5.5x**) | 29.5 → 4.3 (**6.9x**) | 23.5 → 4.3 (**5.5x**) |
+| `orient2d` | `delaunay2d_rotated_grid` | 23.1 → 5.6 (**4.1x**) | 29.8 → 5.7 (**5.2x**) | 23.3 → 5.6 (**4.2x**) |
+| `orient2d` | `delaunay2d_circle` | 16.4 → 4.3 (**3.8x**) | 24.0 → 4.4 (**5.5x**) | 16.7 → 4.3 (**3.9x**) |
+| `orient2d` | `delaunay2d_clusters` | 22.5 → 4.3 (**5.3x**) | 29.1 → 4.3 (**6.8x**) | 22.6 → 4.3 (**5.3x**) |
 | `incircle` | independent random points (`uniform`) | 15.3 → 11.8 (**1.3x**) | 39.7 → 12.0 (**3.3x**) | 15.3 → 11.9 (**1.3x**) |
-| `incircle` | `delaunay2d_uniform` | 15.3 → 11.9 (**1.3x**) | 31.7 → 12.1 (**2.6x**) | 15.3 → 11.9 (**1.3x**) |
-| `incircle` | `delaunay2d_grid` | 133 → 38.1 (**3.5x**) | 129 → 40.2 (**3.2x**) | 131 → 37.9 (**3.5x**) |
-| `incircle` | `delaunay2d_jittered_grid` | 15.3 → 11.9 (**1.3x**) | 31.4 → 12.1 (**2.6x**) | 15.3 → 11.9 (**1.3x**) |
-| `incircle` | `delaunay2d_rotated_grid` | 46.6 → 15.2 (**3.1x**) | 61.1 → 16.0 (**3.8x**) | 46.5 → 15.2 (**3.1x**) |
-| `incircle` | `delaunay2d_circle` | 171 → 21.9 (**7.8x**) | 179 → 23.7 (**7.5x**) | 168 → 21.8 (**7.7x**) |
-| `incircle` | `delaunay2d_clusters` | 15.5 → 11.9 (**1.3x**) | 32.1 → 12.1 (**2.7x**) | 15.5 → 12.0 (**1.3x**) |
-| `orient3d` | independent random points (`uniform`) | 13.6 → 11.1 (**1.2x**) | 39.9 → 11.1 (**3.6x**) | 13.6 → 11.0 (**1.2x**) |
-| `orient3d` | `delaunay3d_uniform` | 16.3 → 13.3 (**1.2x**)† | 39.6 → 12.9 (**3.1x**)† | 15.7 → 13.5 (**1.2x**)† |
-| `orient3d` | `delaunay3d_grid` | 70.5 → 44.5 (**1.6x**) | 85.7 → 45.4 (**1.9x**) | 70.0 → 45.4 (**1.5x**) |
-| `orient3d` | `delaunay3d_jittered_grid` | 13.6 → 11.1 (**1.2x**) | 38.2 → 11.2 (**3.4x**) | 13.7 → 11.1 (**1.2x**) |
-| `orient3d` | `delaunay3d_rotated_grid` | 56.3 → 22.2 (**2.5x**) | 79.1 → 23.2 (**3.4x**) | 56.8 → 22.6 (**2.5x**) |
-| `orient3d` | `delaunay3d_sphere` | 14.1 → 11.7 (**1.2x**) | 35.6 → 11.8 (**3.0x**) | 14.1 → 11.7 (**1.2x**) |
-| `orient3d` | `delaunay3d_clusters` | 16.2 → 13.2 (**1.2x**)† | 39.8 → 13.9 (**2.9x**)† | 16.7 → 13.3 (**1.3x**)† |
-| `insphere` | independent random points (`uniform`) | 40.9 → 24.6 (**1.7x**) | 70.4 → 24.8 (**2.8x**) | 40.8 → 24.6 (**1.7x**) |
-| `insphere` | `delaunay3d_uniform` | 40.9 → 24.6 (**1.7x**) | 64.0 → 24.9 (**2.6x**) | 40.9 → 24.6 (**1.7x**) |
-| `insphere` | `delaunay3d_grid` | 351 → 101 (**3.5x**) | 387 → 111 (**3.5x**) | 350 → 102 (**3.4x**) |
-| `insphere` | `delaunay3d_jittered_grid` | 40.8 → 24.6 (**1.7x**) | 63.0 → 24.9 (**2.5x**) | 40.9 → 24.6 (**1.7x**) |
-| `insphere` | `delaunay3d_rotated_grid` | 2,123 → 110 (**19.3x**) | 2,183 → 126 (**17.4x**) | 2,131 → 111 (**19.2x**) |
-| `insphere` | `delaunay3d_sphere` | 6,691 → 197 (**33.9x**) | 6,825 → 238 (**28.7x**) | 6,686 → 201 (**33.2x**) |
-| `insphere` | `delaunay3d_clusters` | 55.8 → 26.0 (**2.1x**)† | 79.2 → 26.5 (**3.0x**)† | 55.8 → 26.1 (**2.1x**)† |
-
-† Not what the predicates cost, and not to be quoted as that: the stream was timed first behind a new input buffer of the harness, both numbers of the cell read high, and they are not the same from one measurement to the next (issue #141; [What is not fixed](#what-is-not-fixed)). The ratio is nearly what it would be. What these rows read without that is in the text under the first table of this section.
+| `incircle` | `delaunay2d_uniform` | 15.3 → 11.9 (**1.3x**) | 31.3 → 12.1 (**2.6x**) | 15.3 → 11.9 (**1.3x**) |
+| `incircle` | `delaunay2d_grid` | 133 → 37.7 (**3.5x**) | 129 → 40.1 (**3.2x**) | 131 → 37.7 (**3.5x**) |
+| `incircle` | `delaunay2d_jittered_grid` | 15.3 → 11.9 (**1.3x**) | 31.4 → 12.0 (**2.6x**) | 15.3 → 11.9 (**1.3x**) |
+| `incircle` | `delaunay2d_rotated_grid` | 46.6 → 15.1 (**3.1x**) | 61.0 → 15.9 (**3.8x**) | 46.6 → 15.1 (**3.1x**) |
+| `incircle` | `delaunay2d_circle` | 170 → 21.6 (**7.9x**) | 179 → 23.6 (**7.6x**) | 168 → 21.6 (**7.8x**) |
+| `incircle` | `delaunay2d_clusters` | 15.5 → 11.9 (**1.3x**) | 32.1 → 12.1 (**2.7x**) | 15.5 → 11.9 (**1.3x**) |
+| `orient3d` | independent random points (`uniform`) | 13.6 → 11.0 (**1.2x**) | 39.9 → 11.0 (**3.6x**) | 13.6 → 11.0 (**1.2x**) |
+| `orient3d` | `delaunay3d_uniform` | 13.6 → 11.1 (**1.2x**) | 38.2 → 11.1 (**3.4x**) | 13.6 → 11.1 (**1.2x**) |
+| `orient3d` | `delaunay3d_grid` | 70.6 → 44.9 (**1.6x**) | 85.6 → 45.3 (**1.9x**) | 69.7 → 44.9 (**1.6x**) |
+| `orient3d` | `delaunay3d_jittered_grid` | 13.6 → 11.1 (**1.2x**) | 38.2 → 11.1 (**3.4x**) | 13.6 → 11.1 (**1.2x**) |
+| `orient3d` | `delaunay3d_rotated_grid` | 56.8 → 22.3 (**2.6x**) | 79.2 → 23.1 (**3.4x**) | 57.4 → 22.4 (**2.6x**) |
+| `orient3d` | `delaunay3d_sphere` | 13.9 → 11.5 (**1.2x**) | 35.6 → 11.4 (**3.1x**) | 13.9 → 11.5 (**1.2x**) |
+| `orient3d` | `delaunay3d_clusters` | 14.0 → 11.3 (**1.2x**) | 38.6 → 11.3 (**3.4x**) | 14.0 → 11.3 (**1.2x**) |
+| `insphere` | independent random points (`uniform`) | 40.8 → 24.5 (**1.7x**) | 70.8 → 24.8 (**2.9x**) | 40.8 → 24.5 (**1.7x**) |
+| `insphere` | `delaunay3d_uniform` | 40.9 → 24.6 (**1.7x**) | 64.0 → 24.8 (**2.6x**) | 40.9 → 24.6 (**1.7x**) |
+| `insphere` | `delaunay3d_grid` | 350 → 97.8 (**3.6x**) | 391 → 111 (**3.5x**) | 351 → 99.8 (**3.5x**) |
+| `insphere` | `delaunay3d_jittered_grid` | 40.8 → 24.6 (**1.7x**) | 63.1 → 24.8 (**2.5x**) | 40.9 → 24.6 (**1.7x**) |
+| `insphere` | `delaunay3d_rotated_grid` | 2,127 → 107 (**20.0x**) | 2,189 → 125 (**17.5x**) | 2,131 → 109 (**19.6x**) |
+| `insphere` | `delaunay3d_sphere` | 6,701 → 191 (**35.2x**) | 6,833 → 237 (**28.8x**) | 6,698 → 197 (**34.0x**) |
+| `insphere` | `delaunay3d_clusters` | 55.1 → 25.3 (**2.2x**) | 78.3 → 25.7 (**3.0x**) | 55.3 → 25.3 (**2.2x**) |
 <!-- delaunay-replay:end -->
 
 Medians per chunk over 10 fresh processes; every number includes the
 harness's loop and call (3.0 to 3.6 cycles). `uniform` is the synthetic
 workload, measured in the same processes.
 
-**Six rows of this table read high, and three of the next one** (issue
-#141; [What is not fixed](#what-is-not-fixed)); every cell of them is
-marked †, and a number of such a cell is not to be quoted as what a
-predicate costs until the harness is fixed and the rows are measured again.
-They are the streams for
-which the harness had just taken a new input buffer: `orient2d` on
+**Until 8 December 2026 six rows of this table and three of the next one
+carried a mark**, and their numbers were not to be quoted: `orient2d` on
 `delaunay2d_uniform`, `delaunay2d_jittered_grid` and `delaunay2d_clusters`,
 `orient3d` on `delaunay3d_uniform` and `delaunay3d_clusters`, `insphere` on
 `delaunay3d_clusters`, and in latency mode the `delaunay2d_uniform` row of
 `orient2d` and the `delaunay3d_uniform` rows of `orient3d` and `insphere`.
-The first batch of chunks behind a new buffer is timed with work in it
-that is not the predicate's, the same for both implementations, so the
-ratio of such a row is nearly what it would be and its cycles are not. The
-two `orient3d` rows read 1.1 to 2.7 cycles per call too many with every
-compiler and implementation: with Apple clang the 1996 code 16.3 and 16.2
-where the files of 2 December, whose harness wrote to a new buffer, had
-13.7 and 14.1, and the library 13.3 and 13.2 where they had 11.2 and 11.3
-(`delaunay3d_jittered_grid`, a stream of the same kind whose buffer was not
-new, reads 13.6 and 11.1). The three `orient2d` rows read 0.1 to 0.5
-cycles too many and `insphere` on `delaunay3d_clusters` 0.6 to 0.9. In
-latency mode `orient3d` on `delaunay3d_uniform` reads 3.4 to 4.6 cycles
-too many (a tenth), `insphere` on `delaunay3d_uniform` 0.8 to 1.6 and
-`orient2d` on `delaunay2d_uniform` 0.1 to 0.7.
-
-Nor does such a cell repeat. In the files, the run-to-run variation of the
-36 marked numbers of the first table (six rows, three compilers, two
-implementations) is 0.8% to 19%, 4.3% in the median, and the fastest and the
-slowest of their ten processes are 2% to 68% apart (16% in the median),
-where the 108 numbers of the other streams vary by 0.2% in the median and
-their processes are 0.7% apart; the 18 marked numbers of the second table
-vary by 0.7% to 7.0%. In the review of
-these files the same commands with four processes instead of ten (Apple
-clang) read eight of the twelve marked numbers of the first table 2.3% to
-5.1% off what the files have: 4.72 cycles for 4.49 with the library's
-`orient2d` on `delaunay2d_clusters`, 15.65 for 16.32 with the 1996 code's
-`orient3d` on `delaunay3d_uniform`.
-
-A variant of the harness that writes a new buffer once when it takes it
-(not in the repository; Apple clang 21, the commands of this section with
-three processes instead of ten, load average 4 to 7) reads the six rows of
-this table at 22.8 → 4.3, 23.4 → 4.3 and 22.6 → 4.3 for `orient2d`, 13.6 →
-11.1 and 14.1 → 11.3 for `orient3d`, and 55.1 → 25.3 for `insphere`; the
-three rows of the next table at 36.6 → 23.7, 41.0 → 34.6 and 53.8 → 51.5;
-and every other row of the two tables within 1.6% of what the committed
-files have.
+The files of then (7 December) were of a harness that did not write to a
+buffer it took, and the first batch of chunks behind a new buffer was timed
+with work of the system in it
+([The pages of the inputs](#the-pages-of-the-inputs)). The files here are
+of the harness that writes and wires its buffers, no cell is marked, and
+the nine rows read what the streams cost. With Apple clang, the 1996 code
+and the library: `orient3d` on `delaunay3d_uniform` 13.6 and 11.1 cycles
+where the marked cells had 16.3 and 13.3, and on `delaunay3d_clusters` 14.0
+and 11.3 for 16.2 and 13.2; the three `orient2d` rows 22.5 to 23.4 and 4.3
+for 22.8 to 23.7 and 4.5 to 4.6; `insphere` on `delaunay3d_clusters` 55.1
+and 25.3 for 55.8 and 26.0; in latency mode 40.5 and 34.5 for 45.2 and 38.2
+(`orient3d`), 53.7 and 51.5 for 55.4 and 53.2 (`insphere`) and 36.5 and
+23.6 for 36.7 and 24.2 (`orient2d`). Those are the numbers that a variant
+of the harness of 7 December which wrote a new buffer once had read for
+these rows (pull request #142: 13.6 and 11.1, 14.1 and 11.3, 55.1 and 25.3,
+41.0 and 34.6, 53.8 and 51.5), and what the files of 2 December had, whose
+harness wrote zeros to a new buffer. And the rows repeat: the 36 numbers of
+the six rows (three compilers, two implementations) vary by 0.05% to 2.4%
+between the ten processes of a file, 0.14% in the median, where the marked
+ones varied by 0.7% to 19% (4.3% in the median), and the 18 numbers of the
+three latency rows by 0.04% to 0.4%. The other 108 numbers of this table
+vary by 0.15% in the median. (Three numbers of the table vary by more than
+2%, all with GCC: its build of the 1996 `incircle` on `delaunay2d_uniform`
+and `delaunay2d_jittered_grid`, which takes one of two values per process,
+29.0 to 30.1 or 31.3 to 32.0 cycles, in these files as in those before;
+and the library's `orient2d` on `delaunay2d_jittered_grid`, where one
+process of ten read 4.61 for 4.27.)
 
 The numbers above are throughput: a call can start before the one before it
 has finished. A triangulator branches on every result, so it also matters
@@ -5265,18 +5277,16 @@ CPU cycles per call when each call waits for the result of the one before, 1996 
 
 | predicate | calls | Apple clang 21 | GCC 16 | LLVM 22 |
 |---|---|--:|--:|--:|
-| `orient2d` | independent random points (`uniform`) | 44.6 → 23.6 (**1.89x**) | 54.1 → 24.7 (**2.19x**) | 44.6 → 23.6 (**1.89x**) |
-| `orient2d` | `delaunay2d_uniform` | 36.7 → 24.2 (**1.52x**)† | 42.3 → 25.0 (**1.69x**)† | 36.9 → 24.1 (**1.53x**)† |
-| `incircle` | independent random points (`uniform`) | 44.4 → 34.7 (**1.28x**) | 54.6 → 36.8 (**1.48x**) | 44.3 → 34.8 (**1.27x**) |
-| `incircle` | `delaunay2d_uniform` | 44.4 → 34.8 (**1.28x**) | 48.5 → 36.9 (**1.31x**) | 44.4 → 34.8 (**1.27x**) |
-| `orient3d` | independent random points (`uniform`) | 41.0 → 34.3 (**1.20x**) | 53.5 → 34.6 (**1.55x**) | 40.6 → 34.3 (**1.18x**) |
-| `orient3d` | `delaunay3d_uniform` | 45.2 → 38.2 (**1.18x**)† | 55.9 → 38.4 (**1.45x**)† | 44.9 → 38.1 (**1.18x**)† |
-| `insphere` | independent random points (`uniform`) | 53.7 → 51.8 (**1.04x**) | 80.5 → 51.9 (**1.55x**) | 53.9 → 51.7 (**1.04x**) |
-| `insphere` | `delaunay3d_uniform` | 55.4 → 53.2 (**1.04x**)† | 76.8 → 53.3 (**1.44x**)† | 55.4 → 53.0 (**1.05x**)† |
+| `orient2d` | independent random points (`uniform`) | 44.6 → 23.6 (**1.89x**) | 54.2 → 24.7 (**2.19x**) | 44.6 → 23.6 (**1.89x**) |
+| `orient2d` | `delaunay2d_uniform` | 36.5 → 23.6 (**1.55x**) | 42.2 → 24.7 (**1.71x**) | 36.5 → 23.6 (**1.55x**) |
+| `incircle` | independent random points (`uniform`) | 44.4 → 34.8 (**1.28x**) | 54.6 → 36.9 (**1.48x**) | 44.3 → 34.8 (**1.27x**) |
+| `incircle` | `delaunay2d_uniform` | 44.4 → 34.8 (**1.28x**) | 47.5 → 36.9 (**1.29x**) | 44.4 → 34.8 (**1.28x**) |
+| `orient3d` | independent random points (`uniform`) | 40.6 → 34.3 (**1.18x**) | 53.5 → 34.6 (**1.55x**) | 40.6 → 34.3 (**1.18x**) |
+| `orient3d` | `delaunay3d_uniform` | 40.5 → 34.5 (**1.18x**) | 52.2 → 34.9 (**1.50x**) | 40.5 → 34.5 (**1.17x**) |
+| `insphere` | independent random points (`uniform`) | 53.7 → 51.7 (**1.04x**) | 80.3 → 51.9 (**1.55x**) | 53.9 → 51.9 (**1.04x**) |
+| `insphere` | `delaunay3d_uniform` | 53.7 → 51.5 (**1.04x**) | 75.4 → 52.0 (**1.45x**) | 53.9 → 51.5 (**1.05x**) |
 
-† Not what the predicates cost, and not to be quoted as that: the stream was timed first behind a new input buffer of the harness, both numbers of the cell read high, and they are not the same from one measurement to the next (issue #141; [What is not fixed](#what-is-not-fixed)). The ratio is nearly what it would be. What these rows read without that is in the text under the first table of this section.
-
-The loop itself, with a subtraction in place of the predicate (`latency_probe` in the files, over the four loops and both files): 16.7 to 17.1 cycles with Apple clang 21, 17.9 to 18.4 cycles with GCC 16, 16.7 to 17.1 cycles with LLVM 22.
+The loop itself, with a subtraction in place of the predicate (`latency_probe` in the files, over the four loops and both files): 16.6 to 17.1 cycles with Apple clang 21, 17.9 to 18.4 cycles with GCC 16, 16.6 to 17.1 cycles with LLVM 22.
 <!-- delaunay-latency:end -->
 
 Medians over 10 fresh processes, each of which first checked that its calls
@@ -5290,52 +5300,52 @@ ratios understate the difference between the predicates themselves.
 
 | triangulation | predicate calls per point | no predicate | 1996 code | this library | times faster | share of the predicates: 1996 code | this library | cycles per call inside: 1996 code | this library |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| `delaunay2d_uniform` | 17.9 | 1,015 | 1,337 | 1,208 | **1.11x** | 24% | 16% | 17.9 | 10.8 |
-| `delaunay2d_grid` | 15.2 | 834 | 1,867 | 1,160 | **1.61x** | 55% | 28% | 67.8 | 21.4 |
-| `delaunay2d_jittered_grid` | 17.6 | 981 | 1,276 | 1,153 | **1.11x** | 23% | 15% | 16.7 | 9.8 |
-| `delaunay2d_rotated_grid` | 17.6 | 973 | 1,566 | 1,182 | **1.32x** | 38% | 18% | 33.7 | 11.9 |
-| `delaunay2d_circle` | 13.4 | 683 | 1,474 | 828 | **1.78x** | 54% | 18% | 58.9 | 10.8 |
-| `delaunay2d_clusters` | 18.5 | 1,038 | 1,381 | 1,249 | **1.11x** | 25% | 17% | 18.6 | 11.4 |
-| `delaunay3d_uniform` | 59.6 | 5,573 | 7,196 | 6,839 | **1.05x** | 23% | 19% | 27.2 | 21.2 |
-| `delaunay3d_grid` | 42.1 | 3,679 | 14,181 | 6,987 | **2.03x** | 74% | 47% | 250 | 78.6 |
-| `delaunay3d_jittered_grid` | 59.1 | 5,495 | 7,064 | 6,704 | **1.05x** | 22% | 18% | 26.6 | 20.5 |
-| `delaunay3d_rotated_grid` | 55.3 | 5,060 | 89,595 | 9,929 | **9.02x** | 94% | 49% | 1,527 | 88.0 |
-| `delaunay3d_sphere` | 40.2 | 3,659 | 123,072 | 7,650 | **16.09x** | 97% | 52% | 2,968 | 99.2 |
-| `delaunay3d_clusters` | 60.5 | 5,574 | 7,910 | 6,928 | **1.14x** | 30% | 20% | 38.6 | 22.4 |
+| `delaunay2d_uniform` | 17.9 | 1,005 | 1,331 | 1,205 | **1.10x** | 24% | 17% | 18.2 | 11.2 |
+| `delaunay2d_grid` | 15.2 | 828 | 1,849 | 1,156 | **1.60x** | 55% | 28% | 67.0 | 21.6 |
+| `delaunay2d_jittered_grid` | 17.6 | 978 | 1,269 | 1,149 | **1.10x** | 23% | 15% | 16.5 | 9.7 |
+| `delaunay2d_rotated_grid` | 17.6 | 968 | 1,557 | 1,179 | **1.32x** | 38% | 18% | 33.4 | 12.0 |
+| `delaunay2d_circle` | 13.4 | 681 | 1,469 | 830 | **1.77x** | 54% | 18% | 58.7 | 11.1 |
+| `delaunay2d_clusters` | 18.5 | 1,034 | 1,375 | 1,241 | **1.11x** | 25% | 17% | 18.5 | 11.2 |
+| `delaunay3d_uniform` | 59.6 | 5,568 | 7,187 | 6,826 | **1.05x** | 23% | 18% | 27.2 | 21.1 |
+| `delaunay3d_grid` | 42.1 | 3,670 | 14,142 | 6,923 | **2.04x** | 74% | 47% | 249 | 77.3 |
+| `delaunay3d_jittered_grid` | 59.1 | 5,492 | 7,059 | 6,675 | **1.06x** | 22% | 18% | 26.5 | 20.0 |
+| `delaunay3d_rotated_grid` | 55.3 | 5,073 | 89,647 | 9,781 | **9.17x** | 94% | 48% | 1,528 | 85.1 |
+| `delaunay3d_sphere` | 40.2 | 3,647 | 123,093 | 7,536 | **16.33x** | 97% | 52% | 2,969 | 96.7 |
+| `delaunay3d_clusters` | 60.5 | 5,575 | 7,876 | 6,893 | **1.14x** | 29% | 19% | 38.1 | 21.8 |
 
 **GCC 16**, CPU cycles per inserted point:
 
 | triangulation | predicate calls per point | no predicate | 1996 code | this library | times faster | share of the predicates: 1996 code | this library | cycles per call inside: 1996 code | this library |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| `delaunay2d_uniform` | 17.9 | 1,056 | 1,420 | 1,291 | **1.10x** | 26% | 18% | 20.3 | 13.1 |
-| `delaunay2d_grid` | 15.2 | 872 | 1,823 | 1,240 | **1.47x** | 52% | 30% | 62.4 | 24.1 |
-| `delaunay2d_jittered_grid` | 17.6 | 1,027 | 1,351 | 1,231 | **1.10x** | 24% | 17% | 18.4 | 11.6 |
-| `delaunay2d_rotated_grid` | 17.6 | 1,017 | 1,633 | 1,260 | **1.30x** | 38% | 19% | 35.0 | 13.8 |
-| `delaunay2d_circle` | 13.4 | 732 | 1,518 | 888 | **1.71x** | 52% | 18% | 58.5 | 11.6 |
-| `delaunay2d_clusters` | 18.5 | 1,089 | 1,459 | 1,332 | **1.10x** | 25% | 18% | 20.1 | 13.1 |
-| `delaunay3d_uniform` | 59.6 | 5,710 | 7,876 | 7,046 | **1.12x** | 28% | 19% | 36.4 | 22.4 |
-| `delaunay3d_grid` | 42.1 | 3,787 | 15,217 | 7,423 | **2.05x** | 75% | 49% | 272 | 86.4 |
-| `delaunay3d_jittered_grid` | 59.1 | 5,650 | 7,705 | 6,908 | **1.12x** | 27% | 18% | 34.8 | 21.3 |
-| `delaunay3d_rotated_grid` | 55.3 | 5,186 | 92,337 | 10,591 | **8.72x** | 94% | 51% | 1,575 | 97.7 |
-| `delaunay3d_sphere` | 40.2 | 3,837 | 125,894 | 8,228 | **15.30x** | 97% | 53% | 3,034 | 109 |
-| `delaunay3d_clusters` | 60.5 | 5,728 | 8,579 | 7,128 | **1.20x** | 33% | 20% | 47.1 | 23.1 |
+| `delaunay2d_uniform` | 17.9 | 1,045 | 1,402 | 1,274 | **1.10x** | 25% | 18% | 20.0 | 12.8 |
+| `delaunay2d_grid` | 15.2 | 862 | 1,816 | 1,227 | **1.48x** | 53% | 30% | 62.6 | 24.0 |
+| `delaunay2d_jittered_grid` | 17.6 | 1,015 | 1,336 | 1,212 | **1.10x** | 24% | 16% | 18.3 | 11.2 |
+| `delaunay2d_rotated_grid` | 17.6 | 1,004 | 1,616 | 1,243 | **1.30x** | 38% | 19% | 34.8 | 13.6 |
+| `delaunay2d_circle` | 13.4 | 719 | 1,511 | 884 | **1.71x** | 52% | 19% | 59.0 | 12.3 |
+| `delaunay2d_clusters` | 18.5 | 1,079 | 1,451 | 1,315 | **1.10x** | 26% | 18% | 20.1 | 12.8 |
+| `delaunay3d_uniform` | 59.6 | 5,690 | 7,807 | 7,043 | **1.11x** | 27% | 19% | 35.5 | 22.7 |
+| `delaunay3d_grid` | 42.1 | 3,754 | 15,211 | 7,402 | **2.06x** | 75% | 49% | 272 | 86.7 |
+| `delaunay3d_jittered_grid` | 59.1 | 5,611 | 7,659 | 6,855 | **1.12x** | 27% | 18% | 34.7 | 21.1 |
+| `delaunay3d_rotated_grid` | 55.3 | 5,170 | 92,311 | 10,578 | **8.73x** | 94% | 51% | 1,574 | 97.7 |
+| `delaunay3d_sphere` | 40.2 | 3,828 | 125,895 | 8,204 | **15.35x** | 97% | 53% | 3,034 | 109 |
+| `delaunay3d_clusters` | 60.5 | 5,696 | 8,534 | 7,083 | **1.20x** | 33% | 20% | 46.9 | 22.9 |
 
 **LLVM 22**, CPU cycles per inserted point:
 
 | triangulation | predicate calls per point | no predicate | 1996 code | this library | times faster | share of the predicates: 1996 code | this library | cycles per call inside: 1996 code | this library |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| `delaunay2d_uniform` | 17.9 | 999 | 1,316 | 1,193 | **1.10x** | 24% | 16% | 17.7 | 10.9 |
-| `delaunay2d_grid` | 15.2 | 821 | 1,849 | 1,146 | **1.61x** | 56% | 28% | 67.5 | 21.4 |
-| `delaunay2d_jittered_grid` | 17.6 | 972 | 1,256 | 1,132 | **1.11x** | 23% | 14% | 16.1 | 9.1 |
-| `delaunay2d_rotated_grid` | 17.6 | 960 | 1,545 | 1,165 | **1.33x** | 38% | 18% | 33.2 | 11.6 |
-| `delaunay2d_circle` | 13.4 | 673 | 1,452 | 819 | **1.77x** | 54% | 18% | 58.0 | 10.8 |
-| `delaunay2d_clusters` | 18.5 | 1,025 | 1,364 | 1,235 | **1.10x** | 25% | 17% | 18.4 | 11.4 |
-| `delaunay3d_uniform` | 59.6 | 5,581 | 7,205 | 6,840 | **1.05x** | 23% | 18% | 27.3 | 21.1 |
-| `delaunay3d_grid` | 42.1 | 3,709 | 14,188 | 7,068 | **2.01x** | 74% | 48% | 249 | 79.8 |
-| `delaunay3d_jittered_grid` | 59.1 | 5,507 | 7,073 | 6,709 | **1.05x** | 22% | 18% | 26.5 | 20.4 |
-| `delaunay3d_rotated_grid` | 55.3 | 5,066 | 89,838 | 9,997 | **8.99x** | 94% | 49% | 1,532 | 89.1 |
-| `delaunay3d_sphere` | 40.2 | 3,759 | 123,088 | 7,737 | **15.91x** | 97% | 51% | 2,966 | 98.9 |
-| `delaunay3d_clusters` | 60.5 | 5,586 | 7,912 | 6,894 | **1.15x** | 29% | 19% | 38.5 | 21.6 |
+| `delaunay2d_uniform` | 17.9 | 993 | 1,320 | 1,188 | **1.11x** | 25% | 16% | 18.3 | 10.9 |
+| `delaunay2d_grid` | 15.2 | 818 | 1,839 | 1,144 | **1.61x** | 56% | 29% | 67.1 | 21.4 |
+| `delaunay2d_jittered_grid` | 17.6 | 966 | 1,257 | 1,129 | **1.11x** | 23% | 15% | 16.5 | 9.3 |
+| `delaunay2d_rotated_grid` | 17.6 | 957 | 1,544 | 1,161 | **1.33x** | 38% | 18% | 33.3 | 11.6 |
+| `delaunay2d_circle` | 13.4 | 672 | 1,451 | 817 | **1.78x** | 54% | 18% | 58.0 | 10.7 |
+| `delaunay2d_clusters` | 18.5 | 1,022 | 1,363 | 1,230 | **1.11x** | 25% | 17% | 18.4 | 11.2 |
+| `delaunay3d_uniform` | 59.6 | 5,609 | 7,222 | 6,885 | **1.05x** | 22% | 19% | 27.1 | 21.4 |
+| `delaunay3d_grid` | 42.1 | 3,718 | 14,180 | 7,011 | **2.02x** | 74% | 47% | 249 | 78.2 |
+| `delaunay3d_jittered_grid` | 59.1 | 5,527 | 7,088 | 6,739 | **1.05x** | 22% | 18% | 26.4 | 20.5 |
+| `delaunay3d_rotated_grid` | 55.3 | 5,080 | 89,716 | 9,931 | **9.03x** | 94% | 49% | 1,529 | 87.6 |
+| `delaunay3d_sphere` | 40.2 | 3,699 | 123,157 | 7,647 | **16.11x** | 97% | 52% | 2,970 | 98.1 |
+| `delaunay3d_clusters` | 60.5 | 5,608 | 7,890 | 6,948 | **1.14x** | 29% | 19% | 37.7 | 22.2 |
 <!-- delaunay-end-to-end:end -->
 
 "No predicate" is the triangulation with `--impl recorded`. The share of the
@@ -5350,8 +5360,7 @@ point sets can read a percent or two more in one session than in another
 ### What the streams show
 
 Numbers are Apple clang's unless a compiler is named. LLVM 22 is within a
-few percent of them; GCC differs where stated. Where a sentence quotes a row
-that the note under the first table names (issue #141), it says so.
+few percent of them; GCC differs where stated.
 
 **In general position the first filter decides every call, and the library's
 gain is the ratio of the two first filters.** On `uniform` and
@@ -5371,20 +5380,19 @@ library is 1.2x faster for `orient3d`, 1.3x for `incircle` and 1.7x for
 it branches on its input.** Its `orient2d` costs 34 cycles on independent
 points and 23 on the calls of a triangulation: the two branches of its sign
 test are predictable along a walk. With GCC the same holds for its
-`incircle` (40 and 31 to 32) and `insphere` (70 and 63 to 64). The library
-has no such branch and costs the same on both, so its `orient2d` is 5.0x
-faster on the stream where independent points say 8.1x (LLVM 22: 5.0x and
-8.2x; GCC: 6.5x and 10.5x; the row of the stream is one of the note's, and
-without what the note describes it is 5.3x: 22.8 cycles against 4.3). How
+`incircle` (40 and 31 to 32) and `insphere` (71 and 63 to 64). The library
+has no such branch and costs the same on both, so its `orient2d` is 5.3x
+faster on the stream where independent points say 8.1x (LLVM 22: 5.4x and
+8.1x; GCC: 6.9x and 10.5x). How
 much cheaper depends on the walk, and this triangulator's walk is short:
 with long walks the 1996 `orient2d` costs 6 to 7 cycles and the library is
 1.4x to 1.5x faster (see [Limits](#limits)).
 
 **When each call has to wait for the one before, the gains are smaller.**
-In latency mode the library's `orient2d` is 1.5x faster on the stream (1.9x
+In latency mode the library's `orient2d` is 1.55x faster on the stream (1.9x
 on independent points), its `incircle` 1.3x, its `orient3d` 1.2x and its
-`insphere` 1.04x: 51.8 cycles against 53.7 on independent points (GCC:
-1.69x, 1.31x, 1.45x and 1.44x). The first filters of the library do the same work in
+`insphere` 1.04x: 51.7 cycles against 53.7 on independent points (GCC:
+1.71x, 1.29x, 1.50x and 1.45x). The first filters of the library do the same work in
 fewer cycles when calls overlap; from arguments to result the way through a
 filter is not much shorter than in the 1996 code, and for `insphere` it was
 longer until the filter was written on pairs
@@ -5397,11 +5405,11 @@ stage D almost never decides.** On the integer grid 22% of the `incircle`,
 are exact zeros. The coordinate differences of nearby points are exact, so
 the 1996 code decides them in B or Bx; the library decides them in the first
 tier of its integer stage: 133 cycles against 38 per `incircle` call (3.5x),
-351 against 101 per `insphere` call (3.5x), 70.5 against 44.5 per `orient3d`
+350 against 98 per `insphere` call (3.6x), 70.6 against 44.9 per `orient3d`
 call (1.6x). Rounded input is where the 1996 code is slow, because there B and Bx
-work on expansions of full length: `insphere` costs it 2,123 cycles per call
-on the rotated grid (34% of the calls behind the first filter) and 6,691 on
-the sphere (92%), and the library 110 and 197, which is 19x and 34x. Of the
+work on expansions of full length: `insphere` costs it 2,127 cycles per call
+on the rotated grid (34% of the calls behind the first filter) and 6,701 on
+the sphere (92%), and the library 107 and 191, which is 20x and 35x. Of the
 71.5 million calls of the twelve triangulations, 9,396 are decided by stage C
 of the 1996 code and 1,068 by stage D: the "hardest cases" of the chart in
 the README weigh nothing here.
@@ -5591,8 +5599,11 @@ unchanged with the clangs.
   files that were measured twice in full, 68 minutes apart, with the
   binaries of two revisions and at a load of 15 and of 6: 46 of the 48 rows
   agreed within 0.3%, the other two within 1.3%. Against those, the files
-  here read the rows whose code is the same within 1.8% but for the three
-  stream rows of the note above (issue #141). Only the Apple M4
+  here read every row of the 1996 code, whose code is the same, within
+  1.5% (0.2% with Apple clang, 0.4% with LLVM 22); the files of 7
+  December, whose harness did not write to a buffer it took, had read the
+  three stream rows of `delaunay2d_uniform` and `delaunay3d_uniform` up to
+  11% higher ([Cycles per call](#cycles-per-call)). Only the Apple M4
   was examined: on another processor the check of the mode tells whether its
   calls overlap, not why.
 - **No predicate is not no call.** The triangulation with `--impl recorded`
@@ -5682,60 +5693,82 @@ revision, of an unmodified checkout and of one number of processes (the
 line above the table has that number from the files).
 
 <!-- sign-table:begin -->
-CPU cycles per call, medians of 10 fresh processes, revision `5a51fb1`, load average 3.1 to 5.8. In parentheses: the sign form over the value form in the same loop.
+CPU cycles per call, medians of 10 fresh processes, revision `294a26d`, load average 1.5 to 5.9. In parentheses: the sign form over the value form in the same loop.
 
 | compiler | predicate | workload | value form, summed | sign form, summed | value form, branched on | sign form, branched on |
 |---|---|---|--:|--:|--:|--:|
-| Apple clang 21 | `orient2d` | `uniform` | 4.21 | 5.01 (1.19x) | 21.64 | 23.02 (1.064x) |
-| Apple clang 21 | `orient2d` | `mix_grid` | 8.46 | 8.99 (1.06x) | 24.17 | 25.47 (1.053x) |
-| Apple clang 21 | `orient3d` | `uniform` | 11.03 | 11.12 (1.01x) | 30.60 | 32.07 (1.048x) |
-| Apple clang 21 | `orient3d` | `mix_grid` | 21.24 | 21.55 (1.01x) | 38.49 | 40.01 (1.039x) |
-| Apple clang 21 | `incircle` | `uniform` | 11.84 | 12.07 (1.02x) | 31.42 | 32.64 (1.039x) |
-| Apple clang 21 | `incircle` | `mix_grid` | 20.72 | 20.75 (1.00x) | 38.21 | 39.40 (1.031x) |
-| Apple clang 21 | `insphere` | `uniform` | 24.55 | 24.57 (1.00x) | 46.65 | 48.84 (1.047x) |
-| Apple clang 21 | `insphere` | `mix_grid` | 42.47 | 42.51 (1.00x) | 63.06 | 64.87 (1.029x) |
-| LLVM 22 | `orient2d` | `uniform` | 4.21 | 5.01 (1.19x) | 21.63 | 23.04 (1.065x) |
-| LLVM 22 | `orient2d` | `mix_grid` | 8.50 | 8.99 (1.06x) | 24.17 | 25.47 (1.054x) |
-| LLVM 22 | `orient3d` | `uniform` | 11.03 | 11.13 (1.01x) | 30.61 | 32.10 (1.049x) |
-| LLVM 22 | `orient3d` | `mix_grid` | 21.50 | 21.99 (1.02x) | 38.74 | 40.50 (1.046x) |
-| LLVM 22 | `incircle` | `uniform` | 11.86 | 12.07 (1.02x) | 31.42 | 32.64 (1.039x) |
-| LLVM 22 | `incircle` | `mix_grid` | 20.51 | 20.60 (1.00x) | 38.07 | 39.29 (1.032x) |
-| LLVM 22 | `insphere` | `uniform` | 24.57 | 24.66 (1.00x) | 46.62 | 48.82 (1.047x) |
-| LLVM 22 | `insphere` | `mix_grid` | 42.88 | 42.95 (1.00x) | 63.36 | 65.43 (1.033x) |
-| GCC 16 | `orient2d` | `uniform` | 4.21 | 4.15 (0.99x) | 23.43 | 22.69 (0.968x) |
-| GCC 16 | `orient2d` | `mix_grid` | 8.94 | 8.97 (1.00x) | 25.73 | 25.32 (0.984x) |
-| GCC 16 | `orient3d` | `uniform` | 11.04 | 11.35 (1.03x) | 31.89 | 32.90 (1.032x) |
-| GCC 16 | `orient3d` | `mix_grid` | 21.45 | 22.21 (1.04x) | 40.04 | 41.27 (1.031x) |
-| GCC 16 | `incircle` | `uniform` | 12.01 | 13.19 (1.10x) | 32.35 | 33.84 (1.046x) |
-| GCC 16 | `incircle` | `mix_grid` | 21.38 | 22.22 (1.04x) | 39.48 | 41.10 (1.041x) |
-| GCC 16 | `insphere` | `uniform` | 24.82 | 25.27 (1.02x) | 47.32 | 47.59 (1.006x) |
-| GCC 16 | `insphere` | `mix_grid` | 45.29 | 45.59 (1.01x) | 66.17 | 66.40 (1.003x) |
+| Apple clang 21 | `orient2d` | `uniform` | 4.21 | 5.02 (1.19x) | 21.69 | 23.07 (1.064x) |
+| Apple clang 21 | `orient2d` | `mix_grid` | 8.50 | 9.01 (1.06x) | 24.22 | 25.52 (1.054x) |
+| Apple clang 21 | `orient3d` | `uniform` | 11.04 | 11.13 (1.01x) | 30.65 | 32.18 (1.050x) |
+| Apple clang 21 | `orient3d` | `mix_grid` | 21.29 | 21.51 (1.01x) | 38.71 | 40.13 (1.037x) |
+| Apple clang 21 | `incircle` | `uniform` | 11.84 | 13.03 (1.10x) | 31.46 | 32.71 (1.040x) |
+| Apple clang 21 | `incircle` | `mix_grid` | 20.44 | 20.99 (1.03x) | 38.04 | 39.31 (1.033x) |
+| Apple clang 21 | `insphere` | `uniform` | 24.57 | 24.59 (1.00x) | 46.75 | 48.96 (1.047x) |
+| Apple clang 21 | `insphere` | `mix_grid` | 41.77 | 41.96 (1.00x) | 62.41 | 64.59 (1.035x) |
+| LLVM 22 | `orient2d` | `uniform` | 4.22 | 5.01 (1.19x) | 21.65 | 23.10 (1.067x) |
+| LLVM 22 | `orient2d` | `mix_grid` | 8.50 | 9.00 (1.06x) | 24.23 | 25.57 (1.055x) |
+| LLVM 22 | `orient3d` | `uniform` | 11.08 | 11.14 (1.01x) | 30.69 | 32.20 (1.049x) |
+| LLVM 22 | `orient3d` | `mix_grid` | 21.65 | 22.05 (1.02x) | 38.83 | 40.63 (1.046x) |
+| LLVM 22 | `incircle` | `uniform` | 11.88 | 13.04 (1.10x) | 31.47 | 32.76 (1.041x) |
+| LLVM 22 | `incircle` | `mix_grid` | 20.59 | 21.08 (1.02x) | 38.26 | 39.63 (1.036x) |
+| LLVM 22 | `insphere` | `uniform` | 24.60 | 24.58 (1.00x) | 46.80 | 48.91 (1.045x) |
+| LLVM 22 | `insphere` | `mix_grid` | 42.34 | 42.39 (1.00x) | 63.16 | 64.88 (1.027x) |
+| GCC 16 | `orient2d` | `uniform` | 4.22 | 4.15 (0.98x) | 23.45 | 22.72 (0.969x) |
+| GCC 16 | `orient2d` | `mix_grid` | 8.93 | 8.95 (1.00x) | 25.70 | 25.36 (0.987x) |
+| GCC 16 | `orient3d` | `uniform` | 11.08 | 11.33 (1.02x) | 31.93 | 32.93 (1.031x) |
+| GCC 16 | `orient3d` | `mix_grid` | 21.49 | 22.22 (1.03x) | 40.04 | 41.30 (1.032x) |
+| GCC 16 | `incircle` | `uniform` | 12.02 | 13.20 (1.10x) | 32.37 | 33.86 (1.046x) |
+| GCC 16 | `incircle` | `mix_grid` | 21.37 | 22.24 (1.04x) | 39.52 | 41.12 (1.041x) |
+| GCC 16 | `insphere` | `uniform` | 24.85 | 25.26 (1.02x) | 47.44 | 47.63 (1.004x) |
+| GCC 16 | `insphere` | `mix_grid` | 45.20 | 45.46 (1.01x) | 66.16 | 66.34 (1.003x) |
 <!-- sign-table:end -->
 
-- **Summed**, the sign form costs what the value form costs where the
-  function calls its predicate, which the three of the clangs do: 0.0 to
-  0.2 cycles more on `uniform` (11.12 against 11.03, 12.07 against 11.84,
-  24.57 against 24.55 with Apple clang). The clangs'
+- **Summed**, the sign form costs what the value form costs for two of
+  the three functions of the clangs that call their predicate: 0.0 to 0.1
+  cycles more on `uniform` for `orient3d` and `insphere` (11.13 against
+  11.04, 24.59 against 24.57 with Apple clang). **The third,
+  `shewchuk_incircle_sign()`, takes 1.2 cycles more than the value form
+  with both clangs (13.03 against 11.84), and one of them is the place
+  the four functions have since the code in front of them changed.** The
+  files of 7 December 2026 had 12.07. The program of those files against
+  the program of these, in turn (12 rounds, load average 2.0 to 2.8):
+  12.06 and 13.03 with Apple clang 21 (1.080 [1.078, 1.080]) and with
+  LLVM 22 (1.080 [1.079, 1.080]), 20.75 and 20.95 and 20.63 and 21.07 on
+  `mix_grid`, no difference on the six rows of the other three functions,
+  and no difference on any row with GCC 16. The row reads 13.03 at each
+  of the eight places a link can give the library and at each of the
+  sixteen places of the loop (Apple clang 21, `tools/placement_scan.py`),
+  and single processes read 12.06 at any of them: about three of the ten
+  of Apple clang's file, none of LLVM 22's. The four functions start 48
+  bytes apart, directly behind `insphere_after_filter()`, since stage D of
+  1996 is no longer in front of them, and their order and alignments were
+  chosen for the code as it was
+  ([What the conversion cost](#what-the-conversion-cost-and-what-it-costs));
+  what the processor does in this layout was not found (issue #158). The
+  clangs'
   `shewchuk_orient2d_sign()`, which has the first test in it, takes 0.8
-  cycles more than the value form (5.01 against 4.21). With GCC, which has
+  cycles more than the value form (5.02 against 4.21). With GCC, which has
   the first filter of every predicate inside its sign-returning function:
-  no more for `orient2d` (4.15 against 4.21), 0.3 cycles for `orient3d`,
-  0.5 for `insphere` and 1.2 for `incircle` (13.19 against 12.01). The two
+  no more for `orient2d` (4.15 against 4.22), 0.3 cycles for `orient3d`,
+  0.4 for `insphere` and 1.2 for `incircle` (13.20 against 12.02). The two
   summing loops are not one loop: that of the standard suite has eight
   instructions behind its call, with which the first test of `orient2d`
   reads a tenth of a cycle more than with seven
   ([The timed loops](#the-timed-loops)), and that of the sign form has four
   with the clangs and three with GCC and was not looked at for it.
 - **Branched on**, the value form is the cheaper one with the two clangs,
-  by 2.8% to 6.1% on these eight rows. With GCC it is cheaper by 0.3% to
+  by 2.6% to 6.3% on these eight rows (the branching loop of `incircle`
+  does not show the cycle of the summing one: 32.71 where it read 32.64).
+  With GCC it is cheaper by 0.3% to
   4.4% for `orient3d`, `incircle` and `insphere`, and for `orient2d` the
-  sign form is, by 3.2% on `uniform` and 1.6% on `mix_grid`.
+  sign form is, by 3.1% on `uniform` and 1.3% on `mix_grid`.
 - **These are the numbers of the programs as they are linked.** A caller
   that branches on the sign of `insphere` reads a cycle less at one
   placement of the library in eight, and LLVM 22's branching loops read
   more at two of their 16 places (both below, and under
   [What the harness reads now](#what-the-harness-reads-now)); neither was
-  scanned again for this table.
+  scanned again for this table. Only the summing loop of `incircle` was
+  (the first bullet).
 
 Regenerate, per compiler as in [The baseline](#the-baseline):
 
@@ -5769,8 +5802,8 @@ the change of the conversion did, measured with the harness of that day,
 whose loops had no place of their own. What the functions of the library
 as it is cost with the harness as it is, is the table of
 [What the two forms cost](#what-the-two-forms-cost), and the two differ
-where the loops do: the value form in the summing loop reads 4.21 there
-for `orient2d` with the three compilers, GCC's sign form 4.15 where this
+where the loops do: the value form in the summing loop reads 4.21 to 4.22
+there for `orient2d` with the three compilers, GCC's sign form 4.15 where this
 table has 4.26, and the branching loops 0.2 to 0.5 cycles less for the
 sign form of `orient2d`.
 
@@ -6263,12 +6296,12 @@ sign form of `orient2d`.
   one does. Before, it could cost five times as much on unpredictable signs.
 - **Branch on the sign right away**: either form works. With the clangs
   the value-returning one lets the processor resolve the branch a little
-  earlier: 21.64 against 23.02 cycles per call for `orient2d` on random
-  input, where the misprediction itself is most of both, and 2.8% to 6.1%
+  earlier: 21.69 against 23.07 cycles per call for `orient2d` on random
+  input, where the misprediction itself is most of both, and 2.6% to 6.3%
   less over the four predicates on `uniform` and `mix_grid`
   ([What the two forms cost](#what-the-two-forms-cost)). With GCC it is
   0.3% to 4.4% less for `orient3d`, `incircle` and `insphere`, and for
-  `orient2d` the sign-returning one takes 1.6% to 3.2% less. The
+  `orient2d` the sign-returning one takes 1.3% to 3.1% less. The
   value-returning one reports a NaN or infinite coordinate as a NaN, which
   neither
   `> 0` nor `< 0` holds for. The sign-returning one says
