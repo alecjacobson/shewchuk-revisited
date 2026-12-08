@@ -1634,9 +1634,10 @@ The windows, and the counts with 4 and with 5 bits:
 No sum of any row is without the shape (S), none has a last component with
 another sign than its value, neither Lemma H nor Lemma R fails at any
 addition, and no exact sum is beyond the bound (3). The quick
-tier takes 3 seconds and 2 MB, the deep tier three to three and a half
-minutes for each of the two formats and 9 MB (Apple clang, `-O3`, at
-background priority on the development machine).
+tier takes 3 seconds and 2 MB, the deep tier six to six and a half minutes
+and 9 MB (Apple clang, `-O3`, at background priority on the development
+machine, where it was run as its two formats one after the other: 157 and
+198 seconds in one run, 180 and 204 in another).
 
 The instance of (H) was found by the review of the change, which also
 found that the quick tier never reached it: the bound of Case 2a is
