@@ -4008,6 +4008,65 @@ its own):
   (0.9168 [0.9161, 0.9172]), where the old file, of another link, had
   52.2 ([What the library does](#what-the-library-does)).
 
+**The files of 8 December 2026 against those of 7 December** (`294a26d`
+against `5a51fb1`). Between the two the library lost stage D of
+`orient3d`, `incircle` and `insphere` (#140), and the harness began to
+write and wire the memory of its timed loops when it takes it (#148,
+[The pages of the inputs](#the-pages-of-the-inputs)); the timed loops
+themselves are the same. Before the files were made the program of each
+compiler was measured against itself, and no row was faster or slower
+([The acceptance rule](#the-acceptance-rule)). Old file against new, the
+standard suite: 54 rows of the 1996 code and 54 of the library per
+compiler, the four of the harness's own loop in each. Fourteen of the 324
+moved by more than 2%:
+
+- **Apple clang's seven rows of `insphere` that leave the first filters
+  read 2.8% to 3.5% less, and four of LLVM 22's 2.1% to 2.3% less**
+  (LLVM 22's other three by 1.4% to 2.0%). That is the library:
+  `insphereadapt()` is no longer inlined into `insphere_after_filter()`,
+  and such a call retires 2.8% to 3.0% fewer instructions with Apple
+  clang and 1.6% to 1.7% fewer with LLVM 22 (the instruction columns of
+  the files); the
+  pull request of that change measured 0.964 to 0.978 on these rows
+  between the two libraries in one harness. GCC's rows are within 0.8%.
+- **LLVM 22's `orient3d/stage_D` reads 3.5% more** (201.3 → 208.3) with
+  the same instructions per call, and it is where the library's code lies
+  since that change: its pull request measured the row at 201.8 and 208.1
+  between the two libraries (1.032 [1.027, 1.036]) and at 201.2 with the
+  entry of the integer stage where it had been.
+- **The harness's own loop of `orient3d` reads 2.0% more in one of Apple
+  clang's two files and 5.0% more in one of LLVM 22's** (3.03 → 3.10,
+  3.04 → 3.19), and no reason was found. The program of the old files
+  against the program of the new ones in turn (12 rounds): 3.03 and 3.06
+  with Apple clang (1.007 [1.001, 1.009]), 3.03 and 3.05 with LLVM 22
+  (1.008 [1.005, 1.013]), no difference with GCC. The rest is between
+  sessions: the row reads 3.06 to 3.19 in the six files of 8 December,
+  and up to 7% apart between the ten processes of one. The predicates'
+  rows have this loop in them, and none of them moved with it:
+  `orient3d/uniform`, which the first filter decides, is within 0.5% of
+  the old file in all six.
+- **Every other row is within 2% of the old file**: all 108 of GCC
+  (at most 1.0%), the 1996 code's rows of LLVM 22 (at most 1.5%) and,
+  the row of the loop aside, of Apple clang.
+
+The other files, in one line each. The sign-returning functions: the
+clangs' `incircle/uniform` reads 8% more and LLVM 22's
+`incircle/mix_grid` 2.3% more, which is the library's layout and issue
+#158 ([What the two forms cost](#what-the-two-forms-cost)); no
+row of the branching loops moved by more than 1.0%. The replayed calls:
+the nine rows that were marked read what the others read
+([The pages of the inputs](#the-pages-of-the-inputs)); the `insphere`
+rows that leave the first filters, less, as above; and two short rows of
+the library (`orient2d/delaunay2d_circle`, `orient3d/delaunay3d_sphere`)
+read 2.0% to 3.1% less with all three compilers for a reason that was not
+found: the two libraries read them alike in one harness, and the two
+programs read them alike when the two streams are measured alone. The
+whole triangulations: no row by more than 1.7%. The comparators and the
+`float32` experiment: [comparators.md](comparators.md#speed) and
+[float-filter.md](float-filter.md). The pull request that replaced the
+files has the row-by-row comparison, with the reason of every row that
+moved, and the rows for which none was found.
+
 ### What is not fixed
 
 **Two rows of LLVM 22 followed the distance between the loop and the
@@ -6051,6 +6110,17 @@ sign form of `orient2d`.
   reads higher there was not examined.
   A change that moves the four functions should measure them again
   (`tools/placement_scan.py --impl library_sign`).
+  **One has moved them since, and one of them reads more.** Stage D of
+  `orient3d`, `incircle` and `insphere` is no longer in front of them
+  (#140), and what this bullet and the next say of the functions "as they
+  are now" is of the layout before: the four now start 320, 368, 416 and
+  464 bytes behind a multiple of 512 bytes with both clangs, so that
+  `shewchuk_orient2d_sign()` does lie across one, and
+  `shewchuk_incircle_sign()` reads 13.03 cycles in the summing loop, at
+  each of the eight places of the library and of the sixteen of the loop
+  (8 December 2026, Apple clang 21;
+  [What the two forms cost](#what-the-two-forms-cost)). Issue #158 has
+  the measurements and the addresses; the cause is not known.
 - **A 4 KiB boundary inside a function that calls its predicate costs a
   cycle, and the layout was chosen for it.** The three functions of clang
   that call their predicate are ten instructions: three up to the call,
