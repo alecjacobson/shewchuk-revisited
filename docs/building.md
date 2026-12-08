@@ -2501,6 +2501,23 @@ were compared section by section, and differ by five and six bytes of
 namespace stand on other lines of the header than they did, which GCC
 records for each, and MSVC records a checksum of every file it read.
 
+The version changed nothing of that either. `project()` names a `VERSION`,
+the top-level `CMakeLists.txt` sets one variable in the scope that adds
+the project, and `cmake/InstallPackage.cmake` writes one file more: none
+of it reaches a command line, and no file under `src/` or `include/` was
+touched. `CXX_DEFINES`, `CXX_INCLUDES` and `CXX_FLAGS` of the library's
+sources are the same text as on `main` at 294a26d, and in Release the two
+objects are byte for byte those of that commit with Apple clang 21, LLVM
+clang 22 and GCC 16.2 on the development machine. On hosted runners the
+workflow `Consumer flags`, started by hand for it, found the six objects
+(the shipped library, its three test-only builds, the 1996 file) byte for
+byte those of `main` in Release, in RelWithDebInfo and in Debug in all
+twelve of its jobs: GCC 13.3, 14.2 and 15.2, clang 18.1 and 21.1, Apple
+clang 21, MSVC 19.52 and clang-cl 22.1 (run 47989976232, of the commit
+e3fcbb9, against `main` at 294a26d; behind that commit only documents
+changed). With debug information too, this time: no line of a source or
+of a header moved.
+
 ### The tests
 
 | Test | What it holds |
@@ -2509,6 +2526,27 @@ records for each, and MSVC records a checksum of every file it read.
 | `library.package_subdirectory` | as a subdirectory the target is what it was and nothing of the library is installed; with `SHEWCHUK_INSTALL=ON` the seven files are; a consumer reads the version of the project in `shewchuk_revisited_VERSION`, behind `add_subdirectory()` and behind `FetchContent_MakeAvailable()`; the project reads its own files and none of a consumer's of the same names; an installed package is not found by a build that has the library as a subdirectory |
 | `library.header_standards`, `negative_control.header_standards` | the two headers in every standard a caller can have, with the strictest warnings as errors; the inline functions only forward; and `inline constexpr` in every standard is refused before C++17 |
 | `release.version` | the tag and the versions that README.md, CONTRIBUTING.md and the pages of `docs/` name are the version of the `project()` line, the table of [The version](#the-version) is the requests of `library.package` with their answers, and no CMake file of the package writes the version as a number ([testing.md](testing.md#the-documents-and-the-release)) |
+
+**With the oldest CMake.** `cmake_minimum_required()` names CMake 3.20,
+and the legs of the CI have the CMake of their runner images, which is
+years newer (4.5 on the Linux image when this was written). Nothing ran
+the project with the version it promises to work with, so the workflow
+`Package variants`, which is started by hand, has two jobs that take
+CMake 3.20.6 from Kitware's release, by its checksum, build the whole
+project with it and run the quick tier with its `ctest`, with GCC 15.2
+and with clang 21.1 for baseline x86-64: 201 and 200 tests, none failed,
+10 and 11 skipped, which are the tests that the same compilers skip in
+the legs of the CI (run 47989980236, of the commit e3fcbb9). The tests of
+this table are among them, so the version file, the files of the export
+and the two consumers were written, configured, built and installed by
+that CMake, and the consumer's ten requests, a range among them, were
+answered by its `find_package()`. What the project uses of a newer CMake
+stands behind a check of `CMAKE_VERSION`: one option of the consumer of
+`library.package` (`CMAKE_COMPILE_WARNING_AS_ERROR`, CMake 3.24).
+`FIND_PACKAGE_ARGS` and `OVERRIDE_FIND_PACKAGE` are named on this page as
+what a consumer with CMake 3.24 can do, and nothing of the project uses
+them. On the development machine CMake 3.20 did not run: the project was
+built and tested there with CMake 4.0.
 
 They run in every leg of the CI ([testing.md](testing.md) has what each
 requires and the controls). The consumer's two programs are programs for
