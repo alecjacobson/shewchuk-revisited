@@ -333,20 +333,43 @@ git checkout --detach origin/main
 git status --short            # prints nothing
 commit=$(git rev-parse HEAD)
 version=$(sed -n 's/^project(shewchuk_revisited VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)
-echo "$commit $version"
+echo "${commit:?} ${version:?not read from the project() line}"
 ```
+
+The last line prints the two, and stops with a message if one of them is
+empty (a `project()` line in a form that the `sed` line does not read,
+say): every command below is made of them.
 
 1. **The CI is green on that commit.** The workflow `CI` runs on every
    push to `main`, and its job `all legs` succeeds exactly if every leg
    did:
 
    ```sh
-   gh run list --commit "$commit" --json workflowName,event,status,conclusion,url
+   gh run list --commit "$commit" --workflow CI --event push --json status,conclusion,url
+   gh run list --commit "$commit" --limit 200 --json workflowName,event,status,conclusion,url
    ```
 
-   Every run that is listed has ended, with `success`. A run that failed
-   for a reason that is not the commit's (a package mirror, a runner) is
-   run again, its failed jobs only, and that is said in the release.
+   The first prints one run, which has ended with `success`. The second
+   lists the runs of every workflow on the commit, and each of them has
+   ended with `success`. (It names a limit because `gh` lists the 20
+   newest runs unless it is told otherwise, and the run of the push is the
+   oldest: behind twenty runs that were started by hand on the commit, of
+   the benchmark workflow for example, it is not on the list, and a list
+   without it is green.) A run that failed for a reason that is not the
+   commit's (a package mirror, a runner) is run again, its failed jobs
+   only, and that is said in the release.
+
+   One sentence of the notes is held by a workflow that no push starts:
+   "A build needs CMake 3.20 or newer". The legs of the CI have the CMake
+   of their runner images, and the two jobs `CMake 3.20` of the workflow
+   `Package variants` build the project and run the quick tier with the
+   oldest one ([docs/building.md](docs/building.md#the-tests), "With the
+   oldest CMake"). So that workflow is started on the commit, and its run
+   is one of the list above, with `success`:
+
+   ```sh
+   gh workflow run package-variants.yml --ref main    # while main is at $commit
+   ```
 2. **The published numbers are of one commit, and the library that is
    tagged is the library that was measured.**
 
@@ -361,22 +384,29 @@ echo "$commit $version"
 
    ```sh
    git merge-base --is-ancestor <revision> "$commit" && echo "of main"
-   git diff --stat <revision> "$commit" -- src include cmake/StrictFloatingPoint.cmake
+   git log --oneline <revision>.."$commit" -- src include cmake CMakeLists.txt
    ```
 
-   The second command prints nothing, or every pull request that it shows
-   says, with its evidence, that the objects of the shipped library are
-   byte for byte what they were. Otherwise the results are measured again
-   first ([docs/benchmarking.md](docs/benchmarking.md)): a release does not
+   The second command lists the commits since then that touch what the
+   library is compiled from: its sources, the public headers, and the
+   CMake files that make the command line of the sources (the project's
+   options in `cmake/`, the language standard in the top-level
+   `CMakeLists.txt`). It prints nothing, or every pull request that it
+   shows (the number at the end of each line) says, with its evidence,
+   that the objects of the shipped library are byte for byte what they
+   were. Otherwise the results are measured again first
+   ([docs/benchmarking.md](docs/benchmarking.md)): a release does not
    publish numbers of another library.
 3. **The version is the same everywhere, and the notes are of this
    commit.** The tests `release.version`, `release.notes` and `docs.links`
    pass in the legs of step 1: the tag that the README gives
-   `FetchContent_Declare()`, every `find_package()` with a version, the
-   table of requests of docs/building.md and the title of the notes are of
-   the `project()` line; every file, test and function that the notes name
-   is in the tree; every link of the documents leads somewhere. One check
-   needs the network and is therefore no test:
+   `FetchContent_Declare()`, the table of requests of docs/building.md and
+   the title of the notes are of the `project()` line, and every
+   `find_package()` with a version that the documents show outside that
+   table is a request that the installed package answers; every file, test
+   and function that the notes name is in the tree; every link of the
+   documents leads somewhere. One check needs the network and is therefore
+   no test:
 
    ```sh
    python3 tools/check_release.py notes --online
@@ -395,7 +425,7 @@ echo "$commit $version"
 **The tag and the release.**
 
 ```sh
-git tag -a "v$version" -m "shewchuk-revisited $version" "$commit"
+git tag -a "v${version:?}" -m "shewchuk-revisited $version" "${commit:?}"
 git push origin "v$version"
 url=$(gh repo view --json url --jq .url)
 gh release create "v$version" --verify-tag --title "shewchuk-revisited $version" \
@@ -408,6 +438,28 @@ on the page of a release, and a copy would be a second text to keep true.
 Then, as a check of what was pushed:
 `git ls-remote --tags origin "v$version"` names the tag, and
 `git rev-parse "v$version^{commit}"` prints `$commit`.
+
+And the one way of the README that nothing can take before the tag
+exists, `FetchContent` at the tag: a consumer made of the README's own
+lines, which fetches the repository at the tag, reads the version and
+builds the library.
+
+```sh
+consumer=$(mktemp -d)
+{
+  echo 'cmake_minimum_required(VERSION 3.20)'
+  echo 'project(consumer_of_the_tag LANGUAGES C CXX)'
+  sed -n '/^include(FetchContent)/,/^FetchContent_MakeAvailable/p' README.md
+  echo 'message(STATUS "fetched: ${shewchuk_revisited_VERSION}")'
+} > "$consumer/CMakeLists.txt"
+cmake -S "$consumer" -B "$consumer/build"
+cmake --build "$consumer/build" --target shewchuk_predicates
+```
+
+The file has the five lines of the README from `include(FetchContent)` to
+`FetchContent_MakeAvailable(shewchuk_revisited)`, the configuration prints
+`fetched:` and `$version`, and the build ends with the archive of the
+library.
 
 From the merge of a new version until its tag the README names a tag that
 does not exist: a consumer that follows the README then fetches nothing.
@@ -429,15 +481,21 @@ brought the version, or of a later one.
    old version: the `GIT_TAG` of the README and its `find_package()`, the
    sentences and the table of docs/building.md, the title of the notes.
    Each is edited where it stands, with the sentence around it read: the
-   test finds the numbers, not what is said about them. The requests of
-   `library.package` and `library.package_subdirectory` are made of the
-   `project()` line and follow by themselves.
+   test finds the numbers, not what is said about them, and not a version
+   in other words. Two places of that kind are read by hand: "The first
+   release." at the top of the notes, and the request in the message of
+   CMake that docs/building.md quotes below its table of requests
+   (`requested version "2"`, which is the next major version). The
+   requests of `library.package` and `library.package_subdirectory` are
+   made of the `project()` line and follow by themselves.
 3. docs/release-notes.md is written for the new version, under its title:
    what changed since the last tag for a user of the library, and "Open at
    the release" made again from the issues that are open
    (`python3 tools/check_release.py notes --online` lists those that the notes
    do not name). The notes of a version that is out are not carried along:
-   they are the file at its tag.
+   they are the file at its tag. A tag of an older version stands in the
+   notes directly behind the word "since" and nowhere else
+   (`release.version`): every other tag that they name is their own.
 
 ## Issues and pull requests
 
