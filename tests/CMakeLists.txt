@@ -1776,3 +1776,33 @@ if(TARGET shewchuk_predicates_lto_contracted)
   target_compile_definitions(shewchuk_predicates_lto_contracted PRIVATE
     SHEWCHUK_PRAGMA_STATE_AS_FOUND)
 endif()
+
+# --- End-to-end validity on degenerate input (issue 16;
+# test_delaunay_degenerate.cpp, delaunay_validation.h, insertion_orders.h;
+# docs/testing.md, "What the triangulation tests cover"). A block of its own.
+#   delaunay.degenerate   the triangulators of delaunay.h on point sets in
+#                         which every test of some kind is an exact zero
+#                         (integer points of one circle or sphere, of one or
+#                         two lines, of a plane; the points of a line rounded
+#                         to doubles) and on the families of point_sets.h, in
+#                         the three insertion orders of insertion_orders.h:
+#                         the triangulation built with the library's
+#                         predicates is valid by the exact oracle alone, and
+#                         the library's sign-returning functions, the 1996
+#                         code and the library's other builds build the same
+#                         simplices with the same calls. Negative controls: a
+#                         predicate that breaks ties, the non-robust
+#                         predicates of the 1996 file, and a triangulation
+#                         whose points were moved are caught.
+#   deep.delaunay.degenerate   the same with larger sets.
+add_executable(test_delaunay_degenerate test_delaunay_degenerate.cpp)
+target_link_libraries(test_delaunay_degenerate PRIVATE shewchuk_test_support)
+if(MSVC)
+  # insphereexact() alone needs about 180 KB of stack.
+  target_link_options(test_delaunay_degenerate PRIVATE /STACK:8388608)
+endif()
+shewchuk_add_test(delaunay.degenerate test_delaunay_degenerate quick)
+if(SHEWCHUK_DEEP_TESTS)
+  shewchuk_add_test(deep.delaunay.degenerate test_delaunay_degenerate deep)
+  set_tests_properties(deep.delaunay.degenerate PROPERTIES TIMEOUT 3600 LABELS deep)
+endif()

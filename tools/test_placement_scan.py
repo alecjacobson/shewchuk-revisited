@@ -538,13 +538,16 @@ class Smoke(unittest.TestCase):
                          and "10run_kernelE" in line.split()[2]]
             self.assertEqual(len(addresses), 1, "no run_kernel() in the program, or several")
             moved.append(addresses[0])
-        # By its size, or by whole periods of 4 KiB more: GNU ld for arm64 puts stubs of
-        # its own into the code (its fix for an erratum of the Cortex-A53), whose blocks of
-        # 4 KiB come and go with the layout: one more was seen, and two. What the scan
-        # needs is the place of the harness in a 4 KiB period, and that moves by the padding.
+        # By its size, or by whole periods of 4 KiB more or less: GNU ld for arm64 puts
+        # stubs of its own into the code (its fix for an erratum of the Cortex-A53), whose
+        # blocks of 4 KiB come and go with the layout: one more was seen in a program with
+        # padding, and two, and one less (the program without padding had a block that the
+        # one with 256 bytes of padding had not: the code lay 3840 bytes further up). What
+        # the scan needs is the place of the harness in a 4 KiB period, and that moves by
+        # the padding.
         for pad, address in zip(self.PADS, moved):
             distance = address - moved[0]
-            self.assertTrue(distance >= pad and (distance - pad) % 4096 == 0,
+            self.assertTrue((distance - pad) % 4096 == 0,
                             f"{pad} bytes of padding in front of the harness moved its code by "
                             f"{distance} bytes: not by the padding, and not by the padding and "
                             "whole periods of 4096 bytes")

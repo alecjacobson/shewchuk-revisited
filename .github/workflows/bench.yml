@@ -21,6 +21,14 @@ name: Benchmark on hosted runners
 # macro of src/predicates.cpp that selects another form of a function, for
 # instance), in the same rounds on the same runner. The file is then
 # variant-github-hosted-..., which no table of the documentation reads.
+#
+# With the suite input `delaunay` the sides are measured on the replayed
+# calls of Delaunay triangulations (docs/benchmarking.md, "Realistic call
+# streams") in the place of the synthetic workloads, and the workloads input
+# names the streams: a round of the whole suite takes several minutes on a
+# hosted runner, and few rounds would fit. The file is then
+# delaunay-paired-github-hosted-... (delaunay-selfcheck-..., delaunay-
+# variant-...), which no table of the documentation reads either.
 
 on:
   workflow_dispatch:
@@ -40,6 +48,14 @@ on:
         default: ""
       predicates:
         description: Predicates to measure, separated by commas (default all)
+        default: ""
+      suite:
+        description: "The suite: standard (the synthetic workloads) or delaunay (replayed calls of Delaunay triangulations; name workloads)"
+        type: choice
+        options: [standard, delaunay]
+        default: standard
+      workloads:
+        description: Workloads to measure, separated by commas (default all of the suite)
         default: ""
 
 # No concurrency group: several runs at once are several runners, which is
@@ -82,6 +98,8 @@ jobs:
       MAX_MINUTES: ${{ inputs.max_minutes || '22' }}
       VARIANT_FLAGS: ${{ inputs.variant_flags }}
       PREDICATES: ${{ inputs.predicates }}
+      SUITE: ${{ inputs.suite || 'standard' }}
+      WORKLOADS: ${{ inputs.workloads }}
     steps:
       - uses: actions/checkout@v4
 
@@ -145,6 +163,12 @@ jobs:
           if [ -n "$PREDICATES" ]; then
             selection=(--pred "$PREDICATES")
           fi
+          if [ -n "$WORKLOADS" ]; then
+            selection+=(--workload "$WORKLOADS")
+          fi
+          if [ "$SUITE" != standard ]; then
+            selection+=(--suite "$SUITE")
+          fi
           if [ -n "$VARIANT_FLAGS" ]; then
             # The library against the library of the second build: a ratio
             # above 1 says that the variant takes longer.
@@ -170,6 +194,10 @@ jobs:
                       --side "library@$target" "build-$target" library)
               ratios+=(--ratio "reference@$target" "library@$target")
             done
+          fi
+          if [ "$SUITE" != standard ]; then
+            # Not a file of the tables of the standard suite.
+            kind="$SUITE-$kind"
           fi
           version=$($CC -dumpversion | cut -d. -f1)
           name="$kind-github-hosted-$JOB_MACHINE-$JOB_COMPILER-$version-$GITHUB_RUN_ID"

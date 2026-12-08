@@ -30,6 +30,11 @@
 #include "stages.h"
 #include "workloads.h"
 
+namespace shewchuk_test {
+// tests/insertion_orders.h, which only the file that orders points includes.
+enum class InsertionOrder;
+}  // namespace shewchuk_test
+
 namespace shewchuk_bench {
 
 // The suite "delaunay", in a fixed order: the synthetic workload `uniform`
@@ -40,6 +45,29 @@ const std::vector<WorkloadSpec>& delaunay_workloads();
 // The number of points asked of the workload's point-set family at a scale
 // (at least 64).
 long delaunay_points(const WorkloadSpec& spec, double scale);
+
+// The suite "delaunay" as bench_predicates measures it and delaunay_streams
+// counts it: delaunay_workloads(), whose triangulations insert their points
+// in the biased randomized order of tests/delaunay.h (a short walk), and
+// behind them the long-walk workloads: the same triangulator on points in
+// another insertion order (tests/insertion_orders.h), named
+// delaunay<D>d_<family>_<order>. Defined in delaunay_orders.cpp, whose code
+// lies behind all other code of a program: delaunay_workloads() stands in
+// front of the timed loops, and a row more in its list would move them
+// (docs/benchmarking.md, "The harness's own placement").
+const std::vector<WorkloadSpec>& delaunay_suite();
+
+// The insertion order of a Delaunay replay workload: InsertionOrder::Biased
+// for every workload of delaunay_workloads().
+shewchuk_test::InsertionOrder delaunay_order(const WorkloadSpec& spec);
+
+// The order in which the triangulation of the workload inserts its `count`
+// points: insertion_order() of tests/insertion_orders.h for delaunay_order().
+// (The arguments stand where those of delaunay_insertion_order() stand, the
+// workload in the place of its dimension: trace_delaunay() called that
+// function here, and calls this one with as many instructions.)
+std::vector<int> stream_insertion_order(const double* points, long count,
+                                        const WorkloadSpec& spec, std::uint64_t seed);
 
 // One recorded run of a triangulation.
 struct DelaunayTrace {

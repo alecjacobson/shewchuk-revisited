@@ -171,6 +171,44 @@ The benchmark marks every workload on which this shows in the sign checksum
 (†). The cause was not investigated, and no upstream report has been filed
 from this project.
 
+### On the calls of a triangulation
+
+The corpus is made of independent cases. The calls of an algorithm are
+another kind of input, and the benchmark replays the calls of sixteen
+Delaunay triangulations
+([benchmarking.md](benchmarking.md#comparators-on-the-streams)). On every
+one of those calls each comparator's sign was compared with this library's,
+by the same rule as above (`tests/judge.h`):
+`build/bench/delaunay_streams --comparators indirect,geogram,cgal,geometric_predicates`.
+Calls on which the comparator's sign is not the library's, of 183,111,611
+(commit `80c2ba5`, 8 December 2026; the same counts with Apple clang 21 and
+GCC 16 on arm64):
+
+| `--impl` | `orient2d` (109,517,747) | `orient3d` (24,123,788) | `incircle` (25,959,032) | `insphere` (23,511,044) |
+|---|--:|--:|--:|--:|
+| `indirect` | 0 | 0 | 0 | 0 |
+| `cgal` | 0 | 0 | 0 | 0 |
+| `geogram` | 0 | 0 | 0; 833,900 exact zeros get a perturbed sign | none can be compared |
+| `geometric_predicates` | 0 | 0 | 0 | 0 |
+
+- **No wrong sign from any of them.** GeometricPredicates' `orient3d`
+  returns the library's sign on all 24 million calls: the point sets of the
+  triangulations have none of the coordinates on which it is wrong above
+  (the widest call is 105 bits wide).
+- **Geogram's `in_sphere_3d_SOS` is asked nothing it answers.** The
+  triangulator keeps every tetrahedron positive for the 1996 `orient3d`, and
+  the function requires the other orientation (above): all 23,511,044
+  in-sphere calls are outside its precondition. A triangulator written for
+  Geogram would hand it the tetrahedron in the other order; this one, which
+  is written for the 1996 signs and refuses an implementation that declares
+  another contract, never builds a triangulation with it, and the benchmark
+  of its `insphere` on the streams is the cost of calls whose answers mean
+  nothing.
+
+The test `bench.delaunay_comparators_smoke` repeats the comparison on small
+triangulations, with the GMP rationals too, wherever the comparators are
+built.
+
 ### Beyond the corpus: the exponent range
 
 `build/tests/test_input_domain --sweep NAME [STEP]` rescales a slice of the
@@ -251,6 +289,17 @@ The table for the main workloads is in
   `insphere`** (1.5x to 6.1x over the best comparator) since the integer
   stage has tiers up to 317 bits, **and loses for `orient2d`**, where
   Indirect_Predicates is 1.37x to 1.38x faster.
+
+**On the calls of a Delaunay triangulation** the picture is the same, by one
+measurement of 8 December 2026 that is not yet in the committed files
+([benchmarking.md](benchmarking.md#comparators-on-the-streams)): the
+library is the fastest or within 5% of the fastest on every stream that a
+first filter decides, and far ahead where points are rounded (15 to 19
+cycles per in-circle test on a rotated grid against 39 to 67 for the best
+comparator). One row goes the other way with both compilers:
+Indirect_Predicates' `orient2d` on a long walk across the rotated grid, 4.55
+cycles against 5.74 with Apple clang and 5.30 against 5.81 with GCC, for the
+reason of the `orient2d` rows of the list below.
 
 Every benchmark, of all workloads, on which a comparator beats the library by
 more than 2% (`tools/comparator_table.py --losses`). The comparators' numbers

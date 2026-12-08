@@ -4787,6 +4787,16 @@ library of the two builds in the same rounds (the file is then called
 forms of the first filter of `insphere` were compared on x86-64
 ([What limits the first filters](#from-arguments-to-result)).
 
+And it can measure the streams of
+[Realistic call streams](#realistic-call-streams) in the place of the
+synthetic workloads: `gh workflow run bench.yml -f suite=delaunay -f
+workloads=uniform,delaunay2d_uniform,delaunay2d_uniform_random_order` (the
+file is then `delaunay-paired-...`, and no table of this page is made from
+it). Name the workloads: a process of the whole Delaunay suite takes
+three quarters of a minute on the Apple M4, a round of a job on x86-64 is
+four such processes, and a job starts no round that would end later than 22
+minutes into its measurement.
+
 A run takes four jobs of at most 30 minutes (two compilers on x86-64 and on
 arm64). A new run is a new set of runners: it adds rows to the first table
 and widens or confirms the ranges. `tools/hosted_table.py --dir
@@ -4950,8 +4960,10 @@ four predicates are used and a zero is never perturbed: a point exactly on a
 circle or sphere is not inside it, so cocircular and cospherical points get
 one of their valid Delaunay triangulations, the same one from every
 implementation that returns exact signs. The test `delaunay.triangulators`
-validates the result with the exact oracle on every point-set family below
-([testing.md](testing.md)).
+validates the result with the exact oracle on every point-set family below,
+and `delaunay_validate` does at the sizes of this section, for the library's
+values, its sign-returning functions and the 1996 code
+([testing.md](testing.md#what-the-triangulation-tests-cover)).
 
 | point set | points, 2D / 3D | definition |
 |---|--:|---|
@@ -4963,6 +4975,10 @@ validates the result with the exact oracle on every point-set family below
 | `clusters` | 500,000 / 100,000 | eight clusters with diameters from 1 down to 2^-42, the smallest at the origin |
 
 The workloads are called `delaunay2d_<point set>` and `delaunay3d_<point set>`.
+Four more workloads of the suite give the same triangulator 100,000 points
+in another insertion order, which makes the walk long; their names end in
+the order (`delaunay2d_uniform_random_order`), and they have a part of their
+own: [Long walks](#long-walks).
 
 ### Three measurements
 
@@ -5273,6 +5289,420 @@ is 0.7 cycles per call in those two columns, and the two largest random
 point sets can read a percent or two more in one session than in another
 ([Limits](#limits)).
 
+### Long walks
+
+The streams above belong to one insertion order, which keeps point location
+short: 8.9 `orient2d` calls per point in the plane and 16.8 `orient3d` calls
+in space, whatever the number of points. How long the walk is decides how
+many orientation tests a triangulation makes and which of them follow each
+other, and with that what the 1996 `orient2d` costs, whose sign test
+branches on its input. So the suite has four more workloads: the same
+triangulator on points of the same families, in an order that makes the
+walk long.
+
+**The option.** `tests/insertion_orders.h` has three insertion orders.
+`biased` is the order of the streams above, `delaunay_insertion_order()` of
+`tests/delaunay.h`, unchanged, and what a workload has that names no other.
+`random` is the shuffle that order starts from, without its rounds: a point
+lies anywhere among the points before it, and the walk crosses the
+triangulation. `sorted_by_x` is the points sorted by their first coordinate,
+a sweep: a new point lies outside the hull of those before it, and the walk
+runs along the advancing front. A workload has its order by its name
+(`delaunay_order()` of `bench/delaunay_stream.h`), and the census names the
+order of a stream where it is not the first (`"insertion_order"`). The four:
+
+| workload | points | point set | insertion order | simplices crossed per point |
+|---|--:|---|---|--:|
+| `delaunay2d_uniform_random_order` | 100,000 | `uniform` | random | 254.5 |
+| `delaunay2d_uniform_sorted_by_x` | 100,000 | `uniform` | sorted by x | 150.9 |
+| `delaunay2d_rotated_grid_random_order` | 99,856 | `rotated_grid` | random | 252.3 |
+| `delaunay3d_uniform_random_order` | 100,000 | `uniform` | random | 104.6 |
+
+**They are rows of the Delaunay suite, not opt-in.** `bench_predicates
+--suite delaunay`, `delaunay_streams` and the tools that drive them run the
+four behind the twelve streams above, in the same processes. So the commands
+of [Regenerate](#regenerate) write them into the files of this section as
+they stand, the census and the timed files cannot have different streams,
+and the tables above get a row for each with the next measurement: a later
+measurement cannot leave the long walk out by leaving a command out, which
+is what a statement about `orient2d` on real streams needs. The chart of the
+README is of the standard suite and has nothing of this section. The
+float32 experiment keeps the twelve: its programs take their list from
+`delaunay_workloads()`, and the suite of this section is `delaunay_suite()`,
+that list and the four behind it.
+
+**Where the code is.** In `bench/delaunay_orders.cpp`, whose code lies
+behind all other code of the harness's programs, like that of the opt-in
+rows of [The sliver](#the-sliver): the list of the twelve stands in front of
+the timed loops, and the orders, as a part of `tests/delaunay.cpp`, would
+stand in front of the 1996 code and of the library
+([The pages of the inputs](#the-pages-of-the-inputs) says what a row more
+there does). What changed in front: two calls of the driver go to another
+function, and the function that traces a triangulation hands the workload on
+where it handed its dimension on. Read with `nm` in `bench_predicates` of
+`main` (`5b2bce0`) and of this harness, built the same way with each of the
+three compilers:
+
+| `bench_predicates` | the 20 timed loops | the predicates of the library and of the 1996 code | every other function that both programs have |
+|---|---|---|---|
+| Apple clang 21 | at the same addresses | at the same addresses | 857 of 889 at the same addresses; 32 lie 4 bytes further on: the functions of `bench/delaunay_stream.cpp` behind the one that traces, which is one instruction longer (the workload in a register of its own), up to the first timed loop |
+| LLVM 22 | the same | the same | 908 of 948; 40 lie 4 bytes further on (the same) |
+| GCC 16 | the same | the same | 816 of 816 at the same addresses |
+
+Among the 32 and the 40 are the four functions of the implementation
+`recorded`, which a whole triangulation with no predicate calls: with the
+clangs each starts 4 bytes later in its 64-byte line. No timed loop calls
+them. **What lies behind the code did move**, as with
+[the code of the buffers](#the-pages-of-the-inputs): the section of the
+code that lies behind all other code is 10,164 to 11,084 bytes longer, the constants
+of the program (`__TEXT,__const`, the library's among them) lie
+10,992 to 11,904 bytes further on, and its variables lie one page of 16,384 bytes
+further on with LLVM 22 and GCC 16 and where they lay with Apple clang 21.
+`tools/check_loop_placement.py` prints the same lines for both programs,
+and the two objects of the library, the object of the 1996 code and the
+two objects of the timed loops are byte for byte those of `main`.
+
+**The two programs compared**, because of that: `tools/compare_revs.py
+--build-dir-a --build-dir-b`, the standard suite, the library on both
+sides, 12 rounds, one comparison per hold of the machine (8 December 2026,
+load average 2.7 to 4.6): `main`'s harness (`5b2bce0`) against this one
+(`80c2ba5`), and this one against itself. How many of the 50 rows the
+[rule](#the-acceptance-rule) calls "no difference", with the lowest and the
+highest ratio, and every row with another verdict:
+
+| compiler | `main`'s harness against this one | this harness against itself | rows with another verdict |
+|---|---|---|---|
+| LLVM 22 | 46 (0.9964 to 1.0032; load 2.8) | 49 (0.9969 to 1.0052; load 2.9 to 2.7) | inconclusive, `main`'s against this one: `orient3d/near_degenerate` 1.0010 [0.9952, 1.0121], `incircle/near_degenerate` 1.0032 [0.9983, 1.0117], `insphere/stage_C` 0.9964 [0.9939, 1.0113], `insphere/stage_D` 1.0003 [0.9981, 1.0105]; inconclusive, this one against itself: `orient3d/stage_B` 1.0014 [0.9974, 1.0111] |
+| GCC 16 | 50 (0.9976 to 1.0059; load 4.1 to 3.2) | 50 (0.9946 to 1.0034; load 3.0 to 3.1) | none |
+
+The row of Apple clang 21 and the undecided rows over more rounds follow
+with the next commit of this pull request.
+
+**The size.** 100,000 points each. A long walk makes hundreds of
+orientation tests per point, and the harness keeps one byte per call of the
+timed triangulation and of the triangulation of its warm-up stream.
+Measured (Apple clang 21, one process of the whole suite with the 1996 code
+and one with the library, 8 December 2026, load average 5 to 7): with the
+four at 100,000 points a process takes 44 and 47 seconds and 531 and 534 MB
+at its peak. With the three of the plane at 200,000 points it took 74 and 76
+seconds and 662 and 681 MB (the walk is then 473 and 285 `orient2d` calls
+per point, of which the sign test decides 2.3%, and the two processes read
+5.97 → 4.38 and 5.91 → 4.32 cycles per call). Without the four a process
+took about half a minute and up to 400 MB.
+
+**Who decides the calls**, and how wide they are. From a census of the four
+streams at commit `80c2ba5` (`delaunay_streams --oracle-every 16 --workload`
+with the four names, Apple clang 21): the library and the 1996 code return
+the same sign on all 111,588,718 calls, and the exact oracle the same on the
+7,489,311 it was asked (every call behind the first filter and every 16th).
+The short walk on the same point sets, from the table of
+[Who decides the calls](#who-decides-the-calls), stands in front of each
+group. Percent of the calls:
+
+| predicate | stream | calls per point | exactly zero | A0 | A | B | Bx | C | D | library: integer stage |
+|---|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
+| `orient2d` | `delaunay2d_uniform` (short walk) | 8.9 | 0 | 40.7 | 59.3 | 0 | 0 | 0 | 0 | 0 |
+| `orient2d` | `delaunay2d_uniform_random_order` | 336.2 | 0 | 3.1 | 96.9 | 0 | 0 | 0 | 0 | 0 |
+| `orient2d` | `delaunay2d_uniform_sorted_by_x` | 201.7 | 0 | 3.0 | 97.0 | 0 | 0 | 0 | 0 | 0 |
+| `orient2d` | `delaunay2d_rotated_grid` (short walk) | 8.7 | 2.0 | 41.4 | 56.6 | <0.1 | 2.0 | <0.1 | <0.1 | <0.1 |
+| `orient2d` | `delaunay2d_rotated_grid_random_order` | 335.0 | 0.1 | 2.4 | 96.1 | 0.3 | 0.7 | 0.4 | <0.1 | <0.1 |
+| `incircle` | `delaunay2d_uniform` (short walk) | 9.0 | 0 | 0 | 100.0 | 0 | 0 | 0 | 0 | 0 |
+| `incircle` | `delaunay2d_uniform_random_order` | 9.0 | 0 | 0 | 100.0 | 0 | 0 | 0 | 0 | 0 |
+| `incircle` | `delaunay2d_uniform_sorted_by_x` | 23.7 | 0 | 0 | 100.0 | 0 | 0 | 0 | 0 | 0 |
+| `incircle` | `delaunay2d_rotated_grid` (short walk) | 9.0 | 0.7 | 0 | 97.5 | 0.6 | 2.0 | <0.1 | <0.1 | 2.5 |
+| `incircle` | `delaunay2d_rotated_grid_random_order` | 8.9 | 0.5 | 0 | 95.5 | 1.1 | 3.4 | <0.1 | 0 | 4.5 |
+| `orient3d` | `delaunay3d_uniform` (short walk) | 16.8 | 0 | 0 | 100.0 | 0 | 0 | 0 | 0 | 0 |
+| `orient3d` | `delaunay3d_uniform_random_order` | 159.3 | 0 | 0 | 100.0 | 0 | 0 | 0 | 0 | 0 |
+| `insphere` | `delaunay3d_uniform` (short walk) | 42.8 | 0 | 0 | 100.0 | 0 | 0 | 0 | 0 | 0 |
+| `insphere` | `delaunay3d_uniform_random_order` | 42.6 | 0 | 0 | 100.0 | 0 | 0 | 0 | 0 | 0 |
+
+The coordinates are as wide as on the short walk: the median W of a stream
+is 54 or 55 bits and the widest call 74 (`uniform` in the plane), 64 (the
+rotated grid) and 72 (in space); the calls behind the first filter, which
+only the rotated grid has, are at most 64 bits wide, and the integer stage
+decides its part of them in its first two tiers (`orient2d`: 373 and 30
+calls; `incircle`: 39,943 and 331).
+
+- **In the plane the sign test of the 1996 code decides 3% of the
+  orientation tests of a long walk and 41% of a short one.** A long walk
+  asks about edges that are far from the new point, and the two products of
+  the determinant then have the same sign, which is the case the sign test
+  leaves to the filter (**inferred** from the code; the counts are
+  measured).
+- **A sweep makes 24 in-circle tests per point where the other two orders
+  make 9**: a point of the front is in conflict with the long triangles
+  along it.
+- **On rounded input a long walk takes orientation tests behind the first
+  filter.** On the rotated grid 509,052 of its 33.5 million `orient2d` calls
+  get there, and stages B, Bx and C of the 1996 code decide 116,963, 248,055
+  and 143,631 of them (stage D 403, which the library decides in its integer
+  stage); the short walk on the 499,849 points of `delaunay2d_rotated_grid`
+  has 88,801 such calls, nearly all of them exact zeros that stage Bx
+  decides.
+- **In space the walk changes how many orientation tests there are, 159 per
+  point for 17, and not who decides them.** `orient3d` has no test in front
+  of its filter, and the filter decides every call of both streams. So the
+  long walk has one workload in space, to show that, and three in the plane,
+  where the walk changes what a call costs.
+
+**What the calls cost.** Measured on 8 December 2026 at commit `80c2ba5`
+(the harness of this section, with the library of `main`), four fresh
+processes of the 1996 code and four of the library in turn per compiler,
+combined chunk by chunk (`tools/bench_suite.py --suite delaunay --runs 4
+--impl reference,library --workload` with `uniform`, the three short-walk
+streams below and the four long-walk ones); load average 4.4 to 7.3. CPU
+cycles per call, 1996 code → this library. These are not rows of the
+tables above: those are of the committed files, which are measured again
+as a whole.
+
+| predicate | calls | Apple clang 21 | GCC 16 | LLVM 22 |
+|---|---|--:|--:|--:|
+| `orient2d` | independent random points (`uniform`) | 34.21 → 4.21 (**8.1x**) | 44.09 → 4.22 (**10.4x**) | 34.15 → 4.21 (**8.1x**) |
+| `orient2d` | `delaunay2d_uniform` (short walk) | 22.82 → 4.33 (**5.3x**) | 29.42 → 4.34 (**6.8x**) | 22.89 → 4.34 (**5.3x**) |
+| `orient2d` | `delaunay2d_uniform_random_order` | 6.25 → 4.32 (**1.45x**) | 16.91 → 4.32 (**3.9x**) | 6.27 → 4.33 (**1.45x**) |
+| `orient2d` | `delaunay2d_uniform_sorted_by_x` | 6.18 → 4.32 (**1.43x**) | 16.79 → 4.36 (**3.9x**) | 6.22 → 4.32 (**1.44x**) |
+| `orient2d` | `delaunay2d_rotated_grid` (short walk) | 23.11 → 5.67 (**4.1x**) | 29.74 → 5.80 (**5.1x**) | 23.22 → 5.68 (**4.1x**) |
+| `orient2d` | `delaunay2d_rotated_grid_random_order` | 7.39 → 5.74 (**1.29x**) | 18.16 → 5.81 (**3.1x**) | 7.44 → 5.77 (**1.29x**) |
+| `incircle` | independent random points (`uniform`) | 15.25 → 11.84 (**1.29x**) | 39.67 → 12.02 (**3.3x**) | 15.30 → 11.92 (**1.28x**) |
+| `incircle` | `delaunay2d_uniform` (short walk) | 15.30 → 11.90 (**1.29x**) | 31.15 → 12.09 (**2.6x**) | 15.35 → 11.96 (**1.28x**) |
+| `incircle` | `delaunay2d_uniform_random_order` | 15.34 → 11.97 (**1.28x**) | 31.31 → 12.14 (**2.6x**) | 15.39 → 12.01 (**1.28x**) |
+| `incircle` | `delaunay2d_uniform_sorted_by_x` | 15.29 → 11.90 (**1.29x**) | 35.34 → 12.09 (**2.9x**) | 15.35 → 11.94 (**1.29x**) |
+| `incircle` | `delaunay2d_rotated_grid` (short walk) | 46.65 → 15.17 (**3.1x**) | 61.24 → 15.98 (**3.8x**) | 46.72 → 15.23 (**3.1x**) |
+| `incircle` | `delaunay2d_rotated_grid_random_order` | 76.36 → 17.71 (**4.3x**) | 88.84 → 19.24 (**4.6x**) | 76.39 → 17.78 (**4.3x**) |
+| `orient3d` | independent random points (`uniform`) | 13.58 → 11.05 (**1.23x**) | 39.79 → 11.06 (**3.6x**) | 13.61 → 11.06 (**1.23x**) |
+| `orient3d` | `delaunay3d_uniform` (short walk) | 13.65 → 11.15 (**1.22x**) | 38.12 → 11.15 (**3.4x**) | 13.67 → 11.16 (**1.23x**) |
+| `orient3d` | `delaunay3d_uniform_random_order` | 13.65 → 11.15 (**1.22x**) | 34.14 → 11.16 (**3.1x**) | 13.67 → 11.16 (**1.23x**) |
+| `insphere` | independent random points (`uniform`) | 40.83 → 24.57 (**1.66x**) | 70.74 → 24.83 (**2.8x**) | 40.83 → 24.56 (**1.66x**) |
+| `insphere` | `delaunay3d_uniform` (short walk) | 40.87 → 24.63 (**1.66x**) | 63.89 → 24.90 (**2.6x**) | 40.87 → 24.65 (**1.66x**) |
+| `insphere` | `delaunay3d_uniform_random_order` | 40.88 → 24.64 (**1.66x**) | 63.96 → 24.92 (**2.6x**) | 40.90 → 24.66 (**1.66x**) |
+
+- **With the clangs the 1996 `orient2d` costs 6.2 to 6.3 cycles on a long
+  walk and the library 4.3: the library is 1.4x faster, where the short
+  walk says 5.3x and independent points 8.1x.** The library is not faster
+  there by doing less: on a long walk the 1996 code retires 38.2 to 38.5
+  instructions per call and the library 40.0, the loop's included
+  (**measured**). The 1996 source branches on the signs of its two products
+  in front of its filter and on the filter's two comparisons behind them,
+  and the library's first test has no branch of that kind; the sign test
+  goes the same way on 97 calls of 100 here, where it decides 41 of 100 on
+  the short walk and 44 on independent points. What the 1.9 cycles that are
+  left between the two are was **not examined**.
+  **With GCC it is 3.9x**: GCC's build of the 1996 `orient2d` costs 16.8 to
+  16.9 cycles on a long walk, 29.4 on the short one and 44.1 on independent
+  points, and the library 4.3 on all of them. So the answer to "how much
+  faster is `orient2d` in a triangulation" is between 1.4x and 6.8x by the
+  walk and the compiler, and no one of the rows is it.
+- **On the rotated grid the long walk is 1.3x** with the clangs (7.4 cycles
+  against 5.7) and 3.1x with GCC. One call in 66 leaves the first filter,
+  for stages B, Bx and C of both implementations.
+- **`orient3d` costs on the long walk what it costs on the short one**:
+  13.7 → 11.2 with the clangs, and with them the in-circle and in-sphere
+  tests of the three streams of uniform points cost what they cost on
+  independent points, whichever order they come in. With GCC the library's
+  rows are the same too (11.2, 12.1, 24.9), and the 1996 code's are not:
+  its `orient3d` reads 34.1 cycles on the long walk, 38.1 on the short one
+  and 39.8 on independent points, and its `incircle` 35.3 on the sweep
+  where the other two orders read 31.2 and 31.3. Its filters branch on
+  their input in GCC's build ([What the streams show](#what-the-streams-show)).
+- **How the rows repeat.** Four processes per row. The run-to-run variation
+  of the 108 numbers of the table is 0.01% to 1.86%, and 0.09% to 0.37% in
+  the median of each of the six files. Twelve numbers vary by 1% or more,
+  all of them the library's: five with GCC (its `orient2d` on the five
+  streams, 1.08% to 1.86%), six with LLVM 22 (`orient2d` on three streams,
+  `orient3d` on independent points and on the short walk, `incircle` on the
+  short walk: 1.00% to 1.45%), one with Apple clang 21 (`incircle` on
+  independent points, 1.08%). The fastest and the slowest of the four
+  processes of a row are up to 4.1% apart for the library and up to 2.1%
+  for the 1996 code, at the same retired instructions: a row of 4.3 cycles
+  moves by a percent with four hundredths of a cycle, and the machine was
+  at a load average of 4 to 7. Every chunk of every stream was kept by at
+  least one process.
+
+<!-- delaunay-long-walks:begin -->
+The committed files have no long-walk stream: they were measured before the harness had `delaunay2d_uniform_random_order`, `delaunay2d_uniform_sorted_by_x`, `delaunay2d_rotated_grid_random_order` and `delaunay3d_uniform_random_order`. This table, and the rows of those streams in the tables above, are written when the files are measured again ([Regenerate](#regenerate)).
+<!-- delaunay-long-walks:end -->
+
+### Comparators on the streams
+
+`bench_predicates --impl NAME --suite delaunay` replays the streams for a
+comparator ([Comparators](#comparators); [comparators.md](comparators.md)
+says what they are) as it does for the 1996 code and the library: the same
+triangulation, the same calls in the same order, the same summing loop. One
+command per compiler measures the four that the build downloads, in turn,
+in the build directory that has them ([Regenerate](#regenerate)):
+`tools/bench_suite.py --build-dir build-cmp-appleclang --suite delaunay
+--impl indirect,geogram,cgal,geometric_predicates`, with one file per
+comparator, `bench/results/delaunay-<comparator>-apple-m4-<compiler>.json`.
+`tools/delaunay_table.py` writes the table at the end of this part from the
+eight files of the two compilers; its columns of the 1996 code and of this
+library are those of [Cycles per call](#cycles-per-call), which are of the
+program without the comparators. The GMP rationals are not in it: they are
+measured at a twentieth of the calls, and a triangulation of a twentieth of
+the points is another stream.
+
+**The signs come first, call by call.** The harness compares a
+comparator's sum of signs over a stream with the reference's and records a
+difference; two wrong signs of opposite kinds would leave a sum as it is.
+So the census has an option for it: `delaunay_streams --comparators
+indirect,geogram,cgal,geometric_predicates` gives every call of every
+stream to each of them and compares the sign with the library's, by what
+the comparator declares of itself (`tests/judge.h`: a symbolic
+perturbation, an in-circle test that ignores the orientation of the
+triangle, a precondition on the orientation). **Measured** at commit
+`80c2ba5` with Apple clang 21 and with GCC 16 (8 December 2026), the sixteen
+streams at the sizes of this section, 183,111,611 calls:
+
+| comparator | `orient2d` (109,517,747 calls) | `orient3d` (24,123,788) | `incircle` (25,959,032) | `insphere` (23,511,044) |
+|---|---|---|---|---|
+| Indirect_Predicates | the library's sign on every call | on every call | on every call | on every call |
+| CGAL EPICK | on every call | on every call | on every call | on every call |
+| GeometricPredicates | on every call | on every call | on every call | on every call |
+| Geogram PCK | on every call | on every call | on 25,125,132; a perturbed sign on the 833,900 exact zeros | no call can be compared: all are outside its precondition |
+
+- **No comparator returns a sign that is not the library's** on a call on
+  which the two can be compared, with either compiler. That includes
+  GeometricPredicates' `orient3d`, which returns wrong signs on other
+  inputs ([comparators.md](comparators.md#exactness)): none of the
+  coordinates of a triangulation here is of the kinds it is wrong on.
+- **Every in-sphere test of a triangulation is outside the precondition of
+  Geogram's `in_sphere_3d_SOS`.** The triangulator keeps its tetrahedra
+  positive for the 1996 `orient3d` and asks the 1996 question about them;
+  Geogram's function requires the other orientation
+  ([comparators.md](comparators.md#sign-conventions-and-contracts)), and on
+  these calls its answers mean nothing. No sign is compared and no sum
+  (‡ in the table). What its column measures is what a call costs, which by
+  that page does not depend on the orientation; it is not the cost of an
+  answer to the triangulator's question, which with Geogram would need the
+  tetrahedron in the other order.
+- **Geogram's `in_circle_2d_SOS` breaks the ties** of cocircular points:
+  833,900 of its 25,959,032 calls are exact zeros and get a nonzero sign,
+  as declared. A triangulator that uses it builds another triangulation of a
+  grid than the one of these streams, so its column too is the cost of the
+  calls of this triangulation, not of its own (‡).
+
+The test `bench.delaunay_comparators_smoke` does all of this at a small
+scale in the CI legs that build the comparators: the census with every
+comparator of the build, the GMP rationals among them, the measurement as
+above with two processes, and the generator on the files.
+
+**The condition of the numbers.** The streams are timed by the summing
+loops of the standard suite, so what
+[The registers of the summing loop](#the-registers-of-the-summing-loop)
+says of a comparator's row holds here: the comparators' programs keep the
+pointer in `x20` and the sum in `x22` (Apple clang 21) and the pointer in
+`x19` and the sum in `x21` (GCC 16), registers of different pairs, which is
+the condition of every table of this page; the files record it, and the
+generator prints it under its table. What the other condition reads on a
+stream was not measured. **Inferred** from the rows of the same functions on
+independent points: where a first filter decides the calls, GCC's
+Indirect_Predicates would read about 39 cycles for `incircle` and 60 for
+`insphere` with the sum next to the pointer, where it reads 13.7 and 29.7
+here (`delaunay2d_uniform`, `delaunay3d_uniform` and their long walks).
+
+**Measured once** for this part, on 8 December 2026 at commit `80c2ba5`:
+four fresh processes per comparator and compiler, combined chunk by chunk,
+on `uniform`, three of the short-walk streams and the four long-walk ones
+(`--workload`; the command above measures the whole suite). Load average
+3.5 to 8.8, and 11.4 falling to 7.7 for Indirect_Predicates with Apple
+clang 21, which was measured right behind a build. CPU cycles per call. The
+columns of the 1996 code and of the library are those of the table of
+[Long walks](#long-walks), measured in the same hour with the program
+without the comparators. These are not rows of a generated table: the
+committed files are measured as a whole.
+
+**Apple clang 21**, CPU cycles per call:
+
+| predicate | calls | 1996 | this library | Indirect_Predicates | Geogram PCK | CGAL EPICK | GeometricPredicates |
+|---|---|--:|--:|--:|--:|--:|--:|
+| `orient2d` | independent random points (`uniform`) | 34.21 | 4.21 | **4.13** | 44.69 | 27.83 | 25.45 |
+| `orient2d` | `delaunay2d_uniform` | 22.82 | 4.33 | **4.27** | 30.18 | 25.62 | 19.61 |
+| `orient2d` | `delaunay2d_uniform_random_order` | 6.25 | 4.32 | **4.24** | 20.40 | 18.27 | 8.20 |
+| `orient2d` | `delaunay2d_uniform_sorted_by_x` | 6.18 | 4.32 | **4.23** | 20.43 | 17.98 | 8.09 |
+| `orient2d` | `delaunay2d_rotated_grid` | 23.11 | **5.67** | 5.86 | 33.80 | 37.61 | 20.75 |
+| `orient2d` | `delaunay2d_rotated_grid_random_order` | 7.39 | 5.74 | **4.55** | 21.24 | 22.20 | 9.53 |
+| `incircle` | independent random points (`uniform`) | 15.25 | 11.84 | 16.22 | 96.93‡ | 53.60 | **11.53** |
+| `incircle` | `delaunay2d_uniform` | 15.30 | 11.90 | 16.10 | 92.09‡ | 37.99 | **11.32** |
+| `incircle` | `delaunay2d_uniform_random_order` | 15.34 | 11.97 | 16.14 | 92.93‡ | 38.29 | **11.38** |
+| `incircle` | `delaunay2d_uniform_sorted_by_x` | 15.29 | 11.90 | 16.10 | 87.94‡ | 46.31 | **11.32** |
+| `incircle` | `delaunay2d_rotated_grid` | 46.65 | **15.17** | 330.6 | 1,074‡ | 96.90 | 39.23 |
+| `incircle` | `delaunay2d_rotated_grid_random_order` | 76.36 | **17.71** | 409.9 | 1,247‡ | 119.4 | 66.68 |
+| `orient3d` | independent random points (`uniform`) | 13.58 | **11.05** | 11.13 | 55.42 | 64.45 | 19.17 |
+| `orient3d` | `delaunay3d_uniform` | 13.65 | **11.15** | 11.21 | 48.67 | 57.15 | 19.16 |
+| `orient3d` | `delaunay3d_uniform_random_order` | 13.65 | **11.15** | 11.21 | 37.21 | 39.22 | 19.16 |
+| `insphere` | independent random points (`uniform`) | 40.83 | **24.57** | 30.42 | 53.05‡ | 92.45 | 35.96 |
+| `insphere` | `delaunay3d_uniform` | 40.87 | **24.63** | 30.01 | 46.79‡ | 85.09 | 35.99 |
+| `insphere` | `delaunay3d_uniform_random_order` | 40.88 | **24.64** | 29.95 | 46.81‡ | 85.27 | 35.99 |
+
+**GCC 16**, CPU cycles per call:
+
+| predicate | calls | 1996 | this library | Indirect_Predicates | Geogram PCK | CGAL EPICK | GeometricPredicates |
+|---|---|--:|--:|--:|--:|--:|--:|
+| `orient2d` | independent random points (`uniform`) | 44.09 | **4.22** | 5.01 | 40.63 | 29.40 | 25.49 |
+| `orient2d` | `delaunay2d_uniform` | 29.42 | **4.34** | 4.99 | 27.63 | 26.42 | 19.95 |
+| `orient2d` | `delaunay2d_uniform_random_order` | 16.91 | **4.32** | 4.77 | 17.92 | 19.06 | 10.00 |
+| `orient2d` | `delaunay2d_uniform_sorted_by_x` | 16.79 | **4.36** | 4.76 | 18.06 | 18.72 | 9.88 |
+| `orient2d` | `delaunay2d_rotated_grid` | 29.74 | **5.80** | 6.40 | 31.04 | 36.83 | 20.74 |
+| `orient2d` | `delaunay2d_rotated_grid_random_order` | 18.16 | 5.81 | **5.30** | 18.73 | 22.40 | 11.12 |
+| `incircle` | independent random points (`uniform`) | 39.67 | **12.02** | 13.64 | 81.51‡ | 38.49 | 16.48 |
+| `incircle` | `delaunay2d_uniform` | 31.15 | **12.09** | 13.69 | 74.27‡ | 30.10 | 16.55 |
+| `incircle` | `delaunay2d_uniform_random_order` | 31.31 | **12.14** | 13.74 | 74.34‡ | 31.03 | 16.58 |
+| `incircle` | `delaunay2d_uniform_sorted_by_x` | 35.34 | **12.09** | 13.69 | 80.62‡ | 34.66 | 16.54 |
+| `incircle` | `delaunay2d_rotated_grid` | 61.24 | **15.98** | 225.5 | 1,029‡ | 79.35 | 40.34 |
+| `incircle` | `delaunay2d_rotated_grid_random_order` | 88.84 | **19.24** | 287.8 | 1,230‡ | 99.47 | 64.15 |
+| `orient3d` | independent random points (`uniform`) | 39.79 | **11.06** | 11.16 | 54.38 | 60.91 | 15.23 |
+| `orient3d` | `delaunay3d_uniform` | 38.12 | **11.15** | 11.21 | 49.21 | 51.98 | 15.29 |
+| `orient3d` | `delaunay3d_uniform_random_order` | 34.14 | **11.16** | 11.19 | 34.27 | 34.81 | 15.29 |
+| `insphere` | independent random points (`uniform`) | 70.74 | **24.83** | 29.68 | 55.89‡ | 80.82 | 33.90 |
+| `insphere` | `delaunay3d_uniform` | 63.89 | **24.90** | 29.74 | 50.58‡ | 72.90 | 33.92 |
+| `insphere` | `delaunay3d_uniform_random_order` | 63.96 | **24.92** | 29.76 | 50.19‡ | 72.86 | 33.94 |
+
+‡ the comparator answers another question there (above): no sign is
+compared. Bold: the fastest of the row among the others.
+
+- **On the streams that a first filter decides the library is the fastest
+  or within a few percent of it.** With GCC it is ahead on every one. With
+  Apple clang two comparators are ahead on rows of uniform points, as they
+  are on independent points ([comparators.md](comparators.md#speed)):
+  Indirect_Predicates' `orient2d` by 2% on the short and on the long walk
+  (4.23 to 4.27 cycles against 4.32 to 4.33), and GeometricPredicates'
+  `incircle` by 5% (11.3 to 11.4 against 11.9 to 12.0).
+- **On the long walk across the rotated grid Indirect_Predicates'
+  `orient2d` is faster than the library with both compilers**: 4.55 cycles
+  against 5.74 with Apple clang (1.26x) and 5.30 against 5.81 with GCC
+  (1.10x). One call in 66 leaves the first filter there; the library sends
+  it through its stages B and C, and Indirect_Predicates straight to one
+  exact evaluation, which is the difference that the rows `stage_B`,
+  `stage_Bx` and `stage_C` of the synthetic workloads have
+  ([comparators.md](comparators.md#speed)). On the short walk across the
+  same grid, where the calls behind the filter are exact zeros, the library
+  is ahead by 3% and 10% (5.67 against 5.86, 5.80 against 6.40).
+- **The comparators that branch on their input are cheaper on a walk than
+  on independent points, as the 1996 code is.** With Apple clang, from
+  independent points to the short walk to the long one, Geogram's
+  `orient2d` takes 44.7, 30.2 and 20.4 cycles, CGAL's 27.8, 25.6 and 18.3,
+  GeometricPredicates' 25.5, 19.6 and 8.2. So the library's `orient2d` is
+  6.0x to 10.6x faster than these three on independent points and 1.9x to
+  4.7x on a long walk.
+- **In-circle tests of rounded points are where the comparators are far
+  behind**: on the rotated grid the library takes 15 to 19 cycles, the
+  best comparator 39 to 67 (GeometricPredicates), CGAL 79 to 119,
+  Indirect_Predicates 226 to 410, Geogram more than 1,000.
+- **How the rows repeat.** The run-to-run variation of the 144 numbers of
+  the comparators is 0.13% to 0.29% in the median of each of the eight
+  files. With Apple clang it is at most 1.15% (Indirect_Predicates'
+  `insphere` on independent points). With GCC three rows of
+  Indirect_Predicates' `orient2d` vary by 2.7% to 4.5% (the short walk and
+  the two long walks of uniform points: this function has a second value
+  in single processes, 5.0 cycles and 4.2, as on independent points,
+  [comparators.md](comparators.md#speed)), one row of CGAL by 2.4% and two
+  of Geogram by 1.5% and 2.0%; every other number varies by less than
+  1.5%. Every sum of signs that is compared is the reference's, and no
+  chunk of a stream was lost to every process.
+
+<!-- delaunay-comparators:begin -->
+No comparator has been measured on the streams in the committed files: the table is written when `bench/results/delaunay-<comparator>-apple-m4-<compiler>.json` exist ([Regenerate](#regenerate)).
+<!-- delaunay-comparators:end -->
+
 ### What the streams show
 
 Numbers are Apple clang's unless a compiler is named. LLVM 22 is within a
@@ -5302,9 +5732,11 @@ has no such branch and costs the same on both, so its `orient2d` is 5.0x
 faster on the stream where independent points say 8.1x (LLVM 22: 5.0x and
 8.2x; GCC: 6.5x and 10.5x; the row of the stream is one of the note's, and
 without what the note describes it is 5.3x: 22.8 cycles against 4.3). How
-much cheaper depends on the walk, and this triangulator's walk is short:
-with long walks the 1996 `orient2d` costs 6 to 7 cycles and the library is
-1.4x to 1.5x faster (see [Limits](#limits)).
+much cheaper depends on the walk, and the walk of these streams is short.
+On the long-walk streams of the suite, where the sign test decides 3% of
+the calls and not 41%, the 1996 `orient2d` costs 6.2 cycles, the library
+4.3, and the library is 1.4x faster ([Long walks](#long-walks): a
+measurement of 8 December 2026, not yet a row of the tables above).
 
 **When each call has to wait for the one before, the gains are smaller.**
 In latency mode the library's `orient2d` is 1.5x faster on the stream (1.9x
@@ -5412,28 +5844,47 @@ unchanged with the clangs.
   incremental triangulator with a walk, written for this purpose and not
   tuned like a production mesher. Another algorithm asks other questions,
   and a triangulator whose own work is cheaper or dearer has another share
-  of predicates. The point sets are synthetic too: no mesh from an
-  application is among them.
-- **A short walk.** What this section says about the orientation tests
-  belongs to an insertion order whose consecutive points are neighbours: the
-  walk then makes 8.9 `orient2d` calls per point. The same triangulator on
-  the same 200,000 uniform points makes 474 per point when the order is
-  plain random and 285 when the points are sorted by x. The sign test of the
-  1996 code then decides 2.3% of the calls instead of 40.8%, and its
-  `orient2d` costs 6.4 to 6.7 cycles per call instead of 24, the library's
-  4.4 to 4.7 on all three streams: 1.4x to 1.5x faster instead of 5x. (Apple
-  clang, outside the committed files: sampled windows of 4096 consecutive
-  calls of each stream, replayed once in call order by a fresh process.)
-  Long walks also take orientation tests behind the first filter (point
-  sets of 200,000 points, random order against the order of this section):
-  296,176 `orient2d` calls against 3 on the clusters, and 479,420 calls
-  decided by stage C against 405 on the rotated grid. The in-circle tests do
-  not depend on the order in that way: behind the first filter are 0 and 0
-  of them on uniform points, 342 and 378 on the clusters, 60,756 and 60,186
-  on the rotated grid.
-- **Size.** Up to 500,000 points in the plane and 100,000 in space. Larger
-  triangulations spend more of their time waiting for memory, and the share
-  of the predicates is then smaller than here.
+  of predicates. **A second algorithm (a sweep, divide and conquer) was
+  considered and is not in the suite.** It would be a second triangulator
+  of the size of the first, to be written here (no third-party code is
+  copied into the repository) and validated like the first, for one thing
+  that the predicates would see of it: another mixture of calls. The
+  insertion orders vary that mixture with the triangulator that is
+  validated, from 9 to 336 orientation tests per point and from 9 to 24
+  in-circle tests ([Long walks](#long-walks); the points sorted by x are
+  inserted as a sweep inserts them), and what a call costs follows from who
+  decides it, which the census counts for every stream. What an algorithm
+  without a walk and without a search of the conflicts would add is not
+  known, and is not claimed.
+- **The walk.** The tables above are of an insertion order whose
+  consecutive points are neighbours; what they say about the orientation
+  tests belongs to that order. The four long-walk workloads are in the suite
+  for it ([Long walks](#long-walks)), measured once and not yet in the
+  committed files: until those are measured again, the tables above have no
+  long-walk row. The three long walks of the plane cross the triangulation
+  of 100,000 points; a walk that is long for another reason (a point
+  location structure that starts far away, a mesh refinement that jumps)
+  was not measured.
+- **Size, and where the points come from.** Up to 500,000 points in the
+  plane and 100,000 in space, from generators. Larger triangulations spend
+  more of their time waiting for memory, and the share of the predicates is
+  then smaller than here. **Sizes beyond 500,000 points and point sets from
+  applications were considered and are not in the suite.** A replayed
+  stream costs a byte of memory per call for the stream and for its warm-up
+  stream: with the short walk that is nothing, and with a long walk it is
+  what limits the size (a process of the suite needs 534 MB with the long
+  walks at 100,000 points and 681 MB at 200,000). What the size changes
+  about a call is the walk: with the short walk the calls per point and
+  who decides them do not depend on the number of points, and with the
+  long walk 200,000 points make 473 `orient2d` calls per point where
+  100,000 make 336, which one process of each read as 5.97 and 6.25 cycles
+  for the 1996 code and 4.38 and 4.35 for the library. A point set of an
+  application would be a file of megabytes with a license of its own in a
+  repository whose inputs are generators that every platform computes bit
+  for bit; what such points do to the predicates is their degeneracy
+  (aligned, rounded, clustered, on a surface), which the six families model
+  one at a time and the census counts. Whether an application's mixture of
+  them is one of these was not examined.
 - **A busy machine.** The files were measured on the shared Apple M4 at a
   load average of 2.5 to 9 (7 December 2026; those they replace, of 2
   December, at 5 to 28). The replayed calls do not mind (run-to-run
@@ -5524,7 +5975,27 @@ unchanged with the clangs.
 - **No predicate is not no call.** The triangulation with `--impl recorded`
   still calls a function that returns a recorded sign, and it never reads
   the coordinates; the share of the predicates includes reading them.
-- Apple M4 only; no x86-64 measurement.
+- **The tables are of the Apple M4.** On x86-64 the suite can be measured
+  on hosted runners since the workflow of [x86-64](#x86-64) takes a suite
+  and a list of workloads (`gh workflow run bench.yml -f suite=delaunay -f
+  workloads=...`; [Reproducing](#reproducing)): ratios of wall-clock times
+  in interleaved rounds, as for the standard suite. One run of it, on 8
+  December 2026 (run 47969817392, commit `89c6c56`; `uniform`, three
+  short-walk streams and the four long walks; its files are not committed
+  and no table is made of them), read the library's `orient2d` on the two
+  long walks of uniform points 2.3x to 2.6x faster than the 1996 code on an
+  AMD EPYC 7763 (clang 21 and GCC 15, for baseline x86-64 and for
+  x86-64-v3; six rounds, wall-clock time), where the short walk read 3.6x
+  to 3.8x and independent points 5.7x to 7.3x. On the arm64 runners of that
+  run (Neoverse-N2, in cycles, ten and eleven rounds) it read 1.08x with
+  clang 21 and 1.55x with GCC 15 on the long walks, 1.9x and 2.2x on the
+  short one and 3.3x and 3.9x on independent points. The library is slower
+  on no row of the run; the smallest ratio is 1.06 [1.04, 1.09], the long
+  walk across the rotated grid on arm64 with clang. So the long walk is
+  where the library gains least on each of the three machines, and how
+  little depends on the processor and on what the compiler made of the 1996
+  code: 1.4x on the M4 with the clangs is neither the smallest nor the
+  largest of what was measured.
 
 ### Regenerate
 
@@ -5539,19 +6010,42 @@ tools/bench_suite.py --build-dir $B --suite delaunay --end-to-end --runs 10 \
   --impl reference,library,recorded --out "bench/results/delaunay-end-to-end-{impl}-$T.json"
 $B/bench/delaunay_streams --oracle-every 16 \
   --out bench/results/delaunay-streams.json   # once: the same from every compiler
+
+# The comparators on the streams: in the build directories that have them
+# ("Comparators"), with Apple clang 21 and GCC 16
+C=build-cmp-appleclang; T=apple-m4-appleclang-21
+tools/bench_suite.py --build-dir $C --suite delaunay --runs 10 \
+  --impl indirect,geogram,cgal,geometric_predicates \
+  --out "bench/results/delaunay-{impl}-$T.json"
+$C/bench/delaunay_streams --comparators indirect,geogram,cgal,geometric_predicates \
+  --out /dev/null   # every sign of theirs against the library's: no file is kept
+
 tools/delaunay_table.py
 ```
 
-A pass of the replayed calls takes about half a minute and up to 400 MB of
-memory (two triangulations and a batch of chunks are alive at a time), a pass
-of the whole triangulations a few seconds. The test `bench.delaunay_table`
-fails if the tables and generated sentences of this section and the files
-disagree, if the timed files and the census describe different streams, if
-the census records a call on which the signs differ, or if a latency file
-comes from runs that did not check that their calls cannot overlap.
-`tools/compare_revs.py --suite delaunay` (with `--end-to-end` for whole
-triangulations) compares two revisions on these workloads the way it does on
-the synthetic ones.
+Every command measures the long-walk workloads with the twelve streams: they
+are rows of the suite ([Long walks](#long-walks)). A pass of the replayed
+calls takes about three quarters of a minute and up to 540 MB of memory (two
+triangulations, a byte per call of each, and a batch of chunks are alive at
+a time; half a minute and 400 MB before the suite had the long walks), a
+pass of the whole triangulations a few seconds. The test
+`bench.delaunay_table` fails if the tables and generated sentences of this
+section and the files disagree, if the timed files and the census describe
+different streams, if the census records a call on which the signs differ,
+or if a latency file comes from runs that did not check that their calls
+cannot overlap. `tools/delaunay_table.py` names what it stops for: a timed
+file that lacks a stream of the census, or has one that the census lacks (a
+file of a harness before the long walks next to one behind them, or a file
+of a selection of workloads), and comparators' files of some comparators or
+of one compiler only. Files that have no long-walk stream at all, and no
+file of a comparator, are what a harness before these rows wrote: the tool
+then writes the tables without them, says so in the two parts above and
+prints a note; `bench.delaunay_table_unit` holds each of these cases on
+made-up files. `tools/compare_revs.py --suite delaunay` (with `--end-to-end`
+for whole triangulations) compares two revisions on these workloads the way
+it does on the synthetic ones, and `build/bench/delaunay_validate` validates
+the sixteen triangulations at these sizes with the exact oracle
+([testing.md](testing.md#what-the-triangulation-tests-cover)).
 
 ## The sign-returning functions
 
@@ -6487,7 +6981,27 @@ timed loops), and the same for the Delaunay suite (`bench.delaunay_smoke`,
 that the code runs on every platform, including the wall-clock fallback.
 `bench.delaunay_streams_smoke` runs the census on small point sets and fails
 if the library and the 1996 code disagree on the sign of a call, or either
-with the exact oracle. For [the sign-returning
+with the exact oracle. For the [long walks](#long-walks):
+`bench.delaunay_long_walks_smoke` and
+`bench.delaunay_long_walks_end_to_end_smoke` replay and triangulate the four
+workloads, `bench.delaunay_long_walks_census` requires that a run of the
+suite has them without being asked, that the census names the insertion
+order of each and of no other stream, and that each makes at least 2.5
+times the orientation tests per point of the short walk on its point set;
+`bench.delaunay_validate_smoke` validates the sixteen triangulations of the
+suite with the exact oracle at a hundredth of their points
+([testing.md](testing.md#what-the-triangulation-tests-cover));
+`bench.delaunay_table_unit` runs `tools/delaunay_table.py` on made-up files
+with and without long-walk streams and comparators; and in the legs that
+build the comparators `bench.delaunay_comparators_smoke` compares every
+comparator's sign with the library's on every call of the streams, runs the
+documented measurement at a small scale and has the generator make its
+table ([Comparators on the streams](#comparators-on-the-streams)).
+`bench.suite_noise_unit` and `bench.harness_report` hold what the harness
+says about itself: `tools/bench_suite.py` reports how many benchmarks vary
+by less than 1% from process to process, and where the harness can tell
+the cores apart a process that the system keeps on efficiency cores
+discards its chunks and flags its result invalid. For [the sign-returning
 functions](#the-sign-returning-functions): `bench.sign_kernel` checks the
 contract of their loops without timing anything (every case once, in call
 order; the sum of the returned ints; the branching loops put every call on
