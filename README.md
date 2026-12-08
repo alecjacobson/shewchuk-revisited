@@ -109,9 +109,13 @@ Indirect_Predicates, GeometricPredicates), measured the same way
 ([docs/comparators.md](docs/comparators.md)): this library is the fastest on
 mixtures of random and near-degenerate points and on the hardest cases, by 6x
 to 10x on the hardest `orient3d`, `incircle` and `insphere` inputs. It is not
-the fastest everywhere: on random points GeometricPredicates' `incircle` is
-about 2% faster with Apple clang, and when coordinates span very different
-magnitudes Indirect_Predicates' `orient2d` is about 1.4x faster.
+the fastest everywhere. On random points GeometricPredicates' `incircle` is
+about 2% faster with Apple clang, and Indirect_Predicates' `orient2d` about
+2%. When coordinates span very different magnitudes Indirect_Predicates'
+`orient2d` is about 1.4x faster, and a comparator's `orient2d` is up to 1.2x
+faster on exactly degenerate inputs and on inputs that the 1996 code decides
+in its stages B, Bx or C. [docs/comparators.md](docs/comparators.md#speed)
+lists the 17 rows on which a comparator is more than 2% ahead.
 
 Both implementations return the exact sign on every input tested inside the
 1996 code's exponent range (over 15 million cases checked against exact

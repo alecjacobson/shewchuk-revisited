@@ -8,8 +8,9 @@
 
 The list of --losses is also written, and checked, between the
 comparator-losses markers of docs/comparators.md. Checked as well: README.md
-has the three numbers of its sentences about the comparators as the files
-give them (--readme prints the three phrases it must contain).
+has the numbers of its sentences about the comparators as the files give
+them (--readme prints the phrases it must contain), the number of rows of
+that list among them.
 
 The chart summarizes the first compiler of the table: for every
 implementation, how many times fewer CPU cycles per call than the 1996 code,
@@ -66,6 +67,10 @@ LOSSES_BEGIN, LOSSES_END = "<!-- comparator-losses:begin -->", "<!-- comparator-
 # A comparator is reported as faster than the library only beyond this margin
 # (the acceptance rule of docs/benchmarking.md calls anything closer neutral).
 MARGIN = 0.98
+# The workloads of exactly degenerate inputs and of the stages of the 1996 code
+# behind its first filter and in front of its last: where README.md says by how
+# much a comparator's `orient2d` is ahead at most.
+BEHIND_THE_FILTER = ["degenerate_lattice", "degenerate_53bit", "stage_B", "stage_Bx", "stage_C"]
 
 
 def load(kind, compiler):
@@ -146,15 +151,22 @@ def losses():
 def readme_phrases():
     """The phrases of README.md that quote these files, with the numbers the files give.
 
-    README.md says three things about the comparators with a number in them. Its
+    README.md says these things about the comparators with a number in them. Its
     words are written by hand; the numbers are these:
       - by how much the library is ahead of the best comparator on the hardest
         cases (`stage_D`) of `orient3d`, `incircle` and `insphere`: the smallest
         and the largest of the ratios over both compilers, as whole numbers;
       - by how much GeometricPredicates' `incircle` is faster on random points
-        (`uniform`) with the first compiler, in percent of its own cycles;
+        (`uniform`) with the first compiler, in percent of its own cycles, and
+        by how much Indirect_Predicates' `orient2d` is there;
       - by how much Indirect_Predicates' `orient2d` is faster on
-        `wide_exponents`: the larger of the two compilers' ratios.
+        `wide_exponents`: the larger of the two compilers' ratios;
+      - by how much a comparator's `orient2d` is faster at most on exactly
+        degenerate inputs and on the inputs of the stages B, Bx and C of the
+        1996 code (BEHIND_THE_FILTER), over both compilers;
+      - on how many rows a comparator is ahead of the library by more than
+        the margin: the rows of losses(), which the README points to. The
+        README named two of them and read as if they were all.
     A comparator counts on a workload only if its signs were checked and right.
     """
     ahead = []
@@ -168,15 +180,29 @@ def readme_phrases():
     first = COMPILERS[0][0]
     incircle = (load("library", first)[("incircle", "uniform")]["cycles"]
                 / load("geometric_predicates", first)[("incircle", "uniform")]["cycles"])
+    orient2d = (load("library", first)[("orient2d", "uniform")]["cycles"]
+                / load("indirect", first)[("orient2d", "uniform")]["cycles"])
     wide = max(load("library", compiler)[("orient2d", "wide_exponents")]["cycles"]
                / load("indirect", compiler)[("orient2d", "wide_exponents")]["cycles"]
                for compiler, _ in COMPILERS)
+    behind = max(load("library", compiler)[("orient2d", workload)]["cycles"]
+                 / data[("orient2d", workload)]["cycles"]
+                 for compiler, _ in COMPILERS
+                 for data in (load(kind, compiler) for kind, _ in COLUMNS[2:])
+                 if data is not None
+                 for workload in BEHIND_THE_FILTER
+                 if not mark(data[("orient2d", workload)]))
+    rows = len(losses().splitlines()) - 2  # without the two lines of the table's head
     return [
         f"by {min(ahead):.0f}x to {max(ahead):.0f}x on the hardest `orient3d`, `incircle` and "
         "`insphere` inputs",
         f"GeometricPredicates' `incircle` is about {100 * (incircle - 1):.0f}% faster with "
         f"{COMPILERS[0][1].rsplit(' ', 1)[0]}",
+        f"and Indirect_Predicates' `orient2d` about {100 * (orient2d - 1):.0f}%",
         f"Indirect_Predicates' `orient2d` is about {wide:.1f}x faster",
+        f"a comparator's `orient2d` is up to {behind:.1f}x faster on exactly degenerate inputs",
+        f"lists the {rows} rows on which a comparator is more than "
+        f"{100 * (1 - MARGIN):.0f}% ahead",
     ]
 
 
@@ -215,6 +241,12 @@ LAYOUTS = {
 LOW_DECADE, HIGH_DECADE = -2, 2
 BAR = 9
 PANEL_FOOT = 34
+# The shortest bar that is drawn. A ratio within a few percent of 1 has a bar
+# of less than half a unit on this axis, which nobody sees and which was left
+# out of the wide chart while its label stood there (1.0×, a row with four
+# bars and five labels). Such a ratio gets a bar of this length on its side of
+# the axis; only a ratio of exactly 1 has none.
+MIN_BAR = 1.0
 
 
 def chart(theme, variant="wide"):
@@ -298,12 +330,12 @@ def chart(theme, variant="wide"):
                 decades, speedup, count = labels[(predicate, workload, index)]
                 length = decades * decade
                 by = y + index * (BAR + BAR_GAP)
-                if length >= 0.5:
-                    path = bar_path(one, by, length, BAR)
-                elif length <= -0.5:                         # slower: mirrored, to the left
-                    path = bar_path(0, by, -length, BAR)
+                if length > 0:
+                    path = bar_path(one, by, max(length, MIN_BAR), BAR)
+                elif length < 0:                             # slower: mirrored, to the left
+                    path = bar_path(0, by, max(-length, MIN_BAR), BAR)
                     path = f'{path}" transform="translate({c(one)} 0) scale(-1 1)'
-                else:
+                else:                                        # exactly as fast: no bar
                     path = None
                 if path:
                     out.append(f'<path d="{path}" fill="{ink["series"][index]}"/>')
