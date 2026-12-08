@@ -5599,9 +5599,10 @@ unchanged with the clangs.
   their 36 rows (LLVM 22: 1.1%, GCC: 0.8%). On the six rows those of
   Apple clang agree within 0.6% but for one: the 1996 code's
   `delaunay2d_uniform` reads 1,331 cycles per point in the committed
-  session and 1,317 to 1,319 in the three others, so that cell, and with
-  it the share and the cycles per call of the 1996 code in that
-  triangulation, is likely a percent high.
+  session and 1,317 to 1,319 in the three others, so that cell is likely
+  a percent high, and the cycles per call inside the 1996 code in that
+  triangulation with it, by about 3% (18.2, where the other three
+  sessions give 17.6 to 17.8); "times faster" is 1.10x in all four.
   Against the files of 7 December every row reads within 1.7%, those whose
   code is the same (the 1996 code, the triangulator alone) within 1.6%;
   against those of 2 December the rows whose code is the same read within
