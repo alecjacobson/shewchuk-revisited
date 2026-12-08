@@ -1380,11 +1380,12 @@ streams say which calls occur, not how a batch would be formed.
   on its own stack. Where that stack lies follows the length of the
   program's path, of its arguments and of its environment. At one of the
   four places that it can have in a 64-byte line, the pipelines of
-  `orient3d` behind D and C cost 2% to 5% more on the two streams on which
-  that was measured, of which nearly all or two thirds of the calls are
-  handed on: with Apple clang 21 and LLVM 22, in both layouts, in every
-  process at that place; not with GCC 16, and not for the other three
-  predicates (Apple clang 21). Three cells of the second table of
+  `orient3d` behind D and C cost 2% to 5% more, in every process at that
+  place. That was measured on a stream of which nearly all calls are
+  handed on (Apple clang 21 and LLVM 22, both layouts) and on one of
+  which two thirds are (Apple clang 21, the second layout). GCC 16 does
+  not have it on the first of the two, and the other three predicates do
+  not (Apple clang 21, both layouts). Three cells of the second table of
   pipelines in [section 10](#10-timing) are of a session at that place,
   and two of the first lie half a percent above the value of the other
   places: the paragraph under the second table names them, and
