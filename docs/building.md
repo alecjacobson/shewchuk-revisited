@@ -2153,11 +2153,16 @@ own called `InstallPackage.cmake` there got that file read: with
 `-DSHEWCHUK_INSTALL=ON` no install rule of the library was created, and
 nothing said so. With a `Sanitizers.cmake` of its own, a common name, the
 consumer's link failed at a library `shewchuk_sanitize`, which is the
-project's INTERFACE library and was never made; with a
-`StrictFloatingPoint.cmake` the library was compiled without the group of
-the project's options and the link failed in the same way (Apple clang 21,
-whose object had no fused multiply-add all the same, by the pragma of
-`src/pragma_state.h`). The consumer of `library.package_subdirectory` has
+project's INTERFACE library and was never made. With a
+`StrictFloatingPoint.cmake` of its own the library was compiled without
+the group of the project's options (`-O3 -DNDEBUG -std=c++20 -arch arm64
+-Wall -Wextra` and no more, in Release, with Apple clang 21 and LLVM clang
+22), and the link of what used it failed in the same way; the object had
+no fused multiply-add all the same, by the pragma of
+`src/pragma_state.h`, and with GCC 16.2 the configuration stopped at
+`Unknown CMake command "shewchuk_target_option_group"`. No wrong sign came
+of it; it was one file name away from a library without its options. The
+consumer of `library.package_subdirectory` has
 three such files on its module path, and the test requires that none of
 them is read. The CMake files of the tests still read two files of the
 project by their names (`FloatingPointOptionFacts`, and the find module
@@ -2356,8 +2361,9 @@ flags` compares the objects of the shipped library, of its three test-only
 builds and of the 1996 file with those of the tree that the pull request
 starts from: byte for byte in Release with GCC 13.3, 14.2 and 15.2, clang
 18.1 and 21.1, Apple clang 21, MSVC 19.52 and clang-cl 22.1 (run
-47932541804, of the commit acdfb76, against `main` at 40f540c; the runs of
-the later commits of the pull request found the same).
+47965640654, of the commit fdacd7a, against `main` at 5b2bce0; behind that
+commit only documents changed. Run 47932541804 found the same for the
+first version, against `main` at 40f540c).
 With debug information (RelWithDebInfo, Debug) they are the same files
 with the clangs. With GCC and with MSVC some of them differ in their
 sections of debug information and in no other: one object of six with GCC
