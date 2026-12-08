@@ -1880,6 +1880,27 @@ programs, the test-only builds of the library, and everything under `src/`
 directory of the project has an install rule, and `library.package` fails
 on a seventh file as on a missing one.
 
+The members of the installed archive are the object files of the build
+tree, byte for byte. The test reads the archive member by member to hold
+that, and does not compare the two archive files: on macOS `cmake
+--install` runs `ranlib` on the copy, which writes its table of symbols
+again, and an archive has a time stamp for every member with some tools.
+
+There is no version. The project has none to state, and nothing is
+released, so the package has no version file, and a `find_package()` that
+asks for one (`find_package(shewchuk_revisited 1.0 CONFIG)`) finds the
+configuration file and does not accept it: CMake reports the file with
+"version: unknown". There are no components either: a request for one
+that is required is answered with "not found", and with the reason; one for
+an optional component is found, since nothing that was required is
+missing.
+
+There is no pkg-config file. All such a file could say is where the archive
+and the headers are, and a build that reads it does not learn that the
+archive is C++ and has to be linked by the C++ compiler; and a `Cflags:`
+line is where an option would end up one day, which is what this package
+must never hand a consumer.
+
 ### Several configurations in one prefix
 
 A second configuration that is installed to the same prefix (another tree
@@ -1929,25 +1950,6 @@ Two things about it are CMake's and not the package's:
   not ([below](#moving-the-installed-tree)); installed to one prefix, the
   second of such a pair takes the first configuration out of the package,
   and its archive stays behind as a file that nothing names.
-
-The members of the installed archive are the object files of the build
-tree, byte for byte. The test reads the archive member by member to hold
-that, and does not compare the two archive files: on macOS `cmake
---install` runs `ranlib` on the copy, which writes its table of symbols
-again, and an archive has a time stamp for every member with some tools.
-
-There is no version. The project has none to state, and nothing is
-released, so the package has no version file, and a `find_package()` that
-asks for one (`find_package(shewchuk_revisited 1.0 CONFIG)`) finds the
-configuration file and does not accept it: CMake reports the file with
-"version: unknown". There are no components either; a request for one is
-answered with "not found", and with the reason.
-
-There is no pkg-config file. All such a file could say is where the archive
-and the headers are, and a build that reads it does not learn that the
-archive is C++ and has to be linked by the C++ compiler; and a `Cflags:`
-line is where an option would end up one day, which is what this package
-must never hand a consumer.
 
 ### What the installed target carries
 
@@ -2038,7 +2040,12 @@ endif()
 ```
 
 (`set(_IMPORT_PREFIX "/usr/lib/cmake/shewchuk_revisited")` in the file of
-the export). Those lines name the configured prefix. They take effect only
+the export). On Debian and Ubuntu the directory in them is
+`/usr/lib/<architecture>/cmake/shewchuk_revisited`: GNUInstallDirs gives a
+tree with the prefix `/usr` the directory of libraries
+`lib/<architecture>` there (`lib/x86_64-linux-gnu` on the runners of the
+CI), and the archive and the package are installed below it. Those lines
+name the configured prefix. They take effect only
 where the package is read from that very directory, and everywhere else
 the files find each other relative to themselves: a package with them is
 moved like any other. `library.package` takes exactly those lines out
