@@ -1951,7 +1951,7 @@ own version or for an older one of the same major version, and no other.
 | `find_package(shewchuk_revisited 1.0 CONFIG)` | found. What a consumer of this release writes; every later release of the same major version answers it too |
 | `find_package(shewchuk_revisited 1.0.0 CONFIG)` | found |
 | `find_package(shewchuk_revisited 1.0.0 EXACT CONFIG)` | found |
-| `find_package(shewchuk_revisited 1.0...<2 CONFIG)` | found. A range: this minor version or a later one, below the next major version |
+| `find_package(shewchuk_revisited 1.0...<2 CONFIG)` | found. A range, which a consumer's CMake has from 3.19 on: this minor version or a later one, below the next major version |
 | `find_package(shewchuk_revisited 1.1 CONFIG)` | refused: a minor version that is not out |
 | `find_package(shewchuk_revisited 2 CONFIG)` | refused: another major version |
 | `find_package(shewchuk_revisited 1.0 EXACT CONFIG)` | refused: CMake's version file answers an exact request only for the version as the project writes it, with three numbers |
