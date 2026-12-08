@@ -65,7 +65,9 @@ code that applies the guard at run time is not, and a test of its own
 holds it (`library.filter_guard`). Of the error-bound constants of the
 stages of 1996, one has a derivation in this repository: `ccwerrboundB`,
 the bound of stage B of `orient2d`, with the rounding of its estimate
-([proofs/stage-b-estimate.md](proofs/stage-b-estimate.md)).
+([proofs/stage-b-estimate.md](proofs/stage-b-estimate.md)); that
+derivation inherits theorems of the paper about the expansion that the
+stage sums.
 
 **Inherited from the 1996 paper.** Apart from rewrites that cannot change
 a returned value, the floating-point stages perform the operations of the
@@ -101,12 +103,15 @@ with the 1996 code, which pins the bounds to the 1996 code's, not to the
 determinant.
 
 <!-- open-at-release:begin -->
-**Theorem 13 of the paper does not hold as printed** (issue #153, open at
-this release; [exactness.md](exactness.md#building-blocks), "Theorem 13
-and what rests on it"). The sum of two nonadjacent expansions by
+**Theorem 13 of the paper does not hold as printed, and neither does its
+Corollary 22** (issues #153 and #157, open at this release;
+[exactness.md](exactness.md#building-blocks), "Theorem 13 and what rests
+on it"). The sum of two nonadjacent expansions by
 `fast_expansion_sum_zeroelim()` is not always strongly nonoverlapping, as
-the paper defines it. The value of every sum and of every product is exact
-all the same, and no wrong result is known. What the theorem leaves:
+the paper defines it, and neither is the product of a strongly
+nonoverlapping expansion and a double by `scale_expansion_zeroelim()`. The
+value of every sum and of every product is exact all the same, and no
+wrong result is known. What the two statements leave:
 
 - *The last stage of `orient2d`* is the one place where the library reads
   a sign off an expansion that is a sum of sums: stage D returns the
@@ -124,7 +129,9 @@ all the same, and no wrong result is known. What the theorem leaves:
   sign for every decision except one on an estimate that equals its bound
   (`insphere`: one among the four doubles from the bound up), and only for
   an expansion of a shape that is observed on every evaluation of the
-  suite and not proved.
+  suite and not proved. For the sums of the stage that gap is named in
+  #153; whether a scaled expansion keeps such a shape is #157, and stage B
+  of `insphere` scales sums.
 <!-- open-at-release:end -->
 
 ## Where it is built and tested
@@ -154,7 +161,10 @@ What is less than "tested on every pull request":
 - **Documented, not tested**
   ([building.md](building.md#flags-enforced-but-not-tested)): GCC and clang
   for other architectures and operating systems, MSVC for other targets
-  than x86-64, and optimization levels other than `-O0`, `-O2` and `-O3`.
+  than x86-64, clang-cl for anything but x86-64 with `/arch:AVX2` (for
+  baseline x86-64 the suite passed twice on a hosted runner, by hand, and
+  no leg builds it), and optimization levels other than `-O0`, `-O2` and
+  `-O3`.
   The project sets its options there and nothing more is known; the tests
   to run on such a build are `differential.library` and `library.no_fma`.
 - **Measured, and not on every target**: speed. The numbers of
@@ -212,7 +222,7 @@ and every timed file of `bench/results` is a measurement of one commit of
 
 The issues that were open when the release was made and that change what a
 user of the library can rely on, each in one sentence; the issue has the
-rest. (What Theorem 13 of the paper leaves is under
+rest. (What Theorem 13 and Corollary 22 of the paper leave is under
 [The guarantee](#the-guarantee-and-what-it-rests-on).)
 
 <!-- open-at-release:begin -->
@@ -271,8 +281,16 @@ rest. (What Theorem 13 of the paper leaves is under
   `orient3d` gains nothing from the wide tier.
 - #120: in one layout of the four sign-returning functions, LLVM 22's
   `shewchuk_orient3d_sign()` takes more cycles than the same instructions
-  take in every other layout that was tried; the library is not in that
-  layout, and the cause is not known.
+  take in every other layout that was tried; that layout is not the
+  library's, and the cause is not known.
+- #158: in the layout that the library has, `shewchuk_incircle_sign()`
+  takes more cycles per call with the two clangs on the Apple M4, on
+  random points and in a caller that sums the signs, than the same
+  instructions took before
+  stage D of `orient3d`, `incircle` and `insphere` was removed in front of
+  them: the four sign-returning functions lie where no alignment was
+  chosen for them. It is of the kind of #120, and its cause is not known
+  either.
 - #69: the library is not the fastest exact implementation on every
   workload; the README's "Performance" and [comparators.md](comparators.md)
   say where another one is.

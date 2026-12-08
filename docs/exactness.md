@@ -29,8 +29,9 @@ around the four predicates, and what it does not and why, is in
   the pristine file decides in a stage the library has, and with the two
   additions, every value a floating-point stage returns still is (see
   [testing.md](testing.md)). Their claims below are therefore the 1996
-  paper's claims, inherited unchanged. Nothing there has been re-derived
-  yet.
+  paper's claims, inherited unchanged, with one exception that is derived
+  in this repository: the claim of stage B of `orient2d`
+  ([proofs/stage-b-estimate.md](proofs/stage-b-estimate.md)).
 - The integer stage is new, and its claim is proved in
   [proofs/integer-stage.md](proofs/integer-stage.md).
 - The guard is new, and what it guarantees, together with the routing of
@@ -1064,7 +1065,7 @@ Each is an error-free transformation: the outputs represent the exact result.
 | `Two_Product`, `Square` | x + y = a * b exactly | Theorem 18 |
 | `Two_One_Sum` ... `Two_Two_Diff` | fixed-length expansion sums, exact | Theorem 12 (Expansion-Sum) |
 | `fast_expansion_sum_zeroelim` | h = e + f exactly; h is strongly nonoverlapping if e and f are. **The second half does not hold as the paper prints it**: see below | Theorem 13 |
-| `scale_expansion_zeroelim` | h = b * e exactly; preserves nonoverlapping and strongly nonoverlapping | Theorem 19, Corollary 22 |
+| `scale_expansion_zeroelim` | h = b * e exactly; preserves nonoverlapping and strongly nonoverlapping. **The last does not hold as the paper prints it** either: see below | Theorem 19, Corollary 22 |
 | `estimate` | one-word approximation of an expansion | section 2.7 |
 
 For a nonoverlapping expansion with zero components eliminated, the most
@@ -1081,7 +1082,16 @@ of `orient3d` computes on the quick corpus are of that kind, 106 of 235,000
 of `incircle` and 156 of 225,000 of `insphere`
 ([proofs/stage-b-expansions.md](proofs/stage-b-expansions.md), section 2,
 has the cases and where the paper's proof stops; `library.forced_stages.*`
-pins the count and the smallest instance). What that leaves:
+pins the count and the smallest instance). The paper's statement for a
+scaling, Corollary 22 (SCALE-EXPANSION of a strongly nonoverlapping
+expansion is strongly nonoverlapping), does not hold as printed either:
+`scale_expansion_zeroelim` of the strongly nonoverlapping expansion
+`1 + 2^-51, 2^51, -2^52` by `2^53 - 3` returns
+`0x1.ffffffffffff4p-1, 2^51, -(2^53 - 6) 2^51`, whose last two components
+are adjacent, and the last is not a power of two (issue #157, which has the
+instance in a format of four bits as well; run by hand with the routine of
+the test-only build, and no test of this tree calls the routine on it).
+What that leaves:
 
 - **the value of every sum and product is exact**, whatever the shape of
   the operands: that follows from Theorems 6, 7 and 18 alone, and the test
