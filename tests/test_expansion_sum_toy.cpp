@@ -22,7 +22,11 @@
 //                 power of two that is not adjacent to the one below it.
 //   THE LEMMA     the roundoff of an addition of the algorithm is at most
 //                 half the lowest set bit of every component that is still
-//                 to be added.
+//                 to be added (Lemma H of the page). It is proved with a
+//                 bound for the roundoffs so far (Lemma R): if the
+//                 magnitudes of the components added so far sum to at most
+//                 (1 - 2^-p) 2^c, the magnitudes of the roundoffs so far
+//                 sum to less than 2^(c-p).
 //
 // The sign that stage D of orient2d returns rests on it: the stage adds four
 // nonadjacent expansions of four components with three such sums and returns
@@ -46,9 +50,9 @@
 //        order and nonadjacent (section 6 of the page);
 //   (P)  every pair of expansions of the shape (S) with up to a number of
 //        components in the window: the sum has the shape (S), adds up
-//        exactly, the lemma holds at every addition, and its last component
-//        has the sign of the value; for both orders of two components of the
-//        same magnitude. And the port of fast_expansion_sum_zeroelim()
+//        exactly, Lemma H and Lemma R hold at every addition, and its last
+//        component has the sign of the value; for both orders of two
+//        components of the same magnitude. And the port of fast_expansion_sum_zeroelim()
 //        returns, component for component, what the algorithm of the page
 //        gives with the order that the routine's comparison takes (section
 //        7);
@@ -78,7 +82,8 @@
 // runs of adjacent powers of two (which (S) excludes and "of two adjacent
 // components the smaller is a power of two" alone would admit) give
 // overlapping sums; Fast_Two_Sum with the smaller operand first is not
-// exact; Two_Two_Diff of adjacent pairs is not nonadjacent.
+// exact; Two_Two_Diff of adjacent pairs is not nonadjacent; and the bound of
+// Lemma R cannot be halved.
 #include <bit>
 #include <cstdint>
 #include <cstdio>
@@ -346,9 +351,12 @@ enum class TieOrder { e_first, f_first, as_the_routine };
 struct Sum {
   Expansion h;
   bool had_tie = false;
-  // THE LEMMA: every roundoff is at most half the lowest set bit of every
+  // Lemma H: every roundoff is at most half the lowest set bit of every
   // component that is added after it.
   bool lemma = true;
+  // Lemma R, at every addition, with the smallest c that it admits; and the
+  // same with half of its bound, which is not a lemma (the control).
+  bool roundoffs_bounded = true, roundoffs_within_half = true;
 };
 
 Sum sum_of(const Format& format, const Expansion& e, const Expansion& f, TieOrder order) {
@@ -381,13 +389,23 @@ Sum sum_of(const Format& format, const Expansion& e, const Expansion& f, TieOrde
     lowest[i] = low < lowest[i + 1] ? low : lowest[i + 1];
   }
   Number q = g[0];
+  std::uint64_t added = magnitude(g[0]), roundoffs = 0;  // M_i and rho_i of the page
   for (int i = 1; i < count; i++) {
     const Number x = q + g[i];
     q = format.rounded(x);
     const Number r = x - q;
+    added += magnitude(g[i]);
     if (r == 0) continue;
     sum.h.c[sum.h.length++] = r;
     if (lowest[i] < 63 && 2 * magnitude(r) > (std::uint64_t{1} << lowest[i])) sum.lemma = false;
+    // The smallest c with M_i <= (1 - 2^-p) 2^c: the number of bits of M_i,
+    // or one more.
+    roundoffs += magnitude(r);
+    int c = static_cast<int>(std::bit_width(added));
+    const std::uint64_t ones = (std::uint64_t{1} << format.bits) - 1;
+    if ((added << format.bits) > (ones << c)) c++;
+    if ((roundoffs << format.bits) >= (std::uint64_t{1} << c)) sum.roundoffs_bounded = false;
+    if ((roundoffs << (format.bits + 1)) >= (std::uint64_t{1} << c)) sum.roundoffs_within_half = false;
   }
   if (q != 0) sum.h.c[sum.h.length++] = q;
   return sum;
@@ -445,7 +463,9 @@ struct Totals {
   long sums = 0;
   long shape[NUM_SHAPES] = {};        // of the results
   long not_the_shape = 0;             // a result without the shape (S)
-  long lemma_fails = 0;
+  long lemma_fails = 0;               // Lemma H
+  long roundoffs_unbounded = 0;       // Lemma R
+  long roundoffs_beyond_half = 0;     // Lemma R with half of its bound
   long not_the_value = 0;             // the components do not add up to e + f
   long wrong_sign = 0;                // the last component has another sign than the value
   long not_the_routine = 0;           // the port returns something else
@@ -455,8 +475,8 @@ struct Totals {
   Example first_bad, first_lemma, first_13, first_routine;
 
   bool clean() const {
-    return not_the_shape == 0 && lemma_fails == 0 && not_the_value == 0 && wrong_sign == 0 &&
-           not_the_routine == 0;
+    return not_the_shape == 0 && lemma_fails == 0 && roundoffs_unbounded == 0 &&
+           not_the_value == 0 && wrong_sign == 0 && not_the_routine == 0;
   }
 };
 
@@ -474,6 +494,8 @@ void check_sum(Totals& totals, const Expansion& e, const Expansion& f, const Sum
     totals.lemma_fails++;
     totals.first_lemma.keep(e, f, sum.h);
   }
+  if (!sum.roundoffs_bounded) totals.roundoffs_unbounded++;
+  if (!sum.roundoffs_within_half) totals.roundoffs_beyond_half++;
   const Number value = value_of(e) + value_of(f);
   if (value_of(sum.h) != value) totals.not_the_value++;
   if (sign_of(sum.h.length ? sum.h.c[sum.h.length - 1] : 0) != sign_of(value)) totals.wrong_sign++;
@@ -514,13 +536,13 @@ void print_totals(const Totals& totals) {
   for (int shape = 0; shape < NUM_SHAPES; shape++) {
     if (totals.shape[shape]) std::printf(" %ld %s;", totals.shape[shape], SHAPE_NAME[shape]);
   }
-  std::printf("\n    without the shape (S): %ld; the lemma fails: %ld; not the value: %ld; the last "
-              "component has not the sign of the value: %ld; the routine returns something else: "
-              "%ld\n",
-              totals.not_the_shape, totals.lemma_fails, totals.not_the_value, totals.wrong_sign,
-              totals.not_the_routine);
+  std::printf("\n    without the shape (S): %ld; Lemma H fails: %ld; Lemma R fails: %ld; not the "
+              "value: %ld; the last component has not the sign of the value: %ld; the routine "
+              "returns something else: %ld\n",
+              totals.not_the_shape, totals.lemma_fails, totals.roundoffs_unbounded,
+              totals.not_the_value, totals.wrong_sign, totals.not_the_routine);
   totals.first_bad.show("first without the shape (S)");
-  totals.first_lemma.show("first where the lemma fails");
+  totals.first_lemma.show("first where Lemma H fails");
   totals.first_routine.show("first that the routine sums differently (its result)");
   if (totals.nonadjacent_operands) {
     std::printf("    Theorem 13: of %ld sums of two nonadjacent expansions, %ld are not strongly "
@@ -928,10 +950,19 @@ int controls() {
 
     // 5. Two_Two_Diff of pairs that are adjacent.
     const DiffCount d = two_two_diffs(even, bits + 3, true);
-    std::printf("5. Two_Two_Diff of two adjacent pairs: %ld of %ld results are not nonadjacent\n\n",
+    std::printf("5. Two_Two_Diff of two adjacent pairs: %ld of %ld results are not nonadjacent\n",
                 d.not_nonadjacent, d.calls);
     CHECK(d.not_nonadjacent > 0);
     CHECK(d.not_the_value == 0);
+
+    // 6. Lemma R with half of its bound, on the sums of the theorem.
+    std::printf("6. ties to even, every pair of expansions of the shape (S): Lemma R with half of "
+                "its bound\n");
+    const Totals half = pairs(even, 7, 2, SHAPE_S);
+    std::printf("    the roundoffs so far are beyond half the bound of Lemma R in %ld sums\n\n",
+                half.roundoffs_beyond_half);
+    CHECK(half.clean());
+    CHECK(half.roundoffs_beyond_half > 0);
   }
   return finish("the checks of the toy formats fail where a hypothesis of the theorem is taken away");
 }

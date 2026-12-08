@@ -1063,6 +1063,9 @@ SHEWCHUK_NOINLINE double orient2d_stage_d(double ax, double ay, double bx, doubl
   double u3;
   double s1, t1;
   double s0, t0;
+  static_assert(sizeof C1 == sizeof B + sizeof u && sizeof C2 == sizeof C1 + sizeof u &&
+                    sizeof D == sizeof C2 + sizeof u,
+                "a sum has at most the components of its two operands together");
 
   double bvirt;
   double avirt, bround, around;

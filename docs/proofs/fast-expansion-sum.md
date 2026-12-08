@@ -107,9 +107,10 @@ here on every operation is taken in it.
 **The format.** `𝔽` is the set of the numbers `m 2^k` with integers `m` and
 `k`, `|m| < 2^p`. `fl(x)` is the member of `𝔽` nearest to the real number
 `x`; if two are equally near, the one whose `m` is even when it is written
-with `2^(p-1) <= |m| < 2^p`. For a nonzero `x` in `𝔽`, `top(x)` is the power
-of two with `top(x) <= |x| < 2 top(x)` and `low(x)` the value of its lowest
-set bit, the largest power of two that divides `x`. So
+with `2^(p-1) <= |m| < 2^p`. For a nonzero real number `x`, `top(x)` is the
+power of two with `top(x) <= |x| < 2 top(x)`. For a nonzero `x` in `𝔽`,
+`low(x)` is the value of its lowest set bit, the largest power of two that
+divides `x`. So for such an `x`
 
     low(x) <= top(x) <= 2^(p-1) low(x)   and   |x| <= 2 top(x) - low(x).
 
@@ -478,7 +479,8 @@ not, its components are nonzero and (O), and the last one has the sign of
 their sum (section 3), which is the determinant. ∎
 
 The arrays `C1`, `C2` and `D` have 8, 12 and 16 components, the sums of the
-capacities of their operands, which is the most that the routine writes.
+capacities of their operands, which is the most that the routine writes (a
+`static_assert` in `orient2d_stage_d()` says so).
 
 ## 9. What else the theorem covers, and what it does not
 
@@ -535,16 +537,21 @@ tie (section 7), every roundoff of that algorithm is the exact one, and
 Lemma H holds at every addition; the returned value is the last component
 of `D` and has the oracle's sign; no array is filled past its capacity. The
 test requires that some `C1`, `C2` and `D` are *not* strongly
-nonoverlapping, and has fixed inputs for each.
+nonoverlapping, and has fixed inputs for each. In the stage the right
+operand of every sum is nonadjacent; the proof has the least room where
+both operands have adjacent components (Case 2a of Lemma H), so the test
+also calls the routine on pairs of 53-bit expansions of the shape (S) that
+are made for that case, and requires the shape, the value and Lemma H of
+every such sum.
 
 **Exhaustively, with 4 and 5 bits** (`expansions.toy_formats`, and its deep
 tier). Numbers are integers, the rounding is the program's own, and the
 routines are ported statement by statement. For every number of a window:
 P6 and P7. For every two nonadjacent pairs: Lemma D. For every pair of
 expansions of the shape (S) with up to three (in the deep tier also four)
-components in a window: Theorem A, Lemma H, the value, the sign of the last
-component, both orders of a tie, and the port of the routine against the
-algorithm. For every chain of three sums whose four operands are
+components in a window: Theorem A, Lemma H and Lemma R at every addition,
+the value, the sign of the last component, both orders of a tie, and the
+port of the routine against the algorithm. For every chain of three sums whose four operands are
 nonadjacent expansions of up to four components in a window, as stage D has
 them: `C1`, `C2` and `D` have the shape (S). The search finds the sums of
 two nonadjacent expansions that are not strongly nonoverlapping: Theorem 13
@@ -558,7 +565,8 @@ look for where a hypothesis is taken away. Ties away from zero: results
 without the shape (S). Operands that are only (O), and operands with runs
 of adjacent powers of two: results that overlap, and additions at which
 Lemma H fails. `Fast_Two_Sum` with the smaller operand first: not exact.
-`Two_Two_Diff` of adjacent pairs: not nonadjacent.
+`Two_Two_Diff` of adjacent pairs: not nonadjacent. Lemma R with half of its
+bound: false.
 
 **What the checks cannot show.** A search in formats of 4 and 5 bits says
 nothing about 53, and a test of the stage sees the inputs it is given. The

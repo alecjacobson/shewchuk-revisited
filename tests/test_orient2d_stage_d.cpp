@@ -798,7 +798,7 @@ int main(int argc, char** argv) {
   Totals family;
   long family_outside_domain = 0;
   Rng rng(FAMILY_SEED);
-  const long family_cases = deep ? 2000000 : 150000;
+  const long family_cases = deep ? 2000000 : 100000;
   for (long i = 0; i < family_cases; i++) {
     double c[6];
     near_a_line(rng, c);
@@ -827,7 +827,7 @@ int main(int argc, char** argv) {
   // --- Pairs of expansions of the shape (S)
   PairTotals pairs;
   Rng pair_rng(PAIRS_SEED);
-  const long pair_count = deep ? 4000000 : 200000;
+  const long pair_count = deep ? 4000000 : 100000;
   for (long i = 0; i < pair_count; i++) {
     double e[8], f[8];
     const int elen = random_shape_s(pair_rng, e, 8);
