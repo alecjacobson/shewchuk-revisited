@@ -173,8 +173,9 @@ endif()
 # The export has one file per installed configuration
 # (shewchuk_revisited-targets-<config>.cmake), which is CMake's way of
 # keeping several in one prefix: the Debug and the Release library that a
-# consumer with a generator of several configurations needs, and with MSVC
-# has to have, since the two name different run-time libraries. With one
+# consumer with a generator of several configurations links, one in each
+# of its own (with MSVC the two are not interchangeable: their objects ask
+# for different run-time libraries). With one
 # place for the archive of every configuration, the second installation
 # wrote over the archive of the first, and both of those files named it: a
 # Release tree and then a Debug tree installed to one prefix left one

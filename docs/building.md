@@ -1889,8 +1889,9 @@ adds two files: its own archive, in the directory of its own name, and its
 own `shewchuk_revisited-targets-<config>.cmake`, which names that archive.
 The other four files are the same for every configuration. A consumer then
 links the archive of its own configuration, as CMake chooses among the
-configurations of an imported target; with MSVC it has to, because the
-objects of Debug and of Release name different run-time libraries.
+configurations of an imported target. (With MSVC the two are not
+interchangeable: the objects of Debug and of Release ask for different
+run-time libraries. What a link of the wrong one does there was not run.)
 
 The directory is why that holds. The first form of the package installed
 the archive of every configuration as `<libdir>/libshewchuk_predicates.a`:
@@ -1908,11 +1909,16 @@ and a consumer that links the archive of its own.
 
 Two things about it are CMake's and not the package's:
 
-- A consumer in a configuration that is not installed (RelWithDebInfo,
-  where Release and Debug are) gets one of those that are: the one that
-  `CMAKE_MAP_IMPORTED_CONFIG_<CONFIG>` names, and without it one that
-  CMake chooses. With one configuration installed that is the one, for a
-  consumer in any configuration.
+- A consumer in a configuration that is not installed gets one of those
+  that are: the one that `CMAKE_MAP_IMPORTED_CONFIG_<CONFIG>` names, and
+  without it the first of the target's list, which is in the order of the
+  names of the files. With Release and Debug installed, a consumer built
+  as RelWithDebInfo or as MinSizeRel links the **Debug** archive, and the
+  Release one with `-DCMAKE_MAP_IMPORTED_CONFIG_RELWITHDEBINFO=Release`
+  (CMake 4.0). The package leaves that to CMake and to the consumer: a
+  consumer that builds in such a configuration says which library it
+  wants. With one configuration installed that is the one, for a consumer
+  in any configuration.
 - The trees have to be configured alike: with the same directories, and
   with prefixes that CMake writes the same file for. When a tree installs
   a `shewchuk_revisited-targets.cmake` that differs from the one in the
@@ -1983,7 +1989,7 @@ link interface inside one `$<BUILD_INTERFACE:...>`: in the build tree the
 link interface is what it was, entry for entry, and the export has none.
 The lines that link the three libraries are untouched, and so is the
 command line of the two sources: in Release the two objects are byte for
-byte those of `main` at 40f540c with every compiler that was asked (below,
+byte those of `main` with every compiler that was asked (below,
 "What it changes for a build that takes the library as before"). Any other
 entry in the link interface stops the configuration, with the entry named:
 a dependency that a consumer of the package really needs must not be
@@ -1992,10 +1998,12 @@ dropped by a line that was written for three sets of options.
 `IMPORTED_LINK_INTERFACE_LANGUAGES` is CMake's own: it makes a project that
 has enabled C++ link a C program that uses the library with the C++
 compiler. A project that has enabled C alone links with the C compiler,
-which works where the objects ask nothing of the C++ run-time library
-(with Apple clang 21, LLVM clang 22 and GCC 16 for arm64 they ask for
-`bzero` or `memset` and the symbols of the stack protector, and for nothing
-else); that is not promised.
+which works where the objects ask nothing of the C++ run-time library. For
+arm64, on the development machine, they do not (`nm -u` of the archive):
+with Apple clang 21 they ask for `bzero`, the two symbols of the stack
+protector (`__stack_chk_fail`, `__stack_chk_guard`) and the stack probe
+`__chkstk_darwin`; with LLVM clang 22 for `bzero` and the two of the stack
+protector; with GCC 16.2 for `memset` alone. That is not promised.
 
 By default CMake hands a consumer the include directory of an imported
 target as a system directory (`-isystem`, `/external:I`), where compilers
@@ -2239,8 +2247,16 @@ own. Four things are left where they were:
   -ffp-contract=fast` against such an archive (Apple clang 21), gets the
   exact sign on its twelve inputs. A back-end option on the link line of
   such a program is in the list of
-  [what nothing detects](#unsupported-and-nothing-detects-it). The default
-  build has no link-time optimization, and that is the build to install.
+  [what nothing detects](#unsupported-and-nothing-detects-it). Measured
+  with Apple clang 21: a program compiled with `-ffast-math
+  -ffp-contract=fast -flto` and linked with `-flto
+  -Wl,-mllvm,-fp-contract=fast` against the archive of bitcode has 121
+  fused multiply-adds; linked without that back-end option it has none,
+  and against the default archive of machine code it has none with or
+  without it, so the 121 are in the code of the library. (The few signs
+  that program asked were exact, which shows nothing about the others.)
+  The default build has no link-time optimization, and that is the build
+  to install.
   (MSVC's `/GL` was not tried.) `cmake --install` of a tree whose objects
   are LLVM bitcode says so, with a warning as its last message ("the
   installed archive holds LLVM bitcode, not machine code ..."), and
@@ -2329,15 +2345,19 @@ are what they were, in C and in C++.
 
 Nothing in the library's code. `src/CMakeLists.txt` has two changes, the
 include directory inside `$<BUILD_INTERFACE:...>` and the name of the
-exported target, and neither reaches a command line; the header is, in the
-standard the library is built in, the tokens it was. The command line of
-`src/predicates.cpp` is the same text, option for option, and in Release
-the objects of the shipped library, of its three test-only builds and of
-the 1996 file are byte for byte those of `main` at 40f540c: with Apple
-clang 21, LLVM clang 22 and GCC 16.2 on the development machine, and with
-GCC 13.3, 14.2 and 15.2, clang 18.1 and 21.1, Apple clang 21, MSVC 19.52
-and clang-cl 22.1 on hosted runners (the workflow `Consumer flags`, run
-47932541804, of the commit acdfb76, behind which only documents changed).
+exported target, and the top-level `CMakeLists.txt` reads the project's
+three CMake files by their paths; none of that reaches a command line.
+The header is, in the standard the library is built in, the tokens it
+was. The command line of `src/predicates.cpp` is the same text, option for
+option, and in Release the two objects of the shipped library are byte for
+byte those of `main` at 5b2bce0 with Apple clang 21, LLVM clang 22 and GCC
+16.2 on the development machine. On hosted runners the workflow `Consumer
+flags` compares the objects of the shipped library, of its three test-only
+builds and of the 1996 file with those of the tree that the pull request
+starts from: byte for byte in Release with GCC 13.3, 14.2 and 15.2, clang
+18.1 and 21.1, Apple clang 21, MSVC 19.52 and clang-cl 22.1 (run
+47932541804, of the commit acdfb76, against `main` at 40f540c; the runs of
+the later commits of the pull request found the same).
 With debug information (RelWithDebInfo, Debug) they are the same files
 with the clangs. With GCC and with MSVC some of them differ in their
 sections of debug information and in no other: one object of six with GCC
