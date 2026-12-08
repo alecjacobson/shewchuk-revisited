@@ -1472,8 +1472,11 @@ endif()
 #   library.orient2d_stage_d   the seven expansions of stage D (the operands
 #                              and the results of its three sums), which the
 #                              test-only build keeps, against the proof, on
-#                              every case of the corpus and on a family of
-#                              its own: the operands are nonadjacent, the
+#                              every case of the corpus and on two families
+#                              of its own (three points near a line; two
+#                              equal points and a third far away, where a
+#                              wrong order of the merge shows in the sign):
+#                              the operands are nonadjacent, the
 #                              results have the shape (S) of the proof, every
 #                              sum is exact and D is the determinant, every
 #                              addition has the roundoff that the lemma of
@@ -1487,7 +1490,9 @@ endif()
 #                              window can be enumerated: every sum of two
 #                              expansions of the shape (S), every chain of
 #                              three sums as stage D has them, the
-#                              error-free transformations and Two_Two_Diff;
+#                              error-free transformations and Two_Two_Diff,
+#                              and the instance at which the bound of the
+#                              proof's lemma is attained;
 #                              standard library only, and nothing of the
 #                              library but a port of its routine onto
 #                              integers. The search finds the sums that
@@ -1496,7 +1501,8 @@ endif()
 #                              the same checks fail where a hypothesis is
 #                              taken away: ties rounded away from zero,
 #                              operands that are merely nonoverlapping,
-#                              operands with runs of adjacent powers of two
+#                              operands with runs of adjacent powers of two,
+#                              one bit more in that instance
 #
 # The symbols that the test-only build has for the record of stage D
 # (src/test_hooks.h) need a name of their own in the other test-only builds,

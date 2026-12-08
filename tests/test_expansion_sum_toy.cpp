@@ -34,12 +34,16 @@
 // place (the sum of two STRONGLY NONOVERLAPPING expansions is strongly
 // nonoverlapping), which does not hold as printed.
 //
-// A proof can be wrong. This program checks every statement of that page in
-// the formats where everything can be enumerated: significands of 4 and of 5
-// bits, numbers whose bits lie in a window of a few positions. Standard
-// library only, and nothing of the library under test: its numbers are
-// integers, its rounding is written here, and the routines of
-// src/predicates.cpp are ported statement by statement onto them.
+// A proof can be wrong. This program checks the statements of that page that
+// are listed below in the formats where everything can be enumerated:
+// significands of 4 and of 5 bits, numbers whose bits lie in a window of a
+// few positions. Standard library only, and nothing of the library under
+// test: its numbers are integers, its rounding is written here, and the
+// routines of src/predicates.cpp are ported statement by statement onto
+// them. (Not checked, here or by another test of the tree: Lemma E(b) of the
+// page, and the separate bounds of the three cases of the proof of Lemma H.
+// What the three have in common is checked in (P), and (H) is the instance
+// in which it is attained.)
 //
 //   (T)  the error-free transformations: Fast_Two_Sum, Two_Sum and Two_Diff
 //        return the rounded result and the exact roundoff, for every pair of
@@ -50,9 +54,12 @@
 //        order and nonadjacent (section 6 of the page);
 //   (P)  every pair of expansions of the shape (S) with up to a number of
 //        components in the window: the sum has the shape (S), adds up
-//        exactly, Lemma H and Lemma R hold at every addition, and its last
-//        component has the sign of the value; for both orders of two
-//        components of the same magnitude. And the port of
+//        exactly, Lemma H and Lemma R hold at every addition, the exact sum
+//        of every addition but the last is at most (2^p + 1/2) lambda in
+//        magnitude, with lambda the lowest set bit still to come (what the
+//        three cases of the proof of Lemma H show, each with a bound of its
+//        own), and its last component has the sign of the value; for both
+//        orders of two components of the same magnitude. And the port of
 //        fast_expansion_sum_zeroelim() returns, component for component,
 //        what the algorithm of the page gives with the order that the
 //        routine's comparison takes (section 7);
@@ -63,6 +70,19 @@
 //        and u'' any nonadjacent expansions of up to four components in the
 //        window, computed by the port: C1, C2 and D have the shape (S), and
 //        the largest component of D has the sign of the value;
+//   (H)  the place where the proof of Lemma H has no room, as one fixed
+//        instance per format. Case 2a of that proof bounds the exact sum of
+//        an addition by (2^p + 1/2) lambda, where the other two cases stay
+//        below it; a sum beyond that bound could have a roundoff above
+//        lambda / 2. The expansion
+//            2^(p-1) - 1,   2^p,   (2^p - 1) 2^(p+1)
+//        (four bits: 111, 10000, 111100000) added to itself reaches the
+//        bound: at its fifth addition the running sum is (3/2) lambda, the
+//        component (2^p - 1) lambda, the exact sum (2^p + 1/2) lambda and the
+//        roundoff lambda / 2, each the largest that the proof allows. The
+//        instance needs a window of 2p + 1 positions, which (P) has only in
+//        the deep tier and only for four bits; (P) counts the sums with an
+//        addition at the bound that it meets, and requires no number;
 //   (13) Theorem 13 of the paper is refuted by the search, not by an example
 //        written into it: among the sums of two NONADJACENT expansions it
 //        finds results that are not strongly nonoverlapping, and prints the
@@ -82,8 +102,10 @@
 // runs of adjacent powers of two (which (S) excludes and "of two adjacent
 // components the smaller is a power of two" alone would admit) give
 // overlapping sums; Fast_Two_Sum with the smaller operand first is not
-// exact; Two_Two_Diff of adjacent pairs is not nonadjacent; and the bound of
-// Lemma R cannot be halved.
+// exact; Two_Two_Diff of adjacent pairs is not nonadjacent; the bound of
+// Lemma R cannot be halved; and the instance of (H) with one bit more in its
+// smallest component, which takes it out of the shape (S), has a roundoff
+// of lambda where the lemma allows half of that, and a sum that overlaps.
 #include <bit>
 #include <cstdint>
 #include <cstdio>
@@ -357,6 +379,16 @@ struct Sum {
   // Lemma R, at every addition, with the smallest c that it admits; and the
   // same with half of its bound, which is not a lemma (the control).
   bool roundoffs_bounded = true, roundoffs_within_half = true;
+  // What the three cases of the proof of Lemma H show of every addition but
+  // the last: the exact sum x_i is at most (2^p + 1/2) lambda_i in
+  // magnitude. (The lemma follows from it, and not it from the lemma.)
+  bool within_the_cases = true;
+  // The additions whose exact sum is (2^p + 1/2) lambda_i in magnitude, the
+  // bound of Case 2a of the proof of Lemma H: how many, and of the first of
+  // them the index i of the page, the running sum Q_(i-1), the component g_i
+  // and the roundoff r_i.
+  int at_the_bound = 0, bound_index = 0;
+  Number bound_running_sum = 0, bound_component = 0, bound_roundoff = 0;
 };
 
 Sum sum_of(const Format& format, const Expansion& e, const Expansion& f, TieOrder order) {
@@ -392,9 +424,19 @@ Sum sum_of(const Format& format, const Expansion& e, const Expansion& f, TieOrde
   std::uint64_t added = magnitude(g[0]), roundoffs = 0;  // M_i and rho_i of the page
   for (int i = 1; i < count; i++) {
     const Number x = q + g[i];
+    const Number before = q;
     q = format.rounded(x);
     const Number r = x - q;
     added += magnitude(g[i]);
+    if (lowest[i] < 63) {
+      // Twice (2^p + 1/2) lambda_i.
+      const std::uint64_t bound = ((std::uint64_t{2} << format.bits) + 1) << lowest[i];
+      if (2 * magnitude(x) > bound) sum.within_the_cases = false;
+      if (2 * magnitude(x) == bound && sum.at_the_bound++ == 0) {
+        sum.bound_index = i + 1;
+        sum.bound_running_sum = before, sum.bound_component = g[i], sum.bound_roundoff = r;
+      }
+    }
     if (r == 0) continue;
     sum.h.c[sum.h.length++] = r;
     if (lowest[i] < 63 && 2 * magnitude(r) > (std::uint64_t{1} << lowest[i])) sum.lemma = false;
@@ -469,6 +511,8 @@ struct Totals {
   long not_the_value = 0;             // the components do not add up to e + f
   long wrong_sign = 0;                // the last component has another sign than the value
   long not_the_routine = 0;           // the port returns something else
+  long beyond_the_cases = 0;          // an exact sum above the bound of the cases of Lemma H
+  long at_the_bound = 0;              // sums with an addition at that bound: counted
   // Theorem 13: both operands nonadjacent (hence strongly nonoverlapping),
   // and the result is not strongly nonoverlapping.
   long nonadjacent_operands = 0, theorem_13_fails = 0;
@@ -476,7 +520,7 @@ struct Totals {
 
   bool clean() const {
     return not_the_shape == 0 && lemma_fails == 0 && roundoffs_unbounded == 0 &&
-           not_the_value == 0 && wrong_sign == 0 && not_the_routine == 0;
+           not_the_value == 0 && wrong_sign == 0 && not_the_routine == 0 && beyond_the_cases == 0;
   }
 };
 
@@ -496,6 +540,8 @@ void check_sum(Totals& totals, const Expansion& e, const Expansion& f, const Sum
   }
   if (!sum.roundoffs_bounded) totals.roundoffs_unbounded++;
   if (!sum.roundoffs_within_half) totals.roundoffs_beyond_half++;
+  if (!sum.within_the_cases) totals.beyond_the_cases++;
+  if (sum.at_the_bound) totals.at_the_bound++;
   const Number value = value_of(e) + value_of(f);
   if (value_of(sum.h) != value) totals.not_the_value++;
   if (sign_of(sum.h.length ? sum.h.c[sum.h.length - 1] : 0) != sign_of(value)) totals.wrong_sign++;
@@ -541,6 +587,9 @@ void print_totals(const Totals& totals) {
               "returns something else: %ld\n",
               totals.not_the_shape, totals.lemma_fails, totals.roundoffs_unbounded,
               totals.not_the_value, totals.wrong_sign, totals.not_the_routine);
+  std::printf("    an exact sum beyond (2^p + 1/2) lambda, the bound of the cases of Lemma H: "
+              "%ld; sums with an addition at that bound: %ld\n",
+              totals.beyond_the_cases, totals.at_the_bound);
   totals.first_bad.show("first without the shape (S)");
   totals.first_lemma.show("first where Lemma H fails");
   totals.first_routine.show("first that the routine sums differently (its result)");
@@ -823,6 +872,67 @@ void print_chains(const Format& format, int window, const ChainCount& count) {
 }
 
 // ---------------------------------------------------------------------------
+// (H): the bound of Case 2a of Lemma H, attained
+// ---------------------------------------------------------------------------
+// 2^(p-1) - 1, 2^p, (2^p - 1) 2^(p+1): the largest number that is not
+// adjacent to 2^p, then 2^p, then p ones directly above it. It has the shape
+// (S) and is not strongly nonoverlapping. With `one_bit_more`, 2^p - 1 in
+// the place of the first component: p ones directly below 2^p, so that both
+// pairs are adjacent and the expansion is nonoverlapping, in order, and not
+// of the shape (S). That is the control.
+Expansion bound_instance(const Format& format, bool one_bit_more) {
+  const int p = format.bits;
+  Expansion e;
+  e.length = 3;
+  e.c[0] = (Number{1} << (one_bit_more ? p : p - 1)) - 1;
+  e.c[1] = Number{1} << p;
+  e.c[2] = ((Number{1} << p) - 1) << (p + 1);
+  return e;
+}
+
+struct BoundCheck {
+  Totals totals;
+  Sum sum;
+  bool operand_as_expected = false;  // (S), and not strongly nonoverlapping
+  bool at_the_bound = false;         // the fifth addition, with the four values of the proof
+  bool result_as_expected = false;   // -2, 2^p, -2^(p+1), 2^(2p+2)
+};
+
+BoundCheck bound_check(const Format& format) {
+  const int p = format.bits;
+  const Number lambda = Number{1} << (p + 1);
+  const Expansion e = bound_instance(format, false);
+  BoundCheck check;
+  check.operand_as_expected = shape_of(e) == SHAPE_S;
+  for (int i = 0; i < e.length; i++) {
+    check.operand_as_expected = check.operand_as_expected && format.holds(e.c[i]);
+  }
+  // Both orders of the three pairs of equal components, and the routine.
+  examine_pair(check.totals, format, e, e, false);
+  check.sum = sum_of(format, e, e, TieOrder::as_the_routine);
+  // Q_4 = (3/2) lambda, g_5 = (2^p - 1) lambda, x_5 = (2^p + 1/2) lambda,
+  // r_5 = lambda / 2.
+  check.at_the_bound = check.sum.at_the_bound == 1 && check.sum.bound_index == 5 &&
+                       2 * check.sum.bound_running_sum == 3 * lambda &&
+                       check.sum.bound_component == ((Number{1} << p) - 1) * lambda &&
+                       2 * check.sum.bound_roundoff == lambda;
+  const Expansion& h = check.sum.h;
+  check.result_as_expected = h.length == 4 && h.c[0] == -2 && h.c[1] == (Number{1} << p) &&
+                             h.c[2] == -lambda && h.c[3] == (Number{1} << (2 * p + 2));
+  std::printf("(H) the bound of Case 2a of Lemma H: ");
+  print(e);
+  std::printf(" added to itself gives ");
+  print(h);
+  std::printf("\n    the operand has the shape (S) and is not strongly nonoverlapping: %s; the "
+              "result has the shape (S): %s\n    the fifth addition has the running sum (3/2) "
+              "lambda, the component (2^p - 1) lambda, the exact sum\n    (2^p + 1/2) lambda and "
+              "the roundoff lambda / 2 (lambda = 2^%d): %s; Lemma H holds: %s\n",
+              check.operand_as_expected ? "yes" : "NO", shape_of(h) <= SHAPE_S ? "yes" : "NO", p + 1,
+              check.at_the_bound ? "yes" : "NO", check.sum.lemma ? "yes" : "NO");
+  return check;
+}
+
+// ---------------------------------------------------------------------------
 // The tiers
 // ---------------------------------------------------------------------------
 struct Plan {
@@ -874,6 +984,12 @@ int run(const Plan* plans, int count) {
     }
 
     const ZeroCount z = zero_placements(format, plan.zeros_window);
+    const BoundCheck h = bound_check(format);
+    CHECK(h.operand_as_expected);
+    CHECK(h.at_the_bound);
+    CHECK(h.sum.lemma && h.result_as_expected && shape_of(h.sum.h) <= SHAPE_S);
+    CHECK(h.totals.clean() && h.totals.sums == 2);
+
     std::printf("(Z) %ld calls of the routine with zeros among the components of its operands "
                 "(nonadjacent, window of %d positions): %ld return something else than without "
                 "the zeros\n",
@@ -926,7 +1042,7 @@ int controls() {
     });
     print_totals(ordered);
     CHECK(ordered.shape[OVERLAPPING] > 0);
-    CHECK(ordered.lemma_fails > 0);
+    CHECK(ordered.lemma_fails > 0 && ordered.beyond_the_cases >= ordered.lemma_fails);
     CHECK(ordered.not_the_value == 0 && ordered.not_the_routine == 0);
 
     // 3. Runs of adjacent powers of two, which (S) excludes: an expansion of
@@ -939,7 +1055,7 @@ int controls() {
     });
     print_totals(self);
     CHECK(self.shape[OVERLAPPING] > 0);
-    CHECK(self.lemma_fails > 0);
+    CHECK(self.lemma_fails > 0 && self.beyond_the_cases >= self.lemma_fails);
     CHECK(self.not_the_value == 0 && self.not_the_routine == 0);
 
     // 4. Fast_Two_Sum with the smaller operand first.
@@ -959,10 +1075,35 @@ int controls() {
     std::printf("6. ties to even, every pair of expansions of the shape (S): Lemma R with half of "
                 "its bound\n");
     const Totals half = pairs(even, 7, 2, SHAPE_S);
-    std::printf("    the roundoffs so far are beyond half the bound of Lemma R in %ld sums\n\n",
+    std::printf("    the roundoffs so far are beyond half the bound of Lemma R in %ld sums\n",
                 half.roundoffs_beyond_half);
     CHECK(half.clean());
     CHECK(half.roundoffs_beyond_half > 0);
+
+    // 7. The instance of (H) with one bit more in its smallest component:
+    // 2^p - 1 is adjacent to 2^p, which is adjacent to the component above
+    // it, so the expansion is not of the shape (S). The running sum of the
+    // fifth addition is then 2 lambda where the proof has (3/2) lambda, the
+    // exact sum (2^p + 1) lambda is beyond the bound of Case 2a, and the
+    // roundoff is lambda.
+    const Expansion one_bit_more = bound_instance(even, true);
+    Totals beyond;
+    examine_pair(beyond, even, one_bit_more, one_bit_more, false);
+    const Sum beyond_sum = sum_of(even, one_bit_more, one_bit_more, TieOrder::as_the_routine);
+    std::printf("7. the instance of (H) with one bit more in its smallest component, which is "
+                "then nonoverlapping and in order, and no more:\n      ");
+    print(one_bit_more);
+    std::printf(" added to itself gives ");
+    print(beyond_sum.h);
+    std::printf("\n");
+    print_totals(beyond);
+    std::printf("\n");
+    CHECK(shape_of(one_bit_more) == ORDERED);
+    CHECK(beyond.lemma_fails == beyond.sums && beyond.sums == 2);
+    CHECK(beyond.beyond_the_cases == beyond.sums);
+    CHECK(beyond.shape[OVERLAPPING] == beyond.sums);
+    CHECK(beyond_sum.at_the_bound == 0);
+    CHECK(beyond.not_the_value == 0 && beyond.not_the_routine == 0);
   }
   return finish("the checks of the toy formats fail where a hypothesis of the theorem is taken away");
 }
