@@ -106,6 +106,10 @@ def parse_arguments():
                         help="start no round that would end later than this after the start")
     parser.add_argument("--min-rounds", type=int, default=MIN_VALID_ROUNDS,
                         help=f"fail if fewer rounds were completed (default {MIN_VALID_ROUNDS})")
+    parser.add_argument("--suite", default="standard", choices=["standard", "delaunay"],
+                        help="standard (default): the synthetic workloads; delaunay: the "
+                        "replayed calls of Delaunay triangulations, next to `uniform` (a round of "
+                        "the whole suite takes several times as long: name workloads)")
     parser.add_argument("--pred", help="comma-separated predicates (default: all)")
     parser.add_argument("--workload", help="comma-separated workloads (default: all)")
     parser.add_argument("--scale", type=float, default=1.0, help="multiply every workload's calls")

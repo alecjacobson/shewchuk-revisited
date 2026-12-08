@@ -61,6 +61,10 @@ import check_loop_placement
 # suite, as the build does for the test bench.loop_placement
 # (bench/CMakeLists.txt): this many instructions behind their call.
 BEHIND_THE_CALL = 8
+# The run-to-run variation of cycles per call that the harness was asked to
+# stay below on every workload, the branching ones included (issue 17): the
+# report says how many benchmarks of a file do and names those that do not.
+NOISE_LIMIT_PERCENT = 1.0
 
 
 def parse_arguments():
@@ -192,6 +196,27 @@ def loops_of(options, binary):
     print("REFUSED LOOPS, and measured anyway (--allow-invalid): the file says so, and is none "
           "for the committed results", file=sys.stderr, flush=True)
     return record
+
+
+def noise_report(noise, metric, limit=NOISE_LIMIT_PERCENT):
+    """What a run says about its own noise: (the lines of the report, the entries of the
+    context of its file). `noise` is [(run-to-run CV in percent, benchmark name)] of the
+    benchmarks of one implementation, the same binary in every process."""
+    ordered = sorted(noise)
+    worst_cv, worst_name = ordered[-1]
+    median_cv = ordered[len(ordered) // 2][0]
+    above = [(cv, name) for cv, name in reversed(ordered) if cv >= limit]
+    lines = [f"Noise floor (same binary, run-to-run CV of {metric}/call): "
+             f"median {median_cv:.2f}%, max {worst_cv:.2f}% ({worst_name}).",
+             f"Run-to-run variation below {limit:g}%: {len(ordered) - len(above)} of "
+             f"{len(ordered)} benchmarks"
+             + ("; not: " + ", ".join(f"{name} ({cv:.2f}%)" for cv, name in above)
+                if above else "") + "."]
+    entries = {"noise_cv_percent_median": median_cv, "noise_cv_percent_max": worst_cv,
+               "noise_cv_percent_max_benchmark": worst_name,
+               "noise_cv_percent_limit": limit,
+               "noise_at_or_above_limit": [name for _, name in above]}
+    return lines, entries
 
 
 def aggregate(name, samples, runs, metric):
@@ -458,14 +483,10 @@ def report(options, runs, load_before, load_after, out, loops):
               f"{valid_runs} |")
     print()
     if noise and options.runs > 1:
-        noise.sort()
-        worst_cv, worst_name = noise[-1]
-        median_cv = noise[len(noise) // 2][0]
-        result["context"]["noise_cv_percent_median"] = median_cv
-        result["context"]["noise_cv_percent_max"] = worst_cv
-        result["context"]["noise_cv_percent_max_benchmark"] = worst_name
-        print(f"Noise floor (same binary, run-to-run CV of {metric}/call): "
-              f"median {median_cv:.2f}%, max {worst_cv:.2f}% ({worst_name}).")
+        lines, entries = noise_report(noise, metric)
+        result["context"].update(entries)
+        for line in lines:
+            print(line)
     if load_before is not None:
         print(f"Load average (1 min): {load_before:.2f} before, {load_after:.2f} after.")
 

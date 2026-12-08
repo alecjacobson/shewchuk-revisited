@@ -37,13 +37,13 @@ struct LongWalk {
   int dimension;
   const char* family;
   // Points at scale 1. A long walk makes hundreds of orientation tests per
-  // point where the short one makes 9 or 17 (335 in the plane with 100,000
+  // point where the short one makes 9 or 17 (336 in the plane with 100,000
   // points in a random order, and more with more points: the walk grows
   // like their square root), and the harness records one byte per call of
-  // the timed triangulation and of the one of its warm-up stream. 100,000
-  // points keep a row at a few seconds and a process of the suite below
-  // half a gigabyte (docs/benchmarking.md, "Long walks", has what was
-  // measured, also with 200,000).
+  // the timed triangulation and of the one of its warm-up stream. With
+  // 100,000 points a row takes a few seconds and a process of the suite
+  // 534 MB at its peak, where 200,000 in the plane took 681 MB
+  // (docs/benchmarking.md, "Long walks", has what was measured).
   long points;
   InsertionOrder order;
   const char* description;

@@ -1014,3 +1014,89 @@ if(SHEWCHUK_DEEP_TESTS)
       TIMEOUT 3600 LABELS deep)
   endforeach()
 endif()
+
+# --- The tools of the long walks and the comparators on the streams (issue
+# 95; docs/benchmarking.md, "Long walks", "Comparators on the streams"). Part
+# of the same block.
+#   bench.delaunay_table_unit        tools/delaunay_table.py on made-up
+#                                    results: files without long-walk streams
+#                                    and without comparators (the tool says
+#                                    so), with them (the rows, the two new
+#                                    tables), and mixed ones (refused, the
+#                                    file and the stream named); and
+#                                    tools/bench_rounds.py hands the suite on.
+#                                    Every leg, nothing measured.
+#   bench.delaunay_long_walks_smoke  the harness measures the four long-walk
+#                                    workloads when the suite is run (they
+#                                    are rows of it, not opt-in), each with
+#                                    the sum of signs of the 1996 code, and
+#                                    whole triangulations of them are the
+#                                    recorded ones.
+#   bench.delaunay_long_walks_census the census counts them, with the order
+#                                    of each in its entry, the library and
+#                                    the 1996 code agree with each other and
+#                                    with the exact oracle on every call, and
+#                                    the walk is long: more than twenty
+#                                    orientation tests per point at this
+#                                    small size (the short walk makes 9 or
+#                                    17 at any size).
+#   bench.delaunay_comparators_smoke in a build with the comparators
+#                                    (tools/test_delaunay_comparators.py):
+#                                    every comparator returns the library's
+#                                    sign on every call of every stream it
+#                                    can be compared on, the documented
+#                                    measurement of the comparators on the
+#                                    streams runs, and the generator makes
+#                                    its table of the files.
+add_test(NAME bench.delaunay_long_walks_smoke COMMAND bench_predicates --suite delaunay --smoke
+  --impl library
+  --workload delaunay2d_uniform_random_order,delaunay2d_uniform_sorted_by_x,delaunay2d_rotated_grid_random_order,delaunay3d_uniform_random_order
+  --out "${CMAKE_CURRENT_BINARY_DIR}/delaunay_long_walks_smoke.json")
+add_test(NAME bench.delaunay_long_walks_end_to_end_smoke COMMAND bench_predicates --suite delaunay
+  --end-to-end --smoke --impl library
+  --workload delaunay2d_uniform_random_order,delaunay2d_uniform_sorted_by_x,delaunay2d_rotated_grid_random_order,delaunay3d_uniform_random_order
+  --out "${CMAKE_CURRENT_BINARY_DIR}/delaunay_long_walks_end_to_end_smoke.json")
+set_tests_properties(bench.delaunay_long_walks_smoke bench.delaunay_long_walks_end_to_end_smoke
+  PROPERTIES TIMEOUT 600)
+if(Python3_FOUND)
+  add_test(NAME bench.delaunay_table_unit COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/test_delaunay_table.py")
+  set_tests_properties(bench.delaunay_table_unit PROPERTIES TIMEOUT 120)
+  add_test(NAME bench.delaunay_long_walks_census COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/test_delaunay_table.py" --census
+    "$<TARGET_FILE:delaunay_streams>" "$<TARGET_FILE:bench_predicates>"
+    "${CMAKE_CURRENT_BINARY_DIR}/delaunay_long_walks_census")
+  set_tests_properties(bench.delaunay_long_walks_census PROPERTIES TIMEOUT 600)
+  if(TARGET shewchuk_comparators)
+    add_test(NAME bench.delaunay_comparators_smoke COMMAND "${Python3_EXECUTABLE}"
+      "${PROJECT_SOURCE_DIR}/tools/test_delaunay_comparators.py"
+      "$<TARGET_FILE:bench_predicates>" "$<TARGET_FILE:delaunay_streams>"
+      "${CMAKE_CURRENT_BINARY_DIR}/delaunay_comparators_smoke")
+    set_tests_properties(bench.delaunay_comparators_smoke PROPERTIES TIMEOUT 600
+      SKIP_RETURN_CODE 77)
+  endif()
+endif()
+
+# --- What the harness reports about its own measurement (issue 17;
+# tools/test_harness_report.py). Part of the same block.
+#   bench.suite_noise_unit   tools/bench_suite.py says how many benchmarks of
+#                            a file vary by less than 1% from process to
+#                            process and names the others: on made-up
+#                            numbers, every leg.
+#   bench.harness_report     on this build's harness: the suite tool's report
+#                            and file have that statement; and where the
+#                            harness can tell the cores apart (macOS on Apple
+#                            silicon, on a machine of its own), a process
+#                            that the system keeps on the efficiency cores
+#                            discards its chunks and flags its result
+#                            invalid. Elsewhere that part says that it was
+#                            skipped, and why.
+if(Python3_FOUND)
+  add_test(NAME bench.suite_noise_unit COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/test_harness_report.py")
+  set_tests_properties(bench.suite_noise_unit PROPERTIES TIMEOUT 120)
+  add_test(NAME bench.harness_report COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/test_harness_report.py" --programs
+    "$<TARGET_FILE:bench_predicates>" "${CMAKE_CURRENT_BINARY_DIR}/harness_report")
+  set_tests_properties(bench.harness_report PROPERTIES TIMEOUT 600)
+endif()

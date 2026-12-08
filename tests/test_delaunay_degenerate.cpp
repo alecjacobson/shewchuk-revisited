@@ -154,12 +154,13 @@ std::vector<double> cocircular_disk(Rng& rng, long size) {
     out.push_back(static_cast<double>(x));
     out.push_back(static_cast<double>(y));
   }
-  // Integer points inside: at most half the radius from the centre.
+  // Integer points inside: less than half the radius from the centre.
   const std::uint64_t span = static_cast<std::uint64_t>(radius);
+  const std::int64_t half = radius / 2;
   for (std::size_t i = 0; i < circle.size() / 3; i++) {
-    const std::int64_t x = static_cast<std::int64_t>(rng.below(span)) - radius / 2;
-    const std::int64_t y = static_cast<std::int64_t>(rng.below(span)) - radius / 2;
-    if (4 * (x * x + y * y) < radius * radius) {
+    const std::int64_t x = static_cast<std::int64_t>(rng.below(span)) - half;
+    const std::int64_t y = static_cast<std::int64_t>(rng.below(span)) - half;
+    if (x * x + y * y < half * half) {
       out.push_back(static_cast<double>(x));
       out.push_back(static_cast<double>(y));
     }
@@ -443,9 +444,13 @@ void test_orders() {
   CHECK(!find_insertion_order("hilbert", &none));
   // The random order is the shuffle the biased order starts from: another
   // seed, another order; the same seed, the same.
-  CHECK(random_insertion_order(n, 5) == random_insertion_order(n, 5));
-  CHECK(random_insertion_order(n, 5) != random_insertion_order(n, 6));
-  CHECK(random_insertion_order(n, 5) != delaunay_insertion_order(points.data(), n, 2, 5));
+  const std::vector<int> shuffled = random_insertion_order(n, 5);
+  const std::vector<int> again = random_insertion_order(n, 5);
+  const std::vector<int> other_seed = random_insertion_order(n, 6);
+  const std::vector<int> biased = delaunay_insertion_order(points.data(), n, 2, 5);
+  CHECK(shuffled == again);
+  CHECK(shuffled != other_seed);
+  CHECK(shuffled != biased);
 }
 
 // --- Negative controls -------------------------------------------------------------
