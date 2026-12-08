@@ -241,7 +241,11 @@ The table for the main workloads is in
   in one). For `insphere` the library is 1.2x ahead of
   the best comparator with both compilers since its first filter works on
   pairs of doubles; before, Indirect_Predicates' was 9% faster with Apple
-  clang.
+  clang. (That is the condition of the tables. With the sum of the
+  harness's loop next to its pointer, GCC's Indirect_Predicates reads
+  60.2 cycles there for 29.7, the best comparator is then
+  GeometricPredicates at 33.9, and the library is 1.4x ahead:
+  [Fairness](#fairness), the point about the registers of the loop.)
 - **On inputs whose coordinates have very different exponents
   (`wide_exponents`) it is the fastest for `orient3d`, `incircle` and
   `insphere`** (1.5x to 6.1x over the best comparator) since the integer
@@ -316,13 +320,32 @@ thousands of cycles where the library's integer stage takes 70 to 720.
   code, no link-time optimization.
 - That scenario is the one this library and Geogram are made for. CGAL,
   Indirect_Predicates and GeometricPredicates are header-only and are
-  normally inlined into the caller. Here they are inlined into their wrapper
-  and the wrapper is called, so they pay the call that a compiled library
-  pays: 3.0 to 3.6 cycles per call, the harness's own `--impl overhead`
-  figure, which is included in every number of every column. On the
-  cheapest workloads (5 to 15 cycles) that is a large share. Inlined into a
-  loop over independent queries they would also overlap more with the
-  caller's work. This was not measured.
+  normally inlined into the caller. Here they are compiled into their
+  wrapper and the wrapper is called, so they pay the call that a compiled
+  library pays: 3.0 to 3.6 cycles per call, the harness's own
+  `--impl overhead` figure, which is included in every number of every
+  column. On the cheapest workloads (5 to 15 cycles) that is a large share.
+  Not every one of their functions is inlined into its wrapper. Read in
+  the sixteen wrappers of each of the two programs (GCC 16 and Apple
+  clang 21; `objdump -d
+  --disassemble-symbols=_shewchuk_comparator_<name>_<predicate>` on
+  `bench_predicates`, the stubs of GCC's link resolved with `otool -Iv`):
+  with both compilers Indirect_Predicates' `incircle` and `inSphere` and
+  all four functions of GeometricPredicates stay functions of their own,
+  which the wrapper calls (the four wrappers of GeometricPredicates are
+  ten instructions each); with Apple clang so do CGAL's static filters of
+  `orient3d`, `incircle` and `insphere`, behind wrappers of 43, 32 and 48
+  instructions that store the points and call them, where GCC inlines
+  all four of CGAL's (294 to 471 instructions) and Apple clang its
+  `orient2d`. A call of the harness is two calls there.
+  Indirect_Predicates' `orient2d` and `orient3d` are inlined by both.
+  (Geogram, which is made to be called, is one call or two as well: GCC
+  inlines its `orient_2d`, `orient_3d` and `in_circle_2d_SOS` into the
+  wrapper and calls `in_sphere_3d_SOS`; with Apple clang each of the
+  four wrappers calls, the one of `in_circle_2d_SOS` its filter.)
+  Inlined into a loop over
+  independent queries they would also overlap more with the caller's work.
+  This was not measured.
 - CGAL's wrapper builds `Point_2` / `Point_3` objects from the coordinates on
   every call. A program that stores CGAL points does not.
 - Geogram's two "simulation of simplicity" predicates do more than the
@@ -344,18 +367,65 @@ thousands of cycles where the library's integer stage takes 70 to 720.
   30.33 (1.054 [1.039, 1.057]), CGAL's 96.37 and 93.49 (0.970 [0.969,
   0.972]), Geogram's `orient2d` 44.68 in both. Over the 16 places that
   the loop can have, Indirect_Predicates' row reads 29.6 to 30.4 and
-  CGAL's 93.4 to 93.7. With GCC, GeometricPredicates' `orient2d` reads
-  whole cycles more or less from one link to the next and from one
-  process to the next (7.0 to 10.0 on the inputs of stage A0 over nine
-  links). Issue #143 has the tables.
-- With GCC, Indirect_Predicates' `incircle` and `insphere` are not inlined
-  into their wrapper: the wrapper calls them. Their first filters read
-  13.6 and 29.7 cycles on random points here, and read 39.8 and 59.1 in
-  the files of 26 November 2026, with the same retired instructions per
-  call and another harness. What the program of those files did was not
-  found (issue #143). The program of these files reads the two rows at
-  13.62 to 13.64 and 29.3 to 29.7 cycles at 28 places of its stack, 8 of
-  its inputs, and in 42 links that move its code.
+  CGAL's 93.4 to 93.7. Why one instruction of the loop moves these rows
+  and none of the library's is the next point for Indirect_Predicates,
+  and is not known for CGAL, whose row follows the number of instructions
+  behind the call whichever registers the loop uses (95.2 with seven,
+  92.4 with eight, 93.4 with nine). With GCC, GeometricPredicates'
+  `orient2d` reads whole cycles more or less from one link to the next and
+  from one process to the next (7.0 to 10.0 on the inputs of stage A0 over
+  nine links). Pull requests #142 and #146 have the tables.
+- **The registers of the harness's loop are part of a comparator's number,
+  and for two functions with GCC they decide it.** The loop sums the signs
+  it gets and advances a pointer, and keeps both in registers. A function
+  that saves registers of its caller on every call, also on one that its
+  first filter decides, takes both through its stack frame
+  ([benchmarking.md](benchmarking.md#the-registers-of-the-summing-loop)).
+  With GCC that is Indirect_Predicates' `incircle` and `inSphere`: they
+  save `x19` and `x20` with one instruction, `stp x19, x20`, and by what
+  was measured the Apple M4 hands such a store on to the load that
+  restores the two as a whole. A loop with its sum in
+  one of the two and its pointer in the other therefore gets its pointer
+  back only when the sum is known, the sum waits for the result of the
+  call before, and two calls are under way at a time where otherwise as
+  many are as the processor has room for. The two rows read **13.6 and
+  29.7 cycles on random points in the tables here, which are of a loop
+  that keeps the two apart, and 39.3 and 60.2 with the sum next to the
+  pointer** (88.4 and 253 for 62.2 and 222 on `mix_easy`, where 2 calls of
+  100 leave the filter; 89.3 and 531 for 64.0 and 498 on `mix_grid`; the
+  other 44 rows of the comparator are within 0.6%. Both numbers of a
+  pair are of one session that measured the two conditions in turn; the
+  tables, which are of the committed files, have 61.3 and 220 on
+  `mix_easy` where that session read 62.2 and 222). The files of
+  26 November 2026 had 39.8 and 59.1 because GCC had given the loop of
+  that day those registers, and the loop has had others since pull
+  request #129; neither was chosen. **Both are a caller's
+  numbers**: a loop that accumulates the results in a register is in
+  either condition by its own compiler's choice, and one that branches on
+  each result is in the first. No other function of the tables has a
+  second value of that kind with GCC (the others save floating-point
+  registers on that path, or none), and none has with Apple clang, which
+  writes the save of a pair in the other order, `stp x20, x19`, a form the
+  processor resolves without a wait: the same two functions read 16.2 and
+  29.0 there with the sum next to the pointer. What is left with clang is
+  smaller and goes both ways: a comparator's row whose function saves the
+  loop's registers follows which register holds the sum, by up to 6% on
+  random points (GeometricPredicates' `orient3d` 18.3 to 19.5 cycles,
+  Indirect_Predicates' `insphere` 28.9 to 30.5, of which the loop's eighth
+  instruction is +1.4 where the sum lies in `x21` or `x22` and nothing
+  where it lies in `x23` to `x27`) and by 13% on one row behind a filter
+  (Indirect_Predicates' `orient2d/stage_C`, 38.2 and 43.1). This library's
+  first filters save no register, and every row of it that a first filter
+  decides reads the same in both conditions with the three compilers. Its
+  rows behind the filter are not free of it: with the sum next to the
+  pointer, `orient2d/degenerate_53bit` reads 62.9 for 59.2 with GCC, and
+  rows of `orient3d` that reach the integer stage read 1% to 4% more with
+  the clangs; the 1996 code's `orient2d` reads 4% to 5.5% less on the rows
+  of its stages B and C with the clangs. The harness checks which
+  condition its loop is in (`bench.loop_placement`), the tool that
+  writes the files of the tables runs that check on a program before it
+  measures it and records the registers in the file, and
+  `-DSHEWCHUK_BENCH_SUM_NEXT_TO_POINTER=ON` builds the other one.
 - GMP rationals are measured at one twentieth of the calls
   (`--scale 0.05`): a full pass takes seven minutes.
 - One machine, one architecture (Apple M4). x86-64, where

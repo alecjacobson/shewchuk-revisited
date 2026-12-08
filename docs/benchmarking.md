@@ -120,7 +120,17 @@ it.
    slow stages by 1%. One dependence is left: how far a loop lies from the
    code it calls within a 4 KiB period, which any change of the harness
    can move, and with which two rows of LLVM 22 read up to 2% more
-   ([What is not fixed](#what-is-not-fixed)).
+   ([What is not fixed](#what-is-not-fixed)). And the loop must not make
+   one call wait for another by what it does with the results: it keeps
+   its sum of the signs and its pointer to the inputs in registers of
+   different pairs, as the compilers form the pairs when a function saves
+   two registers with one instruction (`x19` with `x20`, `x21` with
+   `x22`, and so on). A check reads that in the loops of the built
+   harness, and `tools/bench_suite.py` runs it on a program before it
+   measures it; the check reads the loop alone, not the functions that
+   the loop calls. With the two in one pair that a function saves on
+   every call, a comparator's first filter read three times its cycles
+   ([The registers of the summing loop](#the-registers-of-the-summing-loop)).
 8. **The checksum.** Every run sums the signs it gets and compares the sum
    with the reference's on the same inputs. A mismatch is an error (exit
    status 1): a benchmark of a wrong implementation is not a result. The one
@@ -2066,8 +2076,10 @@ such pairs in four products, which is why the test is skipped there).
   Linux legs for arm64 judge where the loops lie and list the rest, and
   every other leg reports the test as skipped. The harnesses that are
   measured with GCC 16 and LLVM 22 on macOS are checked where somebody runs
-  `ctest` in their build tree, and nowhere else: run it before measuring
-  with a harness that was changed. A comparison of a harness of an earlier
+  `ctest` in their build tree and where `tools/bench_suite.py` measures
+  them, which runs the check first, and nowhere else: before a harness
+  that was changed is measured with another tool (`tools/compare_revs.py`,
+  a scan), run it. A comparison of a harness of an earlier
   revision with a later one still shows where the earlier one's loop
   happened to lie: scan the earlier build with `--where all --pads
   0:64:4`. The row of padding 0 is the build as it is; if it reads higher
@@ -2170,7 +2182,10 @@ placement and is fixed there too
 has the measurements: what the harness of the revision before read
 (commit 57612a0, built as `tools/compare_revs.py` builds a revision), what
 decides it, and what the harness reads now (the harness of pull request
-#129, with the library of that commit). All of it is the Apple M4.
+#129, with the library of that commit). All of it is the Apple M4. A
+fifth thing was found afterwards and is checked, not fixed: the registers
+that the compiler gives the summing loop
+([The registers of the summing loop](#the-registers-of-the-summing-loop)).
 
 ### The timed loops
 
@@ -2332,7 +2347,13 @@ call to the branch that closes the loop, that branch included:
 - **`degenerate_53bit` follows something else in the loop**: 58.5 to 59.6
   in the four programs whose loop counts down and adds the sign as GCC
   does by itself, 62.6 to 63.8 in the five others. What it is was not
-  found (issue #132).
+  found for this table, and was found afterwards: the registers that GCC
+  gives the loop. With the loop's sum and its pointer in the two
+  registers of one pair, where the harness of the revision before had
+  them (`x19` and `x20`), the row reads 62.9, and with them apart 59.1
+  ([The registers of the summing loop](#the-registers-of-the-summing-loop));
+  the registers of the seven other loops of this table were not read
+  again.
 - **The two clangs advance the pointer behind the call by themselves and
   have seven instructions behind it**, in the harness of the revision
   before and, with an empty statement, in this one: the loop that the
@@ -3175,6 +3196,412 @@ that all six arrays are: the program without wiring fails it each time.
 And a program that wrote the narrowing's array before every timed chunk
 and wired nothing would pass this check.
 
+### The registers of the summing loop
+
+A fifth thing of the harness that decides what a row reads, found after
+the four above (issue #143): **which registers the compiler gives the
+variables of the summing loop.** It is not fixed by the source. A check
+reads it in the built harness, this section says which condition the
+committed tables have, and what the other one reads.
+
+**What was found.** The comparators' files that were committed until 7
+December 2026 (measured on 26 November, commit `5b9f830`) had
+Indirect_Predicates' `incircle` and `insphere` on random points at 39.80
+and 59.05 cycles per call with GCC 16. The harness since pull request #129
+reads 13.63 and 29.65, with the same retired instructions per call but for
+the loop's one (109.01 and 108.00, 201.01 and 200.01), and the same at
+every place of its stack, its inputs and its code that was tried. The
+program of the old files, built again from that commit, reads 39.74 and
+59.06 (medians of three processes, load average 3.5), and the two functions
+of the comparator are instruction for instruction the same in the two
+programs. The loops are not:
+
+```
+the harness of 5b9f830, GCC 16         the harness now, GCC 16
+  add  x1, x20, #0x10                    add  x1, x19, #0x10
+  mov  x0, x20                           mov  x0, x19
+  add  x3, x20, #0x30                    add  x3, x19, #0x30
+  add  x2, x20, #0x20                    add  x2, x19, #0x20
+  blr  x22                               blr  x22
+  fcmpe d0, #0.0                         fcmpe d0, #0.0
+  add  x23, x23, #0x1                    cset w1, gt
+  cset w0, gt                            cset w0, mi
+  cset w1, mi                            sub  w1, w1, w0
+  add  x20, x20, #0x40   ; the pointer   add  x21, x21, w1, sxtw  ; the sum
+  sub  w0, w0, w1                        subs x20, x20, #0x1
+  add  x19, x19, w0, sxtw  ; the sum     add  x19, x19, #0x40     ; the pointer
+  cmp  x21, x23                          b.ne
+  b.ne
+```
+
+The loop before kept its sum in `x19` and its pointer to the inputs in
+`x20`; the loop now has the pointer in `x19`, the number of calls left in
+`x20` and the sum in `x21`. Neither was chosen. The source names no
+register, and the edit that gave the loops their place changed what GCC
+made of it.
+
+**Why those two registers.** GCC does not inline `IPs::incircle` and
+`IPs::inSphere` into the wrapper that the harness calls, and each of them
+saves two registers of its caller on every call, also on one that the
+first filter decides, because it keeps its own result in one of them:
+
+```
+IPs::incircle, GCC 16 (the path of the first filter)
+  sub  sp, sp, #0x2e0
+  stp  x29, x30, [sp]
+  stp  x19, x20, [sp, #0x10]    ; the caller's x19 and x20, with one store
+  ...                           ; 8 loads and the filter
+  cset w19, gt                  ; the result, in x19
+  cset w8, mi
+  subs w19, w19, w8
+  b.eq <the stages behind the filter>
+  mov  w0, w19
+  ldp  x29, x30, [sp]
+  ldp  x19, x20, [sp, #0x10]    ; and back, with one load
+  add  sp, sp, #0x2e0
+  ret
+```
+
+So where the loop has its sum in `x19` and its pointer in `x20`, both pass
+through that store and that load on every call. The sum is not known
+before the result of the call before. The pointer is what the loads of
+the next call wait for.
+
+**Turned on and off.** GCC 16, Indirect_Predicates, `incircle/uniform` and
+`insphere/uniform`, CPU cycles per call: medians of five fresh processes
+of each program in turn (load average 3.8 to 6.1). The variants of the
+harness are its timed loops compiled again and linked with the other
+objects of the program; the variants of the comparator are GCC's assembly
+of its translation unit with the save and the restore of the two functions
+rewritten, assembled and linked in the place of its library. Nothing else
+of a program changes:
+
+| the program | the loop's sum, pointer | `incircle` | `insphere` |
+|---|---|--:|--:|
+| of the old files (`5b9f830`) | `x19`, `x20` | 39.81 | 59.06 |
+| the same with its loops out of line: the same 14 instructions, and GCC's choice of registers is another | `x21`, `x19` | 13.63 | 29.35 |
+| the harness now | `x21`, `x19` | 13.63 | 29.64 |
+| now, the sum next to the pointer | `x19`, `x20` | 39.31 | 60.19 |
+| now, the other way round | `x20`, `x19` | 39.28 | 60.14 |
+| now, the sum next to the count, the pointer elsewhere | `x19`, `x21` | 13.62 | 29.69 |
+| now, the sum next to the predicate's address, the pointer elsewhere | `x19`, `x21` | 13.61 | 29.70 |
+| now, the sum and the pointer in a pair that the function does not save | `x21`, `x22` | 13.61 | 29.69 |
+| now, the sum in a register that the function does not save | `x23`, `x19` | 13.64 | 29.65 |
+| now with the source of the loop before (an index that counts up, no place) | `x20`, `x19` | 39.03 | 59.12 |
+| now without the place of the loops; without that of the stack; with the buffer zeroed when it is taken | `x21`, `x19` | 13.63 | 29.64 to 29.65 |
+| of the old files, the function's save written `stp x20, x19` and its restore `ldp x20, x19`: the same two slots, the registers in the other order | `x19`, `x20` | 14.11 | 29.54 |
+| of the old files, the save as two `str` and the restore as two `ldr` (two instructions more a call) | `x19`, `x20` | 13.63 | 29.03 |
+| of the old files, the function without its branch to the stages behind the filter; called without the linker's stub | `x19`, `x20` | 40.34; 39.51 | 57.08; 59.13 |
+
+- **It is the two registers of the pair, and nothing else of the two
+  harnesses.** With the sum and the pointer in `x19` and `x20`, either way
+  round, the rows read 39 and 60 in either harness; with one of the two in
+  another register they read 13.6 and 29.6 in either harness. The place of
+  the loops, the place of the stack, the buffer and the number of
+  instructions of the loop (14 before, 13 now, 9 and 8 behind the call) do
+  not move them.
+- **It is the form of the save.** The same function with the pair written
+  the other way round, which is how clang writes the save of two registers
+  (`stp x20, x19`), or with two single stores and two single loads, reads
+  14.1 and 13.6 on `incircle` in the program of the old files: what a
+  save costs the loop depends on the instruction, not on the two slots of
+  the stack.
+- **The row then reads a little more than half of what a call takes from
+  its arguments to its result**: in [latency mode](#latency-mode) the two
+  functions take 70.5 and 101.0 cycles (the harness now, three processes,
+  load average 4.6), and 39.8 and 59.1 are (70.5 + 9) / 2 and
+  (101.0 + 17) / 2. Two calls are under way at a time, where in the
+  other condition as many are as the processor has room for. That the
+  old values equal what the library's own filters took in latency mode
+  at the time (40.18 and 58.99) is a coincidence.
+
+**What the processor does with a save**, as far as a probe shows.
+`bench/save_pair_probe.cpp` is the summing loop and a callee in assembly,
+with the callee's save and the loop's registers as the only things that
+change (CPU cycles per call, the fastest of nine passes of 65,536 calls).
+A multiplication in series is 3.1 cycles more from the callee's arguments
+to its result: a chain of `fmul d0, d0, d1` takes 3.09 to 3.10 cycles
+each, read with the same counters in three processes, which is the
+figure of [From arguments to result](#from-arguments-to-result); those
+"besides" are work that nothing waits for. Ten processes of the probe as
+Apple clang 21 builds it and ten as GCC 16 builds it, in turn (load
+average 4.2). A cell is the median of the twenty where they lie within
+0.2 cycles of each other, and their range where they do not:
+
+| the callee | no register saved | `str`, `str`: sum `x19`, pointer `x20` | `stp x20, x19`: sum `x19`, pointer `x20` | `stp x19, x20`: pointer `x19`, count `x20`, sum `x21` | `stp x19, x20`: sum `x19`, pointer `x20` | `stp x19, x20`: sum `x20`, pointer `x19` |
+|---|--:|--:|--:|--:|--:|--:|
+| 3 loads, 10 multiplications in series | 4.2 | 4.3 to 4.7 | 4.3 | 7.2 | 12.2 to 14.1 | 12.2 to 13.8 |
+| 3 loads, 20 multiplications in series | 6.7 | 6.9 to 7.3 | 6.9 | 7.6 | 13.1 to 14.5 | 13.1 to 14.5 |
+| behind a wrapper: 8 loads, 6 in series, 44 besides | 13.3 | 13.3 | 13.3 | 13.3 | 32.4 | 32.5 |
+| behind a wrapper: 8 loads, 16 in series, 34 besides | 13.3 | 13.3 | 13.3 | 13.3 | 47.6 | 47.6 |
+| behind a wrapper: 8 loads, 26 in series, 24 besides | 14.8 | 15.4 | 15.2 | 15.1 | 62.5 | 62.5 |
+| behind a wrapper: 2 loads, 16 in series, 34 besides | 15.0 | 15.1 | 15.0 | 14.9 | 17.5 to 19.7 | 17.5 to 20.1 |
+
+- **Which cells are not one number.** The cells of the callees with two
+  or three loads, with the sum next to the pointer, differ from process
+  to process: those of the first two rows anywhere in a range of one to
+  two cycles, with both builds, and those of the last row between two
+  values, 17.5 to 17.8 in all ten processes of Apple clang's build and
+  in three of GCC's, 19.2 to 20.1 in the seven others. (A first run of
+  the probe, one process of Apple clang's build at a load average of
+  2.9, read 13.9 and 13.5, 13.8 and 13.8, and 19.6 and 19.5 there, and
+  every other cell within 0.1 of the table.) They are the callees whose
+  inputs the processor fetches ahead (below). The cells with eight
+  loads, which the rest of this section rests on, are within 0.2 cycles
+  in all twenty processes.
+- **Measured.** A value of the loop that passes through `str` and `ldr`,
+  or through `stp x20, x19` and `ldp x20, x19`, costs the loop a few
+  tenths of a cycle at most (4.3 cycles where the callee without a save
+  takes 4.2, and 15.2 for 14.8 in the row where it is most; 4.3 to 4.7
+  and 15.4 with the two instructions more of `str` and `ldr`), also
+  where the sum and the pointer are the two registers. Through
+  `stp x19, x20` and `ldp x19, x20` it costs a wait even with the sum
+  elsewhere: 7.2 cycles
+  a call with a callee that would take 4.2, because the pointer goes
+  round through that store once per call (a function of 13 cycles does
+  not see it: 13.3 in both). With the sum in the other register of that
+  pair the loop takes longer by an amount that grows with the time the
+  callee takes from its arguments to its result, and by much more where
+  the callee loads through eight pointers than through two or three:
+  with eight loads 32.4, 47.6 and 62.5 cycles for 6, 16 and 26
+  multiplications in series, where the same callees take 13.3 to 15.1
+  with the registers apart. That is 15 cycles more for every ten
+  multiplications, which are 31 cycles by which the result comes later:
+  **one half, which is what two calls under way at a time give**, each
+  call waiting for the result of the call before the last. With two
+  loads the callee reads 17.5 to 20.1 for 14.9 to 15.0; with three loads
+  and nothing besides, 12.2 to 14.5 for 7.2 to 7.6. Which of the two
+  registers holds the sum makes no difference (the last two columns).
+- **Inferred.** The M4 hands a store of two registers written the lower
+  register first on to the load as a whole: the load gets neither register
+  before both halves of the store are known, so the pointer waits for the
+  sum, and the sum waits for the result of the call before. A store
+  written the other way round, or two single stores, it resolves for each
+  register by itself, without a wait. And where a callee has few loads at
+  a constant distance from call to call, the processor reads the inputs
+  of the next call before their address is known (it predicts the
+  addresses, as [latency mode](#latency-mode) found), so the calls
+  overlap although the pointer is late; with eight loads it does not.
+  None of this was looked up in a description of the processor; the probe
+  and the rows above are what it rests on.
+
+**Which rows have a second value.** The harness as it is (A) against the
+same sources built with the sum in `x19` and the pointer in `x20` (B:
+`-DSHEWCHUK_BENCH_SUM_NEXT_TO_POINTER=ON`, below), in the program that has
+the comparators (LLVM 22: the program without them),
+`tools/compare_revs.py --build-dir-a --build-dir-b`, 12 rounds, one
+comparison per implementation and compiler (load average 2.6 to 6.6). The
+library, the 1996 code and Indirect_Predicates on all 50 rows of the
+standard suite, the other comparators on the 16 rows that their first
+filters decide for the most part (`uniform`, `mix_easy`, `mix_grid`,
+`mix_surface`). How many rows the [rule](#the-acceptance-rule) calls "no
+difference", and every other row with its cycles in A and in B:
+
+| implementation | GCC 16 | Apple clang 21 | LLVM 22 |
+|---|---|---|---|
+| this library | 49 of 50 (ratios 0.997 to 1.004); `orient2d/degenerate_53bit` 59.2 → 62.9 (1.063 [1.062, 1.064]) | 45 of 50 (0.997 to 1.005); five rows of `orient3d` that reach the integer stage 0.9% to 1.6% more (`stage_C` 90.3 → 91.6, 1.016 [1.007, 1.022]) | 43 of 50 (0.999 to 1.006); seven rows of `orient3d` behind the first filter 1.0% to 4.1% more (`near_degenerate` 88.2 → 91.7, 1.041 [1.039, 1.043]) |
+| the 1996 code | 50 of 50 (0.995 to 1.003) | 45 of 50 (0.991 to 1.003); `orient2d/degenerate_lattice`, `stage_B`, `stage_Bx` and `stage_C` 4.9% to 5.5% less (`stage_B` 34.2 → 32.6, 0.951 [0.947, 0.958]); `orient2d/degenerate_53bit` 1.1% more | 43 of 50 (0.995 to 1.007); the same four rows 4.0% to 5.0% less; `insphere/degenerate_lattice` 0.8% more; two rows inconclusive |
+| Indirect_Predicates | 42 of 50 (0.996 to 1.006); `incircle/uniform` 13.63 → 39.29 (2.884), `mix_easy` 62.2 → 88.4, `mix_grid` 64.0 → 89.3; `insphere/uniform` 29.65 → 60.20 (2.029), `mix_easy` 222 → 253, `mix_grid` 498 → 531; two rows inconclusive | 40 of 50 (0.992 to 1.003); `orient2d/stage_C` 38.2 → 43.1 (1.129 [1.127, 1.130]) and four more rows of `orient2d` behind the filter 1.3% to 2.8% more; `insphere/uniform` 30.4 → 29.0 (0.955 [0.948, 0.960]); four rows inconclusive | not measured |
+| Geogram PCK | 16 of 16 (0.999 to 1.005) | 16 of 16 (0.987 to 1.002) | not measured |
+| CGAL EPICK | 15 of 16 (0.997 to 1.001); one row inconclusive | 16 of 16 (0.997 to 1.003) | not measured |
+| GeometricPredicates | 16 of 16 (0.998 to 1.003) | 13 of 16 (0.992 to 1.007); `orient3d/uniform` 19.14 → 19.49 (1.018), `orient3d/mix_easy` 1.1% and `incircle/mix_grid` 0.8% more | not measured |
+
+- **Every row that a first filter of this library or of the 1996 code
+  decides reads the same in both conditions**, with each of the three
+  compilers: neither saves a register on that path (read in the programs,
+  and measured: `uniform`, `stage_A0`, `stage_A`, `wide_exponents`,
+  `mix_easy` and `mix_grid` of the four predicates are within 0.5% in all
+  six comparisons).
+- **With GCC, Indirect_Predicates' `incircle` and `insphere` are the two
+  functions with a second value on their first filter**, on the six rows
+  that are mostly that filter; the save of `x19` and `x20` on every call
+  is theirs alone among the functions that the harness calls (the other
+  comparators' functions and Indirect_Predicates' `orient2d` and
+  `orient3d` save floating-point registers there, or none). The other 92
+  rows of the comparators that were measured with GCC are within 0.6%.
+- **With GCC, one row of this library has a second value:
+  `orient2d/degenerate_53bit`, 59.2 cycles and 62.9.** Eight of its ten
+  calls go on to the integer stage, whose functions save `x19` with `x20`
+  and `x21` with `x22` as GCC writes it. That is the 6% by which this row
+  differed between the harness of the revision before and this one, for
+  which [What the harness reads now](#what-the-harness-reads-now) had no
+  reason: the harness before kept its sum in `x19` and its pointer in
+  `x20`. With the loop's variables in nine arrangements (seven processes
+  of each in turn, load average 5.1 to 5.7) the row reads 62.9 to 63.0 in
+  the four that have the sum and the pointer in one pair (`x19` with
+  `x20` either way round, `x21` with `x22`, and the loop of the harness
+  before) and 59.1 in the five others, among them the compiler's own
+  registers named, which has the two closing instructions of the named
+  loop and nothing else of it. The other rows of the integer stage, whose
+  calls take longer, do not show it with GCC.
+- **With the clangs no row reads two or three times as much, and rows of
+  functions that save the loop's registers move by up to 13%, in both
+  directions.** clang writes the save of a pair with the higher register
+  first, the form that costs the loop nothing in the probe. Yet the
+  1996 code's `orient2d` reads 4% to 5.5% less on the four rows that its
+  stages B and C decide, with both clangs; the library's `orient3d` reads
+  1% to 4% more on the rows of the integer stage; Indirect_Predicates'
+  `orient2d/stage_C` reads 12.9% more and its `insphere/uniform` 4.5%
+  less. What the processor does there was not looked for; the next
+  paragraph has what was measured about it.
+
+**With clang: a row by the register of the sum, and the eighth
+instruction of the loop.** The comparison above has two arrangements of
+the registers. Apple clang's loop has the count in `x19`, the pointer in
+`x20`, the predicate's address in `x21` and the sum in `x22`; the same
+loop with its variables in other registers, and with seven, eight or
+nine instructions behind its call (the eighth is the instruction that
+does nothing, [The timed loops](#the-timed-loops)), on random points.
+Medians of five or seven processes of each of 22 programs in turn, load
+average 3.4 to 5.1; the columns are where the sum is, and the numbers of
+a cell are for seven, eight and, where it was built, nine instructions:
+
+| row (Apple clang 21, `uniform`) | the sum in `x21` or `x22` (where the loop has it) | the sum in `x23` or `x24` | the sum in `x25` or `x27` | the sum in `x19`, the pointer in `x20` |
+|---|---|---|---|---|
+| Indirect_Predicates, `insphere` | 29.00, 30.34 to 30.52, 30.46 | 29.60 to 29.62, 29.47 to 29.59 | 28.91 to 28.93, 28.90 to 28.91, 28.93 | 29.64, 28.98 |
+| Indirect_Predicates, `incircle` | 16.12, 16.21 to 16.24, 16.32 | 16.10 to 16.13, 16.19 to 16.20 | 16.10 to 16.12, 16.18 to 16.21, 16.30 | 16.11, 16.22 |
+| GeometricPredicates, `orient3d` | 19.15, 19.15 | 19.15, 18.74 to 18.78 | 18.41, 18.34 | 19.52, 19.50 |
+| GeometricPredicates, `incircle` | 11.49, 11.53 | 11.50 to 11.51, 11.53 | 11.55, 11.58 | 11.57, 11.61 |
+| CGAL, `insphere` | 95.21, 92.43, 93.39 | 95.05 to 95.14, 92.37 to 92.43 | 95.19, 92.47, 93.37 | 94.93, 92.50 |
+| Geogram, `orient2d` | 45.35, 45.40 | 45.40, 45.31 | 45.51, 45.44 | 44.72, 44.74 |
+| this library: `orient2d`; `orient3d`; `incircle`; `insphere` | 4.11, 4.21; 11.04, 11.03; 11.86, 11.89; 24.51, 24.53 | 4.11, 4.21; 11.04, 11.03; 11.87, 11.84; 24.50, 24.51 | 4.11, 4.21; 11.03, 11.03; 11.86, 11.86; 24.50, 24.52 | 4.11, 4.21; 11.03, 11.03; 11.87, 11.88; 24.50, 24.53 |
+| the 1996 code: `orient3d`; `incircle`; `insphere` | 13.56; 15.26, 15.25; 40.81 | 13.56; 15.27, 15.25; 40.81 | 13.56; 15.26, 15.25; 40.81 | 13.56; 15.26, 15.25; 40.81 to 40.82 |
+
+- **Indirect_Predicates' `insphere` reads 28.9 to 30.5 by the register of
+  the sum, and the eighth instruction moves it only where the sum lies in
+  `x19` to `x22`**: by +1.4 cycles (+5%) with the sum in `x21` or `x22`,
+  which is where the loop has it, by -0.7 with the sum next to the
+  pointer, and by nothing with the sum in `x23` to `x27`. This function
+  saves all five pairs on every call, so the sum goes through its frame
+  wherever it lies; `x20`/`x19` and `x22`/`x21` are the pairs it stores
+  last and loads first. That answers why one instruction of the harness
+  moved this row (and `insphere/mix_easy`, which is the same function on
+  98 calls of 100) and no row of the library: **the library's and the 1996
+  code's first filters save no register, so the sum never leaves its
+  register, and their rows read the same wherever it is** (the last two
+  rows of the table; `orient2d` reads its tenth of a cycle more with eight
+  in every column, which is the count alone).
+- **GeometricPredicates' `orient3d` reads 18.3 to 19.5** the same way
+  (6%); its `incircle`, which the README compares with the library's,
+  11.49 to 11.61 (1%), against the library's 11.84 to 11.89.
+- **CGAL's `insphere` does not follow the registers and does follow the
+  number of instructions behind the call**: 95.2 with seven, 92.4 with
+  eight, 93.4 with nine, in every column. Its wrapper stores the fifteen
+  coordinates on its stack as points and the function loads them again;
+  which of that waits for what, and why by the length of the loop, was
+  not found (issue #132). `insphere/mix_grid` is the same function on 93
+  calls of 100 (147.5, 144.6, 145.6).
+- **Geogram's `orient2d`**, whose function saves `x20` and `x19` alone,
+  reads 1.4% less with the sum in that pair (44.7 against 45.3 to 45.5),
+  and the same with seven and eight; `orient2d/wide_exponents` read 168.1
+  to 168.7 in all eight programs, so the 1.1% that pull request #142
+  measured between seven and eight on that row was not reproduced.
+- What the processor does in each of these cases was not looked for. What
+  is measured is that a row whose function saves the loop's registers
+  carries a part of the loop's register allocation with clang, in either
+  direction: up to 6% on these rows of first filters, up to 13% on the
+  rows of the comparison above, and nothing on the first filters of the
+  library and of the 1996 code.
+
+**What a caller's program sees.** Both conditions are a caller's. A loop
+that keeps a value computed from the results across the call (a sum, a
+count of the positive ones, the largest so far) and a pointer or an index
+for the next call has both in registers that the callee must hand back,
+and compilers give those out from `x19` upwards: the harness before had
+its sum in `x19` and its pointer in `x20` by GCC's own choice, and has
+them apart since by GCC's own choice. Such a caller gets the higher
+numbers if the function it calls saves that pair on every call, with one
+store, written the lower register first, and reads more inputs than the
+processor fetches ahead: of the functions measured here, GCC's builds of
+Indirect_Predicates' `incircle` and `insphere`. A caller that branches on
+each result, or keeps its sum elsewhere, gets the lower ones. A caller of
+this library gets one number either way for every call that a first
+filter decides; for the calls behind it the comparison above has what
+the other condition costs (6% on one row with GCC, 1% to 4% on rows of
+`orient3d` with the clangs).
+
+**What the harness does now.** The source still names no register, and
+the timed loops are instruction for instruction what they were (the
+objects of the harness are byte for byte those of the revision before,
+with the three compilers). What is new is that the condition is checked,
+and that the other one can be built:
+
+- **The check** (`tools/check_loop_placement.py`, point 7; the test
+  `bench.loop_placement`) reads the summing loops of the built harness,
+  the four of the standard suite and the four of the sign-returning
+  functions: which registers hold, at the call, a value that a result has
+  reached (the sum), and from which registers that the call hands back
+  the arguments of the next call are computed (the pointer). A sum and a
+  pointer in the two registers of one pair are refused (`x19` with `x20`,
+  `x21` with `x22`, and so on, which is how both compilers pair them), and
+  so is a loop that is not one block, of which the registers cannot be
+  read. The registers are listed for every loop. With the three compilers
+  today: the pointer in `x19` and the sum in `x21` (GCC 16), the pointer
+  in `x20` and the sum in `x22` (Apple clang 21 and LLVM 22), in all eight
+  loops.
+- **The other condition** is a build option,
+  `-DSHEWCHUK_BENCH_SUM_NEXT_TO_POINTER=ON` (arm64, GCC or clang): the
+  four variables of the standard suite's summing loop are then declared
+  in named registers, the sum in `x19`, the pointer in `x20`, the count in
+  `x21` and the predicate's address in `x22`. The loop has the same
+  instructions but for the registers, and with GCC but for the two that
+  close it (`sub` and `cbnz` where it has `subs` and `b.ne`). Every result
+  of such a build says so (`"timed_loops"` under `"placement"`),
+  `bench.loop_placement` is registered there as a test that has to fail,
+  `tools/bench_suite.py` does not measure such a program unless it is
+  told to, `tools/check_results.py` refuses such a file among the
+  committed results, and `tools/compare_revs.py` prints a note under its
+  verdict when a side is such a build: the table then compares the two
+  conditions of the loop, not two revisions, and its "slower" is about
+  the loop. To measure a comparator in both conditions:
+
+  ```sh
+  cmake -S . -B build-cmp-gcc16 -DCMAKE_BUILD_TYPE=Release -DSHEWCHUK_BUILD_COMPARATORS=ON \
+    -DCMAKE_C_COMPILER=/opt/homebrew/bin/gcc-16 -DCMAKE_CXX_COMPILER=/opt/homebrew/bin/g++-16
+  cmake -S . -B build-next-gcc16 -DCMAKE_BUILD_TYPE=Release -DSHEWCHUK_BUILD_COMPARATORS=ON \
+    -DSHEWCHUK_BENCH_SUM_NEXT_TO_POINTER=ON \
+    -DCMAKE_C_COMPILER=/opt/homebrew/bin/gcc-16 -DCMAKE_CXX_COMPILER=/opt/homebrew/bin/g++-16
+  cmake --build build-cmp-gcc16 -j 4 --target bench_predicates
+  cmake --build build-next-gcc16 -j 4 --target bench_predicates
+  tools/compare_revs.py --build-dir-a build-cmp-gcc16 --build-dir-b build-next-gcc16 \
+    --impl-a indirect --impl-b indirect --pred incircle,insphere
+  ```
+
+- **The tool that writes the committed files runs the check first.**
+  GCC 16 and LLVM 22 on macOS are no legs of the CI, so no test of a
+  pull request reads their loops, and a file says about its loops only
+  that they have their place. So `tools/bench_suite.py` reads the loops
+  of the program it is given before it starts the first process, with
+  the same check and the same count behind the call as
+  `bench.loop_placement` (on macOS for arm64, where the rule was
+  measured and the committed files are; with the `nm` and the `objdump`
+  of the build tree). A program whose loops are refused is not measured:
+  the tool prints the lines of the check and stops with status 2, and
+  with `--allow-invalid`, which a committed file may not be written
+  with, it measures and says so. What it read goes into the file
+  (`"loops_read"` in the context): that the loops were judged and passed,
+  and for each of the eight summing loops the registers of the sum and
+  those the arguments are computed from. `tools/check_results.py`
+  requires that entry, judged and passed, of every file of
+  `tools/bench_suite.py` but those of the revision that was measured
+  before the tool wrote it (`5a51fb1`, whose loops were read by hand for
+  this section: the registers above). From the next measurement on, a
+  file without the entry does not pass. A
+  compiler that puts the sum next to the pointer is then refused before
+  anything is measured; the remedy is to name registers for the loop's
+  variables, as `SHEWCHUK_BENCH_SUMMING_VARIABLE` of `bench/placement.h`
+  does for the other condition, and to measure what that does to the
+  rows.
+- **What the check does not hold.** It knows the pairs as GCC and clang
+  form them. A function that stored other registers together (`x20` with
+  `x21`) would pair the sum with the pointer where the check sees none;
+  no function of the programs measured here does. It reads the loop, not
+  the functions: which of them save what on the path of their first
+  filter was read by hand for the table above. And with clang the
+  register of the sum still moves rows of functions that save registers,
+  by up to 13% and in both directions; no register is the right one
+  there, and the harness leaves it where the compiler puts it.
+
 ### What the harness reads now
 
 **The loops at each of their 16 places.** `tools/placement_scan.py --where
@@ -3471,8 +3898,12 @@ stack of its timed calls), and under none of the self-comparisons.
   version of this one 58.5 to 59.0 with the stack pointer at each of the
   256 places of the first 4 KiB and at ten more up to 16,320 bytes, and
   58.7 to 59.3 with the inputs at 12 offsets.) What in the loop makes
-  four cycles in a row of 60 was not found. The row's calls end in three
-  different stages (A0 11%, Bx 9%, D 80%).
+  four cycles in a row of 60 was not found then. The row's calls end in
+  three different stages (A0 11%, Bx 9%, D 80%). It is the registers of
+  the loop: the harness before had its sum in `x19` and its pointer in
+  `x20`, which the functions of the library's integer stage save
+  together, and this harness has them apart
+  ([The registers of the summing loop](#the-registers-of-the-summing-loop)).
 - **Every other row of GCC is "no difference"**, and but for `mix_easy`
   (1.1% lower) within 0.6%: `orient2d/near_degenerate` 0.6% higher
   (1.0059 [1.0017, 1.0098]), `insphere/stage_B` and `incircle/uniform`
@@ -3727,13 +4158,34 @@ read high too, and 27.88 in 1 of 24 here, a process with four kept
 chunks at 31 to 35 cycles and its median chunk at 27.56. That is no
 second value of the row.)
 
-**The branching loops of LLVM 22 at two of their 16 places, and what in
-the loop moves GCC's `orient2d/degenerate_53bit`** (both above; issue
-#132). **The summing loops of the sign-returning functions** were not
+**The branching loops of LLVM 22 at two of their 16 places** (above; issue
+#132). (What in the loop moves GCC's `orient2d/degenerate_53bit` stood
+here until it was found: the registers of the loop,
+[The registers of the summing loop](#the-registers-of-the-summing-loop).)
+**The summing loops of the sign-returning functions** were not
 looked at for the number of instructions behind their call: GCC's have
 three, the clangs' four. The table of
 [What the two forms cost](#what-the-two-forms-cost) is of those loops as
 they are.
+
+**The register of the loop's sum, for functions that save registers.**
+With the clangs a row of a function that saves the loop's registers
+follows which register the summing loop keeps its sum in: by up to 6% on
+a comparator's first filter (GeometricPredicates' `orient3d`: 18.3 to
+19.5 cycles), in one case together with the eighth instruction of the
+loop (Indirect_Predicates' `insphere`: 28.9 to 30.5), and by up to 13%
+behind a filter (Indirect_Predicates' `orient2d/stage_C`: 38.2 and 43.1
+with the sum in `x22` and in `x19`; the 1996 code's `orient2d/stage_B`:
+34.2 and 32.6; the library's `orient3d/near_degenerate` with LLVM 22:
+88.2 and 91.7). CGAL's `insphere` follows the number of instructions
+behind the call whatever the registers (95.2, 92.4 and 93.4 with seven,
+eight and nine). The harness leaves the registers where the compiler
+puts them and checks one thing, that the sum and the pointer are not in
+one pair
+([The registers of the summing loop](#the-registers-of-the-summing-loop)):
+no register is the right one for the rest. The rows of the library and
+of the 1996 code that a first filter decides do not show any of it; they
+save no register there.
 
 **The first batch of a replayed Delaunay stream behind a new buffer** (issue
 #141) **is fixed in the harness, and the committed files are of the harness
@@ -3863,7 +4315,13 @@ Each number is the median of 10 fresh processes; `cycles_cv_percent` in the
 files is the run-to-run variation of the same binary, the harness's noise
 floor, and the `context` of each file records the load average during the
 run. `bench_suite.py` refuses to write a file if, for some benchmark, fewer
-than 6 of the 10 runs were valid. Regenerate the files on a quiet machine
+than 6 of the 10 runs were valid, and on macOS for arm64 it does not
+measure a program whose timed loops `tools/check_loop_placement.py`
+refuses; what it read of the loops goes into the `context` of the file
+it writes
+([The registers of the summing loop](#the-registers-of-the-summing-loop);
+the committed files are from before it did).
+Regenerate the files on a quiet machine
 whenever the harness, the generators, the compilers or the machine change;
 every earlier number is then retired.
 
@@ -4416,6 +4874,22 @@ symbolically and use other orientation conventions), so no checksum is
 compared. Bold: the fastest of the row among the entries whose signs were
 checked. Medians of 10 fresh processes; every number includes the harness's
 loop and call (3.0 to 3.6 cycles: [The baseline](#the-baseline)).
+
+**The condition of these numbers.** They are of a summing loop that keeps
+its sum and its pointer in registers of different pairs (GCC 16: the
+pointer in `x19`, the sum in `x21`; Apple clang 21: `x20` and `x22`), which
+the test `bench.loop_placement` holds. A caller can be in the other
+condition, the sum next to the pointer, and four entries of the table
+then read otherwise, all of GCC's Indirect_Predicates: `incircle/uniform`,
+`incircle/mix_easy`, `insphere/uniform` and `insphere/mix_easy`, which the
+table has at 13.6, 61.3, 29.7 and 220. In a session that measured the
+two conditions in turn (12 rounds) they read 13.6, 62.2, 29.7 and 222
+with the two apart and 39.3, 88.4, 60.2 and 253 with the sum next to
+the pointer
+([The registers of the summing loop](#the-registers-of-the-summing-loop),
+which has every implementation in both conditions; the two values of
+`mix_easy` with the registers apart are two sessions, 1.5% and 0.6%
+apart).
 
 The table and the chart at the top of this page
 (`docs/img/comparators-light.svg` and `comparators-dark.svg`) are generated
@@ -6113,23 +6587,36 @@ bytes in front of it and lies in the block behind that boundary, with one
 call through a pointer, and no branch that goes back in it is the first
 instruction of a 64-byte line or the last of the block; the summing loop
 of the standard suite has at least eight instructions behind its call,
-with every compiler). It judges all of
+with every compiler; and no summing loop keeps its sum and its pointer in
+the two registers of one pair, which the check reads from the loop:
+[The registers of the summing loop](#the-registers-of-the-summing-loop)).
+It judges all of
 that on macOS for arm64, where the rule was measured; on other systems
 for arm64 it judges where the loops lie and lists where their branches
-do and how many instructions stand behind the call; for other targets,
+do, how many instructions stand behind the call and which registers hold
+the sum and the pointer; for other targets,
 with MSVC, in an unoptimized or a sanitizer build
 it reports itself as skipped, with the reason. In CI it is judged in full
 in the two legs with Apple clang on macOS, the count behind the call
 included, and in part in the two Linux legs for arm64; the builds of
-GCC 16 and LLVM 22 on macOS, which are measured, have it only where
-`ctest` runs in their tree.
+GCC 16 and LLVM 22 on macOS, which are measured, have it where
+`ctest` runs in their tree, and where `tools/bench_suite.py` measures
+their program: the tool runs the same check first and does not measure
+a program that fails it.
 `negative_control.loop_placement` builds the same loops without their
 place (`SHEWCHUK_BENCH_UNPLACED_LOOPS`) into a program that first runs the
 contract test of the loops, and requires the check to refuse all 20: a
 control of the first point of the check alone, since a loop without its
-place is refused there and nothing else of it is read. The other points
-have no compiled control that is registered as a test; they have the
-made-up loops of the next test.
+place is refused there and nothing else of it is read.
+`negative_control.loop_registers` is the compiled control of the seventh
+point: the same loops with the sum of the standard suite's summing loop
+in `x19` and its pointer in `x20` (`SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER`),
+in a program that first runs the contract test of the loops, so that a
+loop with named registers is still the loop; the check must refuse the
+four summing loops of the standard suite and pass the other sixteen
+(where `bench.loop_placement` judges every point: macOS for arm64). The
+points in between have no compiled control that is registered as a test;
+they have the made-up loops of the next test.
 `bench.loop_placement_tool` (`tools/test_check_loop_placement.py`) gives
 the script made-up symbol tables and disassemblies in the two dialects it
 reads, on every leg: loops of 5 to 15 instructions on the boundary pass,
@@ -6142,7 +6629,38 @@ functions fail; the block behind a call that does not return is not read
 as the code behind it; a summing loop passes with eight instructions
 behind its call (GCC's, and the clangs' with their instruction that does
 nothing) and fails with seven when eight are asked for, in the four
-loops of the standard suite and in no other. `bench.stack_placement` and
+loops of the standard suite and in no other; the registers of the sum
+and of the pointer are read from the loops as GCC 16 and the clangs
+write them, also from the summing loops of the sign-returning functions
+and from the loop that GCC 16 wrote for the harness of 26 November 2026,
+which is refused (the sum in `x19`, the pointer in `x20`), as is the sum
+next to the pointer the other way round and in another pair; the sum
+next to the count or to the predicate's address, two neighbours of
+different pairs (`x20`, `x21`) and a sum that is kept in memory pass; a
+loop whose arguments are computed from its sum, and a summing loop of
+two blocks, are refused; and a control with `--refused` succeeds only if
+exactly the functions it names are refused. `bench.save_pair_probe` runs
+`bench/save_pair_probe.cpp --check` (arm64 with GCC or clang), which
+times nothing: the callees of a row of that probe differ in how they
+save two registers and its loops in where they keep their sum, and every
+combination must return the same sum of signs, so that a callee that
+does not hand a register back, or a loop that sums something else, fails
+it. `bench.suite_loops_unit` (`tools/test_suite_loops.py`, every leg)
+gives `tools/bench_suite.py` the made-up programs of the test before:
+the tool reads the loops on macOS for arm64 and nowhere else, records
+the registers of the eight summing loops, does not go on to measure a
+program whose summing loops keep the sum next to the pointer or have
+seven instructions behind their call, or one it cannot read, and goes
+on with `--allow-invalid` and a record that says refused; and
+`tools/check_results.py` refuses a made-up file without that record, or
+with one that says refused or not judged, and accepts one without it
+for the one revision that was measured before. `bench.suite_reads_loops`
+(the same file with `--programs`, where `bench.loop_placement` judges
+every point: macOS for arm64) runs the tool on the harness of the build,
+whose file must have the registers of its eight summing loops, no two of
+one pair, and on the program of `negative_control.loop_registers`, which
+it must refuse before it starts a process, writing nothing.
+`bench.stack_placement` and
 `bench.buffer_placement` (`bench/test_placement.cpp`) call each of the 20
 loops from stacks of nine depths with a predicate that notes where its
 stack pointer stands: it must stand at one place modulo 16,384 for every
@@ -6255,7 +6773,10 @@ a side of which a process says that its inputs, its table or its lists
 did not lie where they were asked for (`"input_placed": false`) is named
 with the number of those processes and with where they lay; two sides
 that do not say the same of their buffers are named, with what each says,
-and two that say the same, or nothing, are not
+and two that say the same, or nothing, are not; and a side
+of a harness built with `SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER` is named,
+with the sentence that the table then compares two conditions of the
+summing loop and not two revisions
 (on Windows, where the made-up program cannot be started,
 those cases are skipped). It also gives `tools/check_results.py` made-up
 files: one of the revision of the committed files need not say what its
@@ -6284,7 +6805,13 @@ say). Each of them reads the files of its own table.
 file of `bench/results`, those of the hosted runs too, and fails unless all
 of them are of one revision and of an unmodified checkout, none was written
 with `--allow-invalid`, the stack of the timed calls and the inputs lay
-where the harness puts them, every file of `tools/bench_suite.py` and of
+where the harness puts them, none is of a harness built for the other
+condition of its summing loops (`SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER`),
+every file of `tools/bench_suite.py` says that the timed loops of its
+program were read, judged and passed before it was measured (but those
+of the revision `5a51fb1`, measured before the tool read them:
+[The registers of the summing loop](#the-registers-of-the-summing-loop)),
+every file of `tools/bench_suite.py` and of
 `tools/float_filter_bench.py` that is not of `5a51fb1` says that its
 harness wrote its buffers and, on macOS, wired them, and
 [The baseline](#the-baseline) names that revision: a file measured again

@@ -11,6 +11,7 @@ compiler is negative_control.loop_placement.
 """
 import contextlib
 import io
+import re
 import unittest
 from unittest import mock
 
@@ -85,6 +86,31 @@ SUMMING_GCC_AHEAD = ["add\tx1, x19, #0x10", "mov\tx0, x19", "add\tx2, x19, #0x20
                      "add\tx19, x19, #0x30", "blr\tx22", "fcmpe\td0, #0.0", "cset\tw1, gt",
                      "cset\tw0, mi", "sub\tw1, w1, w0", "add\tx21, x21, w1, sxtw",
                      "subs\tx20, x20, #0x1", ("b.ne", 0)]
+# The summing loop of `incircle` in the harness before the loops had their place, as GCC 16
+# wrote it: an index that counts up, the sum in x19 and the pointer in x20, which a
+# function saves as one pair (issue #143).
+SUMMING_GCC_BEFORE = ["add\tx1, x20, #0x10", "mov\tx0, x20", "add\tx3, x20, #0x30",
+                      "add\tx2, x20, #0x20", "blr\tx22", "fcmpe\td0, #0.0", "add\tx23, x23, #0x1",
+                      "cset\tw0, gt", "cset\tw1, mi", "add\tx20, x20, #0x40", "sub\tw0, w0, w1",
+                      "add\tx19, x19, w0, sxtw", "cmp\tx21, x23", ("b.ne", 0)]
+# The summing loops of the sign-returning functions, as GCC 16 and the clangs write them.
+SIGN_SUMMING_GCC = ["add\tx2, x19, #0x20", "add\tx1, x19, #0x10", "mov\tx0, x19",
+                    "add\tx19, x19, #0x30", "blr\tx22", "add\tx21, x21, w0, sxtw",
+                    "subs\tx20, x20, #0x1", ("b.ne", 0)]
+SIGN_SUMMING_CLANG = ["add\tx1, x20, #0x10", "add\tx2, x20, #0x20", "mov\tx0, x20", "blr\tx21",
+                      "add\tx22, x22, w0, sxtw", "add\tx20, x20, #0x30", "subs\tx19, x19, #0x1",
+                      ("b.ne", 0)]
+
+
+def renamed(loop, registers):
+    """`loop` with its general registers renumbered: {19: 21, 21: 19} exchanges two."""
+    def rename(text):
+        return re.sub(r"\b([xw])(\d+)\b", lambda found: found.group(1) + str(
+            registers.get(int(found.group(2)), int(found.group(2)))), text)
+    return [instruction if isinstance(instruction, tuple) else rename(instruction)
+            for instruction in loop]
+
+
 # The branching loop as clang writes it: the block that is executed first is the fourth of
 # its five, and the function branches to it.
 BRANCHING = ["mov\tx8, x23", "add\tx23, x23, #0x1", "mov\tx9, x25",       # a positive result
@@ -337,15 +363,154 @@ class Verdicts(unittest.TestCase):
         self.assertIn("no loop behind the boundary", text)
 
 
+class Registers(unittest.TestCase):
+    """Point 7: the registers of the sum and of the pointer of a summing loop."""
+
+    def registers(self, loop):
+        """(the registers of the sum, of the pointer) of a loop as the tests write one."""
+        texts = [" ".join((instruction[0] if isinstance(instruction, tuple) else instruction)
+                          .split()) for instruction in loop]
+        call = next(index for index, text in enumerate(texts) if text.startswith("blr"))
+        return check.summing_registers(texts, call)
+
+    def test_the_registers_of_the_loops_as_the_compilers_write_them(self):
+        self.assertEqual(self.registers(SUMMING), ({22}, {20}))
+        self.assertEqual(self.registers(SUMMING_CLANG), ({22}, {20}))
+        self.assertEqual(self.registers(SUMMING_GCC), ({21}, {19}))
+        # The pointer advanced in front of the call: it is still x19 that the arguments
+        # of the next call come from.
+        self.assertEqual(self.registers(SUMMING_GCC_AHEAD), ({21}, {19}))
+        self.assertEqual(self.registers(SIGN_SUMMING_GCC), ({21}, {19}))
+        self.assertEqual(self.registers(SIGN_SUMMING_CLANG), ({22}, {20}))
+        self.assertEqual(self.registers(SUMMING_GCC_BEFORE), ({19}, {20}))
+        passed, text = verdict(placed(SUMMING_GCC))
+        self.assertTrue(passed, text)
+        self.assertIn("8 behind the call; sum in x21, arguments from x19", text)
+        passed, text = verdict(placed(SIGN_SUMMING_CLANG), name="sign_sum_orient2d")
+        self.assertTrue(passed, text)
+        self.assertIn("back at +7; sum in x22, arguments from x20", text)
+
+    def test_the_sum_next_to_the_pointer_is_refused(self):
+        # The loop of the harness before the loops had their place, as GCC 16 wrote it:
+        # the sum in x19, the pointer in x20.
+        for dialect in ("llvm", "gnu"):
+            passed, text = verdict(placed(SUMMING_GCC_BEFORE), dialect=dialect)
+            self.assertFalse(passed, text)
+            self.assertIn("sum in x19, arguments from x20", text)
+            self.assertIn("the sum is in x19 and the pointer in x20, the two registers of one "
+                          "pair (x19 and x20)", text)
+            self.assertIn("<-- REFUSED", text)
+        # The other way round, and in another pair.
+        passed, text = verdict(placed(renamed(SUMMING_GCC, {21: 20, 20: 21})))
+        self.assertFalse(passed, text)
+        self.assertIn("the sum is in x20 and the pointer in x19, the two registers of one pair "
+                      "(x19 and x20)", text)
+        passed, text = verdict(placed(renamed(SUMMING_GCC, {21: 28, 19: 27})))
+        self.assertFalse(passed, text)
+        self.assertIn("the two registers of one pair (x27 and x28)", text)
+        # The clangs' loop, and the summing loop of the sign-returning functions.
+        self.assertFalse(verdict(placed(renamed(SUMMING_CLANG, {22: 19, 19: 22})))[0])
+        passed, text = verdict(placed(renamed(SIGN_SUMMING_GCC, {21: 20, 20: 21})),
+                               name="sign_sum_insphere", dialect="gnu")
+        self.assertFalse(passed, text)
+        self.assertIn("the two registers of one pair (x19 and x20)", text)
+
+    def test_the_sum_next_to_another_value_of_the_loop_passes(self):
+        # Next to the count (x19 with x20, the pointer in x21) and next to the predicate.
+        loop = renamed(SUMMING_GCC, {21: 19, 19: 21})
+        self.assertEqual(self.registers(loop), ({19}, {21}))
+        self.assertTrue(verdict(placed(loop))[0])
+        loop = renamed(SUMMING_GCC, {21: 19, 19: 21, 22: 20, 20: 22})
+        self.assertEqual(self.registers(loop), ({19}, {21}))
+        self.assertTrue(verdict(placed(loop))[0])
+
+    def test_neighbours_of_two_pairs_pass(self):
+        # x20 and x21 are neighbours and not one pair.
+        loop = renamed(SUMMING_GCC, {19: 20, 20: 19})
+        self.assertEqual(self.registers(loop), ({21}, {20}))
+        passed, text = verdict(placed(loop))
+        self.assertTrue(passed, text)
+
+    def test_a_sum_that_reaches_the_arguments_is_refused(self):
+        # A loop that adds a value computed from the result to its pointer, as the
+        # latency loop does: under the name of a summing loop it is refused.
+        loop = ["mov\tx0, x19", "blr\tx22", "fmov\tx8, d0", "and\tx8, x8, x23",
+                "add\tx21, x21, x8", "add\tx19, x19, #0x30", "add\tx19, x19, x8",
+                "subs\tx20, x20, #0x1", ("b.ne", 0)]
+        self.assertEqual(self.registers(loop), ({19, 21}, {19, 23}))
+        passed, text = verdict(placed(loop))
+        self.assertFalse(passed, text)
+        self.assertIn("the arguments of a call are computed from x19, which holds a sum of the "
+                      "results: every call waits for the result of the call before", text)
+
+    def test_the_registers_are_read_in_the_summing_loops_alone(self):
+        for name in ("latency_orient2d", "sign_branch_orient2d", "value_branch_orient2d"):
+            passed, text = verdict(placed(SUMMING_GCC_BEFORE), name=name)
+            self.assertTrue(passed, text)
+            self.assertNotIn("sum in", text)
+        for name in ("throughput_incircle", "sign_sum_incircle"):
+            self.assertFalse(verdict(placed(SUMMING_GCC_BEFORE), name=name)[0])
+
+    def test_structure_only_lists_the_registers_and_passes(self):
+        passed, text = verdict(placed(SUMMING_GCC_BEFORE), structure_only=True)
+        self.assertTrue(passed, text)
+        self.assertIn("the two registers of one pair (x19 and x20)", text)
+        self.assertIn("NOT JUDGED (--structure-only)", text)
+
+    def test_a_summing_loop_of_two_blocks_is_refused(self):
+        # A branch inside the loop: what the registers hold depends on the way taken.
+        loop = SUMMING_GCC[:9] + [("cbz", 11), "add\tx21, x21, w1, sxtw"] + SUMMING_GCC[9:]
+        passed, text = verdict(placed(loop))
+        self.assertFalse(passed, text)
+        self.assertIn("the loop is not one block, so the registers of its sum and of its pointer "
+                      "cannot be read", text)
+
+    def test_a_sum_that_is_kept_in_memory_is_in_no_register(self):
+        loop = ["add\tx1, x19, #0x10", "mov\tx0, x19", "blr\tx22", "fcmpe\td0, #0.0",
+                "cset\tw1, gt", "cset\tw0, mi", "sub\tw1, w1, w0", "ldr\tx8, [sp, #0x8]",
+                "add\tx8, x8, w1, sxtw", "str\tx8, [sp, #0x8]", "subs\tx20, x20, #0x1",
+                "add\tx19, x19, #0x30", ("b.ne", 0)]
+        self.assertEqual(self.registers(loop), (set(), {19}))
+        passed, text = verdict(placed(loop))
+        self.assertTrue(passed, text)
+        self.assertIn("sum in no saved register, arguments from x19", text)
+
+    def test_what_an_instruction_writes_and_reads(self):
+        # The forms of the loops: a comparison writes the flags alone, a conditional
+        # instruction reads them, a subtraction that sets the flags writes its register too.
+        loop = ["mov\tx0, x19", "blr\tx22", "cmp\tw0, #0x0", "csel\tx23, x24, x25, gt",
+                "ccmp\tx23, x26, #0x4, ne", "cinc\tx27, x27, eq", "subs\tx20, x20, #0x1",
+                "csinc\tx28, x28, x28, ne", "add\tx19, x19, #0x30", ("b.ne", 0)]
+        # x23: from the flags of the result. x27: through the conditional comparison. x28:
+        # from the flags of the count, which no result reaches.
+        self.assertEqual(self.registers(loop), ({23, 27}, {19}))
+        # A store writes no register: what it stores still waits for the result.
+        loop = ["mov\tx0, x19", "blr\tx22", "fmov\tx8, d0", "str\tx8, [x23]",
+                "add\tx21, x21, x8", "add\tx19, x19, #0x30", "subs\tx20, x20, #0x1", ("b.ne", 0)]
+        self.assertEqual(self.registers(loop), ({21}, {19}))
+        # A load of a pair writes two.
+        loop = ["mov\tx0, x19", "blr\tx22", "ldp\tx23, x24, [x0]", "add\tx19, x19, #0x30",
+                "subs\tx20, x20, #0x1", ("b.ne", 0)]
+        self.assertEqual(self.registers(loop), ({23, 24}, {19}))
+        self.assertEqual(check.registers_of("add x21, x21, w1, sxtw"),
+                         [(True, 21), (True, 21), (True, 1)])
+        self.assertEqual(check.registers_of("fcmpe d0, #0.0"), [(False, 0)])
+        self.assertEqual(check.registers_of("ldp x19, x20, [sp, #0x10]"), [(True, 19), (True, 20)])
+        self.assertEqual(check.pair_of(19), "x19 and x20")
+        self.assertEqual(check.pair_of(20), "x19 and x20")
+        self.assertEqual(check.pair_of(27), "x27 and x28")
+
+
 class Programs(unittest.TestCase):
-    def program(self, names, loop):
-        """(nm output, disassemble) of a program with the functions `names`, each `loop`."""
+    def program(self, names, loop, other=None):
+        """(nm output, disassemble) of a program with the functions `names`, each `loop`; the
+        functions whose name is a key of `other` have that loop."""
         entries = {0x100010000 + 0x400 * index: name for index, name in enumerate(names)}
         table = "\n".join([f"{address:016x} t {symbol(name)}" for address, name in entries.items()]
                           + [f"{max(entries) + 0x400:016x} T _the_end"])
 
         def disassemble(start, end):
-            return render(start, placed(loop))
+            return render(start, placed((other or {}).get(entries[start], loop)))
         return table, disassemble
 
     def run_check(self, names, loop, **more):
@@ -371,9 +536,9 @@ class Programs(unittest.TestCase):
         self.assertFalse(passed)
         self.assertFalse(any(verdicts.values()))
 
-    def command_line(self, names, loop, arguments):
+    def command_line(self, names, loop, arguments, other=None):
         """The exit status of main() and what it printed, for a made-up program."""
-        table, disassemble = self.program(names, loop)
+        table, disassemble = self.program(names, loop, other)
 
         def run(command):
             if "-n" in command:
@@ -421,6 +586,51 @@ class Programs(unittest.TestCase):
                                          ["--behind-the-call", "8", "--structure-only"])
         self.assertEqual(status, 0, text)
         self.assertNotIn("have at least 8 instructions", text)
+
+    def test_the_command_line_judges_the_registers(self):
+        status, text = self.command_line(NAMES, SUMMING_GCC, [])
+        self.assertEqual(status, 0, text)
+        self.assertIn("no summing loop has its sum and its pointer in the two registers of one "
+                      "pair", text)
+        # The eight summing loops with the sum next to the pointer, and no other.
+        status, text = self.command_line(NAMES, SUMMING_GCC_BEFORE, [])
+        self.assertEqual(status, 1, text)
+        self.assertEqual(text.count("<-- REFUSED"), 8)
+        status, text = self.command_line(NAMES, SUMMING_GCC_BEFORE, ["--structure-only"])
+        self.assertEqual(status, 0, text)
+        self.assertEqual(text.count("NOT JUDGED (--structure-only)"), 8)
+        self.assertNotIn("no summing loop has", text)
+
+    def test_a_control_of_the_registers_names_the_functions_that_have_to_be_refused(self):
+        standard = {name: SUMMING_GCC_BEFORE for name in NAMES if name.startswith("throughput_")}
+        # The four loops of the standard suite refused, the sixteen others passed.
+        status, text = self.command_line(NAMES, SUMMING_GCC, ["--must-fail", "--refused",
+                                                              "^throughput_"], other=standard)
+        self.assertEqual(status, 0, text)
+        self.assertIn("OK: a negative control, and the 4 functions that match `^throughput_` "
+                      "were refused; the other 16 passed", text)
+        # A harness that keeps the sum apart is no control ...
+        status, text = self.command_line(NAMES, SUMMING_GCC, ["--must-fail", "--refused",
+                                                              "^throughput_"])
+        self.assertEqual(status, 1, text)
+        self.assertIn("not so: throughput_incircle, throughput_insphere, throughput_orient2d, "
+                      "throughput_orient3d", text)
+        # ... nor one in which another loop is refused as well ...
+        status, text = self.command_line(NAMES, SUMMING_GCC_BEFORE, ["--must-fail", "--refused",
+                                                                     "^throughput_"])
+        self.assertEqual(status, 1, text)
+        self.assertIn("not so: sign_sum_incircle", text)
+        # ... nor one that has fewer loops than the harness, or a pattern that names none.
+        self.assertEqual(self.command_line(NAMES[:4], SUMMING_GCC_BEFORE,
+                                           ["--must-fail", "--refused", "^throughput_"])[0], 1)
+        self.assertEqual(self.command_line(NAMES, SUMMING_GCC, ["--must-fail", "--refused",
+                                                                "^no_such_loop"])[0], 1)
+        # The plain control still wants every function refused.
+        self.assertEqual(self.command_line(NAMES, SUMMING_GCC, ["--must-fail"],
+                                           other=standard)[0], 1)
+        # --refused is for a control.
+        with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+            check.main(["--nm", "nm", "--objdump", "objdump", "--refused", "x", "program"])
 
     def test_a_program_that_cannot_be_read_is_status_2(self):
         def run(command):
