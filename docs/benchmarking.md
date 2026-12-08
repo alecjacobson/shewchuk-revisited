@@ -6981,7 +6981,9 @@ such period was seen, and two).
 `bench.readme_chart`,
 `bench.comparator_table`, `bench.hosted_table`, `bench.delaunay_table` and
 `bench.sign_table` check that the generated charts and tables agree with
-the committed result files (`bench.comparator_table` also the list of
+the committed result files (`bench.readme_chart` also the sentence of
+[The baseline](#the-baseline) about the harness's own loop;
+`bench.comparator_table` also the list of
 [comparators.md](comparators.md#speed) of the benchmarks on which a
 comparator is faster than the library, and the three numbers of the
 README's sentences about the comparators; `bench.sign_table` also that the
