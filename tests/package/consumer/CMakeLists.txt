@@ -36,6 +36,14 @@ foreach(property TYPE IMPORTED INTERFACE_INCLUDE_DIRECTORIES INTERFACE_COMPILE_O
   get_target_property(value shewchuk::predicates ${property})
   string(APPEND facts "set(consumer_sees_${property} [==[${value}]==])\n")
 endforeach()
+# The configurations of the library that the prefix holds, and the archive
+# of each: a prefix may hold several, and each has its own.
+get_target_property(configurations shewchuk::predicates IMPORTED_CONFIGURATIONS)
+string(APPEND facts "set(consumer_sees_IMPORTED_CONFIGURATIONS [==[${configurations}]==])\n")
+foreach(configuration IN LISTS configurations)
+  get_target_property(value shewchuk::predicates IMPORTED_LOCATION_${configuration})
+  string(APPEND facts "set(consumer_sees_IMPORTED_LOCATION_${configuration} [==[${value}]==])\n")
+endforeach()
 
 # A request for a version. The package states none, so CMake finds its
 # configuration file and does not accept it. Behind everything above, which
@@ -45,6 +53,15 @@ string(APPEND facts
   "set(versioned_request_found [==[${shewchuk_revisited_FOUND}]==])\n"
   "set(versioned_request_considered [==[${shewchuk_revisited_CONSIDERED_CONFIGS}]==])\n"
   "set(versioned_request_versions [==[${shewchuk_revisited_CONSIDERED_VERSIONS}]==])\n")
+
+# A request for an optional component. The package has none, and an optional
+# one that is not there does not fail the request: found, and with no reason
+# for "not found" left in the variables of this directory. In front of the
+# request below, which leaves one.
+find_package(shewchuk_revisited CONFIG QUIET OPTIONAL_COMPONENTS exact)
+string(APPEND facts
+  "set(optional_component_request_found [==[${shewchuk_revisited_FOUND}]==])\n"
+  "set(optional_component_request_reason [==[${shewchuk_revisited_NOT_FOUND_MESSAGE}]==])\n")
 
 # And a request for a component. The package has none: not found, with the
 # reason.

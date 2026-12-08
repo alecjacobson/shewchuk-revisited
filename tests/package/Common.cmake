@@ -75,17 +75,33 @@ function(package_files_below directory out)
   set(${out} "${files}" PARENT_SCOPE)
 endfunction()
 
-# The six files that one configuration of the project installs, below the
-# prefix: the archive, the two headers and the three files of the package.
-function(package_expected_files out archive_name config)
+# Where the archive of a configuration is installed, below the prefix: in a
+# directory of that configuration's name, in lower case, as the file of the
+# export that names it has it. Said here a second time, and not read from
+# cmake/InstallPackage.cmake: two configurations that are installed to one
+# prefix must not share a file.
+function(package_archive_file out archive_name config)
   string(TOLOWER "${config}" lower_config)
+  set(${out} "${LIBDIR}/${package_name}/${lower_config}/${archive_name}" PARENT_SCOPE)
+endfunction()
+
+# The files that the project installs, below the prefix, for the
+# configurations named behind the name of the archive. Six for one
+# configuration: the archive, the two headers and the three files of the
+# package. Two more for each further one: its archive, and the file of the
+# export that names it.
+function(package_expected_files out archive_name)
   set(files
     "${INCLUDEDIR}/shewchuk/predicates.h"
     "${INCLUDEDIR}/shewchuk/predicates_1996.h"
-    "${LIBDIR}/${archive_name}"
     "${LIBDIR}/cmake/${package_name}/${package_name}-config.cmake"
-    "${LIBDIR}/cmake/${package_name}/${package_name}-targets.cmake"
-    "${LIBDIR}/cmake/${package_name}/${package_name}-targets-${lower_config}.cmake")
+    "${LIBDIR}/cmake/${package_name}/${package_name}-targets.cmake")
+  foreach(config IN LISTS ARGN)
+    string(TOLOWER "${config}" lower_config)
+    package_archive_file(archive "${archive_name}" "${config}")
+    list(APPEND files "${archive}"
+      "${LIBDIR}/cmake/${package_name}/${package_name}-targets-${lower_config}.cmake")
+  endforeach()
   list(SORT files)
   set(${out} "${files}" PARENT_SCOPE)
 endfunction()

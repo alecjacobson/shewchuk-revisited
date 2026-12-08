@@ -46,9 +46,19 @@ elseif(SHEWCHUK_SANITIZE STREQUAL "none")
   set(SHEWCHUK_SANITIZE "")
 endif()
 
+# The project's own files are read by their paths, not by their names. A
+# name is looked for along CMAKE_MODULE_PATH, where the directories of a
+# consuming project stand in front of this one, and a consumer with a file
+# of its own of that name there got its file read in the place of the
+# project's. Measured, with Apple clang 21: InstallPackage.cmake, no install
+# rule under SHEWCHUK_INSTALL=ON, without a word; Sanitizers.cmake (a
+# common name), no target shewchuk_sanitize, and the consumer's link fails
+# at a library of that name; StrictFloatingPoint.cmake, the library
+# compiled without the project's options, and the same failure of the link.
+# (library.package_subdirectory builds a consumer with three such files.)
 list(APPEND CMAKE_MODULE_PATH "${PROJECT_SOURCE_DIR}/cmake")
-include(StrictFloatingPoint)
-include(Sanitizers)
+include("${PROJECT_SOURCE_DIR}/cmake/StrictFloatingPoint.cmake")
+include("${PROJECT_SOURCE_DIR}/cmake/Sanitizers.cmake")
 
 # The pristine 1996 file lives here and is never edited.
 set(SHEWCHUK_REFERENCE_DIR "${PROJECT_SOURCE_DIR}/reference")
@@ -65,7 +75,7 @@ add_subdirectory(src)
 # What `cmake --install` installs: the library, its two headers and the CMake
 # package, and nothing of any other directory of the project.
 if(SHEWCHUK_INSTALL)
-  include(InstallPackage)
+  include("${PROJECT_SOURCE_DIR}/cmake/InstallPackage.cmake")
 endif()
 
 if(SHEWCHUK_BUILD_TESTS)

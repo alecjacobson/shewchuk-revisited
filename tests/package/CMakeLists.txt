@@ -70,12 +70,18 @@ else()
   set(package_includedir "")
 endif()
 
-# The two kinds of tree that are not installed. Said here a second time, and
-# not read from cmake/InstallPackage.cmake: the test fails if that file stops
-# refusing one of them, and if it refuses a tree that ships.
+# The three kinds of tree that are not installed. Said here a second time,
+# and not read from cmake/InstallPackage.cmake: the test fails if that file
+# stops refusing one of them, and if it refuses a tree that ships.
 set(package_not_installable "")
 set(package_not_installable_says "")
-if(SHEWCHUK_SANITIZE)
+if(SHEWCHUK_BUILD_FUZZER)
+  # With every value of SHEWCHUK_SANITIZE, "none" among them: the library of
+  # a fuzzing build has the coverage instrumentation of the engine
+  # (../fuzz/CMakeLists.txt), with or without a sanitizer.
+  set(package_not_installable "a fuzzing build (SHEWCHUK_BUILD_FUZZER=ON)")
+  set(package_not_installable_says "a fuzzing build (SHEWCHUK_BUILD_FUZZER=ON")
+elseif(SHEWCHUK_SANITIZE)
   set(package_not_installable "a sanitizer build (SHEWCHUK_SANITIZE=${SHEWCHUK_SANITIZE})")
   set(package_not_installable_says "${package_not_installable}")
 elseif(SHEWCHUK_COVERAGE)
@@ -175,3 +181,17 @@ shewchuk_add_test(negative_control.header_standards
   "-DWORK_DIR=${CMAKE_CURRENT_BINARY_DIR}/header_standards_control"
   -DPLANT=inline-constexpr
   -P "${CMAKE_CURRENT_SOURCE_DIR}/CheckHeader.cmake")
+
+# A script cannot end with a status of its choice (shewchuk_add_test() reads
+# 77 as "skipped"): where one of these has nothing to ask, or could not ask
+# all of it, it prints a line that starts with "SKIPPED:" as its last one
+# and ends successfully, and ctest reports the test as skipped and not as
+# passed. The header rows for a compiler of a kind that the scripts have no
+# options for; the consumer's programs in a cross-compiling tree that names
+# no emulator (built, and not run). A script that fails has stopped in front
+# of that line.
+if(SHEWCHUK_INSTALL)
+  set_tests_properties(library.package PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
+endif()
+set_tests_properties(library.header_standards negative_control.header_standards
+  PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")

@@ -11,13 +11,49 @@
 # it: code that calls the library may be compiled with any flags.
 #
 # The package states no version, so a find_package() that asks for one does
-# not accept it. It has no components: a request for one is not found, and
-# says so.
+# not accept it. It has no components: a request for one that is required
+# is not found, and says so; an optional one is not there, and the package
+# is found.
 @PACKAGE_INIT@
 
-include("${CMAKE_CURRENT_LIST_DIR}/shewchuk_revisited-targets.cmake")
-if(shewchuk_revisited_FIND_COMPONENTS)
-  set(shewchuk_revisited_NOT_FOUND_MESSAGE
-    "The package shewchuk_revisited has no components, and was asked for: ${shewchuk_revisited_FIND_COMPONENTS}")
+# A build that has a target shewchuk::predicates already, and not an
+# imported one, has taken the project with add_subdirectory() or
+# FetchContent as well: that target is the library as this build compiles
+# it, with this build's flags on the command line of its sources. The file
+# of the export leaves an existing target alone, so the package would be
+# reported as found, and what is then linked is not the installed library.
+# Not found, with the reason: a build takes the library one way. (A second
+# find_package() of this package finds the imported target of the first,
+# and is content. A FetchContent_Declare() with OVERRIDE_FIND_PACKAGE
+# answers find_package() itself and never reads this file.)
+if(TARGET shewchuk::predicates)
+  get_target_property(_shewchuk_revisited_imported shewchuk::predicates IMPORTED)
+  if(NOT _shewchuk_revisited_imported)
+    unset(_shewchuk_revisited_imported)
+    set(shewchuk_revisited_FOUND FALSE)
+    set(shewchuk_revisited_NOT_FOUND_MESSAGE
+      "This build has a target shewchuk::predicates already, and it is not the installed library: the project was taken with add_subdirectory() or FetchContent as well, and that target is the library as this build compiles it. A build takes the library one way: remove this find_package(), or the add_subdirectory().")
+    return()
+  endif()
+  unset(_shewchuk_revisited_imported)
 endif()
+
+include("${CMAKE_CURRENT_LIST_DIR}/shewchuk_revisited-targets.cmake")
+
+# No components. Only a required one fails the request, so only a required
+# one gets a reason: a request for optional components alone is found, and
+# must leave no reason for "not found" behind in the caller's variables.
+set(_shewchuk_revisited_required "")
+foreach(_shewchuk_revisited_component IN LISTS shewchuk_revisited_FIND_COMPONENTS)
+  if(shewchuk_revisited_FIND_REQUIRED_${_shewchuk_revisited_component})
+    list(APPEND _shewchuk_revisited_required "${_shewchuk_revisited_component}")
+  endif()
+endforeach()
+if(_shewchuk_revisited_required)
+  string(REPLACE ";" ", " _shewchuk_revisited_required "${_shewchuk_revisited_required}")
+  set(shewchuk_revisited_NOT_FOUND_MESSAGE
+    "The package shewchuk_revisited has no components, and was asked for: ${_shewchuk_revisited_required}")
+endif()
+unset(_shewchuk_revisited_required)
+unset(_shewchuk_revisited_component)
 check_required_components(shewchuk_revisited)

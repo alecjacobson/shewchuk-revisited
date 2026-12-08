@@ -25,9 +25,11 @@
 #      INTERFACE_INCLUDE_DIRECTORIES and no IMPORTED_ property but the
 #      location, the language and the configuration.
 #   4. No installed file names the build tree, the source tree, the prefix
-#      or the prefix that the tree was configured with
+#      or the prefix that a tree was configured with
 #      (CMAKE_INSTALL_PREFIX): the files of the package and the headers
-#      never, the archive
+#      never, but for the lines that CMake itself writes into the two files
+#      of the package for a tree that was configured with the prefix /usr
+#      (package_inspect() says what they are); the archive
 #      where its objects do not (objects with debug information name the
 #      directory they were compiled in, MSVC's name themselves, and LLVM
 #      bitcode names its source; that is printed, and is the objects', which
@@ -40,31 +42,62 @@
 #      file too many, one with an interface option in the export, and one
 #      with the prefix written into the configuration file are each
 #      reported.
-#   7. The prefix is MOVED, and a consumer project (consumer/ in this
+#   7. A SECOND CONFIGURATION is installed to the same prefix. The project
+#      is configured a second time, in the scratch directory, in another
+#      configuration than this tree's (Debug; Release for a Debug tree),
+#      its library is built, and that tree is installed to the prefix of
+#      step 1. Required: two files more, the second archive in the
+#      directory of its own configuration and the file of the export that
+#      names it; the first archive still has, byte for byte, the objects of
+#      this tree, and the second those of the second tree; each file of the
+#      export names the archive of its own configuration; steps 3 and 4
+#      again, for both. (With one place for every configuration's archive
+#      the second installation wrote over the first, and a consumer of
+#      either configuration linked the objects of the one installed last,
+#      without a word.) The four files that the configurations share are
+#      byte for byte what the first installation wrote: the second tree is
+#      configured with the prefix and the directories of this one. Then, on
+#      a host that is not Windows, the second tree is configured again as a
+#      distribution configures one, with -DCMAKE_INSTALL_PREFIX=/usr, and
+#      installed to a prefix of its own. CMake writes its lines for a "/usr
+#      move" into the two files of such a package, the one place where a
+#      file of the package may name a prefix: steps 3 and 4 hold for it, and
+#      a copy of it with that prefix in one more line of the configuration
+#      file must be reported.
+#   8. The prefix is MOVED, and a consumer project (consumer/ in this
 #      directory: find_package(shewchuk_revisited CONFIG REQUIRED), a C++
 #      and a C program that link shewchuk::predicates) is configured against
-#      the moved tree, built and run, with the compiler, the generator and
-#      the target of this tree. Its flags: the tree's, the strictest
-#      warnings of the compiler as errors (package_strict_flags(),
-#      Common.cmake), and -ffast-math -ffp-contract=fast (/fp:fast for MSVC
-#      and clang-cl). The headers are read as the consumer's own files, not
-#      as system headers (CMAKE_NO_SYSTEM_FROM_IMPORTED), so that a warning
-#      in them is not silenced. Required: it builds; what CMake knows of the
-#      imported target has no option, definition, feature or library; a
-#      request for a version is not accepted, and one for a component is
-#      not found, with the reason; the two programs return the
-#      exact sign on twelve near-degenerate inputs each, in both forms of
-#      every predicate, and an exact oracle in another language agrees with
-#      every printed sign (exact_signs.py, where Python is found).
+#      the moved tree, built and run, with the compiler, the generator, the
+#      target and the configuration of this tree. Its flags: the tree's,
+#      the strictest warnings of the compiler as errors
+#      (package_strict_flags(), Common.cmake), and -ffast-math
+#      -ffp-contract=fast (/fp:fast for MSVC and clang-cl). The headers are
+#      read as the consumer's own files, not as system headers
+#      (CMAKE_NO_SYSTEM_FROM_IMPORTED), so that a warning in them is not
+#      silenced. Required: it builds; what CMake knows of the imported
+#      target has no option, definition, feature or library; the target has
+#      the two installed configurations, each with its own archive, and what
+#      the consumer links is the archive of its own; a request for a version
+#      is not accepted; one for an optional component is found and leaves no
+#      reason behind, and one for a required component is not found, with
+#      the reason; the two programs return the exact sign on twelve
+#      near-degenerate inputs each, in both forms of every predicate, and an
+#      exact oracle in another language agrees with every printed sign
+#      (exact_signs.py, where Python is found).
 #
-# A tree whose library is instrumented (a sanitizer build, a coverage tree)
-# is not installed: `cmake --install` must stop with the project's message
-# and leave nothing below the prefix. In such a tree that is all this script
-# asks (NOT_INSTALLABLE in the facts).
+# A tree whose library is instrumented (a sanitizer build, a fuzzing build,
+# a coverage tree) is not installed: `cmake --install` must stop with the
+# project's message and leave nothing below the prefix. In such a tree that
+# is all this script asks (NOT_INSTALLABLE in the facts).
 #
-# What a leg that cannot run a program does: it builds the consumer and says
-# that the programs were not run (a cross-compiling tree without an
-# emulator).
+# What `cmake --install` says of an archive of LLVM bitcode is required too:
+# the project's warning where step 2 finds bitcode, and no such warning
+# where it does not.
+#
+# What a tree that cannot run a program does: it builds the consumer, does
+# not run the programs, and ends with a line "SKIPPED:" that says so, so
+# that ctest reports the test as skipped and not as passed (a
+# cross-compiling tree without an emulator).
 include("${CMAKE_CURRENT_LIST_DIR}/Common.cmake")
 
 set(failures 0)
@@ -141,22 +174,22 @@ function(package_archive_members archive out)
   set(${out} "${members}" PARENT_SCOPE)
 endfunction()
 
-# package_members_are_objects(<static library> <out: empty, or what is wrong>):
-# every object of the tree's library is one member of the archive, byte for
-# byte, and the archive has no other member. (Apple's ar pads a member to a
-# multiple of eight bytes, with newlines: up to seven of them may stand
-# behind the object.)
-function(package_members_are_objects archive out)
+# package_members_are_objects(<static library> <the object files of a tree's
+# library> <out: empty, or what is wrong>): every one of the objects is one
+# member of the archive, byte for byte, and the archive has no other member.
+# (Apple's ar pads a member to a multiple of eight bytes, with newlines: up
+# to seven of them may stand behind the object.)
+function(package_members_are_objects archive objects out)
   package_archive_members("${archive}" members)
   list(LENGTH members member_count)
-  list(LENGTH OBJECTS object_count)
+  list(LENGTH objects object_count)
   set(problem "")
   set(bitcode OFF)
   if(NOT member_count EQUAL object_count)
     set(problem "the archive has ${member_count} object files and the library of the build tree "
       "is made of ${object_count}")
   endif()
-  foreach(object IN LISTS OBJECTS)
+  foreach(object IN LISTS objects)
     if(NOT EXISTS "${object}")
       message(FATAL_ERROR "an object of the library was not built: ${object}")
     endif()
@@ -212,13 +245,46 @@ function(package_members_are_objects archive out)
   set(package_archive_is_bitcode "${bitcode}" PARENT_SCOPE)
 endfunction()
 
+# package_objects_name_paths(<configuration> <out>): empty, or why the
+# objects that a compiler of this tree's kind makes in that configuration,
+# with this tree's flags, name paths of this machine. Where they do, so does
+# an archive of them, and step 4 prints what it finds there and requires
+# nothing of it. (For this tree's own configuration the facts say it,
+# ARCHIVE_NAMES_PATHS.)
+function(package_objects_name_paths config out)
+  string(TOLOWER "${config}" lower_config)
+  set(reason "")
+  if(KIND MATCHES "^(msvc|clang-cl)$")
+    set(reason "an object of this compiler names its own file, in every configuration")
+  elseif(lower_config MATCHES "^(debug|relwithdebinfo)$" OR "${CXX_FLAGS}" MATCHES "(^| )-g")
+    set(reason "its objects have debug information (the directory of the compilation and the "
+      "names of the sources)")
+  endif()
+  string(REPLACE ";" "" reason "${reason}")
+  set(${out} "${reason}" PARENT_SCOPE)
+endfunction()
+
 # package_inspect(<installed tree> <prefix it was installed with> <out>): the
 # findings about the files of an installed tree, steps 1, 3 and 4 of the
-# list above. Empty if there is none.
+# list above. Empty if there is none. What the caller's variables say of the
+# tree:
+#   package_installed_configurations   the configurations installed to it;
+#   package_names_paths_<config>       (<config> in lower case) empty, or why
+#                                      the archive of that configuration
+#                                      names paths of this machine;
+#   package_configured_prefixes        the prefixes that the installed trees
+#                                      were configured with
+#                                      (CMAKE_INSTALL_PREFIX).
+# And what it tells the caller besides the findings:
+#   package_inspect_archive_names_paths   ON if an archive names a path, as
+#                                         its objects do (printed);
+#   package_inspect_cmake_lines           the files of the package that have
+#                                         CMake's own lines for a prefix
+#                                         (below).
 function(package_inspect tree prefix out)
   set(findings "")
   package_files_below("${tree}" files)
-  package_expected_files(expected "${ARCHIVE_NAME}" "${CONFIG}")
+  package_expected_files(expected "${ARCHIVE_NAME}" ${package_installed_configurations})
   foreach(file IN LISTS files)
     if(NOT file IN_LIST expected)
       list(APPEND findings "a file that the package does not have is installed: ${file}")
@@ -232,9 +298,12 @@ function(package_inspect tree prefix out)
 
   # The properties that the files of the export set.
   set(directory "${tree}/${LIBDIR}/cmake/${package_name}")
-  string(TOUPPER "${CONFIG}" upper_config)
-  set(allowed INTERFACE_INCLUDE_DIRECTORIES IMPORTED_CONFIGURATIONS
-    "IMPORTED_LINK_INTERFACE_LANGUAGES_${upper_config}" "IMPORTED_LOCATION_${upper_config}")
+  set(allowed INTERFACE_INCLUDE_DIRECTORIES IMPORTED_CONFIGURATIONS)
+  foreach(config IN LISTS package_installed_configurations)
+    string(TOUPPER "${config}" upper_config)
+    list(APPEND allowed "IMPORTED_LINK_INTERFACE_LANGUAGES_${upper_config}"
+      "IMPORTED_LOCATION_${upper_config}")
+  endforeach()
   file(GLOB exports "${directory}/${package_name}-targets*.cmake")
   set(export_text "")
   foreach(export IN LISTS exports)
@@ -256,6 +325,26 @@ function(package_inspect tree prefix out)
     list(APPEND findings "the export does not have the line: ${include_line}")
   endif()
 
+  # Each configuration's file of the export names the archive of that
+  # configuration, in the directory of its name: no two name one file.
+  set(archives "")
+  foreach(config IN LISTS package_installed_configurations)
+    string(TOUPPER "${config}" upper_config)
+    string(TOLOWER "${config}" lower_config)
+    package_archive_file(archive "${ARCHIVE_NAME}" "${config}")
+    list(APPEND archives "${archive}")
+    set(export "${directory}/${package_name}-targets-${lower_config}.cmake")
+    if(EXISTS "${export}")
+      file(READ "${export}" text)
+      set(location_line "IMPORTED_LOCATION_${upper_config} \"\${_IMPORT_PREFIX}/${archive}\"")
+      string(FIND "${text}" "${location_line}" at)
+      if(at EQUAL -1)
+        list(APPEND findings
+          "${package_name}-targets-${lower_config}.cmake does not have the line: ${location_line}")
+      endif()
+    endif()
+  endforeach()
+
   # Absolute paths of this machine. The names as CMake writes them and as
   # Windows does.
   file(TO_NATIVE_PATH "${prefix}" native)
@@ -265,18 +354,74 @@ function(package_inspect tree prefix out)
     file(TO_NATIVE_PATH "${path}" native)
     list(APPEND needles "${path}" "${native}")
   endforeach()
-  # And the prefix that the tree was configured with (CMAKE_INSTALL_PREFIX:
+  # And the prefix that a tree was configured with (CMAKE_INSTALL_PREFIX:
   # /usr/local, or a directory of the system's programs), which a
   # configuration file can carry whatever prefix the tree is then installed
   # to. Unless it is too short to mean anything ("/").
-  string(LENGTH "${INSTALL_PREFIX}" configured_prefix_length)
-  if(configured_prefix_length GREATER 3)
-    file(TO_NATIVE_PATH "${INSTALL_PREFIX}" native)
-    list(APPEND needles "${INSTALL_PREFIX}" "${native}")
-  endif()
+  #
+  # One thing may name it. For a tree whose package directory is below /lib
+  # or /usr/lib (the prefix /usr, which is what a distribution configures
+  # with), CMake itself writes into the configuration file and into the file
+  # of the export
+  #
+  #   # Use original install prefix when loaded through a "/usr move"
+  #   # cross-prefix symbolic link such as /lib -> /usr/lib.
+  #   get_filename_component(_realOrig "<prefix>/<package directory>" REALPATH)
+  #   if(_realCurr STREQUAL _realOrig)
+  #     set(PACKAGE_PREFIX_DIR "<prefix>")      (set(_IMPORT_PREFIX ...) in the export)
+  #   endif()
+  #
+  # for a system on which /lib is a symbolic link to /usr/lib: the lines
+  # take effect only where the package is read from that very directory, and
+  # everywhere else the files find each other relative to themselves, as
+  # they do without them. A package with them can be moved like any other
+  # (step 8 consumes one). So exactly those lines are taken out of the two
+  # files before the prefix is searched for; the prefix in any other line is
+  # a finding, as it was.
+  set(cmake_lines "")
+  foreach(configured IN LISTS package_configured_prefixes)
+    string(LENGTH "${configured}" configured_prefix_length)
+    if(configured_prefix_length GREATER 3)
+      file(TO_NATIVE_PATH "${configured}" native)
+      list(APPEND needles "${configured}" "${native}")
+    endif()
+    set(configured_directory "${configured}/${LIBDIR}/cmake/${package_name}")
+    if(configured_directory MATCHES "^(/usr)?/lib(64|x32)?/")
+      list(APPEND cmake_lines
+        "# Use original install prefix when loaded through a \"/usr move\""
+        "# cross-prefix symbolic link such as /lib -> /usr/lib."
+        "get_filename_component(_realOrig \"${configured_directory}\" REALPATH)"
+        "  set(PACKAGE_PREFIX_DIR \"${configured}\")"
+        "  set(_IMPORT_PREFIX \"${configured_directory}\")")
+    endif()
+  endforeach()
   list(REMOVE_DUPLICATES needles)
+  set(archive_names_paths OFF)
+  set(files_with_cmake_lines "")
   foreach(file IN LISTS files)
-    file(READ "${tree}/${file}" hex HEX)
+    set(names_paths "")
+    foreach(config IN LISTS package_installed_configurations)
+      string(TOLOWER "${config}" lower_config)
+      package_archive_file(archive "${ARCHIVE_NAME}" "${config}")
+      if(file STREQUAL archive)
+        set(names_paths "${package_names_paths_${lower_config}}")
+      endif()
+    endforeach()
+    get_filename_component(file_directory "${file}" DIRECTORY)
+    if(cmake_lines AND file_directory STREQUAL "${LIBDIR}/cmake/${package_name}"
+        AND file MATCHES "\\.cmake$")
+      file(READ "${tree}/${file}" text)
+      foreach(line IN LISTS cmake_lines)
+        string(FIND "${text}" "${line}" at)
+        if(NOT at EQUAL -1)
+          string(REPLACE "${line}" "" text "${text}")
+          list(APPEND files_with_cmake_lines "${file}")
+        endif()
+      endforeach()
+      string(HEX "${text}" hex)
+    else()
+      file(READ "${tree}/${file}" hex HEX)
+    endif()
     foreach(needle IN LISTS needles)
       string(HEX "${needle}" needle_hex)
       string(FIND "${hex}" "${needle_hex}" at)
@@ -284,19 +429,46 @@ function(package_inspect tree prefix out)
       if(at EQUAL -1 OR odd)
         continue()
       endif()
-      if(file STREQUAL "${LIBDIR}/${ARCHIVE_NAME}" AND ARCHIVE_NAMES_PATHS
-          AND NOT needle IN_LIST prefix_needles)
+      if(file IN_LIST archives AND names_paths AND NOT needle IN_LIST prefix_needles)
+        set(archive_names_paths ON)
         if(NOT package_inspect_a_control)
-          message(STATUS "  the installed archive names ${needle}: ${ARCHIVE_NAMES_PATHS}")
+          message(STATUS "  the installed archive ${file} names ${needle}: ${names_paths}")
         endif()
       else()
         list(APPEND findings "the installed file ${file} contains the absolute path ${needle}")
       endif()
     endforeach()
   endforeach()
+  list(REMOVE_DUPLICATES files_with_cmake_lines)
   string(REPLACE "[" "(" findings "${findings}")
   string(REPLACE "]" ")" findings "${findings}")
   set(${out} "${findings}" PARENT_SCOPE)
+  set(package_inspect_archive_names_paths "${archive_names_paths}" PARENT_SCOPE)
+  set(package_inspect_cmake_lines "${files_with_cmake_lines}" PARENT_SCOPE)
+endfunction()
+
+# package_show_export(<installed tree>): the lines of the files of the export
+# that say anything about the target.
+function(package_show_export tree)
+  set(directory "${tree}/${LIBDIR}/cmake/${package_name}")
+  set(export "${directory}/${package_name}-targets.cmake")
+  if(EXISTS "${export}")
+    file(STRINGS "${export}" lines REGEX "^(add_library|set_target_properties|  INTERFACE_|\\))")
+    message(STATUS "the target, as ${package_name}-targets.cmake creates it:")
+    foreach(line IN LISTS lines)
+      message(STATUS "  ${line}")
+    endforeach()
+  endif()
+  file(GLOB per_configuration "${directory}/${package_name}-targets-*.cmake")
+  list(SORT per_configuration)
+  foreach(export IN LISTS per_configuration)
+    file(STRINGS "${export}" lines REGEX "^(set_property|set_target_properties|  IMPORTED_|  \\))")
+    get_filename_component(export_name "${export}" NAME)
+    message(STATUS "and as ${export_name} completes it:")
+    foreach(line IN LISTS lines)
+      message(STATUS "  ${line}")
+    endforeach()
+  endforeach()
 endfunction()
 
 file(REMOVE_RECURSE "${WORK_DIR}")
@@ -348,6 +520,7 @@ if(NOT result EQUAL 0)
   message(FATAL_ERROR "`cmake --install ${BUILD_DIR} --config ${CONFIG} --prefix ${prefix}` "
     "failed:\n${output}${errors}")
 endif()
+string(REGEX REPLACE "[ \t\r\n]+" " " install_said "${output}${errors}")
 package_files_below("${prefix}" files)
 message(STATUS "installed below the prefix:")
 foreach(file IN LISTS files)
@@ -355,11 +528,12 @@ foreach(file IN LISTS files)
 endforeach()
 
 # --- 2. The archive ----------------------------------------------------------------
-set(installed_archive "${prefix}/${LIBDIR}/${ARCHIVE_NAME}")
+package_archive_file(archive_file "${ARCHIVE_NAME}" "${CONFIG}")
+set(installed_archive "${prefix}/${archive_file}")
 set(package_archive_is_bitcode OFF)
 if(EXISTS "${installed_archive}")
-  message(STATUS "the installed archive, ${LIBDIR}/${ARCHIVE_NAME}:")
-  package_members_are_objects("${installed_archive}" problem)
+  message(STATUS "the installed archive, ${archive_file}:")
+  package_members_are_objects("${installed_archive}" "${OBJECTS}" problem)
   if(problem)
     wrong("${problem}")
   endif()
@@ -368,34 +542,44 @@ if(package_archive_is_bitcode AND NOT ARCHIVE_NAMES_PATHS)
   # For step 4: bitcode names the source file it was made from.
   set(ARCHIVE_NAMES_PATHS "its members are LLVM bitcode, which names the source it was made from")
 endif()
+# What the installation said of it: the project's warning for an archive of
+# LLVM bitcode (cmake/InstallPackage.cmake), there if and only if the
+# objects are bitcode.
+string(FIND "${install_said}" "the installed archive holds LLVM bitcode" at_bitcode_warning)
+if(package_archive_is_bitcode AND at_bitcode_warning EQUAL -1)
+  wrong("the installed archive holds LLVM bitcode, whose machine code a consumer's link makes, "
+    "and `cmake --install` did not say so: ${install_said}")
+elseif(package_archive_is_bitcode)
+  message(STATUS "ok: `cmake --install` warned that the installed archive holds LLVM bitcode")
+elseif(NOT at_bitcode_warning EQUAL -1)
+  wrong("`cmake --install` warned of an archive of LLVM bitcode, and the objects of this tree "
+    "are not bitcode: ${install_said}")
+endif()
 
 # --- 3., 4. and the list of 1. ----------------------------------------------------
+string(TOLOWER "${CONFIG}" lower_config)
+set(package_installed_configurations "${CONFIG}")
+set(package_names_paths_${lower_config} "${ARCHIVE_NAMES_PATHS}")
+set(package_configured_prefixes "${INSTALL_PREFIX}")
 package_inspect("${prefix}" "${prefix}" findings)
 foreach(finding IN LISTS findings)
   wrong("${finding}")
 endforeach()
 if(NOT findings)
+  set(but_the_archive "")
+  if(package_inspect_archive_names_paths)
+    set(but_the_archive " but the archive, whose objects name them (the lines above),")
+  endif()
   message(STATUS "ok: exactly the six files of the package; the export sets "
-    "INTERFACE_INCLUDE_DIRECTORIES and no other INTERFACE_ property; no file names the build "
-    "tree, the source tree or the prefix")
+    "INTERFACE_INCLUDE_DIRECTORIES and no other INTERFACE_ property; no file${but_the_archive} "
+    "names the build tree, the source tree or the prefix")
+  if(package_inspect_cmake_lines)
+    message(STATUS "  (this tree was configured with the prefix ${INSTALL_PREFIX}: the files of "
+      "the package have CMake's own lines for a symbolic link from /lib to /usr/lib, which "
+      "name that prefix and take effect only in that directory)")
+  endif()
 endif()
-set(export "${prefix}/${LIBDIR}/cmake/${package_name}/${package_name}-targets.cmake")
-if(EXISTS "${export}")
-  file(STRINGS "${export}" lines REGEX "^(add_library|set_target_properties|  INTERFACE_|\\))")
-  message(STATUS "the target, as ${package_name}-targets.cmake creates it:")
-  foreach(line IN LISTS lines)
-    message(STATUS "  ${line}")
-  endforeach()
-endif()
-file(GLOB per_configuration "${prefix}/${LIBDIR}/cmake/${package_name}/${package_name}-targets-*.cmake")
-foreach(export IN LISTS per_configuration)
-  file(STRINGS "${export}" lines REGEX "^(set_property|set_target_properties|  IMPORTED_|  \\))")
-  get_filename_component(export_name "${export}" NAME)
-  message(STATUS "and as ${export_name} completes it:")
-  foreach(line IN LISTS lines)
-    message(STATUS "  ${line}")
-  endforeach()
-endforeach()
+package_show_export("${prefix}")
 
 # --- 5. DESTDIR ---------------------------------------------------------------------
 if(CMAKE_HOST_WIN32)
@@ -423,7 +607,7 @@ else()
       set(same OFF)
     endif()
     foreach(file IN LISTS staged_files)
-      if(file STREQUAL "${LIBDIR}/${ARCHIVE_NAME}" OR NOT EXISTS "${prefix}/${file}")
+      if(file STREQUAL archive_file OR NOT EXISTS "${prefix}/${file}")
         continue()
       endif()
       file(SHA256 "${staged}/${file}" staged_hash)
@@ -435,9 +619,9 @@ else()
         set(same OFF)
       endif()
     endforeach()
-    if(EXISTS "${staged}/${LIBDIR}/${ARCHIVE_NAME}")
+    if(EXISTS "${staged}/${archive_file}")
       message(STATUS "the archive installed with DESTDIR:")
-      package_members_are_objects("${staged}/${LIBDIR}/${ARCHIVE_NAME}" problem)
+      package_members_are_objects("${staged}/${archive_file}" "${OBJECTS}" problem)
       if(problem)
         wrong("${problem}")
         set(same OFF)
@@ -486,8 +670,215 @@ foreach(control file-too-many interface-option prefix-in-config)
       "\"${expected_finding}\")")
   endif()
 endforeach()
+set(package_inspect_a_control OFF)
 
-# --- 7. The consumer, against the moved tree ---------------------------------------
+# --- 7. A second configuration, in the same prefix ------------------------------------
+# Another tree of the project, in another configuration, installed to the
+# prefix that this tree was installed to. In the configuration Debug, where
+# the library compiles fastest; for a Debug tree, in Release, and with a
+# compiler of the GNU kind without the flags of that configuration, so that
+# the test stays short there too (what is asked is where the files of a
+# configuration go, not what its objects are made with). With the flags, the
+# compilers, the directories and the prefix of this tree: two trees that
+# are configured alike write the same four files for every configuration.
+# (Trees that are not: CMake's own rule of the export takes the files of the
+# other configurations away when the file of the export changes. A tree
+# configured for /usr and one configured for another prefix are such a
+# pair, as the last part of this step shows for the file itself.)
+if(lower_config STREQUAL "debug")
+  set(second_config Release)
+else()
+  set(second_config Debug)
+endif()
+string(TOLOWER "${second_config}" lower_second_config)
+string(TOUPPER "${second_config}" upper_second_config)
+set(second "${WORK_DIR}/second")
+package_toolchain_arguments(arguments)
+list(APPEND arguments "-DCMAKE_BUILD_TYPE=${second_config}" -DSHEWCHUK_BUILD_TESTS=OFF
+  "-DCMAKE_C_FLAGS=${C_FLAGS}" "-DCMAKE_CXX_FLAGS=${CXX_FLAGS}"
+  "-DCMAKE_INSTALL_LIBDIR=${LIBDIR}" "-DCMAKE_INSTALL_INCLUDEDIR=${INCLUDEDIR}"
+  "-DCMAKE_INSTALL_PREFIX=${INSTALL_PREFIX}")
+if(second_config STREQUAL "Release" AND KIND STREQUAL "gnu")
+  list(APPEND arguments -DCMAKE_C_FLAGS_RELEASE= -DCMAKE_CXX_FLAGS_RELEASE=)
+endif()
+execute_process(
+  COMMAND ${package_environment} "${CMAKE_COMMAND}" -S "${ROOT}" -B "${second}" ${arguments}
+  OUTPUT_VARIABLE output ERROR_VARIABLE errors RESULT_VARIABLE result)
+if(NOT result EQUAL 0)
+  message(FATAL_ERROR "the project was not configured a second time, in the configuration "
+    "${second_config}:\n${output}${errors}")
+endif()
+execute_process(
+  COMMAND ${package_environment} "${CMAKE_COMMAND}" --build "${second}" --config "${second_config}"
+    --target shewchuk_predicates
+  OUTPUT_VARIABLE output ERROR_VARIABLE errors RESULT_VARIABLE result)
+if(NOT result EQUAL 0)
+  message(FATAL_ERROR "the library was not built a second time, in the configuration "
+    "${second_config}:\n${output}${errors}")
+endif()
+# The four files that every configuration installs, as the first
+# installation wrote them.
+package_expected_files(shared_files "${ARCHIVE_NAME}")
+set(first_hashes "")
+foreach(file IN LISTS shared_files)
+  set(hash "not installed")
+  if(EXISTS "${prefix}/${file}")
+    file(SHA256 "${prefix}/${file}" hash)
+  endif()
+  list(APPEND first_hashes "${hash}")
+endforeach()
+execute_process(
+  COMMAND ${package_environment} "${CMAKE_COMMAND}" --install "${second}" --config "${second_config}"
+    --prefix "${prefix}"
+  OUTPUT_VARIABLE output ERROR_VARIABLE errors RESULT_VARIABLE result)
+if(NOT result EQUAL 0)
+  message(FATAL_ERROR "`cmake --install` of the second tree (${second_config}) to the prefix of "
+    "the first failed:\n${output}${errors}")
+endif()
+set(index 0)
+foreach(file IN LISTS shared_files)
+  set(hash "not installed")
+  if(EXISTS "${prefix}/${file}")
+    file(SHA256 "${prefix}/${file}" hash)
+  endif()
+  list(GET first_hashes ${index} first_hash)
+  math(EXPR index "${index} + 1")
+  if(NOT hash STREQUAL first_hash)
+    wrong("the installation of a second configuration changed ${file}, which the "
+      "configurations share: a tree that is configured like this one must write the same file")
+  endif()
+endforeach()
+package_files_below("${prefix}" files)
+message(STATUS "a second tree of the project, configured as ${second_config}"
+  " (${second}), is installed to the same prefix. Below the prefix now:")
+foreach(file IN LISTS files)
+  message(STATUS "  ${file}")
+endforeach()
+
+# The archive of each configuration is made of the objects of its own tree.
+message(STATUS "the archive of ${CONFIG}, ${archive_file}, behind the second installation:")
+if(NOT EXISTS "${prefix}/${archive_file}")
+  wrong("behind the installation of a second configuration, the archive of ${CONFIG} is not "
+    "where it was: ${archive_file}")
+else()
+  package_members_are_objects("${prefix}/${archive_file}" "${OBJECTS}" problem)
+  if(problem)
+    wrong("behind the installation of a second configuration (${second_config}) to the same "
+      "prefix, the archive of ${CONFIG} is not what it was. A consumer built as ${CONFIG} "
+      "links that file: ${problem}")
+  endif()
+endif()
+package_archive_file(second_archive_file "${ARCHIVE_NAME}" "${second_config}")
+file(GLOB_RECURSE second_objects "${second}/src/*.o" "${second}/src/*.obj")
+list(LENGTH second_objects second_object_count)
+list(LENGTH OBJECTS object_count)
+package_objects_name_paths("${second_config}" package_names_paths_${lower_second_config})
+message(STATUS "the archive of ${second_config}, ${second_archive_file}:")
+if(NOT second_object_count EQUAL object_count)
+  wrong("the library of the second tree is made of ${second_object_count} object files (those "
+    "below ${second}/src), and the library of this tree of ${object_count}")
+elseif(NOT EXISTS "${prefix}/${second_archive_file}")
+  wrong("the archive of the second configuration is not in the directory of its own: "
+    "${second_archive_file}")
+else()
+  package_members_are_objects("${prefix}/${second_archive_file}" "${second_objects}" problem)
+  if(problem)
+    wrong("the archive of ${second_config}: ${problem}")
+  endif()
+  if(package_archive_is_bitcode AND NOT package_names_paths_${lower_second_config})
+    set(package_names_paths_${lower_second_config}
+      "its members are LLVM bitcode, which names the source it was made from")
+  endif()
+endif()
+
+# Steps 3 and 4 again, for the two.
+set(package_installed_configurations "${CONFIG}" "${second_config}")
+package_inspect("${prefix}" "${prefix}" findings)
+foreach(finding IN LISTS findings)
+  wrong("with ${CONFIG} and ${second_config} installed to one prefix: ${finding}")
+endforeach()
+if(NOT findings)
+  set(but_the_archives "")
+  if(package_inspect_archive_names_paths)
+    set(but_the_archives " but an archive whose objects name them (the lines above)")
+  endif()
+  message(STATUS "ok: ${CONFIG} and ${second_config} in one prefix: two files more, the archive "
+    "of ${second_config} in the directory of its own and the file of the export that names "
+    "it; each archive has the objects of its own tree; each file of the export names the "
+    "archive of its own configuration; the four files that the two share are byte for byte "
+    "those of the first installation; no file${but_the_archives} names the build tree, the "
+    "source tree, the prefix or the prefix that the trees were configured with")
+endif()
+package_show_export("${prefix}")
+
+# A tree that is configured as a distribution configures one, with the
+# prefix /usr: the second tree, configured again (its library is built and
+# stays as it is), and installed to a prefix of its own. Not on a Windows
+# host, where /usr is no absolute path.
+if(NOT CMAKE_HOST_WIN32)
+  set(usr_prefix "${WORK_DIR}/prefix-of-a-tree-for-usr")
+  execute_process(
+    COMMAND ${package_environment} "${CMAKE_COMMAND}" -S "${ROOT}" -B "${second}"
+      -DCMAKE_INSTALL_PREFIX=/usr
+    OUTPUT_VARIABLE output ERROR_VARIABLE errors RESULT_VARIABLE result)
+  if(NOT result EQUAL 0)
+    message(FATAL_ERROR "the second tree was not configured again, with the prefix /usr:\n"
+      "${output}${errors}")
+  endif()
+  # Always with --prefix: the tree is configured for /usr.
+  execute_process(
+    COMMAND ${package_environment} "${CMAKE_COMMAND}" --install "${second}"
+      --config "${second_config}" --prefix "${usr_prefix}"
+    OUTPUT_VARIABLE output ERROR_VARIABLE errors RESULT_VARIABLE result)
+  if(NOT result EQUAL 0)
+    message(FATAL_ERROR "`cmake --install` of the second tree, configured with the prefix "
+      "/usr, to a prefix of its own failed:\n${output}${errors}")
+  endif()
+  set(package_installed_configurations "${second_config}")
+  set(package_configured_prefixes /usr)
+  package_inspect("${usr_prefix}" "${usr_prefix}" findings)
+  foreach(finding IN LISTS findings)
+    wrong("a tree configured with the prefix /usr, installed to another prefix: ${finding}")
+  endforeach()
+  if(package_inspect_cmake_lines)
+    string(REPLACE ";" ", " shown_files "${package_inspect_cmake_lines}")
+    set(cmake_lines_said "CMake's own lines for a symbolic link from /lib to /usr/lib (in "
+      "${shown_files}) name that prefix, and no other line does")
+  else()
+    set(cmake_lines_said "CMake wrote no lines of its own for it into the files of the package "
+      "(it does for a package directory below /usr/lib, /usr/lib64 or /usr/libx32; here it is "
+      "/usr/${package_directory}), and no line names that prefix")
+  endif()
+  string(REPLACE ";" "" cmake_lines_said "${cmake_lines_said}")
+  if(NOT findings)
+    message(STATUS "ok: the second tree, configured again with the prefix /usr, as a "
+      "distribution's is, and installed to a prefix of its own: ${cmake_lines_said}")
+  endif()
+  # The control: that prefix in one more line of the configuration file.
+  set(copy "${WORK_DIR}/control-configured-prefix")
+  file(COPY "${usr_prefix}/" DESTINATION "${copy}")
+  file(APPEND "${copy}/${package_directory}/${package_name}-config.cmake"
+    "set(shewchuk_revisited_INCLUDE_DIR \"/usr/${INCLUDEDIR}\")\n")
+  set(expected_finding
+    "${package_directory}/${package_name}-config.cmake contains the absolute path /usr")
+  set(package_inspect_a_control ON)
+  package_inspect("${copy}" "${usr_prefix}" findings)
+  set(package_inspect_a_control OFF)
+  string(FIND "${findings}" "${expected_finding}" at)
+  list(LENGTH findings count)
+  if(at EQUAL -1 OR NOT count EQUAL 1)
+    string(REPLACE ";" ", " findings "${findings}")
+    wrong("the control 'configured-prefix' failed: a copy of that tree with the prefix /usr in "
+      "one more line of the configuration file must give that one finding, and gives ${count} "
+      "(${findings})")
+  else()
+    message(STATUS "ok: control 'configured-prefix': reported (\"${expected_finding}\")")
+  endif()
+  set(package_installed_configurations "${CONFIG}" "${second_config}")
+  set(package_configured_prefixes "${INSTALL_PREFIX}")
+endif()
+
+# --- 8. The consumer, against the moved tree ---------------------------------------
 set(moved "${WORK_DIR}/moved")
 file(RENAME "${prefix}" "${moved}")
 message(STATUS "the prefix is moved to ${moved}")
@@ -584,7 +975,7 @@ endforeach()
 set(seen_include "${consumer_sees_INTERFACE_INCLUDE_DIRECTORIES}")
 set(seen_location "${consumer_sees_location}")
 set(moved_include "${moved}/${INCLUDEDIR}")
-set(moved_location "${moved}/${LIBDIR}/${ARCHIVE_NAME}")
+set(moved_location "${moved}/${archive_file}")
 foreach(path seen_include seen_location moved_include moved_location)
   if(EXISTS "${${path}}")
     file(REAL_PATH "${${path}}" ${path})
@@ -595,17 +986,47 @@ if(NOT seen_include STREQUAL moved_include)
     "'${consumer_sees_INTERFACE_INCLUDE_DIRECTORIES}' and not the one of the moved tree")
 endif()
 if(NOT seen_location STREQUAL moved_location)
-  wrong("in the consumer, shewchuk::predicates is '${consumer_sees_location}' and not the "
-    "archive of the moved tree")
+  wrong("the consumer, built as ${CONFIG}, links '${consumer_sees_location}' and not the "
+    "archive of ${CONFIG} of the moved tree, ${archive_file}")
 endif()
+# The two installed configurations, each with its own archive.
+set(expected_configurations "")
+foreach(config IN LISTS package_installed_configurations)
+  string(TOUPPER "${config}" upper_config)
+  list(APPEND expected_configurations "${upper_config}")
+  package_archive_file(file "${ARCHIVE_NAME}" "${config}")
+  set(expected_location "${moved}/${file}")
+  set(seen_configuration_location "${consumer_sees_IMPORTED_LOCATION_${upper_config}}")
+  foreach(path expected_location seen_configuration_location)
+    if(EXISTS "${${path}}")
+      file(REAL_PATH "${${path}}" ${path})
+    endif()
+  endforeach()
+  if(NOT seen_configuration_location STREQUAL expected_location)
+    wrong("in the consumer, the archive of shewchuk::predicates for the configuration ${config} "
+      "is '${consumer_sees_IMPORTED_LOCATION_${upper_config}}' and not ${file} of the moved tree")
+  endif()
+endforeach()
+set(seen_configurations "${consumer_sees_IMPORTED_CONFIGURATIONS}")
+list(SORT expected_configurations)
+list(SORT seen_configurations)
+if(NOT seen_configurations STREQUAL expected_configurations)
+  string(REPLACE ";" ", " shown_seen "${seen_configurations}")
+  string(REPLACE ";" ", " shown_expected "${expected_configurations}")
+  wrong("in the consumer, shewchuk::predicates has the configurations ${shown_seen}, and "
+    "${shown_expected} were installed")
+endif()
+string(REPLACE ";" ", " shown_configurations "${consumer_sees_IMPORTED_CONFIGURATIONS}")
 message(STATUS "what the consumer's CMake knows of shewchuk::predicates: an imported "
-  "${consumer_sees_TYPE}, ${consumer_sees_location}, include directory "
-  "${consumer_sees_INTERFACE_INCLUDE_DIRECTORIES}; compile options "
+  "${consumer_sees_TYPE}, built as ${CONFIG} it links ${consumer_sees_location}, include "
+  "directory ${consumer_sees_INTERFACE_INCLUDE_DIRECTORIES}; compile options "
   "'${consumer_sees_INTERFACE_COMPILE_OPTIONS}', definitions "
   "'${consumer_sees_INTERFACE_COMPILE_DEFINITIONS}', features "
   "'${consumer_sees_INTERFACE_COMPILE_FEATURES}', link options "
   "'${consumer_sees_INTERFACE_LINK_OPTIONS}', link libraries "
-  "'${consumer_sees_INTERFACE_LINK_LIBRARIES}'")
+  "'${consumer_sees_INTERFACE_LINK_LIBRARIES}'; configurations "
+  "${shown_configurations}, and for ${upper_second_config} the archive "
+  "${consumer_sees_IMPORTED_LOCATION_${upper_second_config}}")
 if(versioned_request_found OR NOT versioned_request_versions MATCHES "^unknown(;unknown)*$")
   wrong("find_package(${package_name} 1.0 CONFIG) was answered with FOUND "
     "'${versioned_request_found}' and the version '${versioned_request_versions}': the "
@@ -616,6 +1037,17 @@ else()
     "'${versioned_request_considered}', version '${versioned_request_versions}'")
 endif()
 
+if(NOT optional_component_request_found OR optional_component_request_reason)
+  wrong("find_package(${package_name} CONFIG OPTIONAL_COMPONENTS exact) was answered with FOUND "
+    "'${optional_component_request_found}' and the reason "
+    "'${optional_component_request_reason}': an optional component that is not there does not "
+    "fail the request, and a request that is found must leave no reason for \"not found\" in "
+    "the caller's variables")
+else()
+  message(STATUS "ok: find_package(${package_name} CONFIG QUIET OPTIONAL_COMPONENTS exact) is "
+    "found, ${package_name}_FOUND '${optional_component_request_found}', and leaves "
+    "${package_name}_NOT_FOUND_MESSAGE empty")
+endif()
 if(component_request_found OR NOT component_request_reason MATCHES "has no components")
   wrong("find_package(${package_name} CONFIG COMPONENTS exact) was answered with FOUND "
     "'${component_request_found}' and the reason '${component_request_reason}': the package "
@@ -626,6 +1058,7 @@ else()
 endif()
 
 # The two programs.
+set(programs_not_run "")
 foreach(language cxx c)
   set(program "${consumer_${language}_program}")
   if(NOT EXISTS "${program}")
@@ -636,6 +1069,7 @@ foreach(language cxx c)
     message(STATUS "NOT RUN: ${program} is a program for another machine (${SYSTEM_NAME}, "
       "${SYSTEM_PROCESSOR}) and the tree names no emulator: built, with the strict warnings, "
       "and not run")
+    list(APPEND programs_not_run "${program}")
     continue()
   endif()
   execute_process(COMMAND ${EMULATOR} "${program}"
@@ -670,7 +1104,16 @@ endforeach()
 if(failures)
   message(FATAL_ERROR "${failures} findings (the lines WRONG above)")
 endif()
-message(STATUS "the installed package: six files, the objects of the build tree, a target "
-  "without options, no path of this machine in the headers and in the files of the package, "
-  "and a consumer of the moved tree that is compiled with -ffast-math (/fp:fast) and gets "
-  "the exact signs")
+if(programs_not_run)
+  # The last line, and only behind everything that could fail: ctest reads
+  # it as "skipped" (SKIP_REGULAR_EXPRESSION, CMakeLists.txt).
+  message(STATUS "SKIPPED: in part. The consumer's two programs are programs for another "
+    "machine (${SYSTEM_NAME}, ${SYSTEM_PROCESSOR}) and this tree names no emulator, so they "
+    "were built and not run: no sign was asked of the installed library. Everything else of "
+    "this test was asked and holds")
+  return()
+endif()
+message(STATUS "the installed package: six files for a configuration and two more for a "
+  "second, the objects of the build trees, a target without options, no path of this machine "
+  "in the headers and in the files of the package, and a consumer of the moved tree that is "
+  "compiled with -ffast-math (/fp:fast) and gets the exact signs")

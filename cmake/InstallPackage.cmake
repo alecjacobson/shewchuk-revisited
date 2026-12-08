@@ -34,7 +34,7 @@
 # is the true answer to a consumer that needs one.
 #
 # What is installed (GNUInstallDirs; six files for one configuration):
-#   <libdir>/<the archive>                      the target shewchuk_predicates
+#   <libdir>/shewchuk_revisited/<config>/<the archive>   the target shewchuk_predicates
 #   <includedir>/shewchuk/predicates.h
 #   <includedir>/shewchuk/predicates_1996.h
 #   <libdir>/cmake/shewchuk_revisited/shewchuk_revisited-config.cmake
@@ -44,6 +44,15 @@
 # program, none of the test-only builds of the library, nothing of src/. No
 # other file of the project has an install rule. The test library.package
 # fails on a file more or less.
+#
+# A second configuration installed to the same prefix (another tree, or
+# `cmake --install <tree> --config <other>` of a tree with several) adds two
+# files: its archive, in the directory of its own name, and its
+# shewchuk_revisited-targets-<config>.cmake, which names that archive. The
+# other four are the same files for every configuration. So each
+# configuration keeps its own objects, and a consumer links those of its own
+# configuration (shewchuk_archive_directory, below, says what happened
+# without the directory).
 #
 # What the installed target carries: the archive and the include directory.
 # No compile option, no definition, no link option, no library to link: the
@@ -62,15 +71,34 @@
 include(GNUInstallDirs)
 include(CMakePackageConfigHelpers)
 
-# A sanitizer build is a test configuration: its objects are instrumented,
-# need the run-time library of the sanitizer, which the package does not
-# name, and are not the code that the project measures. Refused when the
-# tree is installed, in front of every other rule, so that no file is
-# copied; not when it is configured, so that such a tree configures and
-# builds as it did (the legs of the CI that test it configure with the
-# defaults).
-if(SHEWCHUK_SANITIZE)
-  install(CODE "message(FATAL_ERROR \"shewchuk-revisited: this build tree is a sanitizer build (SHEWCHUK_SANITIZE=${SHEWCHUK_SANITIZE}), a test configuration, and is not installed: its library is instrumented and is not the library that the project ships. Configure a tree without that option and install it.\")")
+# A sanitizer build and a fuzzing build are test configurations: their
+# objects are instrumented, need a run-time library that the package does
+# not name (the sanitizer's; the coverage callbacks of the fuzzing engine),
+# and are not the code that the project measures. Refused when the tree is
+# installed, in front of every other rule, so that no file is copied; not
+# when it is configured, so that such a tree configures and builds as it did
+# (the legs of the CI that test it configure with the defaults).
+#
+# A fuzzing build is refused for what it is, whatever SHEWCHUK_SANITIZE
+# says. With -DSHEWCHUK_SANITIZE=none it has no sanitizer, and its library
+# is instrumented all the same: tests/fuzz/CMakeLists.txt, which is read
+# behind this file, gives the shipped target -fsanitize=fuzzer-no-link as a
+# private option, which no interface property shows. Such a tree was
+# installed, and what linked its archive did not link
+# ("___sanitizer_cov_8bit_counters_init", an undefined symbol).
+set(shewchuk_test_configuration "")
+if(SHEWCHUK_BUILD_FUZZER)
+  set(shewchuk_test_configuration "a fuzzing build (SHEWCHUK_BUILD_FUZZER=ON")
+  if(SHEWCHUK_SANITIZE)
+    string(APPEND shewchuk_test_configuration ", SHEWCHUK_SANITIZE=${SHEWCHUK_SANITIZE})")
+  else()
+    string(APPEND shewchuk_test_configuration ", without a sanitizer)")
+  endif()
+elseif(SHEWCHUK_SANITIZE)
+  set(shewchuk_test_configuration "a sanitizer build (SHEWCHUK_SANITIZE=${SHEWCHUK_SANITIZE})")
+endif()
+if(shewchuk_test_configuration)
+  install(CODE "message(FATAL_ERROR \"shewchuk-revisited: this build tree is ${shewchuk_test_configuration}, a test configuration, and is not installed: its library is instrumented and is not the library that the project ships. Configure a tree without that option and install it.\")")
   return()
 endif()
 
@@ -139,10 +167,32 @@ if(shewchuk_link_interface)
     "$<BUILD_INTERFACE:${shewchuk_link_interface}>")
 endif()
 
+# The archive of a configuration has a directory of that configuration's
+# name: <libdir>/shewchuk_revisited/release/, .../debug/, and so on.
+#
+# The export has one file per installed configuration
+# (shewchuk_revisited-targets-<config>.cmake), which is CMake's way of
+# keeping several in one prefix: the Debug and the Release library that a
+# consumer with a generator of several configurations needs, and with MSVC
+# has to have, since the two name different run-time libraries. With one
+# place for the archive of every configuration, the second installation
+# wrote over the archive of the first, and both of those files named it: a
+# Release tree and then a Debug tree installed to one prefix left one
+# archive, the Debug objects, and a consumer built in Release linked them
+# without a word. So the place names the configuration, and no two can
+# share a file. The name is the one that CMake gives the file of the export:
+# lower case, and "noconfig" where the tree has no configuration (a
+# subdirectory of a consumer that sets no CMAKE_BUILD_TYPE).
+#
+# Only where the archive is installed. In the build tree the archive has
+# the name and the place it had, and so has every object.
+set(shewchuk_archive_directory
+  "${CMAKE_INSTALL_LIBDIR}/shewchuk_revisited/$<IF:$<STREQUAL:$<CONFIG>,>,noconfig,$<LOWER_CASE:$<CONFIG>>>")
+
 target_include_directories(shewchuk_predicates INTERFACE
   "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
 install(TARGETS shewchuk_predicates EXPORT shewchuk_revisited-targets
-  ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+  ARCHIVE DESTINATION "${shewchuk_archive_directory}")
 install(FILES
   "${PROJECT_SOURCE_DIR}/include/shewchuk/predicates.h"
   "${PROJECT_SOURCE_DIR}/include/shewchuk/predicates_1996.h"
@@ -156,3 +206,26 @@ configure_package_config_file(
   NO_SET_AND_CHECK_MACRO)
 install(FILES "${PROJECT_BINARY_DIR}/shewchuk_revisited-config.cmake"
   DESTINATION "${shewchuk_package_directory}")
+
+# Said when the tree is installed, behind the last file: the installed
+# archive holds LLVM bitcode. That is what a clang makes of the library when
+# whoever builds it asks for link-time optimization (-flto among the flags,
+# CMAKE_INTERPROCEDURAL_OPTIMIZATION), which the project lets a user do with
+# a clang and never does with GCC (src/CMakeLists.txt). Such an archive is
+# installed, and it is not what the package is for: its machine code is made
+# by the link of the program that consumes it, with the options of that link
+# (docs/building.md, "What the package does not cover"). A warning and not a
+# refusal: what a build with a clang may ask for was decided with issue
+# #126, and is not changed here. Read in the objects that the archive is
+# made of, by their first four bytes: bitcode, bare or in Apple's wrapper.
+install(CODE "
+foreach(shewchuk_object IN ITEMS \"$<JOIN:$<TARGET_OBJECTS:shewchuk_predicates>,\" \">\")
+  if(EXISTS \"\${shewchuk_object}\")
+    file(READ \"\${shewchuk_object}\" shewchuk_magic LIMIT 4 HEX)
+    if(shewchuk_magic MATCHES \"^(4243c0de|dec0170b)$\")
+      message(WARNING \"shewchuk-revisited: the installed archive holds LLVM bitcode, not machine code: this build of the library was asked for link-time optimization. The code of the predicates is then made when a program is linked, by that link and with its options, and the installed library is not out of reach of them. The default build has no link-time optimization, and that is the build to install (docs/building.md, 'What the package does not cover').\")
+      break()
+    endif()
+  endif()
+endforeach()
+")

@@ -11,7 +11,13 @@
 # directory: add_subdirectory() of the repository, and one install rule of
 # the consumer's own, for a text file) twice, with the compiler, the
 # generator and the target of the tree it is run from, and installs each
-# tree to a prefix:
+# tree to a prefix. The consumer has CMake modules of its own on its module
+# path, three of them with the names of files of the library's project
+# (InstallPackage, Sanitizers, StrictFloatingPoint): in both rows the
+# project must have read none of them. (It read its own files by their
+# names once, and a consumer's file of the name InstallPackage.cmake was
+# read in the place of the project's: no install rule under
+# SHEWCHUK_INSTALL=ON, and no message.)
 #
 #   default      nothing but the repository's directory is given. Required:
 #                shewchuk::predicates is an alias of shewchuk_predicates, a
@@ -30,6 +36,21 @@
 #                for shared libraries (-DBUILD_SHARED_LIBS=ON): the library
 #                is a static library all the same, and what is installed is
 #                its archive.
+#
+# And a third step, with the prefix of the row install-on, which holds an
+# installed package by then:
+#
+#   find-behind  the tree of the row default is configured again, with that
+#                prefix on its search path and a find_package() of the
+#                installed package behind its add_subdirectory(). Required:
+#                the configuration file of the installed package is read,
+#                and the package is NOT found, with the reason: the build
+#                has the target already, and it is the library as this
+#                build compiles it. The target is still that alias. (The
+#                file of the export leaves an existing target alone, and
+#                the package reported itself as found with it: FOUND, the
+#                directory of the installed package, and the library
+#                compiled in the consumer's build all the same.)
 include("${CMAKE_CURRENT_LIST_DIR}/Common.cmake")
 
 set(failures 0)
@@ -63,6 +84,17 @@ foreach(row default install-on)
   endif()
   include("${build}/facts.cmake")
   include("${build}/facts-Debug.cmake")
+
+  # The consumer's own modules of the names of the project's files.
+  if(subdirectory_consumer_modules_read)
+    string(REPLACE ";" ", " shown_modules "${subdirectory_consumer_modules_read}")
+    wrong("${row}: the library's project read the consumer's own module of the name of one "
+      "of its files, in the place of its own: ${shown_modules}")
+  else()
+    message(STATUS "${row}: the consumer has modules of its own of the names InstallPackage, "
+      "Sanitizers and StrictFloatingPoint on its module path, and the library's project read "
+      "none of them")
+  endif()
 
   # The target.
   if(NOT subdirectory_alias_of STREQUAL "shewchuk_predicates"
@@ -128,6 +160,7 @@ foreach(row default install-on)
     endif()
     set(LIBDIR "${subdirectory_libdir}")
     set(INCLUDEDIR "${subdirectory_includedir}")
+    set(installed_package_directory "${subdirectory_libdir}/cmake/${package_name}")
     package_expected_files(package_files "${subdirectory_archive_name}" Debug)
     list(APPEND expected ${package_files})
     list(SORT expected)
@@ -157,9 +190,67 @@ foreach(row default install-on)
   endforeach()
 endforeach()
 
+# --- find-behind: find_package() behind add_subdirectory() ---------------------
+set(build "${WORK_DIR}/default")
+set(installed_prefix "${WORK_DIR}/install-on-prefix")
+set(arguments -DSHEWCHUK_SUBDIRECTORY_FINDS_PACKAGE=ON "-DCMAKE_PREFIX_PATH=${installed_prefix}")
+if(TOOLCHAIN_FILE)
+  # A toolchain file for another target may tell find_package() to look
+  # below the target's own root alone (Emscripten's does).
+  list(APPEND arguments -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH)
+endif()
+execute_process(
+  COMMAND ${package_environment} "${CMAKE_COMMAND}" -S "${package_source}/subdirectory"
+    -B "${build}" ${arguments}
+  OUTPUT_VARIABLE output ERROR_VARIABLE errors RESULT_VARIABLE result)
+if(NOT result EQUAL 0)
+  message(FATAL_ERROR "find-behind: the consumer project was not configured again:\n"
+    "${output}${errors}")
+endif()
+include("${build}/facts.cmake")
+# (Compared as the files they are, as in Check.cmake.)
+set(installed_config
+  "${installed_prefix}/${installed_package_directory}/${package_name}-config.cmake")
+set(read_installed_config OFF)
+if(EXISTS "${installed_config}")
+  file(REAL_PATH "${installed_config}" installed_config)
+  foreach(considered IN LISTS subdirectory_find_considered)
+    if(EXISTS "${considered}")
+      file(REAL_PATH "${considered}" considered)
+    endif()
+    if(considered STREQUAL installed_config)
+      set(read_installed_config ON)
+    endif()
+  endforeach()
+endif()
+if(NOT read_installed_config)
+  wrong("find-behind: find_package(${package_name} CONFIG QUIET) did not read the "
+    "configuration file of the package that the row install-on installed (considered: "
+    "'${subdirectory_find_considered}'), so this step shows nothing")
+elseif(subdirectory_find_found)
+  wrong("find-behind: behind add_subdirectory(), find_package(${package_name} CONFIG) reports "
+    "the installed package as found (FOUND '${subdirectory_find_found}'), and the target "
+    "shewchuk::predicates is the library as this build compiles it (an alias of "
+    "'${subdirectory_alias_of}'): what is linked is not the installed library, and nothing "
+    "says so")
+elseif(NOT subdirectory_find_reason MATCHES "is not the installed library")
+  wrong("find-behind: the installed package is not found, but not with the reason that the "
+    "build has the target already ('${subdirectory_find_reason}')")
+else()
+  message(STATUS "find-behind: behind add_subdirectory(), find_package(${package_name} CONFIG "
+    "QUIET) reads the installed package and does not find it: ${package_name}_FOUND "
+    "'${subdirectory_find_found}', \"${subdirectory_find_reason}\"")
+endif()
+if(NOT subdirectory_alias_of STREQUAL "shewchuk_predicates")
+  wrong("find-behind: behind the find_package(), shewchuk::predicates is no longer the alias "
+    "of the library of this build (alias of '${subdirectory_alias_of}')")
+endif()
+
 if(failures)
   message(FATAL_ERROR "${failures} findings (the lines WRONG above)")
 endif()
 message(STATUS "as a subdirectory the project gives the target shewchuk::predicates as it "
-  "did and installs nothing of its own; with SHEWCHUK_INSTALL=ON it installs the six files of "
-  "the package next to the consumer's")
+  "did, reads its own files and none of the consumer's, and installs nothing of its own; with "
+  "SHEWCHUK_INSTALL=ON it installs the six files of the package next to the consumer's; and "
+  "an installed package does not report itself as found in a build that compiles the library "
+  "itself")
