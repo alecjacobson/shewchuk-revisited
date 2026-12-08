@@ -13,9 +13,10 @@ name: Package variants
 #   ipo     with -DCMAKE_INTERPROCEDURAL_OPTIMIZATION=ON.
 #
 # Each job prints, for each of the four, the command line of
-# src/predicates.cpp, the SHA-256 and the sizes of the two objects, and what
-# kind of file each member of the installed archive is (machine code, LLVM
-# bitcode, GCC's link-time representation). For Linux it also says what
+# src/predicates.cpp, the SHA-256 and the sizes of the two objects, what
+# `cmake --install` warned of (an archive of LLVM bitcode), and what kind of
+# file each member of the installed archive is (machine code, LLVM bitcode,
+# GCC's link-time representation). For Linux it also says what
 # differs between the plain and the position-independent object: the
 # relocations by type, and how many instructions each of the four
 # shewchuk_<name>_sign() has (with -fPIC, GCC makes each of them a call of
@@ -80,10 +81,19 @@ jobs:
             cmake --build build-$variant -j 4 --target shewchuk_predicates > build-$variant.log 2>&1 || { cat build-$variant.log; exit 1; }
             cmake --install build-$variant --prefix "$PWD/prefix-$variant" > install-$variant.log 2>&1 || { cat install-$variant.log; exit 1; }
             echo "=== $variant"
+            # What the installation says of the archive: the project's
+            # warning where its members are LLVM bitcode (flto and ipo with a
+            # clang), and nothing elsewhere.
+            if grep -q "CMake Warning" install-$variant.log; then
+              echo "the installation warned:"
+              sed -n '/CMake Warning/,/^$/p' install-$variant.log | sed "s|$PWD|<tree>|g"
+            else
+              echo "the installation printed no warning"
+            fi
             grep -o '"command": "[^"]*predicates.cpp.o [^"]*"' build-$variant/compile_commands.json | sed "s|$PWD|<tree>|g"
             (cd build-$variant/src/CMakeFiles/shewchuk_predicates.dir && { sha256sum *.o 2>/dev/null || shasum -a 256 *.o; } && { size *.o 2>/dev/null || true; })
             mkdir members-$variant
-            (cd members-$variant && ar x ../prefix-$variant/lib/libshewchuk_predicates.a && for member in *.o; do printf '%s: ' "$member"; file -b "$member"; if grep -q -a -E "__GNU_LTO|[.]gnu[.]lto_" "$member"; then echo "   holds GCC's link-time representation"; fi; done)
+            (cd members-$variant && ar x ../prefix-$variant/lib/shewchuk_revisited/release/libshewchuk_predicates.a && for member in *.o; do printf '%s: ' "$member"; file -b "$member"; if grep -q -a -E "__GNU_LTO|[.]gnu[.]lto_" "$member"; then echo "   holds GCC's link-time representation"; fi; done)
           done
       - name: What differs between the plain and the position-independent object
         if: runner.os == 'Linux'

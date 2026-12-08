@@ -1867,18 +1867,62 @@ otherwise), and nothing else:
 
 | File | What it is |
 |---|---|
-| `<libdir>/libshewchuk_predicates.a` (`shewchuk_predicates.lib`) | the archive of the build tree: the objects of `src/predicates.cpp` and `src/fp_environment.cpp` |
+| `<libdir>/shewchuk_revisited/<config>/libshewchuk_predicates.a` (`shewchuk_predicates.lib`) | the archive of the build tree: the objects of `src/predicates.cpp` and `src/fp_environment.cpp`, in a directory of the name of its configuration (`release`, `debug`, ...) |
 | `<includedir>/shewchuk/predicates.h` | the public header |
 | `<includedir>/shewchuk/predicates_1996.h` | the names of 1996, for a file that asks for them |
 | `<libdir>/cmake/shewchuk_revisited/shewchuk_revisited-config.cmake` | what `find_package()` reads |
 | `<libdir>/cmake/shewchuk_revisited/shewchuk_revisited-targets.cmake` | the target `shewchuk::predicates` |
-| `<libdir>/cmake/shewchuk_revisited/shewchuk_revisited-targets-<config>.cmake` | where its archive is, one file per installed configuration |
+| `<libdir>/cmake/shewchuk_revisited/shewchuk_revisited-targets-<config>.cmake` | where the archive of that configuration is |
 
 Not installed: the 1996 file and its library, the test and benchmark
 programs, the test-only builds of the library, and everything under `src/`
 (`pragma_state.h` and the other headers there are not public). No other
 directory of the project has an install rule, and `library.package` fails
 on a seventh file as on a missing one.
+
+### Several configurations in one prefix
+
+A second configuration that is installed to the same prefix (another tree
+of the project, or `cmake --install build --config Debug` behind `--config
+Release` of a tree with several, which is what a Visual Studio tree is)
+adds two files: its own archive, in the directory of its own name, and its
+own `shewchuk_revisited-targets-<config>.cmake`, which names that archive.
+The other four files are the same for every configuration. A consumer then
+links the archive of its own configuration, as CMake chooses among the
+configurations of an imported target; with MSVC it has to, because the
+objects of Debug and of Release name different run-time libraries.
+
+The directory is why that holds. The first form of the package installed
+the archive of every configuration as `<libdir>/libshewchuk_predicates.a`:
+a Release tree and then a Debug tree installed to one prefix left seven
+files and one archive, both files of the export named it, its members were
+the Debug objects (1,726,624 bytes for `predicates.cpp.o`, where the
+Release object has 147,064; Apple clang 21), and a consumer configured with
+`CMAKE_BUILD_TYPE=Release` linked it without a message. The signs were
+exact, as they are in every configuration; what the consumer got was not
+the code it asked for. `library.package` now builds the library a second
+time, in another configuration, installs that tree to the prefix of the
+first and requires eight files, each archive with the objects of its own
+tree, each file of the export naming the archive of its own configuration,
+and a consumer that links the archive of its own.
+
+Two things about it are CMake's and not the package's:
+
+- A consumer in a configuration that is not installed (RelWithDebInfo,
+  where Release and Debug are) gets one of those that are: the one that
+  `CMAKE_MAP_IMPORTED_CONFIG_<CONFIG>` names, and without it one that
+  CMake chooses. With one configuration installed that is the one, for a
+  consumer in any configuration.
+- The trees have to be configured alike: with the same directories, and
+  with prefixes that CMake writes the same file for. When a tree installs
+  a `shewchuk_revisited-targets.cmake` that differs from the one in the
+  prefix, CMake removes the `-targets-<config>.cmake` files of the other
+  configurations and says so ("Old export file ... will be replaced.
+  Removing files ..."). Two trees of the project write the same file
+  unless one of them is configured with the prefix `/usr` and the other is
+  not ([below](#moving-the-installed-tree)); installed to one prefix, the
+  second of such a pair takes the first configuration out of the package,
+  and its archive stays behind as a file that nothing names.
 
 The members of the installed archive are the object files of the build
 tree, byte for byte. The test reads the archive member by member to hold
@@ -1915,7 +1959,7 @@ set_target_properties(shewchuk::predicates PROPERTIES
 set_property(TARGET shewchuk::predicates APPEND PROPERTY IMPORTED_CONFIGURATIONS RELEASE)
 set_target_properties(shewchuk::predicates PROPERTIES
   IMPORTED_LINK_INTERFACE_LANGUAGES_RELEASE "CXX"
-  IMPORTED_LOCATION_RELEASE "${_IMPORT_PREFIX}/lib/libshewchuk_predicates.a"
+  IMPORTED_LOCATION_RELEASE "${_IMPORT_PREFIX}/lib/shewchuk_revisited/release/libshewchuk_predicates.a"
   )
 ```
 
@@ -1969,8 +2013,37 @@ moves the prefix before its consumer is configured, compares the files of
 an installation with `DESTDIR` with those of the installation to a prefix,
 and searches every installed file for the path of the build tree, of the
 source tree, of the prefix and of the prefix that the tree was configured
-with. The three files of the package and the two headers have none. The
-archive has what its objects have: nothing in a build without debug
+with. The three files of the package and the two headers have none, with
+one exception that is CMake's own. For a tree whose package directory is
+below `/usr/lib` or `/lib`, which is a tree configured with
+`-DCMAKE_INSTALL_PREFIX=/usr` as a distribution's build is, CMake writes
+into the configuration file and into `shewchuk_revisited-targets.cmake`
+
+```cmake
+# Use original install prefix when loaded through a "/usr move"
+# cross-prefix symbolic link such as /lib -> /usr/lib.
+get_filename_component(_realCurr "${CMAKE_CURRENT_LIST_DIR}" REALPATH)
+get_filename_component(_realOrig "/usr/lib/cmake/shewchuk_revisited" REALPATH)
+if(_realCurr STREQUAL _realOrig)
+  set(PACKAGE_PREFIX_DIR "/usr")
+endif()
+```
+
+(`set(_IMPORT_PREFIX "/usr/lib/cmake/shewchuk_revisited")` in the file of
+the export). Those lines name the configured prefix. They take effect only
+where the package is read from that very directory, and everywhere else
+the files find each other relative to themselves: a package with them is
+moved like any other. `library.package` takes exactly those lines out
+before it searches for the configured prefix, so that the prefix in any
+other line is still a finding; to hold that, it configures its second tree
+again with the prefix `/usr`, installs it to a prefix of its own, and
+requires no finding there and one finding in a copy with `/usr` in one
+more line of the configuration file. (Until then the test failed in a tree
+configured with the prefix `/usr`, at those lines, and this paragraph said
+"have none" without the exception. A tree configured with `/usr` and
+installed to another prefix passes the whole test, its consumer included.)
+
+The archive has what its objects have: nothing in a build without debug
 information with GCC or a clang, the directory of the compilation and the
 names of the sources with debug information, the name of the source in
 LLVM bitcode, and with MSVC and clang-cl the path of each object file in
@@ -1989,6 +2062,17 @@ into the files as it is given, and such a tree is where it is.
   --install` of such a tree stops in front of the first file, with a
   message that says so. The tree still configures and builds: the refusal
   is a rule of the installation, not of the configuration.
+- **A fuzzing build** (`SHEWCHUK_BUILD_FUZZER`), with every value of
+  `SHEWCHUK_SANITIZE`. With `-DSHEWCHUK_SANITIZE=none`, one of the three
+  combinations that the workflow `Fuzz` builds, the tree has no sanitizer,
+  and its library is instrumented all the same: `tests/fuzz/CMakeLists.txt`
+  compiles the shipped target with `-fsanitize=fuzzer-no-link`, as a
+  private option that no interface property shows. Such a tree was
+  installed by the first form of the package: `cmake --install` ended with
+  0 and six files, the archive had the undefined symbols
+  `___sanitizer_cov_8bit_counters_init` and `___sanitizer_cov_pcs_init`
+  (LLVM clang 22), and a consumer of that package did not link. It is
+  refused for what it is, like a sanitizer build.
 - **A tree whose library would give a consumer an option.** When the tree
   is generated, `cmake/InstallPackage.cmake` asks the target for its
   `INTERFACE_COMPILE_OPTIONS`, `INTERFACE_COMPILE_DEFINITIONS`,
@@ -2003,7 +2087,8 @@ into the files as it is given, and such a tree is where it is.
 
 `library.package` runs in the two sanitizer legs and in the coverage leg of
 the CI, where it requires exactly that: the message, and no file below the
-prefix.
+prefix. No leg of the CI is a fuzzing tree, so the six jobs of the workflow
+`Fuzz` run that one test in theirs, in front of the fuzzing.
 
 ### As a subdirectory
 
@@ -2022,6 +2107,53 @@ With the option OFF, which is what every consumer has had so far, the
 target is what it was before the package existed, but for two things that
 no build sees: its include directory is written inside
 `$<BUILD_INTERFACE:...>`, and it has a name for an export.
+
+A consumer that installs a static library of its own which links
+`shewchuk::predicates`, and has no export, gets no such message: its
+archive is installed, needs this library's functions, and this library's
+archive is not installed unless `SHEWCHUK_INSTALL` is ON. That is as it was
+before the package existed.
+
+**One way of taking the library per build.** A build that has taken the
+project with `add_subdirectory()` or `FetchContent` and then calls
+`find_package(shewchuk_revisited CONFIG)` has the target
+`shewchuk::predicates` already, and it is the library as that build
+compiles it, with the build's flags in front of the project's options. The
+file of an export leaves an existing target alone, and so the installed
+package reported itself as found there (`shewchuk_revisited_FOUND` 1,
+`shewchuk_revisited_DIR` the directory of the installed package), while
+the build compiled the library's two sources itself: the opposite of what
+the package is for, and no message. The configuration file now looks:
+where the target exists and is not an imported one, the package is not
+found, and says why ("This build has a target shewchuk::predicates
+already, and it is not the installed library ..."); with `REQUIRED` that
+stops the configuration. `library.package_subdirectory` asks it of a
+consumer. In the other order CMake itself stops, at the project's
+`add_library(shewchuk::predicates ALIAS ...)`: "another target with the
+same name already exists". A `FetchContent_Declare()` with
+`OVERRIDE_FIND_PACKAGE` (CMake 3.24) answers the `find_package()` calls of
+a build with the fetched project and does not read the installed
+configuration file at all.
+
+**The project's own files, and a consumer's of the same names.** The
+top-level `CMakeLists.txt` reads `cmake/StrictFloatingPoint.cmake`,
+`cmake/Sanitizers.cmake` and `cmake/InstallPackage.cmake` by their paths.
+It read them by their names (`include(InstallPackage)`), and a name is
+looked for along `CMAKE_MODULE_PATH`, where the directories of a consuming
+project stand in front of the project's own. A consumer with a file of its
+own called `InstallPackage.cmake` there got that file read: with
+`-DSHEWCHUK_INSTALL=ON` no install rule of the library was created, and
+nothing said so. With a `Sanitizers.cmake` of its own, a common name, the
+consumer's link failed at a library `shewchuk_sanitize`, which is the
+project's INTERFACE library and was never made; with a
+`StrictFloatingPoint.cmake` the library was compiled without the group of
+the project's options and the link failed in the same way (Apple clang 21,
+whose object had no fused multiply-add all the same, by the pragma of
+`src/pragma_state.h`). The consumer of `library.package_subdirectory` has
+three such files on its module path, and the test requires that none of
+them is read. The CMake files of the tests still read two files of the
+project by their names (`FloatingPointOptionFacts`, and the find module
+for GMP); a consumer does not build the tests.
 
 ### A static library, and position-independent code
 
@@ -2065,7 +2197,7 @@ and was not tried.)
 
 A consumer of the package compiles nothing of the library but the inline
 functions of the two headers, and what it does to its own program is its
-own. Three things are left where they were:
+own. Four things are left where they were:
 
 - **The inline functions of the headers** are compiled by the caller, with
   the caller's flags: the nine of the namespace `shewchuk`, and the five
@@ -2109,7 +2241,21 @@ own. Three things are left where they were:
   such a program is in the list of
   [what nothing detects](#unsupported-and-nothing-detects-it). The default
   build has no link-time optimization, and that is the build to install.
-  (MSVC's `/GL` was not tried.)
+  (MSVC's `/GL` was not tried.) `cmake --install` of a tree whose objects
+  are LLVM bitcode says so, with a warning as its last message ("the
+  installed archive holds LLVM bitcode, not machine code ..."), and
+  installs: what a build with a clang may ask for was decided with issue
+  #126 and is not changed by the package. `library.package` requires the
+  warning where it finds bitcode, and no such warning where it does not.
+- **Whether the archive is for the consumer's target.** The package has no
+  version file, and that file is also where CMake compares the size of a
+  pointer of the consumer's target with the package's. So a consumer for
+  another target finds the package and fails at the link: a project
+  configured with `-DCMAKE_OSX_ARCHITECTURES=x86_64` against an arm64
+  installation is configured without a message
+  (`shewchuk_revisited_FOUND` 1), and its link ignores both members of the
+  archive ("found architecture 'arm64', required architecture 'x86_64'")
+  and ends with undefined symbols (Apple clang 21).
 - **The floating-point environment of the calling thread.** The consumer of
   `library.package` is compiled and linked with `-ffast-math`, and on some
   platforms a program linked that way starts with flush-to-zero enabled.
@@ -2160,7 +2306,15 @@ what they lack is a single address, which shows to code that takes the
 address of a constant or binds a reference to it (and is why such code in
 an inline function of two translation units is, by the letter of the
 standard, two definitions that differ: the reason the language got inline
-variables). The enumerator would have that problem in no standard, but it
+variables). For a caller in C++11 or C++14 with GCC or a clang that is a
+change of behaviour, not only a property: those compilers took the old
+header in those standards with five warnings per file, inline variables as
+an extension, and the constants were then one object in the program. Two
+translation units that compare the address of
+`shewchuk::sign_not_finite` got "the same" with the header of `main` and
+get "not the same" with this one, with `-std=c++11` and `-std=c++14`
+(Apple clang 21, LLVM clang 22, GCC 16.2); from C++17 on they get "the
+same" with both. The enumerator would have that problem in no standard, but it
 changes the type of every constant, for the callers of C++17 too:
 `std::max(sign, shewchuk::sign_not_finite)` no longer compiles (GCC 16,
 Apple clang 21: no function matches an `int` and an enumeration), and
@@ -2198,15 +2352,17 @@ records for each, and MSVC records a checksum of every file it read.
 
 | Test | What it holds |
 |---|---|
-| `library.package` | the six files and no seventh; the members of the installed archive are the objects of the tree; the installed target has the include directory and nothing else; no path of the machine in the files of the package and in the headers; `DESTDIR`; a consumer of the moved tree, in C++ and in C, compiled with the strictest warnings as errors and with `-ffast-math -ffp-contract=fast` (`/fp:fast`), gets the exact signs; a request for a version is not accepted and one for a component is not found; in a sanitizer build and in a coverage tree, the refusal |
-| `library.package_subdirectory` | as a subdirectory the target is what it was and nothing of the library is installed; with `SHEWCHUK_INSTALL=ON` the six files are |
+| `library.package` | the six files and no seventh; the members of the installed archive are the objects of the tree; the installed target has the include directory and nothing else; no path of the machine in the files of the package and in the headers, but for CMake's own lines for the prefix `/usr`; `DESTDIR`; a second configuration installed to the same prefix adds its own archive and its own file of the export, and each archive keeps the objects of its own tree; a consumer of the moved tree, in C++ and in C, compiled with the strictest warnings as errors and with `-ffast-math -ffp-contract=fast` (`/fp:fast`), links the archive of its own configuration and gets the exact signs; a request for a version is not accepted, one for an optional component is found and one for a required component is not; the warning of an archive of LLVM bitcode; in a sanitizer build, a fuzzing build and a coverage tree, the refusal |
+| `library.package_subdirectory` | as a subdirectory the target is what it was and nothing of the library is installed; with `SHEWCHUK_INSTALL=ON` the six files are; the project reads its own files and none of a consumer's of the same names; an installed package is not found by a build that has the library as a subdirectory |
 | `library.header_standards`, `negative_control.header_standards` | the two headers in every standard a caller can have, with the strictest warnings as errors; the inline functions only forward; and `inline constexpr` in every standard is refused before C++17 |
 
 They run in every leg of the CI ([testing.md](testing.md) has what each
 requires and the controls). The consumer's two programs are programs for
 the leg's target: under the emulator in the legs for s390x and 32-bit Arm,
 under Node.js for WebAssembly. A cross-compiling tree that names no
-emulator builds them and says that they were not run.
+emulator builds them and does not run them, and the test is then reported
+as skipped, with that reason, and not as passed; so are the header rows
+for a compiler of a kind that the test has no options for.
 
 ## What the library costs a program
 

@@ -5,29 +5,37 @@
 #
 #   library.package            `cmake --install` of this tree to a prefix
 #                              installs exactly the six files of the package
-#                              (the archive, the two public headers, the
-#                              configuration file and the two files of the
-#                              export); the members of the installed archive
-#                              are, byte for byte, the objects of this
-#                              tree's library; the installed target has its
-#                              include directory and no other interface
-#                              property; no installed file names the build
-#                              tree, the source tree or the prefix; an
-#                              installation with DESTDIR gives the same
-#                              files. Then the prefix is moved, and a
+#                              (the archive, in a directory of the name of
+#                              its configuration, the two public headers,
+#                              the configuration file and the two files of
+#                              the export); the members of the installed
+#                              archive are, byte for byte, the objects of
+#                              this tree's library; the installed target
+#                              has its include directory and no other
+#                              interface property; no installed file names
+#                              the build tree, the source tree or the
+#                              prefix; an installation with DESTDIR gives
+#                              the same files. A second configuration of
+#                              the library, built in the scratch directory
+#                              and installed to the same prefix, adds its
+#                              own archive and its own file of the export,
+#                              and each archive keeps the objects of its
+#                              own tree. Then the prefix is moved, and a
 #                              consumer project (consumer/) that finds the
 #                              package and links shewchuk::predicates is
 #                              configured, built and run against it: a C++
 #                              and a C program, compiled with the strictest
 #                              warnings of the compiler as errors and with
 #                              -ffast-math -ffp-contract=fast (/fp:fast),
-#                              return the exact sign on twelve
+#                              link the archive of their own configuration
+#                              and return the exact sign on twelve
 #                              near-degenerate inputs each, which an exact
 #                              oracle in another language computes again
-#                              (Check.cmake). In a sanitizer build and in a
-#                              coverage tree, which are not installed: that
-#                              `cmake --install` stops at the project's
-#                              message and installs nothing.
+#                              (Check.cmake). In a sanitizer build, a
+#                              fuzzing build and a coverage tree, which are
+#                              not installed: that `cmake --install` stops
+#                              at the project's message and installs
+#                              nothing.
 #   library.package_subdirectory
 #                              a consumer that takes the project with
 #                              add_subdirectory() and has an install rule of
@@ -37,7 +45,12 @@
 #                              consumer's tree installs the consumer's own
 #                              file and nothing of the library; and with
 #                              -DSHEWCHUK_INSTALL=ON also the six files of
-#                              the package (CheckSubdirectory.cmake).
+#                              the package. The project reads none of the
+#                              consumer's own modules of the names of its
+#                              files; and a find_package() of an installed
+#                              package behind the add_subdirectory() is
+#                              not found, with the reason
+#                              (CheckSubdirectory.cmake).
 #   library.header_standards   the two public headers in every standard a
 #                              caller can have: compile-only rows for C++11,
 #                              C++14, C++17, C++20, C++23 and C++26, and for
