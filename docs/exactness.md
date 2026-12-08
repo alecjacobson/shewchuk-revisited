@@ -27,8 +27,12 @@ wrong signs, silently, outside an exponent range.
   the pristine file decides in a stage the library has, and with the two
   additions, every value a floating-point stage returns still is (see
   [testing.md](testing.md)). Their claims below are therefore the 1996
-  paper's claims, inherited unchanged. Nothing there has been re-derived
-  yet.
+  paper's claims, inherited unchanged, with two exceptions that are derived
+  in this repository: the claim of stage B of `orient2d`
+  ([proofs/stage-b-estimate.md](proofs/stage-b-estimate.md)), and the sign
+  that stage D of `orient2d` returns
+  ([proofs/fast-expansion-sum.md](proofs/fast-expansion-sum.md)), for which
+  the paper's own basis, its Theorem 13, does not hold as printed.
 - The integer stage is new, and its claim is proved in
   [proofs/integer-stage.md](proofs/integer-stage.md).
 - The guard is new, and what it guarantees, together with the routing of
