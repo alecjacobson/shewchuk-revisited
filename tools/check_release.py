@@ -160,25 +160,34 @@ def older(first, second):
                                                                  for part in second.split("."))
 
 
+def tree_files(root):
+    """The files of a tree, as paths from its root with forward slashes.
+
+    In a git work tree: those git tracks. Elsewhere (a copy of the sources
+    without its repository, the made-up trees of the test): those that are
+    there, without build trees and without hidden directories other than
+    .github.
+    """
+    tracked = tracked_files(root)
+    if tracked is not None:
+        return sorted(name for name in tracked
+                      if os.path.isfile(os.path.join(root, *name.split("/"))))
+    found = []
+    for folder, folders, files in os.walk(root):
+        folders[:] = sorted(name for name in folders
+                            if (not name.startswith(".") or name == ".github")
+                            and not os.path.isfile(os.path.join(folder, name, "CMakeCache.txt")))
+        for file in files:
+            path = os.path.relpath(os.path.join(folder, file), root)
+            found.append(path.replace(os.sep, "/"))
+    return sorted(found)
+
+
 def cmake_files(root):
     """The files that must not write the version as a number, as paths from the root."""
-    tracked = tracked_files(root)
-    if tracked is None:
-        tracked = []
-        for folder, folders, files in os.walk(root):
-            folders[:] = sorted(name for name in folders if not name.startswith(".")
-                                and not os.path.isfile(os.path.join(folder, name,
-                                                                    "CMakeCache.txt")))
-            for file in sorted(files):
-                path = os.path.relpath(os.path.join(folder, file), root)
-                tracked.append(path.replace(os.sep, "/"))
-    wanted = []
-    for name in sorted(tracked):
-        if (name in ("CMakeLists.txt", "src/CMakeLists.txt")
-                or name.startswith(("cmake/", "tests/package/", "tests/release/", "include/"))):
-            if os.path.isfile(os.path.join(root, *name.split("/"))):
-                wanted.append(name)
-    return wanted
+    return [name for name in tree_files(root)
+            if name in ("CMakeLists.txt", "src/CMakeLists.txt")
+            or name.startswith(("cmake/", "tests/package/", "tests/release/", "include/"))]
 
 
 def table_rows(text):
@@ -325,24 +334,10 @@ def registered_tests(root):
     """(the names of the tests that the CMake files register, the beginnings of names that are
     completed by a variable)."""
     names, beginnings = set(), set()
-    tracked = tracked_files(root)
-    if tracked is None:
-        tracked = []
-        for folder, folders, files in os.walk(root):
-            folders[:] = sorted(name for name in folders if not name.startswith(".")
-                                and not os.path.isfile(os.path.join(folder, name,
-                                                                    "CMakeCache.txt")))
-            for file in files:
-                path = os.path.relpath(os.path.join(folder, file), root)
-                tracked.append(path.replace(os.sep, "/"))
-    for name in tracked:
-        if not name.endswith("CMakeLists.txt") and not name.endswith(".cmake"):
+    for name in tree_files(root):
+        if not name.endswith(("CMakeLists.txt", ".cmake")):
             continue
-        try:
-            text = read(root, name)
-        except OSError:
-            continue
-        for match in TEST.finditer(re.sub(r"#[^\n]*", "", text)):
+        for match in TEST.finditer(re.sub(r"#[^\n]*", "", read(root, name))):
             test = match.group(1)
             if "${" in test:
                 beginnings.add(test.split("${")[0])
@@ -405,19 +400,12 @@ def notes_problems(root):
             r"(?<![\w.])" + re.escape(version) + r"(?![\w]|\.\d)", title) is None:
         problems.append(f"{NOTES}: its title, \"{title}\", does not name the version of the "
                         f"project, {version}")
-    tracked = tracked_files(root)
-    top = set(os.listdir(root)) if tracked is None else {name.split("/")[0] for name in tracked}
+    files = set(tree_files(root))
+    top = {name.split("/")[0] for name in files}
 
     def there(name):
         name = name.rstrip("/")
-        if tracked is None:
-            return os.path.exists(os.path.join(root, *name.split("/")))
-        return name in tracked or any(other.startswith(name + "/") for other in tracked)
-
-    def a_file(name):
-        if tracked is None:
-            return os.path.isfile(os.path.join(root, name))
-        return name in tracked
+        return name in files or any(other.startswith(name + "/") for other in files)
 
     tests, beginnings = registered_tests(root)
     families = {name.split(".")[0] for name in tests | beginnings if "." in name}
@@ -452,7 +440,7 @@ def notes_problems(root):
         # alone: `cmake --install` is a command, and cmake/ a directory.)
         paths = [word for word in name.split()
                  if re.fullmatch(r"[\w.+-]+(/[\w.+-]+)*/?", word) and word.split("/")[0] in top
-                 and ("/" in word or a_file(word))]
+                 and ("/" in word or word in files)]
         if paths:
             for path in paths:
                 checked["paths"].append(path)

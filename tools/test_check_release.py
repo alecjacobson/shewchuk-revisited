@@ -54,7 +54,8 @@ RIGHT = {
     "docs/release-notes.md":
         "# shewchuk-revisited 2.3.4\n\n"
         "The functions are `shewchuk_orient2d()` and `shewchuk_fp_environment()`, in\n"
-        "`<shewchuk/predicates.h>` (`src/predicates.cpp`, `src/`); a coordinate that is\n"
+        "`<shewchuk/predicates.h>` (`src/predicates.cpp`, `src/`, `.github/workflows/ci.yml`);\n"
+        "a coordinate that is\n"
         "not finite gives `SHEWCHUK_SIGN_NOT_FINITE`. Tested by `library.api`, by\n"
         "`library.fp_environment.round_up` and by `library.forced_stages.<predicate>`;\n"
         "`python3 tools/check.py` and `cmake --install` are commands, `-march=x86-64-v3`\n"
@@ -67,6 +68,8 @@ RIGHT = {
         "#define SHEWCHUK_SIGN_NOT_FINITE 2\nint shewchuk_fp_environment(void);\n"
         "namespace shewchuk {\ninline double orient2d(const double *pa);\n}\n#endif\n",
     "src/predicates.cpp": "// the library\n",
+    ".github/workflows/ci.yml": "name: CI\n",
+    ".hidden/file.txt": "not read\n",
     "tools/check.py": "# a tool\n",
     "cmake/Other.cmake": "# no test here\n",
     "tests/CMakeLists.txt":
@@ -260,8 +263,8 @@ class Notes(unittest.TestCase):
         self.assertEqual(problems, [])
         self.assertEqual(checked["open"], [7, 12])
         self.assertEqual(sorted(checked["paths"]),
-                         ["<shewchuk/predicates.h>", "src/", "src/predicates.cpp",
-                          "tools/check.py"])
+                         [".github/workflows/ci.yml", "<shewchuk/predicates.h>", "src/",
+                          "src/predicates.cpp", "tools/check.py"])
         self.assertEqual(sorted(checked["tests"]),
                          ["library.api", "library.forced_stages.<predicate>",
                           "library.fp_environment.round_up"])
