@@ -518,11 +518,10 @@ shape of `fin1` stays observed.
 statements of the library's, one for one (the library computes `B` and the
 tails of the differences a second time, by the same operations), so Theorem
 B is a theorem about it as well, on input inside the floating-point domain.
-Its stages D
-of `orient3d`, `incircle` and `insphere` add many more sums, among them
-sums whose operands are scalings of sums; Theorem A covers each sum of
-theirs whose operands have the shape (S), and whether all of them do is
-the open question of the paragraph above. What holds those three stages of
+Its stages D of `orient3d`, `incircle` and `insphere` add many more sums,
+among them sums whose operands are scalings of sums; Theorem A covers each
+sum of theirs whose operands have the shape (S), and whether all of them
+do is the open question of the paragraph above. What holds those three stages of
 the witness is what held them before: the oracle's sign on every case of
 the corpus that reaches them (`differential.reference`).
 
@@ -530,7 +529,7 @@ the corpus that reaches them (`differential.reference`).
 
 | Statement | Status |
 |---|---|
-| (F1) to (F4), Lemmas E, R and H, Theorem A | proved here, from the definition of `fl` |
+| (F1) to (F5), Lemmas E, R and H, Theorem A | proved here, from the definition of `fl` |
 | Lemma D | proved here, from P7 |
 | Section 7 | by reading `fast_expansion_sum_zeroelim()`; P6 and P7 |
 | Theorem B | proved here; P6, P7, P18 inherited from the paper; C from [input-domain.md](input-domain.md) |
@@ -563,11 +562,12 @@ P6 and P7. For every two nonadjacent pairs: Lemma D. For every pair of
 expansions of the shape (S) with up to three (in the deep tier also four)
 components in a window: Theorem A, Lemma H and Lemma R at every addition,
 the value, the sign of the last component, both orders of a tie, and the
-port of the routine against the algorithm. For every chain of three sums whose four operands are
-nonadjacent expansions of up to four components in a window, as stage D has
-them: `C1`, `C2` and `D` have the shape (S). The search finds the sums of
-two nonadjacent expansions that are not strongly nonoverlapping: Theorem 13
-is refuted by it, not by an example written into it.
+port of the routine against the algorithm. For every chain of three sums
+whose four operands are nonadjacent expansions of up to four components in
+a window, as stage D has them: `C1`, `C2` and `D` have the shape (S). The
+search finds the sums of two nonadjacent expansions that are not strongly
+nonoverlapping: Theorem 13 is refuted by it, not by an example written into
+it.
 [testing.md](../testing.md#the-sums-of-stage-d-of-orient2d) has the windows
 and the counts.
 
