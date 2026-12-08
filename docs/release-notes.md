@@ -67,10 +67,11 @@ stages of 1996, one has a derivation in this repository: `ccwerrboundB`,
 the bound of stage B of `orient2d`, with the rounding of its estimate
 ([proofs/stage-b-estimate.md](proofs/stage-b-estimate.md)).
 
-**Inherited from the 1996 paper.** The floating-point stages perform the
-operations of the 1996 code in its order, and their claims are the
-paper's, where this section does not name a derivation of this
-repository. Whether each of the other error-bound constants is large
+**Inherited from the 1996 paper.** Apart from rewrites that cannot change
+a returned value, the floating-point stages perform the operations of the
+1996 code in its order, and their claims are the paper's, where this
+section does not name a derivation of this repository. Whether each of the
+other error-bound constants is large
 enough for every input is not established by a test and not proved again
 here: until they have a derivation, they rest on the paper and on decades
 of use
@@ -78,14 +79,16 @@ of use
 
 **Tested** ([testing.md](testing.md)). No sign of the library differs from
 the sign of an exact oracle on a corpus that reaches every stage and every
-route, and outside the range of the 1996 code, up to both ends of the
-format, where the 1996 code fails. Built without the integer stage in
-front of its stages of 1996 and without the guard, the library returns the
-values of the 1996 file bit for bit wherever that file decides in a stage
-the library has. At every evaluation of a filter the estimate is within
-what the error bound allows of the exact determinant
-(`library.filter_soundness`). The recorded hashes of every returned value
-are reproduced on every target of the table below (`differential.library`).
+route, nor on several hundred thousand inputs outside the range of the
+1996 code, up to both ends of the format, where the 1996 code fails. Built
+without the integer stage in front of its stages of 1996 and without the
+guard, the library returns the values of the 1996 file bit for bit
+wherever that file decides in a stage the library has. On the corpus and
+on inputs constructed for it, at every evaluation of a filter the estimate
+is within what the error bound allows of the exact determinant
+(`library.filter_soundness`). The recorded hash of the values that the
+library returns on the corpus is reproduced on every target of the table
+below (`differential.library`).
 [mutation.md](mutation.md) lists wrong versions of the code, one by one:
 which of them the tests kill, which only a `static_assert` stops, and which
 nothing stops.
@@ -209,7 +212,7 @@ and every timed file of `bench/results` is a measurement of one commit of
 
 The issues that were open when the release was made and that change what a
 user of the library can rely on, each in one sentence; the issue has the
-rest. (The one about Theorem 13 is under
+rest. (What Theorem 13 of the paper leaves is under
 [The guarantee](#the-guarantee-and-what-it-rests-on).)
 
 <!-- open-at-release:begin -->
@@ -262,8 +265,9 @@ rest. (The one about Theorem 13 is under
   placement without that effect.
 - #144: on near-degenerate inputs that are too wide for the fast tiers of
   the integer stage (the opt-in `sliver` workloads, no row of the standard
-  suite), stages B and Bx of `orient3d` and `incircle` are compiled slower
-  than they were before stage D was removed, and at the widest widths
+  suite), stages B and Bx of `orient3d` and `incircle` are slower with
+  some of the compilers than they were before stage D was removed,
+  although their source did not change, and at the widest widths
   `orient3d` gains nothing from the wide tier.
 - #120: in one layout of the four sign-returning functions, LLVM 22's
   `shewchuk_orient3d_sign()` takes more cycles than the same instructions
@@ -277,9 +281,9 @@ rest. (The one about Theorem 13 is under
   `insphere` with GCC, on two runners with the same processor model).
 - #121: the time from arguments to result of a single call (the latency
   mode of the benchmark) was measured on the Apple M4 only.
-- #132: three rows of `orient2d` take one of two values per process, so a
-  comparison of two revisions on them can end without a verdict; that is
-  the harness and the machine, not the library.
+- #132: three rows of `orient2d` take one of two values per process, for a
+  reason that is not known, so a comparison of two revisions on them can
+  end without a verdict.
 
 **Ideas, not in this release and not promised**: #38 (a first filter that
 is inlined from the header), #39 (a batch interface), #40 (one plane or

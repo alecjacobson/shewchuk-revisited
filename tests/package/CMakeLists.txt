@@ -152,9 +152,13 @@ endif()
 #   refused   X.(Y+1), a minor version that is not out; X+1, the next major
 #             version; X.Y EXACT: CMake's version file answers an exact
 #             request only for the version as the project writes it, three
-#             numbers; and the range X.Y...(X+1), which includes the next
+#             numbers; the range X.Y...(X+1), which includes the next
 #             major version: CMake's file wants both ends of a range in
-#             the major version of the package.
+#             the major version of the package; and, where X is not 0,
+#             X-1, the major version before this one: that request is what
+#             a consumer of this major version will make of the next, and
+#             it is the row that tells this compatibility from "any newer
+#             version".
 # (A request without a version is the consumer's first, and is found.)
 # docs/building.md, "The version", has them as a table, and the test
 # release.version (../release/CMakeLists.txt) requires that table, and
@@ -173,6 +177,10 @@ set(package_requests_refused
   "${package_next_major}"
   "${package_this_minor} EXACT"
   "${package_this_minor}...${package_next_major}")
+if(PROJECT_VERSION_MAJOR GREATER 0)
+  math(EXPR package_previous_major "${PROJECT_VERSION_MAJOR} - 1")
+  list(APPEND package_requests_refused "${package_previous_major}")
+endif()
 # For the directory of the documents' tests, which is read behind this one.
 set(SHEWCHUK_PACKAGE_REQUESTS_FOUND "${package_requests_found}" PARENT_SCOPE)
 set(SHEWCHUK_PACKAGE_REQUESTS_REFUSED "${package_requests_refused}" PARENT_SCOPE)

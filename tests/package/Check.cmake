@@ -83,9 +83,10 @@
 #      (REQUESTS_FOUND, REQUESTS_REFUSED, made of that version: the version
 #      itself, with one, two and three numbers, exactly, and as a range;
 #      the next minor version, the next major version, an exact request
-#      with two numbers and a range that includes the next major version,
-#      which are refused, each with CMake's message, which names the
-#      request and the version that is installed); a
+#      with two numbers, a range that includes the next major version and
+#      the major version before this one, which are refused, each with
+#      CMake's message, which names the request and the version that is
+#      installed); a
 #      consumer whose pointers have another size than the archive's is
 #      refused; a request for an optional component is found and leaves no
 #      reason behind, and one for a required component is not found, with

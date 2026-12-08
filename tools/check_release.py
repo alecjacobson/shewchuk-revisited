@@ -43,7 +43,7 @@ tests/package/CMakeLists.txt, and here a second time (requests()); the test
 gives this tool the lists of that file and the version as CMake has it, and
 they must be the same. For the version X.Y.Z: found are X, X.Y, X.Y.Z,
 "X.Y.Z EXACT" and the range X.Y...<(X+1); refused are X.(Y+1), X+1,
-"X.Y EXACT" and the range X.Y...(X+1).
+"X.Y EXACT", the range X.Y...(X+1) and, where X is not 0, X-1.
 
 What this cannot see: a version in other words ("the first release", "the
 major version 1"), and whether a sentence around a number is still true.
@@ -142,6 +142,8 @@ def requests(version):
     found = [f"{major}", this_minor, version, f"{version} EXACT", f"{this_minor}...<{major + 1}"]
     refused = [f"{major}.{minor + 1}", f"{major + 1}", f"{this_minor} EXACT",
                f"{this_minor}...{major + 1}"]
+    if major > 0:
+        refused.append(f"{major - 1}")
     return found, refused
 
 
@@ -520,7 +522,7 @@ def online_problems(root, numbers, ask=ask_github):
         state = answer.get("state")
         lines.append(f"#{number} ({kind}): {state}: {answer.get('title', '')}")
         if state != "open":
-            problems.append(f"{NOTES}: #{number}, a {kind}, is named as open at the release, and "
+            problems.append(f"{NOTES}: the {kind} #{number} is named as open at the release, and "
                             f"GitHub says that it is {state}: \"{answer.get('title', '')}\"")
     named = {int(number) for number in re.findall(r"(?<![\w&])#(\d+)\b", read(root, NOTES))}
     try:

@@ -33,6 +33,7 @@ TABLE = """<!-- version-requests:begin -->
 | `find_package(shewchuk_revisited 3 CONFIG)` | refused |
 | `find_package(shewchuk_revisited 2.3 EXACT CONFIG)` | refused |
 | `find_package(shewchuk_revisited 2.3...3 CONFIG)` | refused |
+| `find_package(shewchuk_revisited 1 CONFIG)` | refused |
 <!-- version-requests:end -->
 """
 
@@ -80,7 +81,7 @@ RIGHT = {
 }
 
 FOUND = ["2", "2.3", "2.3.4", "2.3.4 EXACT", "2.3...<3"]
-REFUSED = ["2.4", "3", "2.3 EXACT", "2.3...3"]
+REFUSED = ["2.4", "3", "2.3 EXACT", "2.3...3", "1"]
 
 
 class Tree:
@@ -126,17 +127,21 @@ class Version(unittest.TestCase):
         problems, places = self.problems(version="2.3.4", found=FOUND, refused=REFUSED)
         self.assertEqual(problems, [])
         # The project() line, the sentence, the tag twice (GIT_TAG and the
-        # tag as such), the request of the README, the nine versioned rows of
+        # tag as such), the request of the README, the ten versioned rows of
         # the table, and the title of the notes twice (as a place that names
         # the version, and as the title).
-        self.assertEqual(len(places), 16, places)
+        self.assertEqual(len(places), 17, places)
 
     def test_the_requests_follow_the_version(self):
         self.assertEqual(check_release.requests("2.3.4"), (FOUND, REFUSED))
         self.assertEqual(check_release.requests("1.0.0"),
                          (["1", "1.0", "1.0.0", "1.0.0 EXACT", "1.0...<2"],
-                          ["1.1", "2", "1.0 EXACT", "1.0...2"]))
+                          ["1.1", "2", "1.0 EXACT", "1.0...2", "0"]))
         self.assertEqual(check_release.requests("10.19.0")[1][:2], ["10.20", "11"])
+        # No major version stands in front of 0.
+        self.assertEqual(check_release.requests("0.4.1"),
+                         (["0", "0.4", "0.4.1", "0.4.1 EXACT", "0.4...<1"],
+                          ["0.5", "1", "0.4 EXACT", "0.4...1"]))
 
     def test_a_version_that_cmake_has_otherwise(self):
         self.one_problem(None, "2.3.4", "CMake has 2.3.5", version="2.3.5")
@@ -360,7 +365,7 @@ class Online(unittest.TestCase):
     def test_one_that_is_closed(self):
         problems, _, _ = self.answer({7: "open", 12: "closed"})
         self.assertEqual(len(problems), 1, problems)
-        self.assertIn("#12, a pull request, is named as open", problems[0])
+        self.assertIn("the pull request #12 is named as open", problems[0])
         self.assertIn("closed", problems[0])
 
     def test_github_does_not_answer(self):

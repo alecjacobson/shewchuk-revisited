@@ -1956,6 +1956,7 @@ own version or for an older one of the same major version, and no other.
 | `find_package(shewchuk_revisited 2 CONFIG)` | refused: another major version |
 | `find_package(shewchuk_revisited 1.0 EXACT CONFIG)` | refused: CMake's version file answers an exact request only for the version as the project writes it, with three numbers |
 | `find_package(shewchuk_revisited 1.0...2 CONFIG)` | refused: a range must have both of its ends in the major version of the package, and this one includes the next |
+| `find_package(shewchuk_revisited 0 CONFIG)` | refused: the major version before this one. No release has it; the row is what a consumer of this major version will get from the package of the next |
 <!-- version-requests:end -->
 
 These are the requests that the consumer of `library.package` makes of the
