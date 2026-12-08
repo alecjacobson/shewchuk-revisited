@@ -5,13 +5,21 @@
 #
 #   cmake -S tests/package/subdirectory -B <directory> -DSHEWCHUK_ROOT=<the repository>
 #         [-DSHEWCHUK_INSTALL=ON]
+#         [-DSHEWCHUK_SUBDIRECTORY_BY_FETCHCONTENT=ON]
 #         [-DSHEWCHUK_SUBDIRECTORY_FINDS_PACKAGE=ON -DCMAKE_PREFIX_PATH=<prefix>]
 #
-# Without the option, `cmake --install` of this tree installs the consumer's
-# own file and nothing of the library: the project creates no install rule
-# where it is not the top-level project. With the option it also installs
-# the library, its two headers and the package, the six files that a tree
-# of the project itself installs.
+# Without the first option, `cmake --install` of this tree installs the
+# consumer's own file and nothing of the library: the project creates no
+# install rule where it is not the top-level project. With the option it
+# also installs the library, its two headers and the package, the seven
+# files that a tree of the project itself installs.
+#
+# With the second option the project is taken with
+# FetchContent_MakeAvailable(), the other way that the README names, in the
+# place of add_subdirectory(). Nothing is fetched: the content is the
+# directory of the repository (FETCHCONTENT_SOURCE_DIR_SHEWCHUK_REVISITED,
+# CMake's own way of handing FetchContent a directory that is there), so the
+# test needs no network, and it is the tree at hand that is read.
 cmake_minimum_required(VERSION 3.20)
 project(shewchuk_subdirectory_consumer LANGUAGES C CXX)
 
@@ -22,12 +30,28 @@ project(shewchuk_subdirectory_consumer LANGUAGES C CXX)
 # must read its own three files all the same.
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/modules")
 
-add_subdirectory("${SHEWCHUK_ROOT}" shewchuk)
+if(SHEWCHUK_SUBDIRECTORY_BY_FETCHCONTENT)
+  include(FetchContent)
+  set(FETCHCONTENT_SOURCE_DIR_SHEWCHUK_REVISITED "${SHEWCHUK_ROOT}")
+  FetchContent_Declare(shewchuk_revisited SOURCE_DIR "${SHEWCHUK_ROOT}")
+  FetchContent_MakeAvailable(shewchuk_revisited)
+  set(taken_by "FetchContent_MakeAvailable()")
+else()
+  add_subdirectory("${SHEWCHUK_ROOT}" shewchuk)
+  set(taken_by "add_subdirectory()")
+endif()
 
 install(FILES own.txt DESTINATION share/shewchuk_subdirectory_consumer)
 
 # --- For the test -----------------------------------------------------------
 set(facts "")
+
+# The version of the project, as this directory can read it behind the line
+# that added the project: the project hands it to the scope that added it,
+# under the name that find_package() of the installed package sets.
+string(APPEND facts
+  "set(subdirectory_taken_by [==[${taken_by}]==])\n"
+  "set(subdirectory_sees_version [==[${shewchuk_revisited_VERSION}]==])\n")
 
 # Which of the consumer's own modules the library's project read: none.
 get_property(modules_read GLOBAL PROPERTY shewchuk_subdirectory_consumer_modules_read)

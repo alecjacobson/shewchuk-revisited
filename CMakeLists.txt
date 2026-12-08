@@ -1,5 +1,13 @@
 cmake_minimum_required(VERSION 3.20)
-project(shewchuk_revisited LANGUAGES C CXX)
+# The version of the project, and the one place where it is written as a
+# number. Whatever else states it reads it from here or is held to it by a
+# test: the version file of the installed package
+# (cmake/InstallPackage.cmake), the variable a consumer of a subdirectory
+# reads (below), and the tag and the version that README.md, CONTRIBUTING.md
+# and the pages of docs/ name (the test release.version;
+# CONTRIBUTING.md, "Releasing"). The public headers define no version macro
+# (docs/building.md, "The version").
+project(shewchuk_revisited VERSION 1.0.0 LANGUAGES C CXX)
 
 # Is this the top-level project, or is it being consumed with
 # add_subdirectory() / FetchContent?
@@ -7,6 +15,16 @@ if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
   set(shewchuk_is_top_level ON)
 else()
   set(shewchuk_is_top_level OFF)
+endif()
+
+# The version, for a consumer that takes the project with add_subdirectory()
+# or FetchContent: shewchuk_revisited_VERSION in the scope that added the
+# directory, which is the name that find_package() of the installed package
+# sets. (project() sets it in this directory alone. FetchContent_MakeAvailable()
+# is a macro, so its caller is that scope; a consumer that adds the directory
+# inside a function of its own has the variable in that function.)
+if(NOT shewchuk_is_top_level)
+  set(shewchuk_revisited_VERSION "${PROJECT_VERSION}" PARENT_SCOPE)
 endif()
 
 if(shewchuk_is_top_level AND NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)

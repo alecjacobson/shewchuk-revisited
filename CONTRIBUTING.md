@@ -24,6 +24,7 @@ the check can fail.
 | adds or changes code in `src/`, or removes a test | [the coverage list](#the-coverage-list) |
 | adds or changes a figure | [figures](#figures) |
 | moves a number of `tools/budgets.json`: the size of the library's code, a stack frame, what the header declares, an exported symbol | [the budgets](#the-budgets) |
+| changes the version of the project, or tags a release | [releasing](#releasing) |
 
 A change that adds to what the library offers (another predicate, another
 form of one, another kind of input) is measured against
@@ -312,6 +313,131 @@ python3 tools/budgets.py report --check
 The pull request then says which numbers moved and why, and which entries
 the list gained or lost. A change that is also of the first kind of the
 table needs the proof gate before any of this.
+
+## Releasing
+
+A release is a tag on a commit of `main`, `v` and the version, and a GitHub
+release of that tag. The version is written in one place, the `project()`
+line of the top-level `CMakeLists.txt`; what states it elsewhere reads it
+from there or is compared with it by a test
+([docs/building.md](docs/building.md#the-version)). The notes of a release
+are [docs/release-notes.md](docs/release-notes.md), in the tree, so that
+they are reviewed like every other page and are what they were at the tag.
+
+**Before the tag.** All of this is asked of the commit of `main` that is
+going to be tagged, in a checkout of it without local changes:
+
+```sh
+git fetch origin
+git checkout --detach origin/main
+git status --short            # prints nothing
+commit=$(git rev-parse HEAD)
+version=$(sed -n 's/^project(shewchuk_revisited VERSION \([0-9.]*\) .*/\1/p' CMakeLists.txt)
+echo "$commit $version"
+```
+
+1. **The CI is green on that commit.** The workflow `CI` runs on every
+   push to `main`, and its job `all legs` succeeds exactly if every leg
+   did:
+
+   ```sh
+   gh run list --commit "$commit" --json workflowName,event,status,conclusion,url
+   ```
+
+   Every run that is listed has ended, with `success`. A run that failed
+   for a reason that is not the commit's (a package mirror, a runner) is
+   run again, its failed jobs only, and that is said in the release.
+2. **The published numbers are of one commit, and the library that is
+   tagged is the library that was measured.**
+
+   ```sh
+   python3 tools/check_results.py     # the test bench.results_one_revision
+   ```
+
+   It passes and names the revision that every timed file of
+   `bench/results` is a measurement of. That revision is a commit of
+   `main`, and nothing that the shipped library is compiled from has
+   changed since:
+
+   ```sh
+   git merge-base --is-ancestor <revision> "$commit" && echo "of main"
+   git diff --stat <revision> "$commit" -- src include cmake/StrictFloatingPoint.cmake
+   ```
+
+   The second command prints nothing, or every pull request that it shows
+   says, with its evidence, that the objects of the shipped library are
+   byte for byte what they were. Otherwise the results are measured again
+   first ([docs/benchmarking.md](docs/benchmarking.md)): a release does not
+   publish numbers of another library.
+3. **The version is the same everywhere, and the notes are of this
+   commit.** The tests `release.version`, `release.notes` and `docs.links`
+   pass in the legs of step 1: the tag that the README gives
+   `FetchContent_Declare()`, every `find_package()` with a version, the
+   table of requests of docs/building.md and the title of the notes are of
+   the `project()` line; every file, test and function that the notes name
+   is in the tree; every link of the documents leads somewhere. One check
+   needs the network and is therefore no test:
+
+   ```sh
+   python3 tools/check_release.py notes --online
+   ```
+
+   It asks GitHub for every issue and pull request that the notes name as
+   open at the release (between their markers `open-at-release`), and
+   fails if one of them is not open; it also lists the open issues that
+   the notes do not name. A paragraph about something that was closed
+   since is rewritten, and an open issue that changes what a user can rely
+   on gets its line, in a pull request, before the tag.
+4. **The tag does not exist.** `git ls-remote --tags origin "v$version"`
+   prints nothing. A tag that is pushed is never moved: a mistake found
+   behind it is the next version.
+
+**The tag and the release.**
+
+```sh
+git tag -a "v$version" -m "shewchuk-revisited $version" "$commit"
+git push origin "v$version"
+url=$(gh repo view --json url --jq .url)
+gh release create "v$version" --verify-tag --title "shewchuk-revisited $version" \
+  --notes "The notes of this release are docs/release-notes.md at its tag: $url/blob/v$version/docs/release-notes.md"
+```
+
+The text of the GitHub release is that one sentence and not a copy of the
+notes: the notes link to the pages of the tree by paths that mean nothing
+on the page of a release, and a copy would be a second text to keep true.
+Then, as a check of what was pushed:
+`git ls-remote --tags origin "v$version"` names the tag, and
+`git rev-parse "v$version^{commit}"` prints `$commit`.
+
+From the merge of a new version until its tag the README names a tag that
+does not exist: a consumer that follows the README then fetches nothing.
+So the tag is made as soon as the four points hold of the commit that
+brought the version, or of a later one.
+
+**For the next version.** In one pull request:
+
+1. The `project()` line gets the new version. Which number moves follows
+   from what the version promises
+   ([docs/building.md](docs/building.md#the-version)): the major version if
+   a function, a header, the name of the package or the name of the target
+   goes or changes its meaning, because the installed package of a new
+   major version refuses a consumer that asked for the old one; the minor
+   version if the interface gains something (the budget gate says so: the
+   header or the exported functions changed, [the budgets](#the-budgets));
+   the patch version otherwise.
+2. `release.version` then fails and names every place that still has the
+   old version: the `GIT_TAG` of the README and its `find_package()`, the
+   sentences and the table of docs/building.md, the title of the notes.
+   Each is edited where it stands, with the sentence around it read: the
+   test finds the numbers, not what is said about them. The requests of
+   `library.package` and `library.package_subdirectory` are made of the
+   `project()` line and follow by themselves.
+3. docs/release-notes.md is written for the new version, under its title:
+   what changed since the last tag for a user of the library, and "Open at
+   the release" made again from the issues that are open
+   (`python3 tools/check_release.py notes --online` lists those that the notes
+   do not name). The notes of a version that is out are not carried along:
+   they are the file at its tag.
 
 ## Issues and pull requests
 

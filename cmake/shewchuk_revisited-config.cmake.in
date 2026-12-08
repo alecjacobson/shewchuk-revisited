@@ -10,10 +10,13 @@
 # compile option, no definition and no link option to the target that links
 # it: code that calls the library may be compiled with any flags.
 #
-# The package states no version, so a find_package() that asks for one does
-# not accept it. It has no components: a request for one that is required
-# is not found, and says so; an optional one is not there, and the package
-# is found.
+# The version of the package is the version of the project. The file next to
+# this one, shewchuk_revisited-config-version.cmake, states it and answers a
+# find_package() that asks for one: for the version itself and for an older
+# one of the same major version, and for a consumer whose pointers have the
+# size of the archive's. The package has no components: a request for one
+# that is required is not found, and says so; an optional one is not there,
+# and the package is found.
 @PACKAGE_INIT@
 
 # A build that has a target shewchuk::predicates already, and not an

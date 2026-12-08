@@ -31,11 +31,21 @@
 #   install-on   -DSHEWCHUK_INSTALL=ON. The library is built, in the
 #                configuration Debug, where it compiles fastest (what is
 #                asked does not depend on the optimization level), and
-#                `cmake --install` installs the consumer's file and the six
-#                files of the package. The consumer of this row also asks
-#                for shared libraries (-DBUILD_SHARED_LIBS=ON): the library
-#                is a static library all the same, and what is installed is
-#                its archive.
+#                `cmake --install` installs the consumer's file and the
+#                seven files of the package. The consumer of this row also
+#                asks for shared libraries (-DBUILD_SHARED_LIBS=ON): the
+#                library is a static library all the same, and what is
+#                installed is its archive. And it takes the project with
+#                FetchContent_MakeAvailable() (from the directory of the
+#                repository: nothing is fetched), where the consumer of
+#                the first row calls add_subdirectory(): the two ways that
+#                the README names.
+#
+# In both rows the consumer must be able to read the version of the project
+# behind the line that added it: shewchuk_revisited_VERSION, the name that
+# find_package() of the installed package sets, with the version that
+# project() names (VERSION in the facts of this tree). The project sets it
+# in the scope that added it.
 #
 # And a third step, with the prefix of the row install-on, which holds an
 # installed package by then:
@@ -73,7 +83,8 @@ foreach(row default install-on)
   set(arguments ${toolchain_arguments} -DCMAKE_BUILD_TYPE=Debug "-DSHEWCHUK_ROOT=${ROOT}"
     "-DCMAKE_C_FLAGS=${C_FLAGS}" "-DCMAKE_CXX_FLAGS=${CXX_FLAGS}")
   if(row STREQUAL "install-on")
-    list(APPEND arguments -DSHEWCHUK_INSTALL=ON -DBUILD_SHARED_LIBS=ON)
+    list(APPEND arguments -DSHEWCHUK_INSTALL=ON -DBUILD_SHARED_LIBS=ON
+      -DSHEWCHUK_SUBDIRECTORY_BY_FETCHCONTENT=ON)
   endif()
   execute_process(
     COMMAND ${package_environment} "${CMAKE_COMMAND}" -S "${package_source}/subdirectory"
@@ -94,6 +105,24 @@ foreach(row default install-on)
     message(STATUS "${row}: the consumer has modules of its own of the names InstallPackage, "
       "Sanitizers and StrictFloatingPoint on its module path, and the library's project read "
       "none of them")
+  endif()
+
+  # The version, where the consumer reads it.
+  if(row STREQUAL "install-on")
+    set(expected_taken_by "FetchContent_MakeAvailable()")
+  else()
+    set(expected_taken_by "add_subdirectory()")
+  endif()
+  if(NOT subdirectory_taken_by STREQUAL expected_taken_by)
+    wrong("${row}: the consumer took the project with '${subdirectory_taken_by}', and this "
+      "row is the one with ${expected_taken_by}")
+  elseif(NOT VERSION OR NOT subdirectory_sees_version STREQUAL VERSION)
+    wrong("${row}: behind ${subdirectory_taken_by} the consumer reads "
+      "${package_name}_VERSION '${subdirectory_sees_version}', and the version of the "
+      "project is '${VERSION}': a consumer of a subdirectory cannot read the version")
+  else()
+    message(STATUS "${row}: behind ${subdirectory_taken_by} the consumer reads "
+      "${package_name}_VERSION '${subdirectory_sees_version}', the version of the project")
   endif()
 
   # The target.
@@ -251,6 +280,7 @@ if(failures)
 endif()
 message(STATUS "as a subdirectory the project gives the target shewchuk::predicates as it "
   "did, reads its own files and none of the consumer's, and installs nothing of its own; with "
-  "SHEWCHUK_INSTALL=ON it installs the six files of the package next to the consumer's; and "
+  "SHEWCHUK_INSTALL=ON it installs the seven files of the package next to the consumer's; "
+  "either way a consumer reads the version of the project in ${package_name}_VERSION; and "
   "an installed package does not report itself as found in a build that compiles the library "
   "itself")

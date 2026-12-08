@@ -86,15 +86,17 @@ function(package_archive_file out archive_name config)
 endfunction()
 
 # The files that the project installs, below the prefix, for the
-# configurations named behind the name of the archive. Six for one
-# configuration: the archive, the two headers and the three files of the
-# package. Two more for each further one: its archive, and the file of the
-# export that names it.
+# configurations named behind the name of the archive. Seven for one
+# configuration: the archive, the two headers and the four files of the
+# package (the configuration file, the version file and the two files of
+# the export). Two more for each further one: its archive, and the file of
+# the export that names it.
 function(package_expected_files out archive_name)
   set(files
     "${INCLUDEDIR}/shewchuk/predicates.h"
     "${INCLUDEDIR}/shewchuk/predicates_1996.h"
     "${LIBDIR}/cmake/${package_name}/${package_name}-config.cmake"
+    "${LIBDIR}/cmake/${package_name}/${package_name}-config-version.cmake"
     "${LIBDIR}/cmake/${package_name}/${package_name}-targets.cmake")
   foreach(config IN LISTS ARGN)
     string(TOLOWER "${config}" lower_config)

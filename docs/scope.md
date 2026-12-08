@@ -38,7 +38,8 @@ There is no state, no initialization and no allocation. What "exact" means,
 and what it rests on, is in [exactness.md](exactness.md); how the library
 has to be built, and how an installed copy is used, in
 [building.md](building.md); what it costs a program besides time in
-[budgets.md](budgets.md).
+[budgets.md](budgets.md); what a release is, and what was open when it was
+made, in [release-notes.md](release-notes.md).
 
 A degenerate input is reported as degenerate: three collinear points give 0,
 and so do four cocircular ones. The 1996 file's other functions (the `fast`,
@@ -77,6 +78,25 @@ compiler is another compiler, with its own rules for contraction and
 reordering, which the project neither controls nor tests; and the exact
 stages are scalar code with data-dependent branches and stack frames of
 tens of kilobytes.
+
+**A single source file to copy into another build** (an amalgamation; it
+was the third part of issue #29, and is not going to be made). The sign is
+exact only where the library's sources are compiled with the project's
+floating-point options behind every other option, and that is what the
+project's CMake files do. A single file that a consumer compiles is
+compiled with the consumer's command line, and with nothing of the
+project's behind it. [building.md](building.md) says what the sources can
+take back or refuse of such a command line by themselves, and what they
+cannot: with GCC, contraction into fused multiply-adds is the default, no
+macro shows it, and a plain `g++ -O2` of `src/predicates.cpp` for a target
+that has the instruction is a build that can return wrong signs without a
+message
+([Unsupported, and nothing detects it](building.md#unsupported-and-nothing-detects-it)).
+A file that is made to be copied would invite that build. The way to use
+the library without the project's build files in one's own build is the
+installed package: the library is compiled once, by the project's own
+files, and a project that finds it compiles nothing of it
+([The installed package](building.md#the-installed-package)).
 
 **A `float` interface.** A caller with `float` coordinates has an exact
 predicate already: every `float` is a `double`, the conversion changes no
