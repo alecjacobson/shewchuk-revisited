@@ -37,23 +37,26 @@ struct LongWalk {
   int dimension;
   const char* family;
   // Points at scale 1. A long walk makes hundreds of orientation tests per
-  // point where the short one makes 9 or 17, and the harness records one
-  // byte per call of the timed triangulation and of the one of its warm-up
-  // stream: these sizes keep a process of the suite below the 400 MB it
-  // needed without these rows and a row at a few seconds.
+  // point where the short one makes 9 or 17 (335 in the plane with 100,000
+  // points in a random order, and more with more points: the walk grows
+  // like their square root), and the harness records one byte per call of
+  // the timed triangulation and of the one of its warm-up stream. 100,000
+  // points keep a row at a few seconds and a process of the suite below
+  // half a gigabyte (docs/benchmarking.md, "Long walks", has what was
+  // measured, also with 200,000).
   long points;
   InsertionOrder order;
   const char* description;
 };
 
 const LongWalk LONG_WALKS[] = {
-    {"delaunay2d_uniform_random_order", 2, "uniform", 200000, InsertionOrder::Random,
+    {"delaunay2d_uniform_random_order", 2, "uniform", 100000, InsertionOrder::Random,
      "Delaunay triangulation of points uniform in the unit square, inserted in a plain random "
      "order: a long walk"},
-    {"delaunay2d_uniform_sorted_by_x", 2, "uniform", 200000, InsertionOrder::SortedByX,
+    {"delaunay2d_uniform_sorted_by_x", 2, "uniform", 100000, InsertionOrder::SortedByX,
      "Delaunay triangulation of points uniform in the unit square, inserted in the order of "
      "their first coordinate: a long walk along the advancing front"},
-    {"delaunay2d_rotated_grid_random_order", 2, "rotated_grid", 200000, InsertionOrder::Random,
+    {"delaunay2d_rotated_grid_random_order", 2, "rotated_grid", 100000, InsertionOrder::Random,
      "Delaunay triangulation of a rotated grid rounded to doubles, inserted in a plain random "
      "order: a long walk through nearly collinear points"},
     {"delaunay3d_uniform_random_order", 3, "uniform", 100000, InsertionOrder::Random,
