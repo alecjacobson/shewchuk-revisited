@@ -61,6 +61,33 @@
 #                the package reported itself as found with it: FOUND, the
 #                directory of the installed package, and the library
 #                compiled in the consumer's build all the same.)
+#
+# And a fourth, in a tree of its own, where the CMake that runs this script
+# has it (3.24 or newer):
+#
+#   redirected   the consumer declares the project with
+#                FetchContent_Declare(... OVERRIDE_FIND_PACKAGE) and adds it
+#                by no line of its own: its first call is the README's
+#                find_package() with a version, which makes the content
+#                available, and then it makes every request for a version
+#                that the consumer of library.package makes of the installed
+#                package (REQUESTS_FOUND and REQUESTS_REFUSED of the facts).
+#                FetchContent answers the find_package() of such a build
+#                from CMAKE_FIND_PACKAGE_REDIRECTS_DIR, with a version file
+#                of its own that states no version and accepts every
+#                request, so the project writes its version file there (the
+#                top-level CMakeLists.txt). Required: the first call leaves
+#                shewchuk_revisited_VERSION with the version of the project;
+#                every request gets the answer that the installed package
+#                gives it, found with that version or refused with CMake's
+#                message for it; and the target is still the alias of the
+#                library of this build. Nothing is built. (Without the
+#                project's file every request is found, a request for the
+#                next major version among them, and the variable is empty.)
+#                With an older CMake a consumer cannot write such a
+#                declaration: the step is not asked, and the script ends
+#                with a line "SKIPPED:" that says so, so that ctest reports
+#                the test as skipped and not as passed.
 include("${CMAKE_CURRENT_LIST_DIR}/Common.cmake")
 
 set(failures 0)
@@ -275,12 +302,158 @@ if(NOT subdirectory_alias_of STREQUAL "shewchuk_predicates")
     "of the library of this build (alias of '${subdirectory_alias_of}')")
 endif()
 
+# --- redirected: a build whose find_package() is answered by the project ------
+set(redirected_not_asked "")
+if(CMAKE_VERSION VERSION_LESS 3.24)
+  string(CONCAT redirected_not_asked
+    "CMake ${CMAKE_VERSION} has no OVERRIDE_FIND_PACKAGE and no "
+    "CMAKE_FIND_PACKAGE_REDIRECTS_DIR (both are of CMake 3.24), so a consumer that it "
+    "configures cannot redirect find_package() to the project")
+else()
+  set(build "${WORK_DIR}/redirected")
+  # The request of the README: the major and the minor version.
+  string(REGEX MATCH "^[0-9]+\\.[0-9]+" first_request "${VERSION}")
+  # One argument for each list: a list would be taken apart on the way.
+  string(REPLACE ";" "|" requests_found "${REQUESTS_FOUND}")
+  string(REPLACE ";" "|" requests_refused "${REQUESTS_REFUSED}")
+  set(arguments ${toolchain_arguments} -DCMAKE_BUILD_TYPE=Debug "-DSHEWCHUK_ROOT=${ROOT}"
+    "-DCMAKE_C_FLAGS=${C_FLAGS}" "-DCMAKE_CXX_FLAGS=${CXX_FLAGS}"
+    -DSHEWCHUK_SUBDIRECTORY_REDIRECTS_FIND_PACKAGE=ON
+    "-DSHEWCHUK_SUBDIRECTORY_FIRST_REQUEST=${first_request}"
+    "-DSHEWCHUK_PACKAGE_REQUESTS_FOUND=${requests_found}"
+    "-DSHEWCHUK_PACKAGE_REQUESTS_REFUSED=${requests_refused}")
+  if(TOOLCHAIN_FILE)
+    # As in the step find-behind: the directory of the redirections is in
+    # the build tree, not below the root of the target.
+    list(APPEND arguments -DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=BOTH)
+  endif()
+  execute_process(
+    COMMAND ${package_environment} "${CMAKE_COMMAND}" -S "${package_source}/subdirectory"
+      -B "${build}" ${arguments}
+    OUTPUT_VARIABLE output ERROR_VARIABLE errors RESULT_VARIABLE result)
+  if(NOT result EQUAL 0)
+    message(FATAL_ERROR "redirected: the consumer project, whose first call is "
+      "find_package(${package_name} ${first_request} CONFIG REQUIRED) under "
+      "OVERRIDE_FIND_PACKAGE, was not configured:\n${output}${errors}")
+  endif()
+  # CMake breaks the lines of a message where it likes: read as one line.
+  string(REGEX REPLACE "[ \t\r\n]+" " " configure_said "${output}${errors}")
+  set(version_request_count 0)
+  include("${build}/facts.cmake")
+
+  # That the step shows something: the package was found where FetchContent
+  # redirects it, and a version file is there.
+  set(seen_directory "${redirected_directory}")
+  set(redirects_directory "${redirected_redirects_directory}")
+  foreach(path seen_directory redirects_directory)
+    if(EXISTS "${${path}}")
+      file(REAL_PATH "${${path}}" ${path})
+    endif()
+  endforeach()
+  string(REPLACE ";" ", " shown_files "${redirected_files}")
+  if(NOT subdirectory_taken_by STREQUAL "find_package() under OVERRIDE_FIND_PACKAGE"
+      OR NOT redirects_directory OR NOT seen_directory STREQUAL redirects_directory
+      OR NOT "${package_name}-config-version.cmake" IN_LIST redirected_files)
+    wrong("redirected: the first find_package() of the consumer was not answered from the "
+      "directory of FetchContent's redirections (taken by '${subdirectory_taken_by}', "
+      "${package_name}_DIR '${redirected_directory}', CMAKE_FIND_PACKAGE_REDIRECTS_DIR "
+      "'${redirected_redirects_directory}' with the files '${shown_files}'), so this step "
+      "shows nothing")
+  elseif(NOT VERSION OR NOT subdirectory_sees_version STREQUAL VERSION)
+    wrong("redirected: find_package(${package_name} ${redirected_first_request} CONFIG "
+      "REQUIRED), the first call of a build that declares the project with "
+      "OVERRIDE_FIND_PACKAGE, leaves ${package_name}_VERSION '${subdirectory_sees_version}', "
+      "and the version of the project is '${VERSION}': the version file that answered is not "
+      "the project's (FetchContent's own states no version and accepts every request)")
+  else()
+    message(STATUS "redirected: find_package(${package_name} ${redirected_first_request} CONFIG "
+      "REQUIRED), the first call of a build that declares the project with "
+      "OVERRIDE_FIND_PACKAGE, adds the project and leaves ${package_name}_VERSION "
+      "'${subdirectory_sees_version}', the version of the project; the directory of the "
+      "redirections holds ${shown_files}")
+  endif()
+
+  # The requests, each with the answer that the installed package gives it
+  # (as Check.cmake asks them of that package).
+  set(expected_requests ${REQUESTS_FOUND} ${REQUESTS_REFUSED})
+  list(LENGTH expected_requests expected_request_count)
+  if(NOT version_request_count EQUAL expected_request_count OR expected_request_count EQUAL 0)
+    wrong("redirected: the consumer made ${version_request_count} requests for a version, and "
+      "the facts of this tree have ${expected_request_count}")
+  endif()
+  set(request_index 0)
+  foreach(request IN LISTS expected_requests)
+    set(made "${version_request_${request_index}}")
+    set(found "${version_request_${request_index}_found}")
+    set(stated "${version_request_${request_index}_version}")
+    set(considered "${version_request_${request_index}_considered}")
+    math(EXPR request_index "${request_index} + 1")
+    string(REPLACE ";" ", " shown_considered "${considered}")
+    if(NOT made STREQUAL request)
+      wrong("redirected: the consumer asked for '${made}' where the facts of this tree have "
+        "the request '${request}'")
+    elseif(request IN_LIST REQUESTS_FOUND)
+      if(NOT found OR NOT stated STREQUAL VERSION)
+        wrong("redirected: find_package(${package_name} ${request} CONFIG) was answered with "
+          "FOUND '${found}' and the version '${stated}' (considered: '${shown_considered}'): "
+          "the project has the version ${VERSION}, and the installed package answers this "
+          "request with it")
+      else()
+        message(STATUS "redirected: find_package(${package_name} ${request} CONFIG QUIET) is "
+          "found: ${package_name}_VERSION '${stated}'")
+      endif()
+    else()
+      set(only_this_version ON)
+      foreach(version IN LISTS considered)
+        if(NOT version STREQUAL VERSION)
+          set(only_this_version OFF)
+        endif()
+      endforeach()
+      # CMake's own message for the request, as for the installed package.
+      string(REGEX REPLACE " .*$" "" requested "${request}")
+      string(FIND "${configure_said}" "requested version \"${requested}\"" at_requested)
+      if(at_requested EQUAL -1)
+        string(FIND "${configure_said}" "requested version range \"${requested}\"" at_requested)
+      endif()
+      string(FIND "${configure_said}" "${package_name}-config.cmake, version: ${VERSION}"
+        at_version)
+      if(found OR NOT considered OR NOT only_this_version)
+        wrong("redirected: find_package(${package_name} ${request} CONFIG) was answered with "
+          "FOUND '${found}' (considered: '${shown_considered}'): the project has the version "
+          "${VERSION}, the installed package refuses this request, and a build that takes "
+          "the project itself must not be told that it has what it asked for")
+      elseif(at_requested EQUAL -1 OR at_version EQUAL -1)
+        wrong("redirected: find_package(${package_name} ${request} CONFIG) is refused, and "
+          "what CMake said while it configured the consumer does not name the request and "
+          "the version of the project (\"requested version \"${requested}\"\", "
+          "\"${package_name}-config.cmake, version: ${VERSION}\"): ${configure_said}")
+      else()
+        message(STATUS "redirected: find_package(${package_name} ${request} CONFIG) is "
+          "refused: ${package_name}_FOUND '${found}', considered and not accepted: version "
+          "'${shown_considered}'")
+      endif()
+    endif()
+  endforeach()
+  if(NOT subdirectory_alias_of STREQUAL "shewchuk_predicates")
+    wrong("redirected: behind the requests, shewchuk::predicates is not the alias of the "
+      "library of this build (alias of '${subdirectory_alias_of}')")
+  endif()
+endif()
+
 if(failures)
   message(FATAL_ERROR "${failures} findings (the lines WRONG above)")
+endif()
+if(redirected_not_asked)
+  # The last line, and only behind everything that could fail: ctest reads
+  # it as "skipped" (SKIP_REGULAR_EXPRESSION, CMakeLists.txt).
+  message(STATUS "SKIPPED: in part. ${redirected_not_asked}: the step redirected was not "
+    "asked. Everything else of this test was asked and holds")
+  return()
 endif()
 message(STATUS "as a subdirectory the project gives the target shewchuk::predicates as it "
   "did, reads its own files and none of the consumer's, and installs nothing of its own; with "
   "SHEWCHUK_INSTALL=ON it installs the seven files of the package next to the consumer's; "
-  "either way a consumer reads the version of the project in ${package_name}_VERSION; and "
-  "an installed package does not report itself as found in a build that compiles the library "
-  "itself")
+  "either way a consumer reads the version of the project in ${package_name}_VERSION; an "
+  "installed package does not report itself as found in a build that compiles the library "
+  "itself; and a build that redirects find_package() to the project gets the answers of the "
+  "installed package to its requests for a version")

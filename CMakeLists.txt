@@ -3,8 +3,9 @@ cmake_minimum_required(VERSION 3.20)
 # number. Whatever else states it reads it from here or is held to it by a
 # test: the version file of the installed package
 # (cmake/InstallPackage.cmake), the variable a consumer of a subdirectory
-# reads (below), and the tag and the version that README.md, CONTRIBUTING.md
-# and the pages of docs/ name (the test release.version;
+# reads and the version file of a build whose find_package() is answered by
+# this directory (both below), and the tag and the version that README.md,
+# CONTRIBUTING.md and the pages of docs/ name (the test release.version;
 # CONTRIBUTING.md, "Releasing"). The public headers define no version macro
 # (docs/building.md, "The version").
 project(shewchuk_revisited VERSION 1.0.0 LANGUAGES C CXX)
@@ -23,8 +24,44 @@ endif()
 # sets. (project() sets it in this directory alone. FetchContent_MakeAvailable()
 # is a macro, so its caller is that scope; a consumer that adds the directory
 # inside a function of its own has the variable in that function.)
+#
+# And for a build whose find_package(shewchuk_revisited ...) is answered by
+# this directory: a FetchContent_Declare() with OVERRIDE_FIND_PACKAGE, or
+# with FIND_PACKAGE_ARGS where no installed package was found (CMake 3.24).
+# In front of the add_subdirectory(), FetchContent then writes a
+# configuration file and a version file of the name of the declaration into
+# CMAKE_FIND_PACKAGE_REDIRECTS_DIR, where every find_package() of that build
+# looks first. Its version file states no version and accepts every request:
+# a request for the next major version was found in such a build, an exact
+# request for any version too, and each call left shewchuk_revisited_VERSION
+# empty. CMake leaves the version to the project that is added (the
+# documentation of FetchContent_MakeAvailable(): "it may choose to overwrite
+# the generated config version file ... with one that also sets
+# PACKAGE_VERSION"), so the project writes its own over that one: the file
+# that the installed package has, with the compatibility that
+# cmake/InstallPackage.cmake decides and explains, so that a request for a
+# version gets one answer whichever way the library is taken. That covers
+# the first find_package() of such a build as well, which makes the content
+# available, and so reads this file, before it looks for a version file.
+#
+# Only where FetchContent has put its configuration file under the name of
+# the package: a build that adds the directory and redirects nothing gets no
+# file, and a declaration under another name is another package's name. An
+# older CMake has no such directory and no such declaration. The
+# compatibility is written here a second time and not read from the other
+# call (that file is read only with SHEWCHUK_INSTALL): the requests of
+# library.package hold the one, and the same requests, asked of such a build
+# by library.package_subdirectory, hold this one.
 if(NOT shewchuk_is_top_level)
   set(shewchuk_revisited_VERSION "${PROJECT_VERSION}" PARENT_SCOPE)
+  if(CMAKE_FIND_PACKAGE_REDIRECTS_DIR
+      AND EXISTS "${CMAKE_FIND_PACKAGE_REDIRECTS_DIR}/shewchuk_revisited-config.cmake")
+    include(CMakePackageConfigHelpers)
+    write_basic_package_version_file(
+      "${CMAKE_FIND_PACKAGE_REDIRECTS_DIR}/shewchuk_revisited-config-version.cmake"
+      VERSION "${PROJECT_VERSION}"
+      COMPATIBILITY SameMajorVersion)
+  endif()
 endif()
 
 if(shewchuk_is_top_level AND NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)

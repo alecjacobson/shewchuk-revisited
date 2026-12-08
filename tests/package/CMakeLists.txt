@@ -58,9 +58,16 @@
 #                              project in shewchuk_revisited_VERSION. The
 #                              project reads none of the
 #                              consumer's own modules of the names of its
-#                              files; and a find_package() of an installed
+#                              files; a find_package() of an installed
 #                              package behind the add_subdirectory() is
-#                              not found, with the reason
+#                              not found, with the reason; and a consumer
+#                              that declares the project with
+#                              OVERRIDE_FIND_PACKAGE, so that its
+#                              find_package() is answered by the project
+#                              itself (CMake 3.24), reads the version
+#                              behind its first find_package() and gets,
+#                              for every request listed below, the answer
+#                              of the installed package
 #                              (CheckSubdirectory.cmake).
 #   library.header_standards   the two public headers in every standard a
 #                              caller can have: compile-only rows for C++11,
@@ -259,10 +266,12 @@ shewchuk_add_test(negative_control.header_standards
 # and ends successfully, and ctest reports the test as skipped and not as
 # passed. The header rows for a compiler of a kind that the scripts have no
 # options for; the consumer's programs in a cross-compiling tree that names
-# no emulator (built, and not run). A script that fails has stopped in front
-# of that line.
+# no emulator (built, and not run); the consumer that redirects
+# find_package() to the project, under a CMake older than 3.24, which has no
+# such declaration. A script that fails has stopped in front of that line.
 if(SHEWCHUK_INSTALL)
   set_tests_properties(library.package PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
 endif()
-set_tests_properties(library.header_standards negative_control.header_standards
+set_tests_properties(library.package_subdirectory library.header_standards
+  negative_control.header_standards
   PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
