@@ -3412,7 +3412,9 @@ same sources built with the sum in `x19` and the pointer in `x20` (B:
 `-DSHEWCHUK_BENCH_SUM_NEXT_TO_POINTER=ON`, below), in the program that has
 the comparators (LLVM 22: the program without them),
 `tools/compare_revs.py --build-dir-a --build-dir-b`, 12 rounds, one
-comparison per implementation and compiler (load average 2.6 to 6.6). The
+comparison per implementation and compiler (measured again at `294a26d`
+on 8 December 2026, load average 1.0 to 3.7; the first measurement of
+this table is in pull request #146). The
 library, the 1996 code and Indirect_Predicates on all 50 rows of the
 standard suite, the other comparators on the 16 rows that their first
 filters decide for the most part (`uniform`, `mix_easy`, `mix_grid`,
@@ -3421,12 +3423,12 @@ difference", and every other row with its cycles in A and in B:
 
 | implementation | GCC 16 | Apple clang 21 | LLVM 22 |
 |---|---|---|---|
-| this library | 49 of 50 (ratios 0.997 to 1.004); `orient2d/degenerate_53bit` 59.2 → 62.9 (1.063 [1.062, 1.064]) | 45 of 50 (0.997 to 1.005); five rows of `orient3d` that reach the integer stage 0.9% to 1.6% more (`stage_C` 90.3 → 91.6, 1.016 [1.007, 1.022]) | 43 of 50 (0.999 to 1.006); seven rows of `orient3d` behind the first filter 1.0% to 4.1% more (`near_degenerate` 88.2 → 91.7, 1.041 [1.039, 1.043]) |
-| the 1996 code | 50 of 50 (0.995 to 1.003) | 45 of 50 (0.991 to 1.003); `orient2d/degenerate_lattice`, `stage_B`, `stage_Bx` and `stage_C` 4.9% to 5.5% less (`stage_B` 34.2 → 32.6, 0.951 [0.947, 0.958]); `orient2d/degenerate_53bit` 1.1% more | 43 of 50 (0.995 to 1.007); the same four rows 4.0% to 5.0% less; `insphere/degenerate_lattice` 0.8% more; two rows inconclusive |
-| Indirect_Predicates | 42 of 50 (0.996 to 1.006); `incircle/uniform` 13.63 → 39.29 (2.884), `mix_easy` 62.2 → 88.4, `mix_grid` 64.0 → 89.3; `insphere/uniform` 29.65 → 60.20 (2.029), `mix_easy` 222 → 253, `mix_grid` 498 → 531; two rows inconclusive | 40 of 50 (0.992 to 1.003); `orient2d/stage_C` 38.2 → 43.1 (1.129 [1.127, 1.130]) and four more rows of `orient2d` behind the filter 1.3% to 2.8% more; `insphere/uniform` 30.4 → 29.0 (0.955 [0.948, 0.960]); four rows inconclusive | not measured |
-| Geogram PCK | 16 of 16 (0.999 to 1.005) | 16 of 16 (0.987 to 1.002) | not measured |
-| CGAL EPICK | 15 of 16 (0.997 to 1.001); one row inconclusive | 16 of 16 (0.997 to 1.003) | not measured |
-| GeometricPredicates | 16 of 16 (0.998 to 1.003) | 13 of 16 (0.992 to 1.007); `orient3d/uniform` 19.14 → 19.49 (1.018), `orient3d/mix_easy` 1.1% and `incircle/mix_grid` 0.8% more | not measured |
+| this library | 49 of 50 (ratios 0.998 to 1.005); `orient2d/degenerate_53bit` 59.2 → 63.1 (1.065 [1.064, 1.067]) | 45 of 50 (0.991 to 1.007); five rows of `orient3d` that reach the integer stage 1.1% to 1.7% more (`stage_C` 90.3 → 91.5, 1.014 [1.011, 1.017]) | 42 of 50 (0.996 to 1.004); seven rows of `orient3d` behind the first filter 1.3% to 4.1% more (`near_degenerate` 88.2 → 91.8, 1.041 [1.038, 1.044]); one row inconclusive |
+| the 1996 code | 50 of 50 (0.991 to 1.003) | 45 of 50 (0.982 to 1.002); `orient2d/degenerate_lattice`, `stage_B`, `stage_Bx` and `stage_C` 4.3% to 5.2% less (`stage_B` 34.1 → 32.6, 0.957 [0.953, 0.958]); `orient2d/degenerate_53bit` 0.9% more | 45 of 50 (0.993 to 1.003); the same four rows 3.8% to 4.7% less; `orient2d/degenerate_53bit` 1.1% more |
+| Indirect_Predicates | 41 of 50 (0.993 to 1.006); `incircle/uniform` 13.63 → 39.08 (2.867), `mix_easy` 61.9 → 87.5, `mix_grid` 63.0 → 88.2; `insphere/uniform` 29.68 → 60.22 (2.029), `mix_easy` 220 → 251, `mix_grid` 501 → 530; three rows inconclusive | 42 of 50 (0.985 to 1.003); `orient2d/stage_C` 38.2 → 43.2 (1.130 [1.126, 1.133]) and four more rows of `orient2d` behind the filter 1.3% to 2.8% more; `insphere/uniform` 30.5 → 29.0 (0.950 [0.947, 0.959]); two rows inconclusive | not measured |
+| Geogram PCK | 16 of 16 (0.998 to 1.006) | 16 of 16 (0.996 to 1.002) | not measured |
+| CGAL EPICK | 14 of 16 (0.998 to 1.003); `insphere/uniform` 80.8 → 81.6 (1.009 [1.008, 1.011]); one row inconclusive | 16 of 16 (0.998 to 1.004) | not measured |
+| GeometricPredicates | 15 of 16 (0.998 to 1.003); `orient2d/uniform` 25.47 → 25.52 (1.005 [1.001, 1.012]) | 14 of 16 (0.992 to 1.008); `orient3d/uniform` 19.17 → 19.50 (1.018), `orient3d/mix_easy` 1.0% more | not measured |
 
 - **Every row that a first filter of this library or of the 1996 code
   decides reads the same in both conditions**, with each of the three
@@ -3440,9 +3442,12 @@ difference", and every other row with its cycles in A and in B:
   is theirs alone among the functions that the harness calls (the other
   comparators' functions and Indirect_Predicates' `orient2d` and
   `orient3d` save floating-point registers there, or none). The other 92
-  rows of the comparators that were measured with GCC are within 0.6%.
+  rows of the comparators that were measured with GCC are within 0.9%;
+  two of them are "slower" by the rule, which they were not in the first
+  measurement: CGAL's `insphere/uniform` by 0.9% and GeometricPredicates'
+  `orient2d/uniform` by 0.5%, and that was not looked into.
 - **With GCC, one row of this library has a second value:
-  `orient2d/degenerate_53bit`, 59.2 cycles and 62.9.** Eight of its ten
+  `orient2d/degenerate_53bit`, 59.2 cycles and 63.1.** Eight of its ten
   calls go on to the integer stage, whose functions save `x19` with `x20`
   and `x21` with `x22` as GCC writes it. That is the 6% by which this row
   differed between the harness of the revision before and this one, for
@@ -3460,10 +3465,10 @@ difference", and every other row with its cycles in A and in B:
   functions that save the loop's registers move by up to 13%, in both
   directions.** clang writes the save of a pair with the higher register
   first, the form that costs the loop nothing in the probe. Yet the
-  1996 code's `orient2d` reads 4% to 5.5% less on the four rows that its
+  1996 code's `orient2d` reads 3.8% to 5.2% less on the four rows that its
   stages B and C decide, with both clangs; the library's `orient3d` reads
   1% to 4% more on the rows of the integer stage; Indirect_Predicates'
-  `orient2d/stage_C` reads 12.9% more and its `insphere/uniform` 4.5%
+  `orient2d/stage_C` reads 13.0% more and its `insphere/uniform` 5.0%
   less. What the processor does there was not looked for; the next
   paragraph has what was measured about it.
 
@@ -4280,10 +4285,10 @@ follows which register the summing loop keeps its sum in: by up to 6% on
 a comparator's first filter (GeometricPredicates' `orient3d`: 18.3 to
 19.5 cycles), in one case together with the eighth instruction of the
 loop (Indirect_Predicates' `insphere`: 28.9 to 30.5), and by up to 13%
-behind a filter (Indirect_Predicates' `orient2d/stage_C`: 38.2 and 43.1
+behind a filter (Indirect_Predicates' `orient2d/stage_C`: 38.2 and 43.2
 with the sum in `x22` and in `x19`; the 1996 code's `orient2d/stage_B`:
-34.2 and 32.6; the library's `orient3d/near_degenerate` with LLVM 22:
-88.2 and 91.7). CGAL's `insphere` follows the number of instructions
+34.1 and 32.6; the library's `orient3d/near_degenerate` with LLVM 22:
+88.2 and 91.8). CGAL's `insphere` follows the number of instructions
 behind the call whatever the registers (95.2, 92.4 and 93.4 with seven,
 eight and nine). The harness leaves the registers where the compiler
 puts them and checks one thing, that the sum and the pointer are not in
@@ -5042,13 +5047,11 @@ condition, the sum next to the pointer, and four entries of the table
 then read otherwise, all of GCC's Indirect_Predicates: `incircle/uniform`,
 `incircle/mix_easy`, `insphere/uniform` and `insphere/mix_easy`, which the
 table has at 13.6, 61.9, 29.7 and 220. In a session that measured the
-two conditions in turn (12 rounds) they read 13.6, 62.2, 29.7 and 222
-with the two apart and 39.3, 88.4, 60.2 and 253 with the sum next to
-the pointer
+two conditions in turn at the same commit (12 rounds) they read 13.6,
+61.9, 29.7 and 220 with the two apart and 39.1, 87.5, 60.2 and 251 with
+the sum next to the pointer
 ([The registers of the summing loop](#the-registers-of-the-summing-loop),
-which has every implementation in both conditions; the two values of
-`mix_easy` with the registers apart are two sessions, 1.5% and 0.6%
-apart).
+which has every implementation in both conditions).
 
 The table and the chart at the top of this page
 (`docs/img/comparators-light.svg` and `comparators-dark.svg`) are generated

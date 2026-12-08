@@ -391,13 +391,12 @@ thousands of cycles where the library's integer stage takes 70 to 720.
   call before, and two calls are under way at a time where otherwise as
   many are as the processor has room for. The two rows read **13.6 and
   29.7 cycles on random points in the tables here, which are of a loop
-  that keeps the two apart, and 39.3 and 60.2 with the sum next to the
-  pointer** (88.4 and 253 for 62.2 and 222 on `mix_easy`, where 2 calls of
-  100 leave the filter; 89.3 and 531 for 64.0 and 498 on `mix_grid`; the
-  other 44 rows of the comparator are within 0.6%. Both numbers of a
-  pair are of one session that measured the two conditions in turn; the
-  tables, which are of the committed files, have 61.3 and 220 on
-  `mix_easy` where that session read 62.2 and 222). The files of
+  that keeps the two apart, and 39.1 and 60.2 with the sum next to the
+  pointer** (87.5 and 251 for 61.9 and 220 on `mix_easy`, where 2 calls of
+  100 leave the filter; 88.2 and 530 for 63.0 and 501 on `mix_grid`; the
+  other 44 rows of the comparator are within 0.7%. Both numbers of a
+  pair are of one session that measured the two conditions in turn, at
+  the commit of the tables). The files of
   26 November 2026 had 39.8 and 59.1 because GCC had given the loop of
   that day those registers, and the loop has had others since pull
   request #129; neither was chosen. **Both are a caller's
@@ -415,13 +414,13 @@ thousands of cycles where the library's integer stage takes 70 to 720.
   Indirect_Predicates' `insphere` 28.9 to 30.5, of which the loop's eighth
   instruction is +1.4 where the sum lies in `x21` or `x22` and nothing
   where it lies in `x23` to `x27`) and by 13% on one row behind a filter
-  (Indirect_Predicates' `orient2d/stage_C`, 38.2 and 43.1). This library's
+  (Indirect_Predicates' `orient2d/stage_C`, 38.2 and 43.2). This library's
   first filters save no register, and every row of it that a first filter
   decides reads the same in both conditions with the three compilers. Its
   rows behind the filter are not free of it: with the sum next to the
-  pointer, `orient2d/degenerate_53bit` reads 62.9 for 59.2 with GCC, and
+  pointer, `orient2d/degenerate_53bit` reads 63.1 for 59.2 with GCC, and
   rows of `orient3d` that reach the integer stage read 1% to 4% more with
-  the clangs; the 1996 code's `orient2d` reads 4% to 5.5% less on the rows
+  the clangs; the 1996 code's `orient2d` reads 3.8% to 5.2% less on the rows
   of its stages B and C with the clangs. The harness checks which
   condition its loop is in (`bench.loop_placement`), the tool that
   writes the files of the tables runs that check on a program before it
