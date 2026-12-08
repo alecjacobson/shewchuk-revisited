@@ -1657,7 +1657,11 @@ known to be is less than the paper says; and the constants leave less room
 than a worst-case count of the roundings needs. What can be derived covers
 every decision of stage B except one on an estimate that equals its bound
 (for `insphere`: that is among the four doubles from the bound up), for an
-expansion of a shape that is observed and not proved. The test-only build
+expansion of the shape (S). That shape is proved for `orient3d` and
+`incircle` since issue #153
+([proofs/fast-expansion-sum.md](proofs/fast-expansion-sum.md), section 9,
+with the paper's Theorem 19 for the scalings) and observed, not proved, for
+`insphere`, which scales sums. The test-only build
 keeps the components that stage B summed, and the test checks every link of
 that derivation on every evaluation, in exact arithmetic (for `insphere` in
 the quick tier the three links that need exact determinants on one
