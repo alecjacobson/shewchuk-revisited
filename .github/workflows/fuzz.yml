@@ -45,6 +45,8 @@ on:
       - "src/**"
       - "include/**"
       - "tests/fuzz/**"
+      # The test of the step "The fuzzing tree is not installed".
+      - "tests/package/**"
       - "tests/*.h"
       - "tests/oracle.cpp"
       - "tests/oracle_gmp.cpp"
@@ -123,6 +125,16 @@ jobs:
         run: |
           clang++ --version | head -1
           cmake --build build -j 4 --target fuzz_predicates fuzz_replay
+      # A fuzzing tree is a test configuration and is not installed
+      # (cmake/InstallPackage.cmake): `cmake --install` of it must stop at the
+      # project's message and install no file, with every value of
+      # SHEWCHUK_SANITIZE. With "none" the library has no sanitizer and is
+      # instrumented for the engine all the same, and such a tree was
+      # installed once. No leg of ci.yml is a fuzzing tree, so the test that
+      # requires the refusal is run here, by its name; a tree that does not
+      # have it fails the step.
+      - name: The fuzzing tree is not installed
+        run: ctest --test-dir build -R '^library[.]package$' --no-tests=error --output-on-failure --verbose
       # The plain driver, in this build: the test fuzz.seed_corpus.
       - name: The checked-in seeds hold the property
         run: build/tests/fuzz/fuzz_replay --seeds tests/fuzz/corpus

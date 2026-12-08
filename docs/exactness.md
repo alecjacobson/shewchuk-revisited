@@ -17,7 +17,9 @@ adaptive predicates of the 1996 `predicates.c`, without stage D of
   integer stage decides every other finite input.
 
 With them **the sign is exact for every finite input**; the 1996 code returns
-wrong signs, silently, outside an exponent range.
+wrong signs, silently, outside an exponent range. (What the library offers
+around the four predicates, and what it does not and why, is in
+[scope.md](scope.md).)
 
 - Apart from the rewrites listed under [The filters](#the-filters), which
   cannot change a returned value, the floating-point stages perform the same
