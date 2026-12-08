@@ -5365,18 +5365,45 @@ two objects of the timed loops are byte for byte those of `main`.
 **The two programs compared**, because of that: `tools/compare_revs.py
 --build-dir-a --build-dir-b`, the standard suite, the library on both
 sides, 12 rounds, one comparison per hold of the machine (8 December 2026,
-load average 2.7 to 4.6): `main`'s harness (`5b2bce0`) against this one
-(`80c2ba5`), and this one against itself. How many of the 50 rows the
-[rule](#the-acceptance-rule) calls "no difference", with the lowest and the
-highest ratio, and every row with another verdict:
+load average 2.2 to 4.1): `main`'s harness (`5b2bce0`) against this one
+(`80c2ba5`; with Apple clang 21 `030b388`), and this one against itself.
+Between those two commits only comments of the harness's sources changed:
+with LLVM 22 and GCC 16 the program of `80c2ba5` and the one built from this
+page's commit are the same byte for byte but for the revision they name,
+the identifier the linker gives a program and its signature. How many of
+the 50 rows the [rule](#the-acceptance-rule) calls "no difference", with the
+lowest and the highest ratio of the 50, and every row with another verdict:
 
 | compiler | `main`'s harness against this one | this harness against itself | rows with another verdict |
 |---|---|---|---|
+| Apple clang 21 | 46 (0.9905 to 1.0039; load 2.9 to 2.8) | 48 (0.9957 to 1.0049; load 2.3 to 3.4) | inconclusive, `main`'s against this one: `orient3d/stage_C` 1.0026 [0.9926, 1.0168], `incircle/degenerate_53bit` 1.0019 [0.9969, 1.0135], `incircle/stage_B` 1.0011 [0.9928, 1.0101], `incircle/stage_Bx` 1.0020 [0.9958, 1.0126]; inconclusive, this one against itself: `orient3d/stage_C` 0.9990 [0.9919, 1.0117], `insphere/stage_C` 1.0005 [0.9956, 1.0143] |
 | LLVM 22 | 46 (0.9964 to 1.0032; load 2.8) | 49 (0.9969 to 1.0052; load 2.9 to 2.7) | inconclusive, `main`'s against this one: `orient3d/near_degenerate` 1.0010 [0.9952, 1.0121], `incircle/near_degenerate` 1.0032 [0.9983, 1.0117], `insphere/stage_C` 0.9964 [0.9939, 1.0113], `insphere/stage_D` 1.0003 [0.9981, 1.0105]; inconclusive, this one against itself: `orient3d/stage_B` 1.0014 [0.9974, 1.0111] |
 | GCC 16 | 50 (0.9976 to 1.0059; load 4.1 to 3.2) | 50 (0.9946 to 1.0034; load 3.0 to 3.1) | none |
 
-The row of Apple clang 21 and the undecided rows over more rounds follow
-with the next commit of this pull request.
+- **No row is faster or slower in any of the six comparisons.** The rows
+  that 12 rounds leave undecided are rows of the slow stages, 72 to 615
+  cycles a call, whose interval is a little wider than the 1% the rule
+  allows on each side; this harness leaves three such rows undecided
+  against itself.
+- **Over 24 rounds the eight undecided rows of `main`'s harness against
+  this one are "no difference"**, measured with their neighbours in one
+  more hold per compiler. LLVM 22 (nine rows, 0.9979 to 1.0027, load 2.8
+  to 3.4): `orient3d/near_degenerate` 1.0001 [0.9978, 1.0014],
+  `incircle/near_degenerate` 1.0027 [1.0000, 1.0065], `insphere/stage_C`
+  1.0000 [0.9973, 1.0030], `insphere/stage_D` 0.9994 [0.9952, 1.0008].
+  Apple clang 21 (twelve rows, 0.9978 to 1.0029, load 2.2 to 3.3):
+  `orient3d/stage_C` 0.9989 [0.9926, 1.0057], `incircle/degenerate_53bit`
+  0.9995 [0.9939, 1.0058], `incircle/stage_B` 0.9991 [0.9959, 1.0031],
+  `incircle/stage_Bx` 1.0029 [0.9993, 1.0053].
+- **Rounds that the tool left out**: a round counts for a row only if the
+  harness calls both of its processes valid. Every row has all its rounds
+  in the three comparisons with `main`'s harness. In the comparison of this
+  harness with itself, 33 rows of Apple clang 21 have 11 of 12 rounds and
+  one has 10, and two rows of GCC 16 have 11; in the 24 rounds of Apple
+  clang 21 one row (`insphere/stage_Bx`) has 23.
+- **So what moved behind the code moved no row** that this measurement can
+  tell: of the 150 rows of the three compilers, 142 are "no difference" at
+  12 rounds and the other eight at 24.
 
 **The size.** 100,000 points each. A long walk makes hundreds of
 orientation tests per point, and the harness keeps one byte per call of the
@@ -5549,8 +5576,10 @@ stream to each of them and compares the sign with the library's, by what
 the comparator declares of itself (`tests/judge.h`: a symbolic
 perturbation, an in-circle test that ignores the orientation of the
 triangle, a precondition on the orientation). **Measured** at commit
-`80c2ba5` with Apple clang 21 and with GCC 16 (8 December 2026), the sixteen
-streams at the sizes of this section, 183,111,611 calls:
+`80c2ba5` with Apple clang 21 and with GCC 16 (8 December 2026; Apple
+clang 21 judged the twelve streams of the short walk one commit earlier,
+which differs in the size of the long walks only), the sixteen streams at
+the sizes of this section, 183,111,611 calls:
 
 | comparator | `orient2d` (109,517,747 calls) | `orient3d` (24,123,788) | `incircle` (25,959,032) | `insphere` (23,511,044) |
 |---|---|---|---|---|

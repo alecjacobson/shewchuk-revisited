@@ -181,8 +181,10 @@ one of those calls each comparator's sign was compared with this library's,
 by the same rule as above (`tests/judge.h`):
 `build/bench/delaunay_streams --comparators indirect,geogram,cgal,geometric_predicates`.
 Calls on which the comparator's sign is not the library's, of 183,111,611
-(commit `80c2ba5`, 8 December 2026; the same counts with Apple clang 21 and
-GCC 16 on arm64):
+(8 December 2026, commit `80c2ba5`; the same counts with Apple clang 21 and
+GCC 16 on arm64; Apple clang 21 judged the twelve streams of the short walk
+one commit earlier, at `1cdd7b3`, which differs in the size of the
+long-walk workloads only):
 
 | `--impl` | `orient2d` (109,517,747) | `orient3d` (24,123,788) | `incircle` (25,959,032) | `insphere` (23,511,044) |
 |---|--:|--:|--:|--:|
