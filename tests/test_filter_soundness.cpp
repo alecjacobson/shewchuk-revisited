@@ -15,9 +15,12 @@
 //
 // This test checks the claim itself. The library's test-only build records
 // `det` and `errbound` at every evaluation of a filter (src/test_hooks.h):
-// stage A of the four predicates, stages B and C of orient2d, and the second
-// evaluation of orient2d's first test (for calls outside its window; "A2"
-// in the tables). For each evaluation the determinant is computed exactly
+// stages A, B and C of the four predicates, and the second evaluation of
+// orient2d's first test (for calls outside its window; "A2" in the tables).
+// Stages B and C of orient3d, incircle and insphere stand behind the integer
+// stage, so this test, which runs the shipped flow, sees them only on calls
+// that are more than 317 bits wide (test_forced_stages.cpp runs them on
+// every case). For each evaluation the determinant is computed exactly
 // (exact_determinant.h, the oracle's big integers) and the filter's claim,
 //
 //     |det - determinant| <= errbound + r * max(0, |det| - errbound),
@@ -60,22 +63,28 @@
 //   * the constructed inputs of filter_extremes.h: per filter, inputs on
 //     which the rounding errors of the estimate are about as large as they
 //     can be and add up (search_filter_extremes.cpp found them). The corpus
-//     needs at most 0.32 to 0.97 of a bound; these need 0.81 to 0.9999999
-//     of each. Every row must still need at least the share recorded with it,
+//     needs at most 0.32 to 0.97 of a bound of the first filters and of
+//     orient2d; these need 0.81 to 0.9999999 of each. (The rows for stages B
+//     and C of orient3d, incircle and insphere are what a search reached
+//     from the corpus's own cases: 0.57 to 0.75 of the bounds of stage B and
+//     0.15 to 0.20 of those of stage C.) Every row must still need at least
+//     the share recorded with it,
 //     and at most all of the bound. The rows for the first test of orient2d
 //     are run a second time scaled by 2^-300, where the call is outside the
 //     window of the first test and the second evaluation decides;
 //   * the ties of filter_extremes.h: inputs on which the estimate of a
 //     filter EQUALS its error bound, bit for bit. The filters of orient2d
-//     compare with >= and must decide them; the first filters of the other
-//     predicates compare with > and must not. Every comparison that has a
-//     record must have its own tie.
+//     and stages B and C of the other predicates compare with >= and must
+//     decide them; the first filters of the other predicates compare with >
+//     and must not. Every comparison that has a record must have its own
+//     tie.
 //
 // With --expect-violation the test is a NEGATIVE CONTROL. It is then built
 // against a second test-only build of the library in which the error-bound
 // constant of every filter has a leading factor that is a little too small
-// (tests/CMakeLists.txt gives the six factors), runs the constructed inputs
-// only, and passes only if the check fails for every one of the filters:
+// (tests/CMakeLists.txt gives the twelve factors), runs the constructed
+// inputs only, and passes only if the check fails for every one of the
+// filters:
 // if the counter of violations that the verdict of the test proper rests on
 // (FilterRow::violations, filled by check_filter()) is not zero for any of
 // them.
@@ -152,11 +161,16 @@ void examine(Totals& totals, Pred pred, const double* c, const char* where) {
 
   // The first filter is evaluated on every call; stages B and C of orient2d
   // only where the proof admits orient2dadapt(): under the window of the
-  // first test, or inside the floating-point domain.
+  // first test, or inside the floating-point domain; stages B and C of the
+  // other three only inside the floating-point domain, on calls that the
+  // integer stage has refused: more than 317 bits wide.
   if (!call.saw(STAGE_A)) totals.route_failures++;
-  if ((call.saw(STAGE_B) || call.saw(STAGE_C)) &&
-      (pred != ORIENT2D || !(in_domain || in_orient2d_window(call.bound[STAGE_A])))) {
-    totals.route_failures++;
+  if (call.saw(STAGE_B) || call.saw(STAGE_C)) {
+    const bool admitted =
+        pred == ORIENT2D
+            ? in_domain || in_orient2d_window(call.bound[STAGE_A])
+            : in_domain && width_of(c, NUM_COORDS[pred]) > INTEGER_STAGE_MAX_WIDTH;
+    if (!admitted) totals.route_failures++;
   }
   // The first test of orient2d is evaluated a second time exactly for the
   // calls inside the floating-point domain whose error bound is outside the
@@ -189,14 +203,14 @@ void examine(Totals& totals, Pred pred, const double* c, const char* where) {
                     PRED_NAME[pred], filter_slot_name(stage), where,
                     call.stage >= 0 ? STAGE_NAME[call.stage] : "none", call.estimate[stage],
                     call.bound[stage],
-                    recorded_values_certify(pred, call.estimate[stage], call.bound[stage])
+                    recorded_values_certify(pred, stage, call.estimate[stage], call.bound[stage])
                         ? "certify"
                         : "do not certify");
         print_case(pred, c);
       }
     }
     if (in_domain &&
-        !recorded_values_certify(pred, call.estimate[stage], call.bound[stage])) {
+        !recorded_values_certify(pred, stage, call.estimate[stage], call.bound[stage])) {
       totals.undecided_in_domain[pred][index]++;
     }
     if (filter_is_trusted(pred, stage, c, call, in_domain)) {
@@ -314,7 +328,7 @@ void examine_extreme(Extremes& extremes, const FilterExtreme& extreme, int shift
   const double estimate = call.estimate[slot], bound = call.bound[slot];
   FilterError error;
   const bool violates = violates_claim(pred, slot, estimate, bound, determinant, &error);
-  const bool certifies = recorded_values_certify(pred, estimate, bound);
+  const bool certifies = recorded_values_certify(pred, slot, estimate, bound);
   const bool wrong_sign = estimate != 0.0 && sign_of(estimate) != exact_sign;
   // |estimate| / bound, rounded like the quotients of exact_determinant.h.
   const double estimate_share = filter_error(0.0, bound, 0.0, exact_of(estimate)).ratio;
@@ -367,8 +381,8 @@ bool examine_tie(Totals& totals, const FilterTie& tie, int shift) {
               "compares with %s)\n",
               PRED_NAME[pred], filter_slot_name(slot), call.estimate[slot], call.bound[slot],
               is_tie ? "equal" : "NOT EQUAL", decided ? "decides" : "does not decide",
-              decides_on_equality(pred) ? ">=" : ">");
-  return is_tie && decided == decides_on_equality(pred);
+              decides_on_equality(pred, slot) ? ">=" : ">");
+  return is_tie && decided == decides_on_equality(pred, slot);
 }
 
 Extremes examine_extremes(int only, bool enforce) {
@@ -431,13 +445,20 @@ int main(int argc, char** argv) {
     std::printf("NEGATIVE CONTROL. The test-only build under test has these leading factors in "
                 "its error-bound constants:\n  orient2d A %.13g (for 3), B %.13g (for 2), C %.13g "
                 "(for 9); orient3d A %.13g (for 7); incircle A %.13g (for 10);\n  insphere A "
-                "%.13g (for 16)\n",
+                "%.13g (for 16);\n  orient3d B %.13g (for 3), C %.13g (for 26); incircle B %.13g "
+                "(for 4), C %.13g (for 44); insphere B %.13g (for 5), C %.13g (for 71)\n",
                 static_cast<double>(SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDA),
                 static_cast<double>(SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDB),
                 static_cast<double>(SHEWCHUK_PREDICATES_LOOSENED_CCWERRBOUNDC),
                 static_cast<double>(SHEWCHUK_PREDICATES_LOOSENED_O3DERRBOUNDA),
                 static_cast<double>(SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDA),
-                static_cast<double>(SHEWCHUK_PREDICATES_LOOSENED_ISPERRBOUNDA));
+                static_cast<double>(SHEWCHUK_PREDICATES_LOOSENED_ISPERRBOUNDA),
+                static_cast<double>(SHEWCHUK_PREDICATES_LOOSENED_O3DERRBOUNDB),
+                static_cast<double>(SHEWCHUK_PREDICATES_LOOSENED_O3DERRBOUNDC),
+                static_cast<double>(SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDB),
+                static_cast<double>(SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDC),
+                static_cast<double>(SHEWCHUK_PREDICATES_LOOSENED_ISPERRBOUNDB),
+                static_cast<double>(SHEWCHUK_PREDICATES_LOOSENED_ISPERRBOUNDC));
 #endif
     const Extremes extremes = examine_extremes(only, false);
     // "counted": FilterRow::violations, what check_filter() counted among
@@ -571,8 +592,9 @@ int main(int argc, char** argv) {
   CHECK(tie_failures == 0);
   // Every comparison that has a record has a tie of its own: the three
   // filters of orient2d and the second evaluation of its first test, and
-  // the first filter of orient3d, of incircle and of insphere. (Those three
-  // call one function, guard::filter_certifies, each from its own line.)
+  // the first filter and stages B and C of orient3d, of incircle and of
+  // insphere. (The three first filters call one function,
+  // guard::filter_certifies, each from its own line.)
   for (int p = 0; p < NUM_PREDS; p++) {
     if (!selected(static_cast<Pred>(p))) continue;
     for (int index = 0; index < NUM_FILTERS; index++) {
@@ -643,13 +665,22 @@ int main(int argc, char** argv) {
       // Every filter is evaluated often: the first one on every case, stages
       // B and C of orient2d on at least 2% of its cases each. And on many of
       // those it does not certify, so that "decided" is compared with the
-      // record in both directions.
+      // record in both directions. Stages B and C of the other three
+      // predicates see only what the integer stage refuses: at least 0.5% of
+      // the cases, and one in a thousand without certifying.
+      const bool behind_the_integer_stage = p != ORIENT2D && index != 0;
       if (index == 0) {
         CHECK(row.checked == corpus.cases[p]);
       } else {
-        CHECK(row.checked * 50 >= corpus.cases[p]);
+        CHECK(row.checked * (behind_the_integer_stage ? 200 : 50) >= corpus.cases[p]);
       }
-      CHECK(corpus.undecided_in_domain[p][index] * 50 >= corpus.cases[p]);
+      CHECK(corpus.undecided_in_domain[p][index] * (behind_the_integer_stage ? 1000 : 50) >=
+            corpus.cases[p]);
+      // Outside the floating-point domain those two stages never run.
+      if (behind_the_integer_stage) {
+        CHECK(sweeps.rows[p][index].not_trusted == 0);
+        CHECK(sweeps.checked_outside_domain[p][index] == 0);
+      }
     }
     // Outside the floating-point domain the guard of the first filter is
     // what the check rests on: it must have been exercised, and the

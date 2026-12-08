@@ -23,8 +23,10 @@
 //     domain; and it is a route that the table below has for the predicate
 //     (route_exists()), so that a route the table leaves out is found by the
 //     first call that takes it and is not passed over;
-//   * the first filter was evaluated, and stages B and C of orient2d only
-//     where the proof admits them;
+//   * the first filter was evaluated, and stages B and C only where the
+//     proofs admit them (orient2d: under the window of its first test or
+//     inside the floating-point domain; the other three: inside the domain,
+//     on a call that is more than 317 bits wide);
 //   * every filter evaluation that the library is entitled to trust is
 //     within what its error bound allows of the exact determinant (the
 //     claim and the rule of hooked_filters.h), compared without rounding;
@@ -120,7 +122,7 @@ inline bool guard_can_stop(Pred pred, int group) {
 }
 
 // The filters whose estimate and error bound the test-only build records:
-// stage A of every predicate, stages B and C of orient2d.
+// stages A, B and C of every predicate.
 inline constexpr int NUM_RECORDED_FILTERS = 3;
 
 struct Outcome {

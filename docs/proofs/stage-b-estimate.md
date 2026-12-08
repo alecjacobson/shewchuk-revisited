@@ -235,8 +235,10 @@ pins the constant 5/3 of the lemma: the check has the paper's 2ε, which is
 larger.
 
 Not covered: stage B of `orient3d`, `incircle` and `insphere`. Their
-expansions are sums made by `fast_expansion_sum_zeroelim`, which preserves
-the strongly nonoverlapping property and not the nonadjacent one (the
-paper's Theorem 13), so the lemma does not apply to them as it stands. The
-ledger says of those stages that the form of the claim is taken over from
-`orient2d` and is not tested.
+expansions are sums made by `fast_expansion_sum_zeroelim`, which does not
+preserve the nonadjacent property, so the lemma does not apply to them as
+it stands. [stage-b-expansions.md](stage-b-expansions.md) has what can be
+said of them: a lemma for the shape their expansions are observed to have
+(with 20/7 where this page has 5/3), how far it carries, and why the claim
+with 2ε stays the paper's for those three, checked on every evaluation and
+not derived.

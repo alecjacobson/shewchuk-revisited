@@ -477,9 +477,9 @@ things do:
 
 It is tested where a test can see it: the same family compares the sign of
 the 1996 code's value with the oracle's on every one of its cases, at every
-width the family has (up to the edge of the domain for `insphere`, 384 bits;
-up to 501 of 506 bits for `orient3d`, 422 of 430 for `incircle` and 654 of
-659 for `orient2d`), and requires that the 1996 code decides at least 50 of
+width the family has (up to the edge of the domain of each predicate: 384
+bits for `insphere`, 506 for `orient3d`, 430 for `incircle` and 659 for
+`orient2d`), and requires that the 1996 code decides at least 50 of
 them in its stage D at every number of limbs
 ([testing.md](../testing.md)); the checksum of a benchmark row is compared
 with the sum of the library's signs in every run.
@@ -532,14 +532,74 @@ components, each sum with a 4-component operand.
 
 What a test can see of this: the builds with AddressSanitizer run the corpus
 through these functions, and a write past `fin1` is a stack-buffer overflow
-there. No test fills an array: on the 920,000 cases of the quick corpus, in
-the build without the integer stage in front (where stage B sees every case
-the first filter leaves open), the longest expansion of stage B has 15
-components of the 24 for `orient3d`, 39 of the 96 for `incircle` and 116 of
-the 1152 for `insphere`. So an array that is one component too small passes
-every test (the two mutants `capacity.*` of [mutation.md](../mutation.md)),
-and the capacity is justified by the lemma and held by the `static_assert`s,
-not by what was observed.
+there; and the test-only build records, for every array that one of the two
+routines fills, how many components were written, which
+`library.forced_stages.<predicate>` compares with the capacity on every
+case. How full the arrays get depends on which side of the floating-point
+domain the call is.
+
+**Inside the domain no input is known that fills the last array of a
+predicate.** On the 920,000 cases of the quick corpus, in the build without
+the integer stage in front (where stage B sees every case the first filter
+leaves open), the longest expansion of stage B has 15 components of the 24
+for `orient3d`, 39 of the 96 for `incircle` and 116 of the 1152 for
+`insphere`; with stage B forced onto every case of the corpus, also the
+ones the first filter decides, 21, 49 and 116; a search for long expansions
+that the test can run again ends at 23, 66 and 265; and a longer annealing
+search, which the review of that test ran with a program of its own, at 23,
+66 and 274. The ends of both are fixed inputs of the test
+([testing.md](../testing.md#the-stages-of-1996-behind-the-integer-stage)).
+The arrays of the first scalings are filled (8 of 8), the first sum of
+`orient3d` comes to 15 of 16. These are the places where two searches
+stopped (for `orient3d` every one of the 6 and of the 30 restarts at 23),
+not maxima: that no longer expansion exists is not proved.
+
+**Outside the domain every array is filled to its last component**, by
+calls that the library never makes.
+`library.forced_stages.<predicate>` forces stage B onto a rescaled slice of
+the corpus there, as its negative control. Where a product of coordinate
+differences overflows, its roundoff is a NaN; a NaN is not zero, so the two
+routines eliminate nothing from then on, and each writes `elen + flen` or
+`2 elen` components: the count of Lemma L, exactly. In the quick tier that
+happens on 59,445 of the 223,676 forced calls of `orient3d` outside the
+domain, on 60,158 of 244,361 of `incircle` and on 51,862 of 240,816 of
+`insphere` (every component of those expansions is a NaN), and the test
+requires of every array of the table above that some call wrote it to its
+last component. So every array is exercised at its capacity in the quick
+tier, in the builds with sanitizers too, and **an array that is one
+component too small is written past its end by that test**: with
+`double fin1[23]` in `orient3dadapt()` and the `static_assert`s defined
+away, AddressSanitizer reports a stack-buffer overflow, a write of 8 bytes
+behind `fin1` in `fast_expansion_sum_zeroelim`, on the first such call; and
+without a sanitizer the test-only build records a length above the
+capacity, which the test requires never to happen (and a capacity that is
+not one of the table above, which it requires as well). The same was seen
+for `fin1` of `incircle` and of `insphere` and for `abdet` and `adet` of
+`orient3d`. (The two mutants `capacity.*` of
+[mutation.md](../mutation.md) say that no test can fail on such an array:
+their table was made before that test existed.)
+
+Why the sums stay below the count of Lemma L inside the domain is not
+explained. A necessary condition is plain: an array is full only if none of
+the additions that filled it, or its operands, left a zero roundoff, and
+the lemma's count lets every addition leave one. No mechanism is known that
+forbids it. (A first version of this section gave one: that
+`scale_expansion_zeroelim` adds, at every second step, the high part of one
+product and the low part of the next, "two values of about the same size,
+whose sum is inexact by a single bit at most". That is the typical case for
+coordinates of one size and not a property of the routine: in 20,000
+scalings of a 2x2 minor by a double, 3.6% of those additions with two
+nonzero operands leave a roundoff of more than one bit when the
+coordinates are uniform in (-1, 1), and 24% when their exponents range
+over 400 binades, as those of the constructed inputs do, up to all 53
+bits. Measured with a port of the routine, in the review of this
+section.) So that the lemma's count cannot be reached inside the domain is
+not proved, and how far below the capacities the longest expansion there
+is, is not known. No capacity is smaller than the lemma's on that ground.
+The capacity is justified by the lemma and held by the `static_assert`s;
+what was observed inside the domain does not justify it, and what the
+forced calls outside the domain show is that no smaller capacity would do
+for the routines as they are called there.
 
 ### Behind stage C: the wide tier in the place of stage D
 

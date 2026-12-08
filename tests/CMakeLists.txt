@@ -1366,6 +1366,105 @@ target_link_libraries(test_filter_guard PRIVATE shewchuk_test_support)
 shewchuk_add_test(library.filter_guard test_filter_guard)
 shewchuk_add_test(negative_control.filter_guard test_filter_guard --expect-violations)
 
+# --- Stages B, Bx and C of orient3d, incircle and insphere: their records,
+# every stage on every case, the capacities of their arrays, and the deepest
+# calls on a small stack (docs/testing.md, "The stages of 1996 behind the
+# integer stage"). A block of its own: it builds two executables and no
+# library, and depends on nothing below it.
+#   library.forced_stages.<predicate>  every stage of the predicate on every
+#                                      case of the corpus, with the
+#                                      force-stage switch of the test-only
+#                                      build: it decides only with the exact
+#                                      sign, its estimate is within what its
+#                                      error bound allows, and what it would
+#                                      decide is the comparison it recorded;
+#                                      the expansion of stage B is what the
+#                                      derivation of its claim says it is;
+#                                      no array is written past its end;
+#                                      inside the floating-point domain
+#                                      constructed inputs fill the arrays as
+#                                      far as two searches found inputs to
+#                                      (not to their capacities), and outside
+#                                      it the forced calls write every array
+#                                      to its last component
+#   library.small_stack                the deepest call of each predicate, in
+#                                      the shipped library, on a thread whose
+#                                      stack is as small as the recorded
+#                                      chains of frames allow, or as small
+#                                      as the C library gives a thread
+# The record of the six filters is checked in the shipped flow by
+# library.filter_soundness, and their loosened constants are those of
+# negative_control.filter_soundness (the block of test_filter_soundness.cpp,
+# above).
+#
+# The symbols that the test-only build has for this (src/test_hooks.h) need a
+# name of their own in the other test-only builds, as every symbol of them.
+foreach(symbol pass_on expansion_slots expansion_capacity expansion_length
+    stage_b_length stage_b_expansion)
+  target_compile_definitions(shewchuk_predicates_hooked_loosened PUBLIC
+    shewchuk_hooked_${symbol}=shewchuk_hooked_loosened_${symbol})
+  target_compile_definitions(shewchuk_predicates_hooked_other_form PRIVATE
+    shewchuk_hooked_${symbol}=shewchuk_hooked_other_form_${symbol})
+endforeach()
+# The loosened build of negative_control.filter_soundness (above) has the
+# constants of these six filters too. The factors are chosen as those of the
+# block above are: each is the true factor times a number just below the
+# largest share that a row of tests/filter_extremes.h needs of the bound.
+# Those rows are of the shipped flow, where a call reaches these stages only
+# if the first filter leaves it open, and need less of their bounds than the
+# rows of the first filters do: the control shows for these six that the
+# check can fail, and how small a constant has to be for it to. The rows
+# for stage C have an estimate of stage B below 1/32 of its bound: a row
+# that the stage B of this build decided would say nothing about stage C,
+# and the bound of stage C has a term that this build leaves as it is,
+# resulterrbound times that estimate, which is why the factors of stage C
+# are a little further below the shares than the others (the bound is too
+# small by less than its constant is).
+#   constant        true  here    the rows need up to
+#   o3derrboundB    3     1.99    0.666666667 of the bound
+#   o3derrboundC    26    4.8     0.196346697
+#   iccerrboundB    4     2.99    0.750000000
+#   iccerrboundC    44    6.1     0.147652785
+#   isperrboundB    5     2.84    0.568603458
+#   isperrboundC    71    10.6    0.156013048
+target_compile_definitions(shewchuk_predicates_hooked_loosened PUBLIC
+  SHEWCHUK_PREDICATES_LOOSENED_O3DERRBOUNDB=1.99
+  SHEWCHUK_PREDICATES_LOOSENED_O3DERRBOUNDC=4.8
+  SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDB=2.99
+  SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDC=6.1
+  SHEWCHUK_PREDICATES_LOOSENED_ISPERRBOUNDB=2.84
+  SHEWCHUK_PREDICATES_LOOSENED_ISPERRBOUNDC=10.6)
+add_executable(test_forced_stages test_forced_stages.cpp)
+target_link_libraries(test_forced_stages PRIVATE shewchuk_test_support)
+foreach(predicate orient3d incircle insphere)
+  shewchuk_add_test(library.forced_stages.${predicate}
+    test_forced_stages quick --predicate ${predicate})
+  if(SHEWCHUK_DEEP_TESTS)
+    shewchuk_add_test(deep.library.forced_stages.${predicate}
+      test_forced_stages deep --predicate ${predicate})
+    set_tests_properties(deep.library.forced_stages.${predicate}
+      PROPERTIES TIMEOUT 3600 LABELS deep)
+  endif()
+endforeach()
+
+# The small stack (test_small_stack.cpp, which says where the two sizes come
+# from). The tight one, 96 KiB, where tools/budgets.json records the frames
+# of the build: an optimized build without sanitizers and without coverage
+# counters, for x86 or arm64. 512 KiB everywhere else, and the test says so.
+# Where the C library refuses a thread stack of 96 KiB (glibc for arm64: its
+# smallest is 128 KiB) the test asks for the smallest that it gives, and
+# prints it; docs/testing.md, "The small stack: where it runs", has the
+# table.
+add_executable(test_small_stack test_small_stack.cpp)
+target_link_libraries(test_small_stack PRIVATE shewchuk_test_support Threads::Threads)
+if(NOT SHEWCHUK_SANITIZE AND NOT SHEWCHUK_COVERAGE
+    AND target_arch MATCHES "^(x86_64|AMD64|amd64|i[3-6]86|x86|aarch64|arm64|ARM64)$")
+  shewchuk_add_test(library.small_stack test_small_stack
+    "$<IF:$<CONFIG:Release>,98304,524288>" "$<IF:$<CONFIG:Release>,tight,loose>")
+else()
+  shewchuk_add_test(library.small_stack test_small_stack 524288 loose)
+endif()
+
 # --- Source coverage of the shipped library: the tree the gate measures, the
 # list of what the quick tier does not execute, and the tests of the list and
 # of the script (tests/coverage/CMakeLists.txt). A block of its own, in a file
