@@ -60,7 +60,7 @@ Predicates", 1996; the numbers are those of that version):
 |---|---|
 | Theorem 12 | EXPANSION-SUM of two nonadjacent expansions is nonadjacent (round-to-even). `Two_Two_Diff` is EXPANSION-SUM ([stage-b-estimate.md](stage-b-estimate.md), section 4) |
 | Theorem 19 | SCALE-EXPANSION of a nonoverlapping expansion in order of increasing magnitude is one, with the scaled value; nonadjacent if its operand is (round-to-even) |
-| Corollary 22 | SCALE-EXPANSION of a strongly nonoverlapping expansion is strongly nonoverlapping (round-to-even) |
+| Corollary 22 | SCALE-EXPANSION of a strongly nonoverlapping expansion is strongly nonoverlapping (round-to-even). **Does not hold as printed either** (below) |
 | Theorem 13 | FAST-EXPANSION-SUM of two strongly nonoverlapping expansions in order of increasing magnitude is strongly nonoverlapping, in that order, and its value is their sum (round-to-even) |
 
 The definitions: two values *overlap* if the lowest set bit of neither is
@@ -72,8 +72,9 @@ adjacent to two others, and "any pair of adjacent components have the
 property that both components can be expressed with a one-bit significand
 (that is, both are powers of two)".
 
-By these four statements the expansion `fin1` of stage B is strongly
-nonoverlapping, in order of increasing magnitude, and adds up to `B`.
+By these four statements, if they held, the expansion `fin1` of stage B
+would be strongly nonoverlapping, in order of increasing magnitude, and add
+up to `B`.
 
 **Theorem 13 does not hold as printed.** Its conclusion "strongly
 nonoverlapping" fails for two nonadjacent operands, in the smallest format
@@ -109,6 +110,25 @@ bit above the first roundoff stays in the running sum, which comes out
 later as a component of many bits. The proof of the theorem takes two
 adjacent components for the roundoffs of two successive additions.
 
+**Corollary 22 does not hold as printed either** (found with issue #153).
+The strongly nonoverlapping expansion `1 + 2^-51, 2^51, -2^52`, whose last
+two components are adjacent powers of two, scaled by `2^53 - 3`: the
+product with the first component rounds to 2^53 with the roundoff
+`1 - 3 · 2^-51`; adding `2^51 (2^53 - 3)` to it is a tie that rounds to the
+even 2^104 with the roundoff 2^51; adding `-2^52 (2^53 - 3)` is exact, with
+a zero roundoff, and leaves `-(2^53 - 6) 2^51`. The routine returns
+
+    0x1.ffffffffffff4p-1,  0x1p+51,  -0x1.ffffffffffffap+103,
+
+whose last two components are adjacent (2^51 and a lowest bit of 2^52), and
+the last has 52 bits. With four bits: `101, 10000, -100000` times `1101`
+gives `1, 10000, -10100000`. The paper's proof takes the component that is
+adjacent to the roundoff of the first of two adjacent powers of two for the
+roundoff of the second; when that roundoff is zero the bit comes out later,
+in a component of many bits. The result has the shape (S) of section 3.
+`library.orient2d_stage_d` calls the library's routine on the 53-bit
+instance.
+
 What this changes, and what it does not:
 
 - **The value is not in question.** That the components add up to the sum of
@@ -136,7 +156,13 @@ What this changes, and what it does not:
   the shape (S) for `fin1` of `orient3d` and of `incircle`, whose sums add
   scalings of nonadjacent expansions (nonadjacent by Theorem 19). Whether
   SCALE-EXPANSION of an expansion of the shape (S) has that shape is not
-  known to this repository: `temp48` of `insphere` is such a scaling.
+  known to this repository: `temp48` of `insphere` is such a scaling, and
+  Corollary 22, the paper's statement for it, is the one that fails above.
+  (In formats of 4 and 5 bits every scaling of an expansion of the shape
+  (S) with up to three components in a window of nine positions, by every
+  odd multiplier of the format, has the shape (S), and every scaling of a
+  nonadjacent one is nonadjacent: 64,944 and 163,936 scalings, by a program
+  outside the repository. That is an observation.)
 
 ## 3. Lemma S: the sum of an expansion from its smallest component
 

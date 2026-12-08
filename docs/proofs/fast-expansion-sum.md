@@ -86,6 +86,10 @@ What was found on the way, and what was not:
 - The paper's Theorems 6, 7, 10 and 12 and their proofs were read as well;
   nothing was found in them. Section 6 proves what it needs of Theorem 12
   directly.
+- **Corollary 22 of the paper, its statement about the scaling of a strongly
+  nonoverlapping expansion, does not hold as printed**: the same mechanism
+  in the other routine (section 9 has the instance). Stage D does not scale
+  anything, so nothing of this page rests on it.
 
 ## 2. What the proof rests on
 
@@ -489,17 +493,25 @@ of sums of scaled `Two_Two_Diff`s: `fin1 = (adet + bdet) + cdet`, where for
 `orient3d` each `det` is one `scale_expansion_zeroelim` of the four
 components of a `Two_Two_Diff`, and for `incircle` the sum of two such
 expansions scaled twice. If the scaling of a nonadjacent expansion is
-nonadjacent (the paper's Theorem 19, inherited, not examined for this
-page), every operand of every sum there has the shape (S), and by Theorem A
+nonadjacent (the paper's Theorem 19: inherited, read for this page without
+finding a gap in its argument for nonadjacent operands, and not proved
+here), every operand of every sum there has the shape (S), and by Theorem A
 `fin1` has it: the premise of Lemma S of
 [stage-b-expansions.md](stage-b-expansions.md), which until now was
 observed and not proved.
 
 **Not stage B of `insphere`.** It scales sums (`temp48` is `temp24` times a
 coordinate difference, and `temp24` is a sum of sums). Whether the scaling
-of an expansion of the shape (S) has the shape (S) is not examined here;
-the paper's statement for strongly nonoverlapping operands is its Corollary
-22. For `insphere` the shape of `fin1` stays observed.
+of an expansion of the shape (S) has the shape (S) is not proved here. The
+paper's statement for it is its Corollary 22 (the scaling of a strongly
+nonoverlapping expansion is strongly nonoverlapping), and **that corollary
+does not hold as printed either**: `scale_expansion_zeroelim` of `1 +
+2^-51, 2^51, -2^52` by `2^53 - 3` returns three components of which the
+last two are adjacent and the last has 52 bits
+([stage-b-expansions.md](stage-b-expansions.md), section 2, has the
+instance and where the paper's proof stops; `library.orient2d_stage_d`
+calls the routine on it). The result has the shape (S). For `insphere` the
+shape of `fin1` stays observed.
 
 **The 1996 code**, which the tests and the benchmark use as a witness
 (`reference/predicates.c`, never edited). Its stage D of `orient2d` has the

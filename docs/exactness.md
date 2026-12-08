@@ -1062,7 +1062,7 @@ Each is an error-free transformation: the outputs represent the exact result.
 | `Two_Product`, `Square` | x + y = a * b exactly | Theorem 18 |
 | `Two_One_Sum` ... `Two_Two_Diff` | fixed-length expansion sums, exact; the components of a `Two_Two_Diff` of two products with their roundoffs are nonadjacent and in order of increasing magnitude | Theorem 12 (Expansion-Sum); for `Two_Two_Diff` proved from Theorem 7 in [proofs/fast-expansion-sum.md](proofs/fast-expansion-sum.md), Lemma D |
 | `fast_expansion_sum_zeroelim` | h = e + f exactly; h has the shape (S) if e and f have it: in order of increasing magnitude, nonoverlapping, and of two adjacent components the smaller is a power of two that is not adjacent to the one below it. The paper has "strongly nonoverlapping" in the place of (S), and **that does not hold as printed**: see below | Theorem A of [proofs/fast-expansion-sum.md](proofs/fast-expansion-sum.md), in the place of the paper's Theorem 13 |
-| `scale_expansion_zeroelim` | h = b * e exactly; preserves nonoverlapping and strongly nonoverlapping | Theorem 19, Corollary 22 |
+| `scale_expansion_zeroelim` | h = b * e exactly; h is nonoverlapping and in order if e is, and nonadjacent if e is. The paper adds that h is strongly nonoverlapping if e is, and **that does not hold as printed** either: see below | Theorem 19 (inherited). Not Corollary 22 |
 | `estimate` | one-word approximation of an expansion | section 2.7 |
 
 For a nonoverlapping expansion with zero components eliminated, the most
@@ -1111,11 +1111,19 @@ first sum is of that kind, 9 of the second and 2 of the third
   and `Two_Product`. The same theorem gives the shape (S) for the expansion
   of stage B of `orient3d` and of `incircle`, whose sums add scalings of
   `Two_Two_Diff`s, with the paper's Theorem 19 for those scalings;
-- **what stays open** is the paper's statement about the *scaling* of a sum
-  (Theorem 19 and Corollary 22 for an operand that has the shape (S) and is
-  not strongly nonoverlapping). Stage B of `insphere` scales sums, so the
-  shape of its expansion is still observed on every evaluation of the suite
-  and not proved. No sign is read off that expansion: the stage compares an
+- **what stays open** is the *scaling* of a sum. The paper's statement for
+  it, Corollary 22 (SCALE-EXPANSION of a strongly nonoverlapping expansion
+  is strongly nonoverlapping), does not hold as printed, for the same
+  reason as Theorem 13: `scale_expansion_zeroelim` of the strongly
+  nonoverlapping expansion `1 + 2^-51, 2^51, -2^52` by `2^53 - 3` returns
+  `0x1.ffffffffffff4p-1, 2^51, -(2^53 - 6) 2^51`, whose last two components
+  are adjacent, and the last has 52 bits (four bits: `101, 10000, -100000`
+  times `1101` gives `1, 10000, -10100000`; found while this page was
+  revised for issue #153, and a fixed check of `library.orient2d_stage_d`).
+  Whether the scaling of an expansion of the shape (S) has the shape (S) is
+  not known. Stage B of `insphere` scales sums, so the shape of its
+  expansion is still observed on every evaluation of the suite and not
+  proved. No sign is read off that expansion: the stage compares an
   estimate with a bound
   ([proofs/stage-b-expansions.md](proofs/stage-b-expansions.md)).
 

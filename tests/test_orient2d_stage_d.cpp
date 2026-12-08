@@ -81,7 +81,11 @@
 // fast_expansion_sum_zeroelim() on operands outside the hypothesis of the
 // theorem, a run of 54 adjacent powers of two below a component of 53 ones,
 // added to itself: its result overlaps, (R3) and (R5) both say so, and (R4)
-// does not (the value is exact whatever the shape).
+// does not (the value is exact whatever the shape). And two instances that
+// are fixed here: the smallest one against Theorem 13, and one against the
+// paper's Corollary 22, its statement about the other routine
+// (scale_expansion_zeroelim(), which stage D does not call): the scaling of
+// a strongly nonoverlapping expansion that is not strongly nonoverlapping.
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -759,6 +763,29 @@ long controls() {
                              recomputed.length == 2 && recomputed.h[0] == -1.0 && recomputed.h[1] == 6.0;
     std::printf("Control: 2^53 + 6 and -1, -2^53 give -1 and 6, of the shape (S) and not strongly "
                 "nonoverlapping: %s\n",
+                as_expected ? "yes" : "NO");
+    if (!as_expected) failures++;
+  }
+  // The same mechanism in the other routine, which stage D does not call:
+  // the paper's Corollary 22 says that the scaling of a strongly
+  // nonoverlapping expansion is strongly nonoverlapping, and it is not. The
+  // expansion 1 + 2^-51, 2^51, -2^52 (the last two adjacent powers of two)
+  // times 2^53 - 3: the product with the first component rounds to 2^53,
+  // adding 2^51 (2^53 - 3) to it is a tie with the roundoff 2^51, and adding
+  // -2^52 (2^53 - 3) is exact, so that the bit 2^52 stays in a last
+  // component of 52 bits.
+  {
+    const double e[3] = {0x1.0000000000002p+0, 0x1p+51, -0x1p+52}, b = 0x1.ffffffffffffdp+52;
+    double h[6];
+    const int length = shewchuk_hooked_scale_expansion_zeroelim(3, e, b, h);
+    const Shape operand = shape_of(e, 3), result = shape_of(h, length);
+    const bool as_expected = length == 3 && h[0] == 0x1.ffffffffffff4p-1 && h[1] == 0x1p+51 &&
+                             h[2] == -0x1.ffffffffffffap+103 && operand.strongly &&
+                             !operand.nonadjacent && result.shape_s && !result.strongly;
+    std::printf("Control: scale_expansion_zeroelim() of 1 + 2^-51, 2^51, -2^52 (strongly "
+                "nonoverlapping) by 2^53 - 3 gives");
+    for (int i = 0; i < length; i++) std::printf(" %a", h[i]);
+    std::printf(": of the shape (S) and not strongly nonoverlapping: %s\n",
                 as_expected ? "yes" : "NO");
     if (!as_expected) failures++;
   }
