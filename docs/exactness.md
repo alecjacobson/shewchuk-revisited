@@ -1112,11 +1112,20 @@ first sum is of that kind, 9 of the second and 2 of the third
   significand bits or more, ties to even), the components of a
   `Two_Two_Diff` have it, and an expansion that has it is nonoverlapping
   and in order of increasing magnitude. So **the sign that stage D of
-  `orient2d` returns is proved** (Theorem B there), and nothing of it is
-  inherited from the paper but the exactness of `Fast_Two_Sum`, `Two_Sum`
-  and `Two_Product`. The same theorem gives the shape (S) for the expansion
-  of stage B of `orient3d` and of `incircle`, whose sums add scalings of
-  `Two_Two_Diff`s, with the paper's Theorem 19 for those scalings;
+  `orient2d` returns is proved** (Theorem B there). What that proof rests
+  on besides itself: the exactness of `Fast_Two_Sum`, `Two_Sum` and
+  `Two_Product`, inherited from the paper (its Theorems 6, 7 and 18), and
+  nothing else of the paper about expansions; and, for the values of the
+  stage being those of arithmetic without overflow and underflow, Theorem 3
+  of [proofs/input-domain.md](proofs/input-domain.md), as before. That
+  theorem has the status its own page gives it: its underflow half is
+  proved from a premise about the code that was established by reading it
+  (R4), and its overflow half is the paper's statement with the bound it
+  rests on (for `orient2d`, by that bound: every value of the stage is at
+  most `2 (2^203)^2` in magnitude). Theorem A also gives the shape (S) for
+  the expansion of stage B of `orient3d` and of `incircle`, whose sums add
+  scalings of `Two_Two_Diff`s, with the paper's Theorem 19 for those
+  scalings (inherited: read, no gap found, not proved here);
 - **what stays open** is the *scaling* of a sum. The paper's statement for
   it, Corollary 22 (SCALE-EXPANSION of a strongly nonoverlapping expansion
   is strongly nonoverlapping), does not hold as printed, for the same
@@ -1127,7 +1136,7 @@ first sum is of that kind, 9 of the second and 2 of the third
   times `1101` gives `1, 10000, -10100000`; found while this page was
   revised for issue #153, and a fixed check of `library.orient2d_stage_d`).
   Whether the scaling of an expansion of the shape (S) has the shape (S) is
-  not known. Stage B of `insphere` scales sums, so the shape of its
+  not known (issue #157). Stage B of `insphere` scales sums, so the shape of its
   expansion is still observed on every evaluation of the suite and not
   proved. No sign is read off that expansion: the stage compares an
   estimate with a bound
@@ -1231,9 +1240,14 @@ The paper derives the bound for A as a worked example in section 4.3; the
 others are stated there. The bound for B is derived in
 [proofs/stage-b-estimate.md](proofs/stage-b-estimate.md), and the sign of D
 in [proofs/fast-expansion-sum.md](proofs/fast-expansion-sum.md):
-`library.orient2d_stage_d` checks every statement of that proof on every
-evaluation of the stage, with the seven expansions of the stage that the
-test-only build keeps.
+`library.orient2d_stage_d` checks the statements of Theorems A and B, of
+Lemmas D and H and of section 7 of that proof on every evaluation of the
+stage, with the seven expansions of the stage that the test-only build
+keeps. (Lemma R of that proof, and the bound on the exact sum of an
+addition that the three cases of the proof of Lemma H have in common, are
+checked in formats of 4 and 5 bits only, by `expansions.toy_formats`, which
+also has the instance at which that bound is attained; Lemma E(b) and the
+separate bounds of the three cases are checked by no test of the tree.)
 
 ### orient3d, incircle, insphere
 

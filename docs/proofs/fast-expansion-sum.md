@@ -2,8 +2,9 @@
 
 Code: `fast_expansion_sum_zeroelim()`, the macros `Two_Sum`, `Fast_Two_Sum`,
 `Two_Diff` and `Two_Two_Diff`, and `orient2d_stage_d()` in
-[`src/predicates.cpp`](../../src/predicates.cpp). The tests that check every
-statement of this page:
+[`src/predicates.cpp`](../../src/predicates.cpp). The tests that check the
+statements of this page (section 10 says which of them, and which no test
+checks):
 [`tests/test_orient2d_stage_d.cpp`](../../tests/test_orient2d_stage_d.cpp)
 (`library.orient2d_stage_d`), on the expansions that the library computes,
 and [`tests/test_expansion_sum_toy.cpp`](../../tests/test_expansion_sum_toy.cpp)
@@ -63,7 +64,7 @@ determinant is).
 | the four components of a `Two_Two_Diff` are nonadjacent and in order (section 6) | proved here, from the exactness of `Two_Sum` and `Two_Diff` (the paper's Theorem 7, inherited) |
 | `fast_expansion_sum_zeroelim()` computes the algorithm of Theorem A, also with zeros among the components of its operands (section 7) | by reading the routine; from the paper's Theorems 6 and 7 (inherited) |
 | Theorem B (section 8) | proved here, from the three rows above, the exactness of `Two_Product` (the paper's Theorem 18, inherited) and Theorem 3 of [input-domain.md](input-domain.md) (the values are those of arithmetic without overflow and underflow) |
-| every statement above, on every evaluation of the stage that the suite makes, and exhaustively in formats of 4 and of 5 bits | checked (section 10) |
+| the statements of the four rows above, on every evaluation of the stage that the suite makes, and exhaustively in formats of 4 and of 5 bits | checked (section 10, which also says which steps of the proofs no test checks) |
 
 What was found on the way, and what was not:
 
@@ -72,20 +73,28 @@ What was found on the way, and what was not:
   any sum of two expansions of the shape (S) that the searches of section
   10 made.
 - **The error of the paper is confined to the last step of the proof of
-  Theorem 13.** Its Lemmas 14, 15 and 16 were read for this page and hold:
-  the sum of two strongly nonoverlapping expansions is nonoverlapping and in
-  order (Lemma 16; the footnote of its proof, which assumes that the first
-  offending pair is not separated by zeros, can be dropped, because Lemma
-  15 is stated for a subseries of the merged components and applies to the
-  component that brings the offending bit wherever it stands). What fails
-  is the conclusion that the sum is *strongly* nonoverlapping: the proof
-  takes two adjacent components of the result for the roundoffs of two
-  successive additions, and when a zero roundoff lies between them the
-  larger one need not be a power of two. So the theorem cannot be applied
-  to its own result, which is what stage D does twice.
-- The paper's Theorems 6, 7, 10 and 12 and their proofs were read as well;
-  nothing was found in them. Section 6 proves what it needs of Theorem 12
-  directly.
+  Theorem 13.** The statement of its Lemma 16, that the sum of two strongly
+  nonoverlapping expansions is nonoverlapping and in order, is true for a
+  format of four bits or more: it follows from Theorem A, because a
+  strongly nonoverlapping expansion has the shape (S) and an expansion of
+  the shape (S) is nonoverlapping and in order. That is a proof of the
+  statement, not a check of the paper's proof of it. The paper's own proofs
+  of Lemmas 14, 15 and 16 were read for this page without finding a gap,
+  which is a reading and not a proof (in the proof of Lemma 16 the
+  footnote that assumes that the first offending pair is not separated by
+  zeros seems not to be needed: Lemma 15 is stated for a subseries of the
+  merged components and applies to the component that brings the offending
+  bit wherever it stands). Nothing on this page rests on those three
+  lemmas. What fails is the conclusion of the theorem that the sum is
+  *strongly* nonoverlapping: the proof takes two adjacent components of the
+  result for the roundoffs of two successive additions, and when a zero
+  roundoff lies between them the larger one need not be a power of two. So
+  the theorem cannot be applied to its own result, which is what stage D
+  does twice.
+- The paper's Theorems 6, 7, 10 and 12 and their proofs were read as well,
+  without finding a gap. Theorems 6 and 7 are inherited (P6 and P7 below);
+  section 6 proves what this page needs of Theorem 12 directly; nothing
+  here rests on Theorem 10.
 - **Corollary 22 of the paper, its statement about the scaling of a strongly
   nonoverlapping expansion, does not hold as printed**: the same mechanism
   in the other routine (section 9 has the instance). Stage D does not scale
@@ -300,6 +309,42 @@ Lemma R gives `ρ_(i-1) < 2^(1-p) μ`. By (1)
 because `1/4 - 2^(1-p) >= 1/8` for `p >= 4` and `μ >= 2λ`. That contradicts
 (★). ∎
 
+*Case 2a has no room: its bound is attained.* The bounds of the three cases
+do not use the supposition, so together they say
+
+    |x_i| <= (2^p + 1/2) λ_i        for 2 <= i < N,                         (3)
+
+of which the lemma is a consequence by (F3), and not the other way round.
+Cases 1 and 2b stay below that bound. In Case 2a it is an equality for the
+expansion
+
+    2^(p-1) - 1,   2^p,   (2^p - 1) 2^(p+1)        (four bits: 111, 10000, 111100000)
+
+added to itself. It has the shape (S): its last two components are
+adjacent, the smaller of them is a power of two, and the first is the
+largest number that is not adjacent to `2^p`. The components in order are
+each of the three twice, and `λ_5 = λ = 2^(p+1)`. The first two additions
+are exact: `x_2 = 2^p - 2`, `x_3 = 2^(p+1) - 2`. The third, `x_4 = 3 · 2^p -
+2`, has `p + 1` bits and is a tie that rounds to the even `Q_4 = 3 · 2^p =
+(3/2) λ` with `r_4 = -2`. Then `g_5 = (2^p - 1) λ`, the largest component
+that the proof allows, and
+
+    x_5 = (3/2) λ + (2^p - 1) λ = (2^p + 1/2) λ,    Q_5 = 2^p λ,    r_5 = λ/2:
+
+every inequality of Case 2a holds with equality, and so does the lemma. The
+last addition is a tie again, `x_6 = (2^(p+1) - 1) λ`, and the sum is `-2,
+2^p, -2^(p+1), 2^(2p+2)`. With one bit more in the first component, `2^p -
+1` in the place of `2^(p-1) - 1`, the expansion is (O) and not of the shape
+(S), since both of its pairs are adjacent; then `Q_4 = 2λ`, `x_5 = (2^p +
+1) λ` is a tie that rounds to the even `2^p λ` with `r_5 = λ`, twice what
+the lemma allows, and the sum `-2, 2^(p+1), -2^(p+1), 2^(2p+2)` overlaps.
+(The instance is from the review of this page. `expansions.toy_formats`
+checks (3) at every addition of every sum that it makes, has the instance
+as a fixed check for 4 and for 5 bits, and its control has the second one.
+The exhaustive part of that test reaches an addition with equality in (3)
+only for 4 bits and only in the deep tier: the instance needs a window of
+`2p + 1` positions.)
+
 **Proof of Theorem A.** Let `e` and `f` have the shape (S) and `p >= 4`.
 The value is (Σ). By Lemma H for every index, statement (2) of its proof
 holds for every `j` with `r_j` not zero, and `Q_N` is a multiple of
@@ -374,7 +419,9 @@ its proof of Theorem 13 (`11110000, 1111, 0.1111` added to itself overlaps).
 
 *`p >= 4`.* Used once, in Case 2b. The searches of section 10 are for 4 and
 5 bits; a search of the same kind outside the tree found no counterexample
-with 2 or 3 bits either, and nothing is claimed for them.
+with 2 or 3 bits either (the review of the change reports the same from a
+program of its own, 107 and 146 million sums of two expansions of the
+shape (S)), and nothing is claimed for them.
 
 ## 6. The components of a Two_Two_Diff
 
@@ -502,7 +549,8 @@ observed and not proved.
 
 **Not stage B of `insphere`.** It scales sums (`temp48` is `temp24` times a
 coordinate difference, and `temp24` is a sum of sums). Whether the scaling
-of an expansion of the shape (S) has the shape (S) is not proved here. The
+of an expansion of the shape (S) has the shape (S) is not proved here
+(issue #157). The
 paper's statement for it is its Corollary 22 (the scaling of a strongly
 nonoverlapping expansion is strongly nonoverlapping), and **that corollary
 does not hold as printed either**: `scale_expansion_zeroelim` of `1 +
@@ -538,7 +586,8 @@ the corpus that reaches them (`differential.reference`).
 test-only build keeps the seven expansions of the stage (`src/test_hooks.h`),
 and the test runs the stage as the sole decider on every case of `orient2d`
 of the corpus, on a family of three points near a line that are spread over
-up to 60 binades, and on inputs that a search found. Checked in exact
+up to 60 binades, on a family of two equal points and a third that is many
+binades away, and on inputs that a search found. Checked in exact
 arithmetic on each: the nonzero components of the four operands are (N)
 (Lemma D); `C1`, `C2` and `D` have the shape (S) (Theorem A); each sum adds
 up to its operands, `B` to the determinant of the rounded differences and
@@ -546,9 +595,16 @@ up to its operands, `B` to the determinant of the rounded differences and
 algorithm of section 4 gives for its operands with the routine's order of a
 tie (section 7), every roundoff of that algorithm is the exact one, and
 Lemma H holds at every addition; the returned value is the last component
-of `D` and has the oracle's sign; no array is filled past its capacity. The
+of `D` and has the oracle's sign; no array is filled past its capacity.
+(The sign is asked of every evaluation; the rest is asked of those whose
+record is complete, which is all of them.) The
 test requires that some `C1`, `C2` and `D` are *not* strongly
-nonoverlapping, and has fixed inputs for each. In the stage the right
+nonoverlapping, and has fixed inputs for each. The family of two equal
+points is there for the order of the merge, on which section 4 rests: its
+determinants are zero and its sums cancel expansions of several components,
+so that a routine that takes the larger of two heads, whose sign is right
+on every other input of the test, returns a nonzero value on 14,157 of the
+50,002 cases of its quick tier. In the stage the right
 operand of every sum is nonadjacent; the proof has the least room where
 both operands have adjacent components (Case 2a of Lemma H), so the test
 also calls the routine on pairs of 53-bit expansions of the shape (S) that
@@ -560,9 +616,12 @@ tier). Numbers are integers, the rounding is the program's own, and the
 routines are ported statement by statement. For every number of a window:
 P6 and P7. For every two nonadjacent pairs: Lemma D. For every pair of
 expansions of the shape (S) with up to three (in the deep tier also four)
-components in a window: Theorem A, Lemma H and Lemma R at every addition,
-the value, the sign of the last component, both orders of a tie, and the
-port of the routine against the algorithm. For every chain of three sums
+components in a window: Theorem A, Lemma H, Lemma R and the bound (3) at
+every addition, the value, the sign of the last component, both orders of
+a tie, and the port of the routine against the algorithm. As a fixed
+instance for each format: the expansion behind the proof of Lemma H for
+which (3) and every inequality of Case 2a are equalities, which the windows
+of the quick tier do not hold. For every chain of three sums
 whose four operands are nonadjacent expansions of up to four components in
 a window, as stage D has them: `C1`, `C2` and `D` have the shape (S). The
 search finds the sums of two nonadjacent expansions that are not strongly
@@ -578,10 +637,21 @@ without the shape (S). Operands that are only (O), and operands with runs
 of adjacent powers of two: results that overlap, and additions at which
 Lemma H fails. `Fast_Two_Sum` with the smaller operand first: not exact.
 `Two_Two_Diff` of adjacent pairs: not nonadjacent. Lemma R with half of its
-bound: false.
+bound: false. The instance of equality in (3) with one bit more in its
+smallest component, which is then (O) and not (S): the exact sum is beyond
+the bound, the roundoff is twice what Lemma H allows, and the result
+overlaps.
+
+**What no test of the tree checks**: Lemma E(b), and the separate bounds of
+the three cases of the proof of Lemma H (the `7/4` of Case 1, the `3/2` of
+Case 2a, the bound of Case 2b); only their common consequence (3) is
+checked, and that in the toy formats alone. (F1) to (F5) are checked through
+what follows from them. The review of the change reports having checked
+Lemma E(b) and the bounds of the three cases with a program of its own,
+which is not in the tree.
 
 **What the checks cannot show.** A search in formats of 4 and 5 bits says
 nothing about 53, and a test of the stage sees the inputs it is given. The
 statement for every input is the proof. The checks are there because a
-proof can be wrong: each of its lemmas is a statement that a test would
-have refuted on the first input that violates it.
+proof can be wrong: each of the statements that they check is one that the
+first input that violates it would have refuted.

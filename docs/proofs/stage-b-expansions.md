@@ -37,8 +37,12 @@ and not derived**:
 
 So a wrong sign from stage B would need an estimate that is within a few
 units in the last place of its bound, or, for `insphere`, an expansion that
-is not of the shape (S). Neither has been seen. The second is excluded by a
-proof for `orient3d` and `incircle`; the first for none of the three.
+is not of the shape (S). Neither has been seen. The second is excluded for
+`orient3d` and `incircle` by a proof that rests on the paper's Theorem 19
+(inherited: read, no gap found in its argument for nonadjacent operands,
+not proved here; the paper's neighbouring statement about the same
+routine, Corollary 22, is false as printed: section 2); the first is
+excluded for none of the three.
 
 The interval is narrow because the constants have little room: of the 28,
 48 and 72 in `(3 + 28ε)ε`, `(4 + 48ε)ε` and `(5 + 72ε)ε`, the count of
@@ -154,15 +158,19 @@ What this changes, and what it does not:
   stage D of `orient2d`, whose returned value is the largest component of
   such a sum of sums (its sign is proved there, Theorem B), and it gives
   the shape (S) for `fin1` of `orient3d` and of `incircle`, whose sums add
-  scalings of nonadjacent expansions (nonadjacent by Theorem 19). Whether
-  SCALE-EXPANSION of an expansion of the shape (S) has that shape is not
-  known to this repository: `temp48` of `insphere` is such a scaling, and
+  scalings of nonadjacent expansions (nonadjacent by Theorem 19, which is
+  inherited: read, no gap found, not proved here). Whether SCALE-EXPANSION
+  of an expansion of the shape (S) has that shape is not known to this
+  repository (issue #157): `temp48` of `insphere` is such a scaling, and
   Corollary 22, the paper's statement for it, is the one that fails above.
   (In formats of 4 and 5 bits every scaling of an expansion of the shape
   (S) with up to three components in a window of nine positions, by every
   odd multiplier of the format, has the shape (S), and every scaling of a
   nonadjacent one is nonadjacent: 64,944 and 163,936 scalings, by a program
-  outside the repository. That is an observation.)
+  outside the repository. The review of the change reports the second of
+  these from a program of its own, in formats of 4, 5 and 6 bits: 805,424
+  scalings of nonadjacent expansions, every result nonadjacent. Both are
+  observations.)
 
 ## 3. Lemma S: the sum of an expansion from its smallest component
 
