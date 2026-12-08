@@ -176,6 +176,29 @@ class Version(unittest.TestCase):
                                  "find_package(shewchuk_revisited 2.2 CONFIG"),
                          "README.md:9:", "2.2", "no request that library.package makes")
 
+    def test_a_request_outside_the_table_that_the_package_refuses(self):
+        # A request of library.package, and one that the package must refuse:
+        # the next major version, and an exact request with two numbers. In
+        # the README, in the notes, and on the page of the table outside it.
+        self.one_problem(changed("README.md", "find_package(shewchuk_revisited 2.3 CONFIG",
+                                 "find_package(shewchuk_revisited 3 CONFIG"),
+                         "README.md:9:", "find_package(shewchuk_revisited 3 ...)", "refuses",
+                         "outside the table")
+        self.one_problem(changed("README.md", "find_package(shewchuk_revisited 2.3 CONFIG",
+                                 "find_package(shewchuk_revisited 2.3 EXACT CONFIG"),
+                         "README.md:9:", "2.3 EXACT", "refuses")
+        shown = "\nA consumer writes `find_package(shewchuk_revisited 2.4 CONFIG REQUIRED)`.\n"
+        self.one_problem({"docs/release-notes.md": RIGHT["docs/release-notes.md"] + shown},
+                         "docs/release-notes.md", "2.4", "refuses")
+        self.one_problem({"docs/building.md": RIGHT["docs/building.md"] + shown},
+                         "docs/building.md:19:", "2.4", "refuses")
+        # A request that is found may stand anywhere.
+        found = shown.replace("2.4", "2.3...<3")
+        problems, _ = self.problems({"docs/building.md": RIGHT["docs/building.md"] + found,
+                                     "docs/release-notes.md": RIGHT["docs/release-notes.md"]
+                                     + found})
+        self.assertEqual(problems, [])
+
     def test_the_title_of_the_notes(self):
         # The title is asked for twice: as a place that names a version, and as the title.
         problems, _ = self.problems(changed("docs/release-notes.md", "# shewchuk-revisited 2.3.4",
@@ -192,6 +215,16 @@ class Version(unittest.TestCase):
                          "docs/building.md", "v2.3.3")
         self.one_problem({"docs/release-notes.md": RIGHT["docs/release-notes.md"]
                           + "\nUntil v2.4.0 is out.\n"}, "docs/release-notes.md", "v2.4.0")
+        # In a code span too, and only directly behind the word: a sentence
+        # of the notes that names the tag of the release itself, and fell
+        # behind, is not a sentence about what changed since.
+        problems, _ = self.problems({"docs/release-notes.md": notes
+                                     + "\nNothing was taken away since `v2.3.3`.\n"})
+        self.assertEqual(problems, [])
+        for stale in ("\nChecked in the repository at the tag `v2.3.3`.\n",
+                      "\nSince then, `FetchContent` at the tag v2.3.3.\n"):
+            self.one_problem({"docs/release-notes.md": notes + stale},
+                             "docs/release-notes.md:18:", "v2.3.3", "\"since\"")
 
     def test_a_row_of_the_table_with_the_other_answer(self):
         self.one_problem(changed("docs/building.md", "2.4 CONFIG)` | refused: not out",

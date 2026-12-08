@@ -12,18 +12,21 @@
 #                     names it or its tag has it: a tag (v and three
 #                     numbers), what stands behind GIT_TAG, the numbers
 #                     behind the word "version" and behind the name of the
-#                     project, the title of docs/release-notes.md. A
+#                     project, the title of docs/release-notes.md (in the
+#                     notes a tag of an older version may stand, directly
+#                     behind the word "since"). A
 #                     find_package(shewchuk_revisited ...) with a version is
 #                     one of the requests that library.package makes of the
 #                     installed package, and the table of requests of
 #                     docs/building.md has exactly those, each with its
-#                     answer. No CMake file of the project or of the tests
-#                     of the package, and no public header, writes the
-#                     version as a number. The tool reads the project()
-#                     line and makes the requests itself; it is given what
-#                     CMake has (PROJECT_VERSION, and the two lists of
-#                     ../package/CMakeLists.txt) and requires the same
-#                     (tools/check_release.py version)
+#                     answer; outside that table it is one of those that
+#                     the package answers. No CMake file of the project or
+#                     of the tests of the package, and no public header,
+#                     writes the version as a number. The tool reads the
+#                     project() line and makes the requests itself; it is
+#                     given what CMake has (PROJECT_VERSION, and the two
+#                     lists of ../package/CMakeLists.txt) and requires the
+#                     same (tools/check_release.py version)
 #   release.notes     docs/release-notes.md is of the tree: its title names
 #                     the version; the files, the headers, the tests, the
 #                     functions and the macros that it names in code spans

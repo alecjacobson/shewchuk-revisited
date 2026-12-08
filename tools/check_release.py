@@ -14,7 +14,10 @@ place where it is written. This requires of every other place that names it:
     of the tree), line by line, code blocks included:
       * a tag, the letter v and three numbers (v2.3.4), is the tag of the
         version. In docs/release-notes.md a tag of an older version may
-        stand as well: the notes may say what changed since;
+        stand as well, directly behind the word "since" ("since v2.3.3",
+        with or without a code span around the tag): the notes may say
+        what changed since, and name the tag of their own version
+        everywhere else;
       * what stands behind GIT_TAG is that tag;
       * the three numbers behind the word "version" ("version 2.3.4",
         "version: 2.3.4", in any case of the letters) and behind the name of
@@ -23,8 +26,10 @@ place where it is written. This requires of every other place that names it:
         front: "CMake 3.20", not "CMake version 3.20.6".)
       * a find_package(shewchuk_revisited ...) that asks for a version asks
         in one of the ways that the test library.package asks the installed
-        package (below), so that what the documents show a reader is what
-        was asked of the package;
+        package (below), and in one that the package answers: what the
+        documents show a reader to write is a request that was asked of
+        the package and found. A request that the package refuses stands
+        in the table of requests and nowhere else;
   - README.md has a GIT_TAG, and docs/release-notes.md names the version in
     its title: a check of places that are no longer there would pass;
   - the table of docs/building.md between the comments
@@ -46,7 +51,11 @@ they must be the same. For the version X.Y.Z: found are X, X.Y, X.Y.Z,
 "X.Y EXACT", the range X.Y...(X+1) and, where X is not 0, X-1.
 
 What this cannot see: a version in other words ("the first release", "the
-major version 1"), and whether a sentence around a number is still true.
+major version 1", "This is release 2.3.4"), the request inside a message of
+CMake that a page quotes ('requested version "3"'), and whether a sentence
+around a number is still true. CONTRIBUTING.md, "Releasing", names the
+places of that kind that the documents have, for whoever changes the
+version.
 
 notes. docs/release-notes.md is checked against the tree where that is
 cheap:
@@ -99,6 +108,8 @@ TABLE_PAGE = "docs/building.md"
 
 PROJECT = re.compile(r"^[ \t]*project\(\s*" + PACKAGE + r"\b([^)]*)\)", re.M)
 TAG = re.compile(r"(?<![\w.-])v(\d+\.\d+\.\d+)(?![\w]|\.\d)")
+# What stands in front of a tag of an older version that the notes may name.
+SINCE = re.compile(r"(?i:\bsince)\s+`?$")
 GIT_TAG = re.compile(r"\bGIT_TAG\s+([^\s)]+)")
 SAID = re.compile(r"(?i:\bversion):?\s+(\d+\.\d+\.\d+)(?![\w]|\.\d)"
                   r"|\bshewchuk-revisited\s+(\d+\.\d+\.\d+)(?![\w]|\.\d)")
@@ -190,11 +201,29 @@ def cmake_files(root):
             or name.startswith(("cmake/", "tests/package/", "tests/release/", "include/"))]
 
 
-def table_rows(text):
-    """({request: (answer, line)}, problems) of the table of requests of a page."""
+def table_span(text):
+    """(begin, end) of the table of requests of a page, as matches of its two comments; or
+    (None, None)."""
     begin = re.search(r"<!--\s*version-requests:begin\s*-->", text)
     end = re.search(r"<!--\s*version-requests:end\s*-->", text)
     if begin is None or end is None or end.start() < begin.end():
+        return None, None
+    return begin, end
+
+
+def table_lines(text):
+    """The numbers of the lines of a page that stand between the two comments of its table of
+    requests: where a request that the package refuses may be shown."""
+    begin, end = table_span(text)
+    if begin is None:
+        return range(0)
+    return range(text.count("\n", 0, begin.end()) + 1, text.count("\n", 0, end.start()) + 2)
+
+
+def table_rows(text):
+    """({request: (answer, line)}, problems) of the table of requests of a page."""
+    begin, end = table_span(text)
+    if begin is None:
         return {}, [f"{TABLE_PAGE}: no table of requests between the comments "
                     "\"version-requests:begin\" and \"version-requests:end\""]
     rows, problems = {}, []
@@ -244,6 +273,7 @@ def version_problems(root, version=None, found=None, refused=None):
     seen_git_tag = False
     for page in pages:
         text = read(root, page)
+        refused_may_stand = table_lines(text) if page == TABLE_PAGE else range(0)
         for number, line in enumerate(text.split("\n"), start=1):
             where = f"{page}:{number}"
             for match in GIT_TAG.finditer(line):
@@ -258,6 +288,12 @@ def version_problems(root, version=None, found=None, refused=None):
                 if match.group(1) == version:
                     continue
                 if page == NOTES and older(match.group(1), version):
+                    if SINCE.search(line[:match.start()]):
+                        continue
+                    problems.append(f"{where}: the tag v{match.group(1)}, and the tag of the "
+                                    f"version of the project is {tag} (the notes may name an "
+                                    "older tag directly behind the word \"since\", and not "
+                                    "elsewhere)")
                     continue
                 problems.append(f"{where}: the tag v{match.group(1)}, and the tag of the version "
                                 f"of the project is {tag}")
@@ -277,6 +313,13 @@ def version_problems(root, version=None, found=None, refused=None):
                         f"{where}: find_package({PACKAGE} {request} ...) is no request that "
                         f"library.package makes of the installed package for the version "
                         f"{version} (those are: {', '.join(own_found + own_refused)})")
+                elif request in own_refused and number not in refused_may_stand:
+                    problems.append(
+                        f"{where}: find_package({PACKAGE} {request} ...) is a request that "
+                        f"the installed package of the version {version} refuses "
+                        "(library.package requires that it does), and it stands outside the "
+                        f"table of requests of {TABLE_PAGE}: what the documents show a reader "
+                        f"to write is a request that is found ({', '.join(own_found)})")
     if "README.md" not in pages:
         problems.append("README.md: not found")
     elif not seen_git_tag:
