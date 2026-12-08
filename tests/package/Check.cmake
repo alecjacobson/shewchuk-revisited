@@ -834,6 +834,27 @@ if(NOT CMAKE_HOST_WIN32)
     message(FATAL_ERROR "`cmake --install` of the second tree, configured with the prefix "
       "/usr, to a prefix of its own failed:\n${output}${errors}")
   endif()
+  # The directories of that tree, as its cache has them now. They need not
+  # be those of this one: where the system has a directory of libraries per
+  # architecture (Debian, Ubuntu), GNUInstallDirs gives a tree with the
+  # prefix /usr that directory, lib/<architecture>, and it gives it to a
+  # tree whose prefix becomes /usr too, whatever the directory was before.
+  set(tree_libdir "${LIBDIR}")
+  set(tree_includedir "${INCLUDEDIR}")
+  foreach(directory LIBDIR INCLUDEDIR)
+    file(STRINGS "${second}/CMakeCache.txt" entry REGEX "^CMAKE_INSTALL_${directory}:[A-Z]+=")
+    if(NOT entry MATCHES "^CMAKE_INSTALL_${directory}:[A-Z]+=(.*)$")
+      message(FATAL_ERROR "the cache of the second tree has no CMAKE_INSTALL_${directory}")
+    endif()
+    set(${directory} "${CMAKE_MATCH_1}")
+  endforeach()
+  set(package_directory "${LIBDIR}/cmake/${package_name}")
+  package_files_below("${usr_prefix}" files)
+  message(STATUS "the second tree, configured again with the prefix /usr (its directory of "
+    "libraries is then ${LIBDIR}), installed to a prefix of its own:")
+  foreach(file IN LISTS files)
+    message(STATUS "  ${file}")
+  endforeach()
   set(package_installed_configurations "${second_config}")
   set(package_configured_prefixes /usr)
   package_inspect("${usr_prefix}" "${usr_prefix}" findings)
@@ -876,6 +897,9 @@ if(NOT CMAKE_HOST_WIN32)
   endif()
   set(package_installed_configurations "${CONFIG}" "${second_config}")
   set(package_configured_prefixes "${INSTALL_PREFIX}")
+  set(LIBDIR "${tree_libdir}")
+  set(INCLUDEDIR "${tree_includedir}")
+  set(package_directory "${LIBDIR}/cmake/${package_name}")
 endif()
 
 # --- 8. The consumer, against the moved tree ---------------------------------------
