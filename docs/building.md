@@ -2577,18 +2577,26 @@ the project with the version it promises to work with, so the workflow
 CMake 3.20.6 from Kitware's release, by its checksum, build the whole
 project with it and run the quick tier with its `ctest`, with GCC 15.2
 and with clang 21.1 for baseline x86-64: 201 and 200 tests, none failed,
-10 and 11 skipped, which are the tests that the same compilers skip in
-the legs of the CI (run 47989980236, of the commit e3fcbb9). The tests of
-this table are among them, so the version file, the files of the export
-and the two consumers were written, configured, built and installed by
-that CMake, and the consumer's ten requests, a range among them, were
-answered by its `find_package()`. What the project uses of a newer CMake
-stands behind a check of `CMAKE_VERSION`: one option of the consumer of
-`library.package` (`CMAKE_COMPILE_WARNING_AS_ERROR`, CMake 3.24).
-`FIND_PACKAGE_ARGS` and `OVERRIDE_FIND_PACKAGE` are named on this page as
-what a consumer with CMake 3.24 can do, and nothing of the project uses
-them. On the development machine CMake 3.20 did not run: the project was
-built and tested there with CMake 4.0.
+11 and 12 skipped: the tests that the same compilers skip in the legs of
+the CI, and `library.package_subdirectory`, which reports itself as
+skipped for one step that a consumer cannot be asked with that CMake (run
+48011613264, of the commit 0e0a510; run 47989980236, of the commit
+e3fcbb9, had 10 and 11 skipped, before the test had that step). The tests
+of this table are among them, so the version file, the files of the
+export and the two consumers were written, configured, built and
+installed by that CMake, and the consumer's ten requests, a range among
+them, were answered by its `find_package()`. What the project uses of a
+newer CMake stands behind a check: one option of the consumer of
+`library.package` (`CMAKE_COMPILE_WARNING_AS_ERROR`, CMake 3.24); the
+version file that the project writes for a build that redirects
+`find_package()` to it ([The version](#the-version)), into a directory
+that CMake has from 3.24 on, and nothing where the variable that names
+that directory is empty; and the step of `library.package_subdirectory`
+that asks such a build, which an older CMake is not asked.
+`FIND_PACKAGE_ARGS` and `OVERRIDE_FIND_PACKAGE` themselves are what a
+consumer with CMake 3.24 can write, and no file of the project's own
+build uses them. On the development machine CMake 3.20 did not run: the
+project was built and tested there with CMake 4.0.
 
 They run in every leg of the CI ([testing.md](testing.md) has what each
 requires and the controls). The consumer's two programs are programs for
