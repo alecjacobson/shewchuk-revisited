@@ -42,21 +42,18 @@ git_dirty of each side). The check fails unless
     judged and passed them (context.loops_read, with the registers of the
     summing loops as the check listed them). The option of the point before
     is one way into the other condition; a compiler that gives the loop
-    other registers is the other, and no file would say so. The files of the
-    revision LOOPS_NOT_READ were measured before the tool read the loops and
-    have no such entry: for that revision alone it is not asked for (their
-    loops were read by hand, in pull request #146);
+    other registers is the other, and no file would say so. No revision is
+    excepted: a file without the entry is of a tool from before it read the
+    loops, and is measured again;
   - every file of tools/bench_suite.py or tools/float_filter_bench.py says
     what its harness did with the memory that its timed loops read and
     write when it took it ("buffers" under context.placement, or in the
     context of a file of the second tool), and says what a harness that
     writes and wires that memory says on the system of the file: `written
     and wired when taken` on macOS, `written when taken` elsewhere (issue
-    141; docs/benchmarking.md, "The pages of the inputs"). The one
-    exception is the revision named below as BEFORE_THE_BUFFERS, whose
-    harness took that memory as the allocator gave it and said nothing: the
-    committed files are of it until they are measured again, and the check
-    says so when it passes;
+    141; docs/benchmarking.md, "The pages of the inputs"). A harness that
+    took that memory as the allocator gave it said nothing of it: a file
+    that says nothing is refused, of whatever revision it is;
   - the section "The baseline" of docs/benchmarking.md names that revision
     (its first seven digits, as code), unless --dir names other files.
 
@@ -88,22 +85,10 @@ SECTION = "## The baseline"
 # What a harness built for the other condition of its summing loops says in
 # context.placement.timed_loops (bench/placement.h).
 OTHER_CONDITION = "SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER"
-# The revision whose files were measured before tools/bench_suite.py read the
-# timed loops of the program it measures and wrote what it read into the file
-# (context.loops_read). A file of any other revision has to have the entry:
-# the next measurement of the committed files brings it, and this constant
-# then names no file.
-LOOPS_NOT_READ = "5a51fb186194e37a07c2489eb7809547303fa980"
-# The revision of main whose harness took the memory of its timed loops as
-# the allocator gave it, neither written nor wired, and said nothing of it in
-# its results (issue 141). The committed files are of it until they are
-# measured again: the nine rows that tools/delaunay_table.py marks and the
-# `narrow` rows of the float32 experiment are what that cost. A file of any
-# other revision must say what its harness did with that memory.
-BEFORE_THE_BUFFERS = "5a51fb186194e37a07c2489eb7809547303fa980"
-# The tools whose files carry the statement: their processes are those of
-# bench_predicates and of float_filter_bench. (The files of
-# tools/bench_rounds.py do not record the placement of their processes.)
+# The tools whose files say what their harness did with the memory of its
+# timed loops: their processes are those of bench_predicates and of
+# float_filter_bench. (The files of tools/bench_rounds.py do not record the
+# placement of their processes.)
 SAYS_ITS_BUFFERS = ("tools/bench_suite.py ", "tools/float_filter_bench.py ")
 
 
@@ -117,11 +102,6 @@ def revisions_of(data):
         if "git_revision" in side:
             found.append((side["git_revision"], side.get("git_dirty")))
     return found
-
-
-def before_the_buffers(data):
-    """Whether a file is of the revision whose harness said nothing of its buffers."""
-    return any(revision == BEFORE_THE_BUFFERS for revision, _ in revisions_of(data))
 
 
 def complaints_of(name, data):
@@ -140,7 +120,7 @@ def complaints_of(name, data):
         if too_few:
             complaints.append(f"{name}: fewer than {bench_rounds.MIN_VALID_ROUNDS} usable rounds "
                               f"for {', '.join(too_few)}")
-    if suite_command.startswith(SAYS_ITS_BUFFERS) and not before_the_buffers(data):
+    if suite_command.startswith(SAYS_ITS_BUFFERS):
         said, expected = benchlib.buffers_of(context), benchlib.expected_buffers(context)
         if said != expected:
             complaints.append(
@@ -173,11 +153,10 @@ def complaints_of(name, data):
                               "condition of the committed tables")
         loops = context.get("loops_read")
         if loops is None:
-            if context.get("git_revision") != LOOPS_NOT_READ:
-                complaints.append(f"{name}: does not say that the timed loops of its program "
-                                  "were read (no context.loops_read): tools/bench_suite.py reads "
-                                  "them before it measures, and only the files of revision "
-                                  f"{LOOPS_NOT_READ[:7]} are from before it did")
+            complaints.append(f"{name}: does not say that the timed loops of its program were "
+                              "read (no context.loops_read): tools/bench_suite.py reads them "
+                              "before it measures, and a file without the entry is from before "
+                              "it did")
         elif loops.get("judged") is not True:
             complaints.append(f"{name}: the timed loops of its program were not judged "
                               f"(context.loops_read: {loops.get('reason', 'no reason given')})")
@@ -248,22 +227,11 @@ def main():
           "file of tools/bench_suite.py the stack of the timed calls and what the loops were "
           "handed lie where the harness puts them, and none is of a harness built with "
           f"{OTHER_CONDITION}")
-    print("the timed loops of the measured programs: "
-          + ("these files are of the revision before tools/bench_suite.py read them and say "
-             "nothing about them (read by hand: docs/benchmarking.md, \"The registers of the "
-             "summing loop\")" if revision == LOOPS_NOT_READ else
-             "read, judged and passed by tools/check_loop_placement.py before every file of "
-             "tools/bench_suite.py was measured"))
-    if revision == BEFORE_THE_BUFFERS:
-        print(f"the {says_its_buffers} files of tools/bench_suite.py and "
-              "tools/float_filter_bench.py are of the harness that took the memory of its "
-              "timed loops as the allocator gave it and said nothing of it (issue 141: the "
-              "marked rows of the Delaunay tables); of any other revision each of them must "
-              "say that its harness wrote that memory and, on macOS, wired it")
-    else:
-        print(f"each of the {says_its_buffers} files of tools/bench_suite.py and "
-              "tools/float_filter_bench.py says that its harness wrote the memory of its timed "
-              "loops when it took it and, on macOS, wired it")
+    print("the timed loops of the measured programs: read, judged and passed by "
+          "tools/check_loop_placement.py before every file of tools/bench_suite.py was measured")
+    print(f"each of the {says_its_buffers} files of tools/bench_suite.py and "
+          "tools/float_filter_bench.py says that its harness wrote the memory of its timed "
+          "loops when it took it and, on macOS, wired it")
     print(f"not timed (no revision recorded): {', '.join(untimed) if untimed else 'none'}")
 
 

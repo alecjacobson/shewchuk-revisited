@@ -216,13 +216,16 @@ class Results(unittest.TestCase):
         self.assertEqual(len(found), 1)
         self.assertIn("does not say that the timed loops of its program were read", found[0])
 
-    def test_but_for_the_revision_that_was_measured_before(self):
-        self.assertEqual(self.complaints(context(revision=check_results.LOOPS_NOT_READ)), [])
-        # The exception is for a missing entry alone.
-        record, _ = read(made_up.SUMMING_GCC, STANDARD_NEXT, judged=True)
-        found = self.complaints(context(revision=check_results.LOOPS_NOT_READ,
-                                        loops_read=record))
+    def test_no_revision_is_excepted(self):
+        # The files of this revision were measured before the tool read the loops,
+        # and the check did not ask them for the entry while they were committed.
+        # They have been measured again: such a file is refused like any other.
+        once_excepted = "5a51fb186194e37a07c2489eb7809547303fa980"
+        found = self.complaints(context(revision=once_excepted))
         self.assertEqual(len(found), 1)
+        self.assertIn("does not say that the timed loops of its program were read", found[0])
+        record, _ = read(made_up.SUMMING_GCC, judged=True)
+        self.assertEqual(self.complaints(context(revision=once_excepted, loops_read=record)), [])
 
     def test_refused_loops_are_refused(self):
         record, _ = read(made_up.SUMMING_GCC, STANDARD_NEXT, judged=True)

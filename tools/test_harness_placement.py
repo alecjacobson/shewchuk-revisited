@@ -445,13 +445,19 @@ class Results(unittest.TestCase):
                 context["placement"]["buffers"] = buffers
         return {"context": context, "benchmarks": []}
 
-    def test_a_file_of_the_harness_before_need_not_say_it(self):
-        before = check_results.BEFORE_THE_BUFFERS
-        self.assertEqual(check_results.complaints_of("a.json", self.file(revision=before)), [])
-        self.assertEqual(check_results.complaints_of(
-            "a.json", self.file(revision=before, float_filter=True)), [])
+    def test_a_file_of_the_harness_before_must_say_it_too(self):
+        # The revision whose harness took that memory as the allocator gave it and
+        # said nothing. While its files were the committed ones the check did not ask
+        # them; they have been measured again, and no revision is excepted.
+        before = "5a51fb186194e37a07c2489eb7809547303fa980"
+        for float_filter in (False, True):
+            complaints = check_results.complaints_of(
+                "a.json", self.file(revision=before, float_filter=float_filter))
+            self.assertEqual(len(complaints), 1, complaints)
+            self.assertIn("a.json: the harness does not say what it did with the memory of its "
+                          "timed loops", complaints[0])
 
-    def test_a_file_of_any_other_revision_must_say_it(self):
+    def test_a_file_must_say_it(self):
         for float_filter in (False, True):
             complaints = check_results.complaints_of("a.json", self.file(float_filter=float_filter))
             self.assertEqual(len(complaints), 1, complaints)
