@@ -84,6 +84,15 @@ jobs:
       - name: Budgets
         if: always()
         run: sh tools/ci_show_tests.sh build "^(library[.]budgets|negative_control[.]budgets|budgets[.].*)$"
+      # The installed package and the standard a caller needs
+      # (docs/building.md, "The installed package"): what the four tests of
+      # tests/package printed in this leg. The files that were installed and
+      # the target of the export, the consumer's two programs with the signs
+      # they got, the header rows by standard, and the rows that the control
+      # requires to fail.
+      - name: The installed package and the standards of a caller
+        if: always()
+        run: sh tools/ci_show_tests.sh build "^(library[.]package|library[.]package_subdirectory|library[.]header_standards|negative_control[.]header_standards)$"
       - name: Keep the budget measurement
         if: always()
         uses: actions/upload-artifact@v4
@@ -163,6 +172,15 @@ jobs:
       - name: Budgets
         if: always()
         run: sh tools/ci_show_tests.sh build "^(library[.]budgets|negative_control[.]budgets|budgets[.].*)$"
+      # The installed package and the standard a caller needs
+      # (docs/building.md, "The installed package"): what the four tests of
+      # tests/package printed in this leg. The files that were installed and
+      # the target of the export, the consumer's two programs with the signs
+      # they got, the header rows by standard, and the rows that the control
+      # requires to fail.
+      - name: The installed package and the standards of a caller
+        if: always()
+        run: sh tools/ci_show_tests.sh build "^(library[.]package|library[.]package_subdirectory|library[.]header_standards|negative_control[.]header_standards)$"
       - name: Keep the budget measurement
         if: always()
         uses: actions/upload-artifact@v4
@@ -205,6 +223,15 @@ jobs:
       - name: Budgets
         if: always()
         run: sh tools/ci_show_tests.sh build "^(library[.]budgets|negative_control[.]budgets|budgets[.].*)$"
+      # The installed package and the standard a caller needs
+      # (docs/building.md, "The installed package"): what the four tests of
+      # tests/package printed in this leg. The files that were installed and
+      # the target of the export, the consumer's two programs with the signs
+      # they got, the header rows by standard, and the rows that the control
+      # requires to fail.
+      - name: The installed package and the standards of a caller
+        if: always()
+        run: sh tools/ci_show_tests.sh build "^(library[.]package|library[.]package_subdirectory|library[.]header_standards|negative_control[.]header_standards)$"
       - name: Keep the budget measurement
         if: always()
         uses: actions/upload-artifact@v4
@@ -267,6 +294,15 @@ jobs:
       - name: Budgets
         if: always()
         run: sh tools/ci_show_tests.sh build "^(library[.]budgets|negative_control[.]budgets|budgets[.].*)$"
+      # The installed package and the standard a caller needs
+      # (docs/building.md, "The installed package"): what the four tests of
+      # tests/package printed in this leg. The files that were installed and
+      # the target of the export, the consumer's two programs with the signs
+      # they got, the header rows by standard, and the rows that the control
+      # requires to fail.
+      - name: The installed package and the standards of a caller
+        if: always()
+        run: sh tools/ci_show_tests.sh build "^(library[.]package|library[.]package_subdirectory|library[.]header_standards|negative_control[.]header_standards)$"
       - name: Keep the budget measurement
         if: always()
         uses: actions/upload-artifact@v4
@@ -302,6 +338,15 @@ jobs:
       - name: Budgets
         if: always()
         run: sh tools/ci_show_tests.sh build "^(library[.]budgets|negative_control[.]budgets|budgets[.].*)$"
+      # The installed package and the standard a caller needs
+      # (docs/building.md, "The installed package"): what the four tests of
+      # tests/package printed in this leg. The files that were installed and
+      # the target of the export, the consumer's two programs with the signs
+      # they got, the header rows by standard, and the rows that the control
+      # requires to fail.
+      - name: The installed package and the standards of a caller
+        if: always()
+        run: sh tools/ci_show_tests.sh build "^(library[.]package|library[.]package_subdirectory|library[.]header_standards|negative_control[.]header_standards)$"
       - name: Keep the budget measurement
         if: always()
         uses: actions/upload-artifact@v4
@@ -355,6 +400,16 @@ jobs:
         if: always()
         shell: bash
         run: sh tools/ci_show_tests.sh build "^(library[.]budgets|negative_control[.]budgets|budgets[.].*)$"
+      # The installed package and the standard a caller needs
+      # (docs/building.md, "The installed package"): what the four tests of
+      # tests/package printed in this leg. The files that were installed and
+      # the target of the export, the consumer's two programs with the signs
+      # they got, the header rows by standard, and the rows that the control
+      # requires to fail.
+      - name: The installed package and the standards of a caller
+        if: always()
+        shell: bash
+        run: sh tools/ci_show_tests.sh build "^(library[.]package|library[.]package_subdirectory|library[.]header_standards|negative_control[.]header_standards)$"
       - name: Keep the budget measurement
         if: always()
         uses: actions/upload-artifact@v4
@@ -455,6 +510,15 @@ jobs:
               "Test *#[0-9]*: budgets[.]tool [.]* *Passed"; do
             grep -q "$wanted" build/budgets.log || { echo "NOT in the output above: $wanted"; exit 1; }
           done
+      # The installed package in this tree (docs/building.md, "The installed
+      # package"). The library here carries counters and tells what links it
+      # to link clang's profile run-time: such a tree is not installed, and
+      # library.package requires that `cmake --install` stops at the
+      # project's message and leaves no file. The gate above has run these
+      # four tests already: this step shows what they print.
+      - name: The installed package and the standards of a caller
+        if: always()
+        run: ctest --test-dir build -R "^(library[.]package|library[.]package_subdirectory|library[.]header_standards|negative_control[.]header_standards)$" --verbose
       - name: Upload the result
         if: always()
         uses: actions/upload-artifact@v4
@@ -702,7 +766,10 @@ jobs:
       # Among them the tests that were changed for these targets: the entry
       # alignment (on 32-bit Arm the lowest bit of a pointer to a function is
       # not part of its address) and the budget gate, which has entries for
-      # both and must not come to report itself as skipped.
+      # both and must not come to report itself as skipped. And the four of
+      # the installed package and of the standards a caller can have: the
+      # consumer's two programs are programs for the target and run under
+      # the emulator.
       - name: How many tests ran, what was skipped, and the tests this leg is there for
         if: always()
         run: >
@@ -731,6 +798,8 @@ jobs:
           library.no_fma library.lto_fast_math_caller library.refuses_fast_math
           library.refuses_finite_math library.refuses_reassociation ci.scripts
           library.entry_alignment library.entry_alignment_lto library.budgets
+          library.package library.package_subdirectory library.header_standards
+          negative_control.header_standards
       - name: Stage tables, hashes, constants and negative controls
         if: always()
         run: sh tools/ci_show_tests.sh build "^(stages.coverage|oracle.gmp_crosscheck|oracle.python_crosscheck|differential.reference|negative_control.fp_contract|negative_control.default_flags|negative_control.fast_math|negative_control.fast_math_without_fma|differential.library|differential.library_expansion_only|differential.library_portable|integer_stage.checked|integer_stage.checked_portable|integer_stage.widths|library.lto_fast_math_caller|negative_control.lto_fast_math_caller|library.stages|library.no_fma|negative_control.no_fma|negative_control.no_fma_call|negative_control.no_fma_vector|negative_control.no_fma_conditional|library.constants|library.api|library.refuses_x87|library.refuses_fast_math|library.refuses_finite_math|library.refuses_reassociation|ci.all_legs|negative_control.ci_all_legs|ci.scripts|library.entry_alignment|library.entry_alignment_lto|library.fp_environment[.a-z_]*)$"
@@ -740,6 +809,15 @@ jobs:
       - name: Budgets
         if: always()
         run: sh tools/ci_show_tests.sh build "^(library[.]budgets|negative_control[.]budgets|budgets[.].*)$"
+      # The installed package and the standard a caller needs
+      # (docs/building.md, "The installed package"): what the four tests of
+      # tests/package printed in this leg. The files that were installed and
+      # the target of the export, the consumer's two programs with the signs
+      # they got, the header rows by standard, and the rows that the control
+      # requires to fail.
+      - name: The installed package and the standards of a caller
+        if: always()
+        run: sh tools/ci_show_tests.sh build "^(library[.]package|library[.]package_subdirectory|library[.]header_standards|negative_control[.]header_standards)$"
       - name: Keep the budget measurement
         if: always()
         uses: actions/upload-artifact@v4
@@ -865,9 +943,20 @@ jobs:
           negative_control.fast_math negative_control.metamorphic
           negative_control.filter_soundness negative_control.fuzz_property
           library.refuses_fast_math library.refuses_finite_math ci.scripts
+          library.package library.package_subdirectory library.header_standards
+          negative_control.header_standards
       - name: Stage tables, hashes, constants and negative controls
         if: always()
         run: sh tools/ci_show_tests.sh build "^(stages.coverage|oracle.gmp_crosscheck|oracle.python_crosscheck|differential.reference|negative_control.fp_contract|negative_control.default_flags|negative_control.fast_math|negative_control.fast_math_without_fma|differential.library|differential.library_expansion_only|differential.library_portable|integer_stage.checked|integer_stage.checked_portable|integer_stage.widths|library.lto_fast_math_caller|negative_control.lto_fast_math_caller|library.stages|library.no_fma|negative_control.no_fma|negative_control.no_fma_call|negative_control.no_fma_vector|library.constants|library.api|library.input_domain|library.refuses_x87|library.refuses_fast_math|library.refuses_finite_math|library.refuses_reassociation|ci.all_legs|negative_control.ci_all_legs|ci.scripts|library.entry_alignment|library.budgets|library.fp_environment[.a-z_]*)$"
+      # The installed package and the standard a caller needs
+      # (docs/building.md, "The installed package"): what the four tests of
+      # tests/package printed in this leg. The files that were installed and
+      # the target of the export, the consumer's two programs with the signs
+      # they got, the header rows by standard, and the rows that the control
+      # requires to fail.
+      - name: The installed package and the standards of a caller
+        if: always()
+        run: sh tools/ci_show_tests.sh build "^(library[.]package|library[.]package_subdirectory|library[.]header_standards|negative_control[.]header_standards)$"
 
   # clang-cl: clang with MSVC's command line and MSVC's headers and
   # libraries, the ClangCL toolset of the image's Visual Studio. The project
@@ -959,6 +1048,8 @@ jobs:
           library.no_fma library.refuses_fast_math library.refuses_clang_cl
           library.entry_alignment library.entry_alignment_lto
           library.sign_entry_alignment library.budgets
+          library.package library.package_subdirectory library.header_standards
+          negative_control.header_standards
       - name: Stage tables, hashes, constants and negative controls
         if: always()
         shell: bash
@@ -971,6 +1062,16 @@ jobs:
         if: always()
         shell: bash
         run: sh tools/ci_show_tests.sh build "^(library[.]budgets|negative_control[.]budgets|budgets[.].*)$"
+      # The installed package and the standard a caller needs
+      # (docs/building.md, "The installed package"): what the four tests of
+      # tests/package printed in this leg. The files that were installed and
+      # the target of the export, the consumer's two programs with the signs
+      # they got, the header rows by standard, and the rows that the control
+      # requires to fail.
+      - name: The installed package and the standards of a caller
+        if: always()
+        shell: bash
+        run: sh tools/ci_show_tests.sh build "^(library[.]package|library[.]package_subdirectory|library[.]header_standards|negative_control[.]header_standards)$"
       - name: Keep the budget measurement
         if: always()
         uses: actions/upload-artifact@v4

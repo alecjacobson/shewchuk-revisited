@@ -14,7 +14,10 @@
  * constants here. It is kept so that existing calls still compile.
  *
  * Only the four adaptive predicates are provided. The *fast, *exact and *slow
- * variants of predicates.c are not part of this library. */
+ * variants of predicates.c are not part of this library.
+ *
+ * For a caller in C99 or C++11, or any later standard of either, as
+ * shewchuk/predicates.h. */
 #ifndef SHEWCHUK_PREDICATES_1996_H
 #define SHEWCHUK_PREDICATES_1996_H
 

@@ -1,0 +1,1 @@
+The one file that the consumer project of this directory installs of its own.
