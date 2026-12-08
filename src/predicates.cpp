@@ -28,8 +28,10 @@
 //     with its error bound, SHEWCHUK_UNLESS_PASSED_ON(), which marks
 //     where a stage of orient2d returns, SHEWCHUK_UNLESS_HANDED_ON() and
 //     SHEWCHUK_AND_NOT_HANDED_ON(), which mark where a stage of orient3d,
-//     incircle or insphere returns, and SHEWCHUK_STAGE_B_EXPANSION_HIT(),
-//     which marks the expansion that stage B of those three estimates;
+//     incircle or insphere returns, SHEWCHUK_STAGE_B_EXPANSION_HIT(), which
+//     marks the expansion that stage B of those three estimates, and
+//     SHEWCHUK_STAGE_D_EXPANSION_HIT(), which marks the operands and the
+//     results of the three sums of stage D of orient2d;
 //   * orient2dadapt(), orient3dadapt(), incircleadapt() and insphereadapt()
 //     are never inlined into the functions that call them
 //     (SHEWCHUK_NOINLINE, see its comment);
@@ -338,6 +340,20 @@ double shewchuk_hooked_stage_b_expansion[SHEWCHUK_MAX_STAGE_B_COMPONENTS];
                                           (length) < SHEWCHUK_MAX_STAGE_B_COMPONENTS \
                                               ? (length)                      \
                                               : SHEWCHUK_MAX_STAGE_B_COMPONENTS)))
+// Stage D of orient2d has one of its seven expansions (the operands and the
+// results of its three sums): keep the components.
+int shewchuk_hooked_stage_d_kept = 0;
+int shewchuk_hooked_stage_d_length[SHEWCHUK_STAGE_D_EXPANSIONS];
+double shewchuk_hooked_stage_d_expansion[SHEWCHUK_STAGE_D_EXPANSIONS]
+                                        [SHEWCHUK_MAX_STAGE_D_COMPONENTS];
+#define SHEWCHUK_STAGE_D_EXPANSION_HIT(which, length, expansion)              \
+  (shewchuk_hooked_stage_d_kept |= 1 << (which),                              \
+   shewchuk_hooked_stage_d_length[which] = (length),                          \
+   (void)std::memcpy(shewchuk_hooked_stage_d_expansion[which], (expansion),   \
+                     sizeof(double) * static_cast<std::size_t>(               \
+                                          (length) < SHEWCHUK_MAX_STAGE_D_COMPONENTS \
+                                              ? (length)                      \
+                                              : SHEWCHUK_MAX_STAGE_D_COMPONENTS)))
 #else
 #include "shewchuk/predicates.h"
 #define SHEWCHUK_STAGE_HIT(stage) ((void)0)
@@ -345,6 +361,7 @@ double shewchuk_hooked_stage_b_expansion[SHEWCHUK_MAX_STAGE_B_COMPONENTS];
 #define SHEWCHUK_INTEGER_STAGE_HIT() ((void)0)
 #define SHEWCHUK_FILTER_HIT(stage, estimate, bound) ((void)0)
 #define SHEWCHUK_STAGE_B_EXPANSION_HIT(length, expansion) ((void)0)
+#define SHEWCHUK_STAGE_D_EXPANSION_HIT(which, length, expansion) ((void)0)
 // Nothing: the `return` that follows is unconditional.
 #define SHEWCHUK_UNLESS_PASSED_ON(stage)
 #define SHEWCHUK_UNLESS_HANDED_ON(stage)
@@ -1020,7 +1037,18 @@ SHEWCHUK_NOINLINE double orient2d_exact(double ax, double ay, double bx, double 
  * orient2dadapt() computed. They are computed again here, by the same
  * operations on the same coordinates, hence with the same values: that costs
  * the rare calls that reach stage D a few operations, and lets
- * orient2dadapt() be a function without a stack frame (see there). */
+ * orient2dadapt() be a function without a stack frame (see there).
+ *
+ * The sign. What is returned is the last component of
+ *     D = ((B + u) + u') + u'',
+ * three sums by fast_expansion_sum_zeroelim() whose operands B, u, u' and
+ * u'' are each the four components of a Two_Two_Diff. That it has the sign
+ * of the determinant is proved in docs/proofs/fast-expansion-sum.md: the
+ * components of a Two_Two_Diff are nonadjacent, the sum of two expansions of
+ * the shape (S) of that page has that shape again, and an expansion of that
+ * shape is nonoverlapping and in order of increasing magnitude. (The 1996
+ * paper has its Theorem 13 in that place, which does not hold as printed:
+ * C1, C2 and D are not always strongly nonoverlapping.) */
 SHEWCHUK_NOINLINE double orient2d_stage_d(double ax, double ay, double bx, double by, double cx,
                                           double cy)
 {
@@ -1056,6 +1084,7 @@ SHEWCHUK_NOINLINE double orient2d_stage_d(double ax, double ay, double bx, doubl
   Two_Two_Diff(detleft, detlefttail, detright, detrighttail,
                B3, B[2], B[1], B[0]);
   B[3] = B3;
+  SHEWCHUK_STAGE_D_EXPANSION_HIT(SHEWCHUK_STAGE_D_B, 4, B);
 
   Two_Diff_Tail(ax, cx, acx, acxtail);
   Two_Diff_Tail(bx, cx, bcx, bcxtail);
@@ -1066,19 +1095,25 @@ SHEWCHUK_NOINLINE double orient2d_stage_d(double ax, double ay, double bx, doubl
   Two_Product(acytail, bcx, t1, t0);
   Two_Two_Diff(s1, s0, t1, t0, u3, u[2], u[1], u[0]);
   u[3] = u3;
+  SHEWCHUK_STAGE_D_EXPANSION_HIT(SHEWCHUK_STAGE_D_U1, 4, u);
   C1length = fast_expansion_sum_zeroelim(4, B, 4, u, C1);
+  SHEWCHUK_STAGE_D_EXPANSION_HIT(SHEWCHUK_STAGE_D_C1, C1length, C1);
 
   Two_Product(acx, bcytail, s1, s0);
   Two_Product(acy, bcxtail, t1, t0);
   Two_Two_Diff(s1, s0, t1, t0, u3, u[2], u[1], u[0]);
   u[3] = u3;
+  SHEWCHUK_STAGE_D_EXPANSION_HIT(SHEWCHUK_STAGE_D_U2, 4, u);
   C2length = fast_expansion_sum_zeroelim(C1length, C1, 4, u, C2);
+  SHEWCHUK_STAGE_D_EXPANSION_HIT(SHEWCHUK_STAGE_D_C2, C2length, C2);
 
   Two_Product(acxtail, bcytail, s1, s0);
   Two_Product(acytail, bcxtail, t1, t0);
   Two_Two_Diff(s1, s0, t1, t0, u3, u[2], u[1], u[0]);
   u[3] = u3;
+  SHEWCHUK_STAGE_D_EXPANSION_HIT(SHEWCHUK_STAGE_D_U3, 4, u);
   Dlength = fast_expansion_sum_zeroelim(C2length, C2, 4, u, D);
+  SHEWCHUK_STAGE_D_EXPANSION_HIT(SHEWCHUK_STAGE_D_D, Dlength, D);
 
   SHEWCHUK_STAGE_HIT(SHEWCHUK_STAGE_D);
   return(D[Dlength - 1]);
