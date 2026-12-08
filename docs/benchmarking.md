@@ -6881,7 +6881,10 @@ instruction.
 `tools/bench_rounds.py` made-up processes with known disturbances: the test
 across rounds must find exactly those, `--from-raw` must reproduce a file or
 refuse, and the table script must report a missing cell instead of failing
-on it. `bench.placement_scan_unit` (`tools/test_placement_scan.py`) gives
+on it; and it counts the bars of the comparator chart, in its four
+variants as the tool writes them and for made-up ratios next to 1 (every number has its bar, on its side
+of the axis, and a ratio of exactly 1 has none).
+`bench.placement_scan_unit` (`tools/test_placement_scan.py`) gives
 `tools/placement_scan.py` made-up link commands and addresses: the padding
 must stand in front of the library or of everything and nothing else may
 change, and a placement in which the padding moved, or the code did not
@@ -7125,7 +7128,9 @@ files: a file must say what its harness did with its buffers, with the
 value of its system, a file of `tools/float_filter_bench.py` as one of
 `tools/bench_suite.py`, one of the revision whose harness said nothing
 (excepted while its files were the committed ones) like one of any
-other, and the tool refuses a directory with a file that does not. `bench.placement_scan_unit` and
+other, and the tool refuses a directory with a file that does not; and a
+file that records a revision must say which tool wrote it, or nothing
+would ask it for any of this. `bench.placement_scan_unit` and
 `bench.placement_scan_smoke` also cover `--where harness` of
 `tools/placement_scan.py`: the two paddings stand in front of the first
 object and in front of the library, a library that moved in its 4 KiB
