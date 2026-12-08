@@ -1465,6 +1465,76 @@ else()
   shewchuk_add_test(library.small_stack test_small_stack 524288 loose)
 endif()
 
+# --- Stage D of orient2d, and the sum that its sign rests on (issue 153;
+# docs/proofs/fast-expansion-sum.md; docs/testing.md, "The sums of stage D of
+# orient2d"). A block of its own: two executables and no library, and it
+# depends on nothing below it.
+#   library.orient2d_stage_d   the seven expansions of stage D (the operands
+#                              and the results of its three sums), which the
+#                              test-only build keeps, against the proof, on
+#                              every case of the corpus and on two families
+#                              of its own (three points near a line; two
+#                              equal points and a third far away, where a
+#                              wrong order of the merge shows in the sign):
+#                              the operands are nonadjacent, the
+#                              results have the shape (S) of the proof, every
+#                              sum is exact and D is the determinant, every
+#                              addition has the roundoff that the lemma of
+#                              the proof allows, and the last component of D
+#                              has the oracle's sign; no array is written
+#                              past its end. It requires results that are not
+#                              strongly nonoverlapping, which is what the
+#                              paper's Theorem 13 says cannot be
+#   expansions.toy_formats     the same statements in formats of 4 and of 5
+#                              significand bits, where every operand of a
+#                              window can be enumerated: every sum of two
+#                              expansions of the shape (S), every chain of
+#                              three sums as stage D has them, the
+#                              error-free transformations and Two_Two_Diff,
+#                              and the instance at which the bound of the
+#                              proof's lemma is attained;
+#                              standard library only, and nothing of the
+#                              library but a port of its routine onto
+#                              integers. The search finds the sums that
+#                              refute Theorem 13
+#   negative_control.expansions.toy_formats
+#                              the same checks fail where a hypothesis is
+#                              taken away: ties rounded away from zero,
+#                              operands that are merely nonoverlapping,
+#                              operands with runs of adjacent powers of two,
+#                              one bit more in that instance
+#
+# The symbols that the test-only build has for the record of stage D
+# (src/test_hooks.h) need a name of their own in the other test-only builds,
+# as every symbol of them.
+foreach(symbol stage_d_kept stage_d_length stage_d_expansion)
+  target_compile_definitions(shewchuk_predicates_hooked_loosened PUBLIC
+    shewchuk_hooked_${symbol}=shewchuk_hooked_loosened_${symbol})
+  target_compile_definitions(shewchuk_predicates_hooked_other_form PRIVATE
+    shewchuk_hooked_${symbol}=shewchuk_hooked_other_form_${symbol})
+endforeach()
+add_executable(test_orient2d_stage_d test_orient2d_stage_d.cpp)
+target_link_libraries(test_orient2d_stage_d PRIVATE shewchuk_test_support)
+shewchuk_add_test(library.orient2d_stage_d test_orient2d_stage_d quick)
+# Integers only: no floating-point option of the build reaches what it
+# computes. Not linked to the test support, whose libraries it does not use.
+add_executable(test_expansion_sum_toy test_expansion_sum_toy.cpp)
+target_include_directories(test_expansion_sum_toy PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(test_expansion_sum_toy PRIVATE shewchuk_sanitize)
+if(MSVC)
+  target_compile_options(test_expansion_sum_toy PRIVATE /W3)
+else()
+  target_compile_options(test_expansion_sum_toy PRIVATE -Wall -Wextra)
+endif()
+shewchuk_add_test(expansions.toy_formats test_expansion_sum_toy quick)
+shewchuk_add_test(negative_control.expansions.toy_formats test_expansion_sum_toy controls)
+if(SHEWCHUK_DEEP_TESTS)
+  shewchuk_add_test(deep.library.orient2d_stage_d test_orient2d_stage_d deep)
+  shewchuk_add_test(deep.expansions.toy_formats test_expansion_sum_toy deep)
+  set_tests_properties(deep.library.orient2d_stage_d deep.expansions.toy_formats
+    PROPERTIES TIMEOUT 3600 LABELS deep)
+endif()
+
 # --- Source coverage of the shipped library: the tree the gate measures, the
 # list of what the quick tier does not execute, and the tests of the list and
 # of the script (tests/coverage/CMakeLists.txt). A block of its own, in a file

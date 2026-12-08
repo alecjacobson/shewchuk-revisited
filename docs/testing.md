@@ -69,6 +69,9 @@ Tests of the library (`src/predicates.cpp`):
 | `library.filter_extremes_search`, `library.filter_extremes_refine` | the search that found the constructed inputs (`tests/search_filter_extremes.cpp`) still runs, from its skeletons and from the rows of the table, and no input that it evaluates with the exact determinant violates a filter's claim: any of them, not only the ones a search ends with. (Under two of its three objectives the search does not evaluate an input exactly if the filter certifies on it.) Short runs (a second or two); the table itself comes from longer ones, whose command lines are in `tests/filter_extremes.h` |
 | `negative_control.filter_extremes_search` | the second of those runs IS failed by the search built against the library of `negative_control.filter_soundness`: it reports violated claims, and the control passes only if one of them is on an input that is not the last of its search |
 | `library.orient2d_forced_stages` | every stage of `orient2d` on every case: stage D as the sole decider returns the oracle's sign; stages B, Bx and C, which the force-stage switch of the test-only build makes see every case, decide only with the oracle's sign and stay within what their error bounds allow, and the first test and stages B and C report "would decide" exactly if the estimate and the bound they recorded pass the comparison. Outside the floating-point domain, where no stage is entitled to decide, stage D alone is wrong on about half of the cases |
+| `library.orient2d_stage_d` | the three sums of stage D of `orient2d`, `D = ((B + u) + u') + u''`, against the proof of the sign that the stage returns ([proofs/fast-expansion-sum.md](proofs/fast-expansion-sum.md); issue #153). The test-only build keeps the seven expansions of the stage, and the stage is run as the sole decider on every case of `orient2d` of the corpus, on 100,000 cases of three points near a line that are spread over up to 60 binades, on 50,002 cases of two equal points and a third that is many binades away, whose determinant is zero, and on eight inputs that a search found. On every evaluation, without rounding: the nonzero components of `B`, `u`, `u'` and `u''` are nonadjacent and in order; `C1`, `C2` and `D` are in order of increasing magnitude, nonoverlapping, and of the shape (S) of the proof; each sum adds up to its operands, `B` to the determinant of the rounded differences and `D` to the determinant; each result is, component for component, what the algorithm of the proof gives for its operands, with every roundoff verified and the lemma of the proof holding at every addition; the stage returns the last component of `D`, which has the oracle's sign; no array is written past its end. The routine itself is also called on 100,000 pairs of expansions of the shape (S) with adjacent components in both, where the proof has the least room. It requires that some `C1`, `C2` and `D` are NOT strongly nonoverlapping, which the paper's Theorem 13 says cannot be. The cases of two equal points are there for the sign: a routine that merges its operands in the wrong order returns the right sign on every other input of the test, from expansions that are out of order, and a nonzero value for a determinant of zero on more than a quarter of these. [The sums of stage D of orient2d](#the-sums-of-stage-d-of-orient2d) |
+| `expansions.toy_formats` | the statements of that proof in formats of 4 and of 5 significand bits, where everything in a window can be enumerated: integers for numbers, a rounding of its own, the library's routines ported statement by statement; standard library only, nothing of the library. Every pair of expansions of the shape (S) with up to three components in a window of 7 bit positions (4.0 and 4.8 million sums): the sum has the shape (S), is exact, and the lemma holds at every addition, as does the bound on the exact sum of an addition that the three cases of its proof have in common; one fixed instance per format at which that bound is attained, which is where the proof has no room and which those windows do not hold; every chain of three sums whose four operands are nonadjacent expansions of up to four components in such a window (3.2 and 3.1 million sums); the error-free transformations; `Two_Two_Diff`; zeros among the components of an operand. The search finds the sums of two nonadjacent expansions that are not strongly nonoverlapping (2,124 and 4,452), which is the refutation of Theorem 13 |
+| `negative_control.expansions.toy_formats` | the checks of the row above DO fail where a hypothesis of the theorem is taken away: with ties rounded away from zero (sums of nonadjacent expansions without the shape (S)), with operands that are nonoverlapping and no more, and with operands that have runs of adjacent powers of two (sums that overlap, and additions at which the lemma fails); `Fast_Two_Sum` with the smaller operand first is not exact, and `Two_Two_Diff` of adjacent pairs is not nonadjacent; and with one bit more in the smallest component of the instance at which the bound is attained, the exact sum of an addition is beyond the bound, its roundoff is twice what the lemma allows, and the sum overlaps |
 | `library.orient2d_stage_b_estimate` | stage B of `orient2d` returns the double that the 1996 `orient2dadapt()` returns on inputs for which adding the four components of its expansion in the other order gives a different one. Only a forced stage B sees such inputs: behind a first test that did not certify, the expansion has at most two nonzero components, which the test also checks |
 | `library.forced_stages.<predicate>` | every stage of `orient3d`, `incircle` and `insphere` on every case, one test per predicate: the first filter, the integer stage where it is asked first, and stages B, Bx and C, which the force-stage switch of the test-only build makes see every case of the corpus (in the shipped flow B, Bx and C see only what is more than 317 bits wide and what the first filter leaves open), decide only with the oracle's sign; the estimates of B and C are within what their error bounds allow of the exact determinant; each reports "would decide" exactly if the estimate and the bound it recorded pass the comparison, `>=` for B and C, which a tie for each of the six tells from `>`; and the call that all of them pass on returns exactly the sign. The expansion that stage B sums is checked against the derivation of its claim, link by link, in exact arithmetic ([proofs/stage-b-expansions.md](proofs/stage-b-expansions.md)): in order of increasing magnitude and of the shape the lemma needs, adding up to the determinant of the rounded differences, its estimate within (20/7)ε of that, and that within what the rounding of the differences and of the permanent allows. No array of stage B is written past its end. Inside the floating-point domain constructed inputs fill the arrays as far as two searches found inputs to (23 of 24, 66 of 96 and 274 of 1152 components of the last array), and one constructed input of `orient3d` needs 0.978 of the bound of stage B. Outside the domain, where no stage is entitled, stages B and C forced onto a call decide with a wrong sign on a quarter of the cases (almost always a zero estimate against a zero bound), and every array is written to its last component, which the test requires: an array that is one component too small is written past its end there. What the test does not show (the constants of stage C; an input near the bound of stage B of `incircle` and `insphere`) is in [The stages of 1996 behind the integer stage](#the-stages-of-1996-behind-the-integer-stage) |
 | `library.small_stack` | the deepest calls of the shipped library run on a thread whose stack is 96 KiB: for each predicate a case at the widest width of its floating-point domain that passes stages B and C and ends in the wide tier (`orient2d`: in stage D), and a case 2098 bits wide that the wide tier decides with all 33 limbs; both forms of the predicate, the oracle's sign. The size is 1.78 times the largest chain of frames that `tools/budgets.json` records below an exported function (55,236 bytes, below `shewchuk_insphere_sign()` with clang 21 for 32-bit x86); with the stage D of 1996 the same calls used 233 KB. Where the platform lets a thread run on memory of the program's (POSIX), the test first measures how much stack the calls write to (33 KB with Apple clang) and fails with that number, compared with 96 KiB, instead of overrunning a stack. 96 KiB in an optimized build without sanitizers for x86 or arm64, whose frames the budget gate records; 512 KiB anywhere else, and the test then says that its size is not the tight one. Where the C library refuses a stack that small, the thread gets the smallest it gives, and the test prints it: 128 KiB on Linux for arm64 (glibc's `PTHREAD_STACK_MIN` there), which is also what Windows makes of 96 KiB. Skipped, with a message, where the test knows no way to set a thread's stack size, where the platform refuses the size or the thread, and, with the tight size, where the smallest stack of a thread is above 128 KiB. [Where it runs](#the-small-stack-where-it-runs) |
@@ -1413,7 +1416,9 @@ decides on what its hook records").
 On the quick corpus (235,000 cases of `orient2d`) stage B would decide
 123,057 cases, 112,763 of which never reach it in the shipped flow; Bx 81,638
 (52,412); C 176,279 (129,405); and 224,184 of the cases stage D decides
-never reach it.
+never reach it. This test asks stage D for the sign and nothing else; what
+its expansions are, and why its sign is the determinant's, is
+`library.orient2d_stage_d`, [below](#the-sums-of-stage-d-of-orient2d).
 
 A stage is entitled to a call only where the proofs say so
 ([proofs/input-domain.md](proofs/input-domain.md)): all of the above is
@@ -1438,6 +1443,247 @@ flow. The order is visible when stage B is forced onto calls its first test
 would decide: on about one random call in 22 the two orders give different
 doubles. There the test compares the test-only build, bit for bit, with the
 1996 `orient2dadapt()` called directly.
+
+### The sums of stage D of orient2d
+
+Stage D of `orient2d` is the one place where the library takes a sign from
+an expansion: it returns the last component of `D = ((B + u) + u') + u''`,
+three sums by `fast_expansion_sum_zeroelim()` of the four components of a
+`Two_Two_Diff` each. That the last component has the sign of the
+determinant was the paper's Theorem 13, which does not hold as printed, and
+is now Theorem B of
+[proofs/fast-expansion-sum.md](proofs/fast-expansion-sum.md) (issue #153):
+the operands are nonadjacent, the sum of two expansions of the shape (S)
+has the shape (S), and an expansion of that shape is nonoverlapping and in
+order. Until then what held the stage was a sign test,
+`library.orient2d_forced_stages`. Two tests check the proof itself.
+
+**`library.orient2d_stage_d`**, on the expansions that the library
+computes. The test-only build keeps the seven expansions of the stage
+(`shewchuk_hooked_stage_d_expansion`, `src/test_hooks.h`; the hook expands
+to nothing in the shipped library), and the stage is called on its own, as
+the sole decider. What is required of every evaluation, in exact
+arithmetic:
+
+| | | a failure would mean |
+|---|---|---|
+| (R1) | all seven expansions are kept; `B`, `u`, `u'`, `u''` have four components, `C1`, `C2`, `D` at least one and at most 8, 12 and 16, the capacities of their arrays, and the record of the lengths that the routines make for every array they fill says the same; every component is finite, and a result has no zero among its components unless it is the one component zero | the routine or the record is not what the page reads; a length above a capacity is a write past the end of an array |
+| (R2) | the nonzero components of `B`, `u`, `u'` and `u''` are in order of increasing magnitude and nonadjacent | Lemma D of the proof is wrong for an input |
+| (R3) | `C1`, `C2` and `D` are in order of increasing magnitude, nonoverlapping and of the shape (S) | **Theorem A is wrong for an input**; for `D` out of order or overlapping, possibly a wrong sign |
+| (R4) | `C1 = B + u`, `C2 = C1 + u'`, `D = C2 + u''` exactly; `B` is the determinant of the rounded differences and `D` the determinant | an error-free transformation is not error-free, or the stage does not add what the page says |
+| (R5) | each result is, component for component, what the algorithm of the proof gives for its operands with the routine's order of two components of the same magnitude; every roundoff of that algorithm is the exact one; and the roundoff of every addition is at most half the lowest set bit of every component that is added after it (Lemma H) | the routine does not compute the algorithm that the theorem is about; or Lemma H, which the theorem is proved from, is wrong for an input |
+| (R6) | the stage returns the last component of `D`, bit for bit, and its sign is the oracle's | a wrong sign |
+
+None fails. An evaluation whose record fails (R1) is examined no further
+for (R2) to (R5), which read the record; the sign of what the stage
+returned is asked of it all the same, so that "(R6) 0" is a statement about
+every evaluation. The inputs, and what the test counts without requiring a
+number (quick tier):
+
+| | evaluations | with a tail that changes the value | determinant zero; of those with operands that are not all zero; with a `C1` of several components | `C1`: longest; not nonadjacent; not strongly nonoverlapping | `C2` | `D` |
+|---|--:|--:|---|---|---|---|
+| every case of `orient2d` of the corpus | 235,000 | 120,111 | 62,162; 596; 413 | 8 of 8; 1; 1 | 12 of 12; 34; 9 | 16 of 16; 6; 2 |
+| three points near a line, their coordinates spread over up to 60 binades, the third moved by up to two neighbouring doubles | 100,000 | 88,541 | 2,083; 287; 0 | 6 of 8; 1; 1 | 8 of 12; 77; 58 | 10 of 16; 3; 1 |
+| two equal points and a third, each of the four coordinates at an exponent of its own up to 150 binades from zero, with a significand that is random, 53 ones, 52 ones or two bits; and two fixed inputs of that kind from the review of the change | 50,002 | 0 | 50,002; 49,576; 45,815 | 4 of 8; 0; 0 | 1 of 12; 0; 0 | 1 of 16; 0; 0 |
+| inputs that a search found (`test_orient2d_stage_d --search`), three with such a `C1`, two with such a `C2`, three with such a `D` | 8 | 8 | 0 | 5; 3; 3 | 6; 2; 2 | 8; 3; 3 |
+
+The last column of each triple is the finding about Theorem 13 inside this
+stage: a `C1` or a `C2` that is not strongly nonoverlapping is an operand
+that the paper's theorem does not admit, so for those evaluations the paper
+has no statement about the next sum. The test requires that the eight
+inputs show it, each for the expansion it was found for, and that the
+family near a line has such a `C2`. (The record of the lengths of the three arrays was
+made since pull request #147 and read by no test; it is read here, and the
+corpus fills each array to its last component.)
+
+**The family for the sign.** With two equal points the determinant is zero,
+`B` and `u''` are zero, and `u'` has the value of `-u`: the stage returns a
+zero only if its second sum cancels `C1 = u` against `u'` exactly, and with
+the third point many binades away `C1` has several components (on 45,815 of
+the 50,002 cases; on the corpus on 413 of the 62,162 cases with a
+determinant of zero, near a line on none). A sum that adds the components
+in another order than that of their magnitudes still adds up to zero,
+because `Two_Sum` is exact in any order, and then in several components
+that are not zero: the stage returns the largest of them. So this family is
+where the order of the merge shows in the *sign*; on every other input of
+the test a routine with the wrong order returns the right sign from
+expansions that are out of order ("What it fails on", below). The test
+requires that every determinant of the family is zero and that `C1` has
+several components on three quarters of it.
+
+**The theorem beyond what the stage gives it.** In stage D the right
+operand of every sum is nonadjacent, and the proof has the least room where
+both operands have adjacent components (Case 2a of Lemma H). So the test
+also calls the library's `fast_expansion_sum_zeroelim()` on 100,000 pairs
+of expansions of the shape (S) that are made for that: up to eight
+components each, a third of them 53 bits wide (half of those 53 ones) and
+a third powers of two, many directly below the next component, the two
+operands at nearly the same bit positions and often of one sign. In 30,789 pairs both operands have
+adjacent components. (R3), (R4) and (R5) hold for every sum; 1,499 results
+are not nonadjacent and 283 of those not strongly nonoverlapping; the
+longest has 16 components.
+
+In the deep tier (`deep.library.orient2d_stage_d`): 4,700,000 cases of the
+corpus (2,402,424 with a tail that changes the value, 1,242,220 with a
+determinant of zero; 18 `C1`, 351 `C2` and 72 `D` are not strongly
+nonoverlapping), 2,000,000 cases of the family near a line (2, 1,309 and
+29), 1,000,002 cases of two equal points (every determinant zero; a `C1`
+of several components on 914,651), and 4,000,000 pairs (1,231,322 with
+adjacent components in both operands; 60,776 results are not nonadjacent,
+11,378 of them not strongly nonoverlapping). No failure. The quick tier
+takes 7 to 9 seconds, the deep tier between three and four minutes (Apple
+clang, `-O3`, at background priority on the development machine); both
+stay below 3 MB.
+
+Its controls, in every run: the checks of the shapes on eight expansions
+written by hand; the library's own `fast_expansion_sum_zeroelim()` on an
+operand outside the hypothesis of the theorem, 54 adjacent powers of two
+below a component of 53 ones, added to itself, for which the routine
+returns `-2, 2^54, -2^54, 2^108`: (R3) and (R5) both say so (the result
+overlaps, Lemma H fails) and (R4) does not (the value is exact); the
+smallest instance against Theorem 13, `2^53 + 6` and `-1, -2^53`, whose sum
+`-1, 6` has the shape (S) and is not strongly nonoverlapping; and an
+instance against the paper's Corollary 22, its statement about the other
+routine, which stage D does not call: `scale_expansion_zeroelim()` of the
+strongly nonoverlapping `1 + 2^-51, 2^51, -2^52` by `2^53 - 3` returns
+`0x1.ffffffffffff4p-1, 0x1p+51, -0x1.ffffffffffffap+103`, which has the
+shape (S) and is not strongly nonoverlapping
+([proofs/stage-b-expansions.md](proofs/stage-b-expansions.md), section 2).
+
+**What it fails on.** Nine defects were planted, one at a time, in a copy
+of the tree (`src/predicates.cpp`; the test of the quick tier, Apple clang,
+`-O3`). The counts are of the corpus, then of the family near a line, then
+of the two equal points, then of the pairs (a count that is left out is
+zero):
+
+| planted | the first line the test prints | (R1) to (R6) that fail |
+|---|---|---|
+| `fast_expansion_sum_zeroelim()`: the main loop takes the larger of the two heads | `(R3) DOES NOT HOLD: A RESULT OVERLAPS OR IS OUT OF ORDER` | (R3) 133,914; 72,718; 58,382; 75,702. (R5) the algorithm 152,007; 90,061; 44,225; 78,405, Lemma H 27,480; 3,213; 14,157. **(R6), the sign: 0; 0; 14,157** |
+| the same, with all three comparisons of the routine inverted | the same | (R3) 134,661; 74,242; 65,810; 87,267. (R4) 37,474; 5,538; 0. (R5) the algorithm 142,517; 93,051; 45,815; 88,938, Lemma H 35,048; 3,076; 19,995. **(R6), the sign: 0; 0; 19,995** |
+| the same loop writes roundoffs that are zero | `(R1) a component that is not finite, or a zero among the components of a result` | (R1) 234,568; 100,000; 50,002. Pairs: (R3) and (R5) 76,355. (R6), asked of every evaluation: 0 |
+| `Two_Sum_Tail`: the roundoff of `b` is subtracted | `(R4) B is not the determinant of the rounded differences` | (R2) 616; 959; 807. (R3) 2,637; 3,400; 772; 25,016. (R4) 278,309; 188,926; 36,318; 56,114. (R5) 18,944; 18,118; 1,111; 56,115. (R6) 9,200; 10,788; 35,207 |
+| `Two_One_Diff`: the two results of its `Two_Sum` are exchanged | `(R2) DOES NOT HOLD: the components of a Two_Two_Diff are not nonadjacent and in order` | (R2) 141,627; 85,828; 76,353. (R3) 64,497; 45,270; 68,000. (R4) 30; 0; 0. (R5) the algorithm 15; 0; 0, Lemma H 64,490; 45,266; 68,000. **(R6), the sign: 0; 0; 0** |
+| stage D: the third sum takes `C1` in the place of `C2` | `(R4) a result is not the sum of its operands` | (R4) 186,590; 146,462; 99,152. (R5) 93,846; 73,987; 49,576. (R6) 7,258; 14,907; 49,576 |
+| stage D returns the smallest component of `D` | `(R6) THE SIGN: what the stage returns is not the last component of D, or has not the sign of the determinant` | (R6) 121,729; 77,512; 0 |
+| the hook keeps `C2` where it should keep `D` (a defect of the record, not of the library) | `(R1) the record is not the seven expansions of the stage, or an array was written past its end` | (R1) 44,334; 32,707; 0. (R4) 40,722; 38,638; 0. (R5) 21,082; 20,667; 0. (R6) 2,618; 9,402; 0 |
+| the array `D` has 15 components | does not compile: `static_assert ... "a sum has at most the components of its two operands together"`, `120 == 128` | before that assertion was written: (R1) on every evaluation |
+
+**The order of the merge and the sign.** Until the review of the change the
+test had no input on which a wrong order of the merge gives a wrong sign:
+with the first defect of the table it reported "(R6) 0", and (R3) and (R5)
+alone saw the defect. Such inputs exist, and the review found them: two
+equal points and a third far away in exponent, for which the stage with
+that defect returns a nonzero value for a determinant of zero, for example
+
+    a = b = (-0x1.fffffffffffffp-188, -0x1.ffffffffffffep-105),  c = (-0x1.0000000000200p-118, 0x1.ffffffffffffep-167):   D = 0x1p-396, -0x1p-396
+    a = b = (0x1.ffffffffffffep-7, 0x1.ffffffffffffep-7),        c = (0x1.fffffffffffffp-119, -0x1.0002000000000p-94):   D = 0x1p-229, -0x1p-229
+
+(the two fixed inputs of the family, with the `D` that the defective
+routine gives). On the family the defect returns a wrong sign on 14,157 of
+50,002 cases, and on 19,995 with all three comparisons inverted. Two
+defects of the table still return the right sign on every case of the
+test: the zero roundoffs that the main loop writes, which (R1) sees on
+nearly every evaluation, and the exchanged results of `Two_One_Diff`, which
+(R2), (R3) and Lemma H see tens of thousands of times in each family. A
+test of the sign, which is all that `library.orient2d_forced_stages` asks
+of stage D, sees neither. (Other tests do see a wrong order of the merge
+and the exchanged results: `library.expansions` compares the routine with
+the 1996 routine component for component, and the value hashes change.)
+
+**The sign where the record fails.** With zero roundoffs written, (R1)
+fails on all but 432 evaluations, and the test as it was before the review
+returned from an evaluation there, so that its "(R6) 0" was a statement
+about 432 evaluations. The sign is now asked first. That defect returns
+the right sign on every evaluation (the count above); with a second defect
+planted beside it, the stage returning the smallest component of `D`, the
+test reports (R6) on 170,702 cases of the corpus, 97,867 near a line and
+all eight fixed inputs, where the test before the review reported 432, 0
+and 0.
+
+**`expansions.toy_formats`**, exhaustively where everything can be
+enumerated. A proof can be wrong, and a test on 53-bit inputs sees a
+vanishing part of them; in a format of 4 or 5 significand bits every
+operand whose bits lie in a window of a few positions can be tried. The
+program has integers for numbers and a rounding of its own, includes
+nothing of the library, and has the routines of `src/predicates.cpp`
+(`Fast_Two_Sum`, `Two_Sum`, `Two_Diff`, `Two_Two_Diff`,
+`fast_expansion_sum_zeroelim`) ported statement by statement. Per format:
+
+| | what is enumerated | required |
+|---|---|---|
+| (T) | every pair of numbers of a window, zero among them | `Two_Sum`, `Two_Diff`, and `Fast_Two_Sum` with the larger operand first, return the rounded result and the exact roundoff |
+| (D) | `Two_Two_Diff` of every two pairs of a window that are as `Two_Product` returns them (both zero; a zero tail; a tail below the product and nonadjacent to it) | the four components add up exactly, and the nonzero ones are nonadjacent and in order |
+| (P) | every pair of expansions of the shape (S) with up to a number of components in a window, with both orders of two components of the same magnitude | the sum has the shape (S), adds up exactly, Lemma H and Lemma R (the bound for the roundoffs so far that Lemma H is proved with) hold at every addition, the exact sum of every addition but the last is at most `(2^p + 1/2) λ` in magnitude, with `λ` the lowest set bit of a component still to come (statement (3) of the proof: what the three cases of the proof of Lemma H have in common), the last component has the sign of the value; and the port of the routine returns, component for component, what the algorithm gives with the routine's order |
+| (H) | one fixed instance per format, the place where the proof of Lemma H has no room: the expansion `2^(p-1) - 1, 2^p, (2^p - 1) 2^(p+1)` added to itself (four bits: `111, 10000, 111100000`, which gives `-10, 10000, -100000, 10000000000`; five bits: `1111, 100000, 11111000000`) | the operand has the shape (S) and is not strongly nonoverlapping; exactly one addition is at the bound (3), the fifth, and there the running sum is `(3/2) λ`, the component `(2^p - 1) λ`, the exact sum `(2^p + 1/2) λ` and the roundoff `λ/2`, which are the four equalities of Case 2a of the proof; Lemma H holds; the sum is `-2, 2^p, -2^(p+1), 2^(2p+2)` and has the shape (S); the port returns it |
+| (Z) | every pair of nonadjacent expansions of up to four components in a window, each written into an array of four with its zeros at every possible place | the routine returns what it returns for the components alone |
+| (C) | every chain `D = ((B + u) + u') + u''` whose four operands are nonadjacent expansions of up to four components in a window, or zero, computed by the port; the results of a sum are kept as a set, so that every distinct `C1` meets every `u'` and every distinct `C2` every `u''` | all of (P) for each of the three sums |
+| (13) | among the sums of (P), those of two nonadjacent operands; among the chains, the `C1` and `C2` | some are not strongly nonoverlapping: the search finds the counterexamples to Theorem 13, none is written into it. The first it prints is `1, 100, 10000` and `-11010`, which give `1, -110` |
+
+The windows, and the counts with 4 and with 5 bits:
+
+| | quick tier | deep tier |
+|---|---|---|
+| (T) window; pairs | 9; 12,321 and 36,481 | 12; 25,281 and 82,369 |
+| (D) window; calls | 7; 281,961 and 413,449 | 9; 2,941,225 and 6,245,001 |
+| (P) window, components; expansions; sums | 7, 3; 1,686 and 1,862; 3,982,176 and 4,751,872 | 10, 3; 15,974 and 21,862; 316,131,072 and 584,983,488. And 8, 4; 6,262 and 6,934; 60,189,312 and 72,341,632 |
+| (P) of those, results that are not nonadjacent; that have the shape (S) and are not strongly nonoverlapping | 64,864 and 40,576; 11,976 and 14,868 | 7,400,192 and 7,894,216; 1,333,412 and 1,826,584 (window 10) |
+| (13) sums of two nonadjacent expansions; not strongly nonoverlapping | 772,208 and 990,864; 2,124 and 4,452 | 106,103,824 and 178,837,072; 356,984 and 452,748 (window 10) |
+| (P), (C) sums with an addition at the bound (3), counted and not required | 0 and 0 | 88 and 0 in (P) with window 10; 0 and 0 in the others |
+| (Z) window; calls | 5; 390,625 and 474,721 | 6; 2,719,201 and 3,157,729 |
+| (C) window; operands; sums of the three steps | 7; 795 and 907; 3,222,119 and 3,094,215 | 9; 5,115 and 6,091; 164,941,075 and 145,522,877 |
+| (C) distinct `C1`, `C2`; of them not strongly nonoverlapping; `D` that are not | 977, 1,421; 42, 42; 1,766. And 749, 1,121; 52, 52; 2,388 | 7,306, 12,200; 592, 1,524; 115,087. And 5,508, 7,488; 360, 268; 73,587 |
+
+No sum of any row is without the shape (S), none has a last component with
+another sign than its value, neither Lemma H nor Lemma R fails at any
+addition, and no exact sum is beyond the bound (3). The quick
+tier takes 3 seconds and 2 MB, the deep tier six to six and a half minutes
+and 9 MB (Apple clang, `-O3`, at background priority on the development
+machine, where it was run as its two formats one after the other: 157 and
+198 seconds in one run, 180 and 204 in another).
+
+The instance of (H) was found by the review of the change, which also
+found that the quick tier never reached it: the bound of Case 2a is
+attained only by operands that need a window of `2p + 1` positions, 9 for
+four bits and 11 for five, and the windows of (P) are 7 in the quick tier
+and 10 and 8 in the deep tier. So the exhaustive part meets an addition at
+the bound in the deep tier and for four bits only (88 sums; 8 in a window
+of 9), and for five bits not at all; (H) has the instance for both formats
+in every run. With one bit more below it the lemma fails (control 7,
+below).
+
+**`negative_control.expansions.toy_formats`** runs the same checks where
+they must fail, for both formats:
+
+| | | found (4 and 5 bits) |
+|---|---|---|
+| 1 | ties rounded away from zero, every pair of nonadjacent expansions (window 7, three components) | 34,332 of 772,208 and 30,560 of 990,864 sums are without the shape (S); the first: `1` and `10, -11000, 1000000` give `1, -10, 101100` |
+| 2 | ties to even, every expansion that is nonoverlapping and in order and no more, added to itself (three components, window of three times the bits) | 160 and 372 sums overlap, and Lemma H fails on 1,880 and 10,552, each with an exact sum beyond the bound (3) |
+| 3 | ties to even, every expansion with runs of adjacent powers of two (which (S) excludes), added to itself | 4 and 4 sums overlap: `1, 10, 100, 1000, 10000, 111100000` gives `-10, 100000, -100000, 10000000000` |
+| 4 | `Fast_Two_Sum` with the smaller operand first | not exact on 2,240 of 9,025 and 5,280 of 25,281 pairs |
+| 5 | `Two_Two_Diff` of two pairs that are adjacent | 7,808 of 200,704 and 32,000 of 1,327,104 results are not nonadjacent |
+| 6 | Lemma R with half of its bound, on every pair of expansions of the shape (S) (window 7, two components) | the roundoffs so far are beyond it in 145,588 and 237,560 sums: the bound that is checked is not one that holds with room to spare |
+| 7 | the instance of (H) with one bit more in its smallest component, `2^p - 1` in the place of `2^(p-1) - 1`, which is then adjacent to the component above it: nonoverlapping, in order, and not of the shape (S) | the running sum of the fifth addition is `2λ` where the proof has `(3/2) λ`, the exact sum `(2^p + 1) λ` is beyond the bound (3), the roundoff is `λ`, twice what Lemma H allows, and the sum overlaps: `1111, 10000, 111100000` added to itself gives `-10, 100000, -100000, 10000000000`, and `11111, 100000, 11111000000` gives `-10, 1000000, -1000000, 1000000000000` |
+
+The value is exact in every one of them, and the port agrees with the
+algorithm: what fails is the shape, as it should.
+
+**What these two tests do not show.** The toy formats have 4 and 5 bits and
+windows of at most 12 positions; binary64 has 53 bits, and no window. The
+test of the stage sees the inputs it is given: 385,010 in the quick tier.
+The statement for every input is the proof; the tests are there because a
+proof can be wrong, and each statement that they check is one that a single
+input would refute. Not every statement of the proof is checked: Lemma E(b)
+and the separate bounds of the three cases of the proof of Lemma H are
+checked by no test of the tree (only what the three have in common, (3),
+and that in the toy formats alone), and Lemma R is checked in the toy
+formats and not on the expansions of the library. A format of 6 bits is
+not in a tier: `test_expansion_sum_toy plan 6 9 7 9 3 0 0 5 7` runs one
+(170 million sums of pairs in a window of 9 and the chains in a window of
+7, no failure, 24 seconds), and the review of the change reports 1.07
+billion sums and 150 million stages with 6 bits from a program of its own,
+without a failure. Neither test says anything about the scaling of an
+expansion (`scale_expansion_zeroelim`), which stage D does not use, beyond
+the one instance against Corollary 22 (issue #157).
 
 ### The stages of 1996 behind the integer stage
 
@@ -1488,7 +1734,11 @@ known to be is less than the paper says; and the constants leave less room
 than a worst-case count of the roundings needs. What can be derived covers
 every decision of stage B except one on an estimate that equals its bound
 (for `insphere`: that is among the four doubles from the bound up), for an
-expansion of a shape that is observed and not proved. The test-only build
+expansion of the shape (S). That shape is proved for `orient3d` and
+`incircle` since issue #153
+([proofs/fast-expansion-sum.md](proofs/fast-expansion-sum.md), section 9,
+with the paper's Theorem 19 for the scalings) and observed, not proved, for
+`insphere`, which scales sums. The test-only build
 keeps the components that stage B summed, and the test checks every link of
 that derivation on every evaluation, in exact arithmetic (for `insphere` in
 the quick tier the three links that need exact determinants on one
@@ -1727,8 +1977,11 @@ inputs it does not run.
   input-domain guard and of the integer tier, a record of the estimate and
   the error bound of every filter evaluation (the second evaluation of
   `orient2d`'s first test included), a switch that makes stages of
-  `orient2d` pass a call on, and exported expansion routines. None of it
-  exists in the shipped library: every hook expands to nothing there.
+  `orient2d` pass a call on, the expansions of the stages of 1996 (the one
+  that stage B of `orient3d`, `incircle` and `insphere` estimates, and the
+  operands and results of the three sums of stage D of `orient2d`), and
+  exported expansion routines. None of it exists in the shipped library:
+  every hook expands to nothing there.
 - One more test-only build with those hooks, `shewchuk_predicates_hooked_loosened`:
   the negative control of `library.filter_soundness` and of the short runs
   of the search, with the error-bound constant of every recorded filter a
@@ -1748,6 +2001,12 @@ inputs it does not run.
   `tests/search_filter_extremes.cpp`: the search that found the former (a
   tool; two short runs of it are tests, and a third, against the build with
   loosened constants, is their negative control).
+- `tests/test_orient2d_stage_d.cpp`: the seven expansions of stage D of
+  `orient2d` against the proof of its sign; with `--search` it is the
+  search that printed its inputs with results that are not strongly
+  nonoverlapping. `tests/test_expansion_sum_toy.cpp`: the same proof in
+  formats of 4 and 5 bits, exhaustively, with its controls; it includes
+  nothing of the library and uses no floating-point arithmetic.
 - `tests/test_forced_stages.cpp`: every stage of `orient3d`, `incircle` and
   `insphere` on every case, the expansion of stage B against the derivation
   of its claim, and the capacities of the arrays; with `--search-fillers`
