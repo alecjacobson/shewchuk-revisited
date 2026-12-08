@@ -13,7 +13,7 @@
   "cxx_compiler": "GNU 16.2.0",
   "cxx_flags": " -O3 -DNDEBUG",
   "strict_fp_flags": "-fno-fast-math -ffp-contract=off",
-  "git_revision": "5a51fb186194e37a07c2489eb7809547303fa980",
+  "git_revision": "294a26d35ddbdd5b0f6ee7349e638bb22af3ec5e",
   "git_dirty": false,
   "placement": {
    "period": 16384,
@@ -26,7 +26,8 @@
    "table_placed": null,
    "table_at": null,
    "lists_placed": true,
-   "lists_at": 0
+   "lists_at": 0,
+   "buffers": "written and wired when taken"
   },
   "counters": "macos-proc_pid_rusage",
   "counters_fallback_reason": "",
@@ -35,12 +36,12 @@
   "min_pcore_share": 0.999,
   "scheduling_request": "QOS_CLASS_USER_INTERACTIVE",
   "read_overhead": {
-   "cycles": 1285,
-   "instructions": 5955,
+   "cycles": 1264,
+   "instructions": 5891,
    "ns": 0
   },
   "implementation": "library",
-  "implementation_description": "the library (src/predicates.cpp): the 1996 filter, the exact integer stage, then the 1996 adaptive stages",
+  "implementation_description": "the library (src/predicates.cpp): the 1996 filter, the exact integer stage, then the 1996 adaptive stages it has",
   "scenario": "library call (function pointer into another translation unit)",
   "mode": "throughput",
   "use": "branch",
@@ -49,15 +50,87 @@
   "suite": "standard",
   "seed": 0,
   "scale": 1,
-  "date": "2026-12-07T00:33:18Z",
+  "date": "2026-12-08T09:54:40Z",
   "suite_command": "tools/bench_suite.py --build-dir build-bench-gcc16 --impl library_sign,library --use branch --runs 10 --workload uniform,mix_grid --out bench/results/{impl}-branch-apple-m4-gcc-16.json",
   "runs": 10,
   "aggregate": "median over fresh processes; *_cv_percent is the run-to-run variation",
-  "load_avg_1min_before": 5.72998046875,
-  "load_avg_1min_after": 5.8447265625,
-  "noise_cv_percent_median": 0.09143410470444753,
-  "noise_cv_percent_max": 0.2275091422562308,
-  "noise_cv_percent_max_benchmark": "library/insphere/mix_grid"
+  "load_avg_1min_before": 1.3701171875,
+  "load_avg_1min_after": 1.44140625,
+  "loops_read": {
+   "judged": true,
+   "passed": true,
+   "refused": [],
+   "summing_loops": {
+    "throughput_insphere": {
+     "sum": [
+      "x21"
+     ],
+     "arguments_from": [
+      "x19"
+     ]
+    },
+    "throughput_incircle": {
+     "sum": [
+      "x21"
+     ],
+     "arguments_from": [
+      "x19"
+     ]
+    },
+    "throughput_orient3d": {
+     "sum": [
+      "x21"
+     ],
+     "arguments_from": [
+      "x19"
+     ]
+    },
+    "throughput_orient2d": {
+     "sum": [
+      "x21"
+     ],
+     "arguments_from": [
+      "x19"
+     ]
+    },
+    "sign_sum_insphere": {
+     "sum": [
+      "x21"
+     ],
+     "arguments_from": [
+      "x19"
+     ]
+    },
+    "sign_sum_incircle": {
+     "sum": [
+      "x21"
+     ],
+     "arguments_from": [
+      "x19"
+     ]
+    },
+    "sign_sum_orient3d": {
+     "sum": [
+      "x21"
+     ],
+     "arguments_from": [
+      "x19"
+     ]
+    },
+    "sign_sum_orient2d": {
+     "sum": [
+      "x21"
+     ],
+     "arguments_from": [
+      "x19"
+     ]
+    }
+   },
+   "by": "tools/check_loop_placement.py --behind-the-call 8, before the first process"
+  },
+  "noise_cv_percent_median": 0.1335817895091106,
+  "noise_cv_percent_max": 0.23053988248173032,
+  "noise_cv_percent_max_benchmark": "library/incircle/mix_grid"
  },
  "workloads": [
   {
@@ -281,16 +354,16 @@
    "checksum_ok": true,
    "input_hash": "3034beca33e79832",
    "iterations": 2097152,
-   "real_time": 5.817890500000001,
-   "cpu_time": 5.817890500000001,
-   "ns_min": 5.638248,
-   "ns_cv_percent": 1.1149136461063778,
-   "cycles": 23.4297805,
-   "cycles_min": 23.409218,
-   "cycles_max": 23.453478,
-   "cycles_cv_percent": 0.06555450428845552,
-   "instructions": 42.004923500000004,
-   "instructions_cv_percent": 0.006894773566968271
+   "real_time": 6.4911840000000005,
+   "cpu_time": 6.4911840000000005,
+   "ns_min": 5.516529,
+   "ns_cv_percent": 7.5003930113048725,
+   "cycles": 23.4355585,
+   "cycles_min": 23.414572,
+   "cycles_max": 23.464802,
+   "cycles_cv_percent": 0.06877944767986288,
+   "instructions": 42.005782999999994,
+   "instructions_cv_percent": 0.005633117582989861
   },
   {
    "name": "library/orient2d/mix_grid",
@@ -311,16 +384,16 @@
    "checksum_ok": true,
    "input_hash": "e45ce888782f9058",
    "iterations": 1048576,
-   "real_time": 6.403923,
-   "cpu_time": 6.403923,
-   "ns_min": 6.349564,
-   "ns_cv_percent": 0.6118666199766655,
-   "cycles": 25.7272975,
-   "cycles_min": 25.678724,
-   "cycles_max": 25.772827,
-   "cycles_cv_percent": 0.11452883523490422,
-   "instructions": 47.545041999999995,
-   "instructions_cv_percent": 0.012660574540383855
+   "real_time": 7.128239,
+   "cpu_time": 7.128239,
+   "ns_min": 6.05011,
+   "ns_cv_percent": 7.526609880447918,
+   "cycles": 25.721024,
+   "cycles_min": 25.685089,
+   "cycles_max": 25.791172,
+   "cycles_cv_percent": 0.1335817895091106,
+   "instructions": 47.547731999999996,
+   "instructions_cv_percent": 0.006108738654404714
   },
   {
    "name": "library/orient3d/uniform",
@@ -340,17 +413,17 @@
    "checksum_checked": true,
    "checksum_ok": true,
    "input_hash": "c0d936419e8257a3",
-   "iterations": 2031616,
-   "real_time": 7.9475435,
-   "cpu_time": 7.9475435,
-   "ns_min": 7.823821,
-   "ns_cv_percent": 0.7960404383752413,
-   "cycles": 31.893178499999998,
-   "cycles_min": 31.876019,
-   "cycles_max": 31.925136,
-   "cycles_cv_percent": 0.04898785101507809,
-   "instructions": 101.0085765,
-   "instructions_cv_percent": 0.007592860325407091
+   "iterations": 2097152,
+   "real_time": 8.8255705,
+   "cpu_time": 8.8255705,
+   "ns_min": 7.591724,
+   "ns_cv_percent": 6.860658029213551,
+   "cycles": 31.8829695,
+   "cycles_min": 31.846518,
+   "cycles_max": 31.980066,
+   "cycles_cv_percent": 0.12838328153270304,
+   "instructions": 101.005961,
+   "instructions_cv_percent": 0.004279073253412365
   },
   {
    "name": "library/orient3d/mix_grid",
@@ -371,16 +444,16 @@
    "checksum_ok": true,
    "input_hash": "c8cd05de136f7495",
    "iterations": 1048576,
-   "real_time": 9.9644665,
-   "cpu_time": 9.9644665,
-   "ns_min": 9.868622,
-   "ns_cv_percent": 0.3688743760046298,
-   "cycles": 40.0373015,
-   "cycles_min": 39.984834,
-   "cycles_max": 40.09334,
-   "cycles_cv_percent": 0.09143410470444753,
-   "instructions": 136.5438815,
-   "instructions_cv_percent": 0.005439330733348986
+   "real_time": 11.094449000000001,
+   "cpu_time": 11.094449000000001,
+   "ns_min": 9.584427,
+   "ns_cv_percent": 6.8221960555256125,
+   "cycles": 40.0503865,
+   "cycles_min": 39.984802,
+   "cycles_max": 40.126995,
+   "cycles_cv_percent": 0.10604193616757988,
+   "instructions": 136.54557,
+   "instructions_cv_percent": 0.005359847446479099
   },
   {
    "name": "library/incircle/uniform",
@@ -401,16 +474,16 @@
    "checksum_ok": true,
    "input_hash": "cbcf11a01f595a4c",
    "iterations": 2097152,
-   "real_time": 8.034983,
-   "cpu_time": 8.034983,
-   "ns_min": 7.977962,
-   "ns_cv_percent": 0.6312590220101939,
-   "cycles": 32.3543335,
-   "cycles_min": 32.331368,
-   "cycles_max": 32.381698,
-   "cycles_cv_percent": 0.045741125608765455,
-   "instructions": 113.006732,
-   "instructions_cv_percent": 0.0020123518903052895
+   "real_time": 8.9612005,
+   "cpu_time": 8.9612005,
+   "ns_min": 7.694244,
+   "ns_cv_percent": 7.371447374636732,
+   "cycles": 32.364515499999996,
+   "cycles_min": 32.337624,
+   "cycles_max": 32.418932,
+   "cycles_cv_percent": 0.0872931965429237,
+   "instructions": 113.0095295,
+   "instructions_cv_percent": 0.0031808228465573483
   },
   {
    "name": "library/incircle/mix_grid",
@@ -431,16 +504,16 @@
    "checksum_ok": true,
    "input_hash": "eeca71abf780a7c1",
    "iterations": 524288,
-   "real_time": 9.8485945,
-   "cpu_time": 9.8485945,
-   "ns_min": 9.796143,
-   "ns_cv_percent": 0.4701571931416199,
-   "cycles": 39.4762055,
-   "cycles_min": 39.311144,
-   "cycles_max": 39.537169,
-   "cycles_cv_percent": 0.1728659778157256,
-   "instructions": 142.728804,
-   "instructions_cv_percent": 0.003838768552612749
+   "real_time": 10.9491345,
+   "cpu_time": 10.9491345,
+   "ns_min": 9.176254,
+   "ns_cv_percent": 7.973914330538186,
+   "cycles": 39.4565705,
+   "cycles_min": 39.322193,
+   "cycles_max": 39.65414,
+   "cycles_cv_percent": 0.23053988248173032,
+   "instructions": 142.732436,
+   "instructions_cv_percent": 0.003262006234349085
   },
   {
    "name": "library/insphere/uniform",
@@ -461,16 +534,16 @@
    "checksum_ok": true,
    "input_hash": "34be7289ac4cb41d",
    "iterations": 2097152,
-   "real_time": 11.77787,
-   "cpu_time": 11.77787,
-   "ns_min": 11.733055,
-   "ns_cv_percent": 0.5283347032062249,
-   "cycles": 47.31538,
-   "cycles_min": 47.265499,
-   "cycles_max": 47.378136,
-   "cycles_cv_percent": 0.06271714468229353,
-   "instructions": 158.0094445,
-   "instructions_cv_percent": 0.006886255943214855
+   "real_time": 13.1103265,
+   "cpu_time": 13.1103265,
+   "ns_min": 11.422634,
+   "ns_cv_percent": 6.869398489199659,
+   "cycles": 47.414587,
+   "cycles_min": 47.338264,
+   "cycles_max": 47.555194,
+   "cycles_cv_percent": 0.13620220595406055,
+   "instructions": 158.011973,
+   "instructions_cv_percent": 0.002913332653631345
   },
   {
    "name": "library/insphere/mix_grid",
@@ -491,16 +564,16 @@
    "checksum_ok": true,
    "input_hash": "6828a233633650ef",
    "iterations": 262144,
-   "real_time": 16.574859500000002,
-   "cpu_time": 16.574859500000002,
-   "ns_min": 16.468048,
-   "ns_cv_percent": 0.9372945294175163,
-   "cycles": 66.1730885,
-   "cycles_min": 65.88427,
-   "cycles_max": 66.38245,
-   "cycles_cv_percent": 0.2275091422562308,
-   "instructions": 259.81295750000004,
-   "instructions_cv_percent": 0.022349014800982375
+   "real_time": 18.4135435,
+   "cpu_time": 18.4135435,
+   "ns_min": 16.033173,
+   "ns_cv_percent": 6.882283182098782,
+   "cycles": 66.262764,
+   "cycles_min": 66.110123,
+   "cycles_max": 66.446075,
+   "cycles_cv_percent": 0.14914033647572658,
+   "instructions": 259.8117125,
+   "instructions_cv_percent": 0.004677520351220958
   }
  ]
 }

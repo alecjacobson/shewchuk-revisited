@@ -1059,11 +1059,29 @@ def recommendation_two(first, census):
     the scalar loop."""
     main = first[LAYOUTS[0][0]]
     easy = {predicate: nearly_all(main, census, predicate, "double") for predicate in PREDICATES}
+    # Where it certifies nearly every call the filter in front is slower for
+    # orient2d and never slower for the other three; "faster" is more than
+    # THRESHOLD, and a stream on which it is within THRESHOLD in one layout is
+    # named with that layout (a pipeline of insphere that costs 0.978 to 0.981
+    # of the scalar call is on either side of it from one measurement to the
+    # next).
+    within = {}  # predicate -> ["`workload` with the columns LAYOUT (SPEED)"]
     for predicate in PREDICATES:
-        wanted, word = ({-1}, "slower") if predicate == "orient2d" else ({1}, "faster")
-        if not easy[predicate] or verdicts(first, easy[predicate], "double") != wanted:
-            unsupported(f"the binary64 batch filter in front of {predicate} is {word} than the "
-                        "scalar call on every stream on which it certifies nearly every call")
+        found = verdicts(first, easy[predicate], "double") if easy[predicate] else set()
+        if predicate == "orient2d":
+            if found != {-1}:
+                unsupported("the binary64 batch filter in front of orient2d is slower than the "
+                            "scalar call on every stream on which it certifies nearly every call")
+            continue
+        if -1 in found or 1 not in found:
+            unsupported(f"the binary64 batch filter in front of {predicate} is never slower than "
+                        "the scalar call, and faster on at least one stream, where it certifies "
+                        "nearly every call")
+        within[predicate] = [
+            f"`{workload}` with the columns {layout} "
+            f"({speed(first[suffix], predicate, workload, 'double'):.3f}x)"
+            for _, workload in easy[predicate] for suffix, layout, _ in LAYOUTS
+            if verdict(first[suffix], predicate, workload, "double") == 0]
     scalar, kernel, second = (main.first_filter("orient2d"), main.kernel("orient2d", "double"),
                               main.second_pass("orient2d"))
     if not scalar < kernel + second:
@@ -1104,15 +1122,27 @@ def recommendation_two(first, census):
     def of(predicate):
         return f"`{predicate}` ({both_layouts(first, easy[predicate], 'double')})"
 
+    every = [predicate for predicate in PREDICATES[1:] if not within[predicate]]
+    nearly = [predicate for predicate in PREDICATES[1:] if within[predicate]]
+    faster = ""
+    if every:
+        faster = ("that filter in front is faster than the scalar call on every one for "
+                  + and_list(of(predicate) for predicate in every))
+    for predicate in nearly:
+        faster += (("; for " if faster else "that filter in front is, for ") + of(predicate)
+                   + (" it is" if faster else "") + " faster on every one but "
+                   + and_list(within[predicate])
+                   + f", where it is within {100 * THRESHOLD:.0f}% of the scalar call")
+    faster += "; and it is slower on every one for " if nearly else ", and slower on every one for "
+
     return (
         "Measured, first compiler. A speed is the cost of the scalar call alone over that of "
         "the pipeline, so below 1x the filter in front is slower; in a pair of speeds the "
         f"first is for the columns {LAYOUTS[0][1]}, the second, after the semicolon, for the "
         f"columns {LAYOUTS[1][1]}. On the streams on which the binary64 batch filter "
         f"hands on less than {100 * MODEL_ROWS:.0f}% of the calls "
-        f"({counts_of(easy, main, census)}), that filter in front is faster than the scalar call "
-        f"on every one for {of('orient3d')}, {of('incircle')} and {of('insphere')}, and slower "
-        f"on every one for {of('orient2d')}, whose scalar call costs {cycles(scalar)} cycles "
+        f"({counts_of(easy, main, census)}), {faster}"
+        f"{of('orient2d')}, whose scalar call costs {cycles(scalar)} cycles "
         "where its first filter decides: less than the batch filter and a second pass that "
         f"hands nothing on ({cycles(kernel)} + {cycles(second)}). Where more calls are handed "
         "on, the second pass of this experiment can cost more than the scalar loop would have. "

@@ -109,9 +109,13 @@ Indirect_Predicates, GeometricPredicates), measured the same way
 ([docs/comparators.md](docs/comparators.md)): this library is the fastest on
 mixtures of random and near-degenerate points and on the hardest cases, by 6x
 to 10x on the hardest `orient3d`, `incircle` and `insphere` inputs. It is not
-the fastest everywhere: on random points GeometricPredicates' `incircle` is
-about 3% faster with Apple clang, and when coordinates span very different
-magnitudes Indirect_Predicates' `orient2d` is about 1.4x faster.
+the fastest everywhere. On random points GeometricPredicates' `incircle` is
+about 2% faster with Apple clang, and Indirect_Predicates' `orient2d` about
+2%. When coordinates span very different magnitudes Indirect_Predicates'
+`orient2d` is about 1.4x faster, and a comparator's `orient2d` is up to 1.2x
+faster on exactly degenerate inputs and on inputs that the 1996 code decides
+in its stages B, Bx or C. [docs/comparators.md](docs/comparators.md#speed)
+lists the 17 rows on which a comparator is more than 2% ahead.
 
 Both implementations return the exact sign on every input tested inside the
 1996 code's exponent range (over 15 million cases checked against exact
@@ -120,9 +124,9 @@ arithmetic); outside it only this library does. The numbers are medians over
 [`bench/results`](bench/results) by `tools/readme_chart.py`, and the same
 numbers as a table, the method, every workload and a third compiler are in
 [docs/benchmarking.md](docs/benchmarking.md). On x86-64, measured on
-GitHub-hosted runners (GCC 15 on 7 runners with 4 processor models; clang 21
-on 7 runners with 4 processor models), the library was faster than the 1996
+GitHub-hosted runners (GCC 15 on 7 runners with 5 processor models; clang 21
+on 7 runners with 5 processor models), the library was faster than the 1996
 code on all four workloads of the chart for every predicate on every runner,
-by about 1.3x (`orient2d`, hardest cases) to about 71x (`incircle`,
+by about 1.2x (`orient2d`, 60% near-degenerate) to about 70x (`incircle`,
 hardest cases) depending on predicate, workload, compiler and processor
 ([docs/benchmarking.md](docs/benchmarking.md#x86-64)).

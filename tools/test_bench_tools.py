@@ -1,17 +1,21 @@
 #!/usr/bin/env python3
-"""Unit tests of tools/bench_rounds.py and tools/hosted_table.py (ctest: bench.tools_unit).
+"""Unit tests of tools/bench_rounds.py and tools/hosted_table.py, and of the bars of the
+chart of tools/comparator_table.py (ctest: bench.tools_unit).
 
 No benchmark runs here: the processes of a run are made up, with known
 disturbances, and the tools must find them. Standard library only.
 """
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 import bench_rounds
+import comparator_table
 import hosted_table
 
 TOOLS = os.path.dirname(os.path.abspath(__file__))
@@ -331,6 +335,53 @@ class HostedTable(unittest.TestCase):
                     self.assertLessEqual(lost, sum(benchmark["chunks_disturbed"][metric].values()))
                     for label, values in benchmark["undisturbed"][metric].items():
                         self.assertEqual(len(values), rounds)
+
+
+class ComparatorChart(unittest.TestCase):
+    """The bars of the comparators chart: every label stands behind a bar."""
+
+    # A bar as bar_path() draws it, and the label that is written behind every bar.
+    BAR = re.compile(r'<path d="M[^"]*a[^"]*z"(?: transform="[^"]*")? fill="#[0-9a-f]{6}"/>')
+    LABEL = '<tspan font-weight="600"'
+
+    def test_every_label_of_the_committed_charts_has_its_bar(self):
+        # The wide chart had 100 labels and 99 bars: a ratio of 1.02 is less than half
+        # a unit long on its axis, and such a bar was left out.
+        for variant in comparator_table.LAYOUTS:
+            for theme in ("light", "dark"):
+                text = comparator_table.chart(theme, variant)
+                self.assertIsNotNone(text)
+                labels = text.count(self.LABEL)
+                self.assertEqual(labels, len(comparator_table.PREDICATES)
+                                 * len(comparator_table.CHART_WORKLOADS)
+                                 * len(comparator_table.CHART_SERIES))
+                self.assertEqual(len(self.BAR.findall(text)), labels, (variant, theme))
+
+    def test_a_ratio_next_to_one_has_a_bar_and_a_ratio_of_one_has_none(self):
+        # Made-up files: against 100 cycles of the 1996 code, in the order of the
+        # series, a ratio of 2, of 1.001, of 0.999, of exactly 1 and of 10.
+        cycles = dict(zip([kind for kind, _ in comparator_table.CHART_SERIES],
+                          [50.0, 99.9, 100.1, 100.0, 10.0]), baseline=100.0)
+
+        def load(kind, compiler):
+            return {(predicate, workload): {"cycles": cycles[kind]}
+                    for predicate in comparator_table.PREDICATES
+                    for workload, _ in comparator_table.CHART_WORKLOADS}
+
+        rows = len(comparator_table.PREDICATES) * len(comparator_table.CHART_WORKLOADS)
+        with mock.patch.object(comparator_table, "load", load):
+            for variant in comparator_table.LAYOUTS:
+                text = comparator_table.chart("light", variant)
+                bars = self.BAR.findall(text)
+                # Four of the five have a bar, and the one of 0.999 points to the left.
+                self.assertEqual(len(bars), 4 * rows, variant)
+                self.assertEqual(sum("scale(-1 1)" in bar for bar in bars), rows, variant)
+                self.assertEqual(text.count(self.LABEL), 5 * rows)
+                # The two next to 1 are the shortest bar that is drawn, not a sliver: a
+                # horizontal part of no length and two corners of MIN_BAR.
+                shortest = f"h0a{comparator_table.MIN_BAR:g} {comparator_table.MIN_BAR:g} "
+                self.assertEqual(sum(shortest in bar for bar in bars), 2 * rows, variant)
+        self.assertGreaterEqual(comparator_table.MIN_BAR, 1.0)
 
 
 if __name__ == "__main__":

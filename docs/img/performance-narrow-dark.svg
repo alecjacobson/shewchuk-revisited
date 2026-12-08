@@ -20,28 +20,28 @@
 <text x="183" y="351" font-size="11" text-anchor="middle" fill="#9c9c9c">100×</text>
 <text x="0" y="130" fill="#efefef">random points</text>
 <path d="M9 135v28.5" stroke="#474747"/>
-<path d="M9 137h75.2a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-75.2z" fill="#2582e3"/>
-<text x="93.2" y="146" font-size="10.5"><tspan font-weight="600" fill="#efefef">8.1×</tspan><tspan dx="5" fill="#9c9c9c">34.2 → 4.2</tspan></text>
-<path d="M9 151.5h84.7a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-84.7z" fill="#e33301"/>
-<text x="102.7" y="160.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">10.5×</tspan><tspan dx="5" fill="#9c9c9c">44.1 → 4.2</tspan></text>
+<path d="M9 137h75.1a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-75.1z" fill="#2582e3"/>
+<text x="93.1" y="146" font-size="10.5"><tspan font-weight="600" fill="#efefef">8.1×</tspan><tspan dx="5" fill="#9c9c9c">34.2 → 4.2</tspan></text>
+<path d="M9 151.5h84.6a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-84.6z" fill="#e33301"/>
+<text x="102.6" y="160.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">10.4×</tspan><tspan dx="5" fill="#9c9c9c">44.1 → 4.2</tspan></text>
 <text x="0" y="185.5" fill="#efefef">2% near-degenerate</text>
 <path d="M9 190.5v28.5" stroke="#474747"/>
-<path d="M9 192.5h66a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-66z" fill="#2582e3"/>
-<text x="84" y="201.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">6.4×</tspan><tspan dx="5" fill="#9c9c9c">35.0 → 5.5</tspan></text>
-<path d="M9 207h75a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-75z" fill="#e33301"/>
-<text x="93" y="216" font-size="10.5"><tspan font-weight="600" fill="#efefef">8.1×</tspan><tspan dx="5" fill="#9c9c9c">45.0 → 5.6</tspan></text>
+<path d="M9 192.5h65.9a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-65.9z" fill="#2582e3"/>
+<text x="83.9" y="201.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">6.4×</tspan><tspan dx="5" fill="#9c9c9c">35.0 → 5.5</tspan></text>
+<path d="M9 207h74.9a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-74.9z" fill="#e33301"/>
+<text x="92.9" y="216" font-size="10.5"><tspan font-weight="600" fill="#efefef">8.1×</tspan><tspan dx="5" fill="#9c9c9c">45.0 → 5.6</tspan></text>
 <text x="0" y="241" fill="#efefef">60% near-degenerate</text>
 <path d="M9 246v28.5" stroke="#474747"/>
-<path d="M9 248h9.7a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-9.7z" fill="#2582e3"/>
-<text x="27.7" y="257" font-size="10.5"><tspan font-weight="600" fill="#efefef">1.4×</tspan><tspan dx="5" fill="#9c9c9c">56.1 → 39.0</tspan></text>
-<path d="M9 262.5h11.2a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-11.2z" fill="#e33301"/>
-<text x="29.2" y="271.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">1.5×</tspan><tspan dx="5" fill="#9c9c9c">58.2 → 38.9</tspan></text>
+<path d="M9 248h9.2a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-9.2z" fill="#2582e3"/>
+<text x="27.2" y="257" font-size="10.5"><tspan font-weight="600" fill="#efefef">1.4×</tspan><tspan dx="5" fill="#9c9c9c">56.0 → 39.5</tspan></text>
+<path d="M9 262.5h11.1a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-11.1z" fill="#e33301"/>
+<text x="29.1" y="271.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">1.5×</tspan><tspan dx="5" fill="#9c9c9c">58.2 → 39.0</tspan></text>
 <text x="0" y="296.5" fill="#efefef">hardest cases</text>
 <path d="M9 301.5v28.5" stroke="#474747"/>
-<path d="M9 303.5h36.2a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-36.2z" fill="#2582e3"/>
-<text x="54.2" y="312.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">2.9×</tspan><tspan dx="5" fill="#9c9c9c">220 → 76.0</tspan></text>
-<path d="M9 318h22.1a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-22.1z" fill="#e33301"/>
-<text x="40.1" y="327" font-size="10.5"><tspan font-weight="600" fill="#efefef">2.0×</tspan><tspan dx="5" fill="#9c9c9c">225 → 113</tspan></text>
+<path d="M9 303.5h36a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-36z" fill="#2582e3"/>
+<text x="54" y="312.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">2.9×</tspan><tspan dx="5" fill="#9c9c9c">219 → 76.0</tspan></text>
+<path d="M9 318h22.2a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-22.2z" fill="#e33301"/>
+<text x="40.2" y="327" font-size="10.5"><tspan font-weight="600" fill="#efefef">2.0×</tspan><tspan dx="5" fill="#9c9c9c">225 → 113</tspan></text>
 <text x="0" y="380" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13" font-weight="600" fill="#efefef">orient3d</text>
 <path d="M9 616v4" stroke="#474747"/>
 <text x="9" y="633" font-size="11" text-anchor="middle" fill="#9c9c9c">1×</text>
@@ -53,26 +53,26 @@
 <path d="M9 417v28.5" stroke="#474747"/>
 <path d="M9 419h3.8a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-3.8z" fill="#2582e3"/>
 <text x="21.8" y="428" font-size="10.5"><tspan font-weight="600" fill="#efefef">1.2×</tspan><tspan dx="5" fill="#9c9c9c">13.6 → 11.0</tspan></text>
-<path d="M9 433.5h44.5a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-44.5z" fill="#e33301"/>
-<text x="62.5" y="442.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">3.6×</tspan><tspan dx="5" fill="#9c9c9c">39.9 → 11.0</tspan></text>
+<path d="M9 433.5h44.4a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-44.4z" fill="#e33301"/>
+<text x="62.4" y="442.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">3.6×</tspan><tspan dx="5" fill="#9c9c9c">39.8 → 11.1</tspan></text>
 <text x="0" y="467.5" fill="#efefef">2% near-degenerate</text>
 <path d="M9 472.5v28.5" stroke="#474747"/>
 <path d="M9 474.5h19.9a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-19.9z" fill="#2582e3"/>
 <text x="37.9" y="483.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">1.9×</tspan><tspan dx="5" fill="#9c9c9c">26.6 → 14.1</tspan></text>
 <path d="M9 489h43.9a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-43.9z" fill="#e33301"/>
-<text x="61.9" y="498" font-size="10.5"><tspan font-weight="600" fill="#efefef">3.6×</tspan><tspan dx="5" fill="#9c9c9c">52.1 → 14.7</tspan></text>
+<text x="61.9" y="498" font-size="10.5"><tspan font-weight="600" fill="#efefef">3.5×</tspan><tspan dx="5" fill="#9c9c9c">52.1 → 14.7</tspan></text>
 <text x="0" y="523" fill="#efefef">60% near-degenerate</text>
 <path d="M9 528v28.5" stroke="#474747"/>
-<path d="M9 530h54.4a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-54.4z" fill="#2582e3"/>
-<text x="72.4" y="539" font-size="10.5"><tspan font-weight="600" fill="#efefef">4.7×</tspan><tspan dx="5" fill="#9c9c9c">379 → 80.8</tspan></text>
+<path d="M9 530h54.7a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-54.7z" fill="#2582e3"/>
+<text x="72.7" y="539" font-size="10.5"><tspan font-weight="600" fill="#efefef">4.7×</tspan><tspan dx="5" fill="#9c9c9c">380 → 80.3</tspan></text>
 <path d="M9 544.5h45.7a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-45.7z" fill="#e33301"/>
 <text x="63.7" y="553.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">3.7×</tspan><tspan dx="5" fill="#9c9c9c">372 → 99.7</tspan></text>
 <text x="0" y="578.5" fill="#efefef">hardest cases</text>
 <path d="M9 583.5v28.5" stroke="#474747"/>
-<path d="M9 585.5h103.7a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-103.7z" fill="#2582e3"/>
-<text x="121.7" y="594.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">17.3×</tspan><tspan dx="5" fill="#9c9c9c">3,398 → 196</tspan></text>
+<path d="M9 585.5h103.6a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-103.6z" fill="#2582e3"/>
+<text x="121.6" y="594.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">17.2×</tspan><tspan dx="5" fill="#9c9c9c">3,386 → 196</tspan></text>
 <path d="M9 600h96.8a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-96.8z" fill="#e33301"/>
-<text x="114.8" y="609" font-size="10.5"><tspan font-weight="600" fill="#efefef">14.4×</tspan><tspan dx="5" fill="#9c9c9c">3,423 → 238</tspan></text>
+<text x="114.8" y="609" font-size="10.5"><tspan font-weight="600" fill="#efefef">14.4×</tspan><tspan dx="5" fill="#9c9c9c">3,430 → 238</tspan></text>
 <text x="0" y="662" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13" font-weight="600" fill="#efefef">incircle</text>
 <path d="M9 898v4" stroke="#474747"/>
 <text x="9" y="915" font-size="11" text-anchor="middle" fill="#9c9c9c">1×</text>
@@ -88,22 +88,22 @@
 <text x="59.1" y="724.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">3.3×</tspan><tspan dx="5" fill="#9c9c9c">39.7 → 12.0</tspan></text>
 <text x="0" y="749.5" fill="#efefef">2% near-degenerate</text>
 <path d="M9 754.5v28.5" stroke="#474747"/>
-<path d="M9 756.5h47a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-47z" fill="#2582e3"/>
-<text x="65" y="765.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">3.9×</tspan><tspan dx="5" fill="#9c9c9c">55.3 → 14.4</tspan></text>
+<path d="M9 756.5h47.2a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-47.2z" fill="#2582e3"/>
+<text x="65.2" y="765.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">3.9×</tspan><tspan dx="5" fill="#9c9c9c">55.3 → 14.2</tspan></text>
 <path d="M9 771h58.5a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-58.5z" fill="#e33301"/>
-<text x="76.5" y="780" font-size="10.5"><tspan font-weight="600" fill="#efefef">5.2×</tspan><tspan dx="5" fill="#9c9c9c">78.8 → 15.1</tspan></text>
+<text x="76.5" y="780" font-size="10.5"><tspan font-weight="600" fill="#efefef">5.2×</tspan><tspan dx="5" fill="#9c9c9c">78.7 → 15.0</tspan></text>
 <text x="0" y="805" fill="#efefef">60% near-degenerate</text>
 <path d="M9 810v28.5" stroke="#474747"/>
-<path d="M9 812h102.5a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-102.5z" fill="#2582e3"/>
-<text x="120.5" y="821" font-size="10.5"><tspan font-weight="600" fill="#efefef">16.7×</tspan><tspan dx="5" fill="#9c9c9c">1,179 → 70.4</tspan></text>
-<path d="M9 826.5h93.7a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-93.7z" fill="#e33301"/>
-<text x="111.7" y="835.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">13.3×</tspan><tspan dx="5" fill="#9c9c9c">1,145 → 86.3</tspan></text>
+<path d="M9 812h102.6a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-102.6z" fill="#2582e3"/>
+<text x="120.6" y="821" font-size="10.5"><tspan font-weight="600" fill="#efefef">16.8×</tspan><tspan dx="5" fill="#9c9c9c">1,177 → 70.1</tspan></text>
+<path d="M9 826.5h93.8a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-93.8z" fill="#e33301"/>
+<text x="111.8" y="835.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">13.3×</tspan><tspan dx="5" fill="#9c9c9c">1,144 → 86.0</tspan></text>
 <text x="0" y="860.5" fill="#efefef">hardest cases</text>
 <path d="M9 865.5v28.5" stroke="#474747"/>
-<path d="M9 867.5h160.1a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-160.1z" fill="#2582e3"/>
-<text x="178.1" y="876.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">76.9×</tspan><tspan dx="5" fill="#9c9c9c">15,438 → 201</tspan></text>
-<path d="M9 882h151.5a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-151.5z" fill="#e33301"/>
-<text x="169.5" y="891" font-size="10.5"><tspan font-weight="600" fill="#efefef">61.3×</tspan><tspan dx="5" fill="#9c9c9c">15,829 → 258</tspan></text>
+<path d="M9 867.5h159.9a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-159.9z" fill="#2582e3"/>
+<text x="177.9" y="876.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">76.5×</tspan><tspan dx="5" fill="#9c9c9c">15,439 → 202</tspan></text>
+<path d="M9 882h151.6a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-151.6z" fill="#e33301"/>
+<text x="169.6" y="891" font-size="10.5"><tspan font-weight="600" fill="#efefef">61.5×</tspan><tspan dx="5" fill="#9c9c9c">15,798 → 257</tspan></text>
 <text x="0" y="944" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13" font-weight="600" fill="#efefef">insphere</text>
 <path d="M9 1180v4" stroke="#474747"/>
 <text x="9" y="1197" font-size="11" text-anchor="middle" fill="#9c9c9c">1×</text>
@@ -114,25 +114,25 @@
 <text x="0" y="976" fill="#efefef">random points</text>
 <path d="M9 981v28.5" stroke="#474747"/>
 <path d="M9 983h15.2a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-15.2z" fill="#2582e3"/>
-<text x="33.2" y="992" font-size="10.5"><tspan font-weight="600" fill="#efefef">1.7×</tspan><tspan dx="5" fill="#9c9c9c">40.8 → 24.5</tspan></text>
-<path d="M9 997.5h35.4a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-35.4z" fill="#e33301"/>
-<text x="53.4" y="1006.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">2.8×</tspan><tspan dx="5" fill="#9c9c9c">70.4 → 24.8</tspan></text>
+<text x="33.2" y="992" font-size="10.5"><tspan font-weight="600" fill="#efefef">1.7×</tspan><tspan dx="5" fill="#9c9c9c">40.8 → 24.6</tspan></text>
+<path d="M9 997.5h35.5a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-35.5z" fill="#e33301"/>
+<text x="53.5" y="1006.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">2.8×</tspan><tspan dx="5" fill="#9c9c9c">70.8 → 24.8</tspan></text>
 <text x="0" y="1031.5" fill="#efefef">2% near-degenerate</text>
 <path d="M9 1036.5v28.5" stroke="#474747"/>
-<path d="M9 1038.5h68.7a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-68.7z" fill="#2582e3"/>
-<text x="86.7" y="1047.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">6.9×</tspan><tspan dx="5" fill="#9c9c9c">204 → 29.8</tspan></text>
-<path d="M9 1053h72.2a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-72.2z" fill="#e33301"/>
-<text x="90.2" y="1062" font-size="10.5"><tspan font-weight="600" fill="#efefef">7.5×</tspan><tspan dx="5" fill="#9c9c9c">234 → 31.1</tspan></text>
+<path d="M9 1038.5h68.8a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-68.8z" fill="#2582e3"/>
+<text x="86.8" y="1047.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">6.9×</tspan><tspan dx="5" fill="#9c9c9c">203 → 29.6</tspan></text>
+<path d="M9 1053h72.5a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-72.5z" fill="#e33301"/>
+<text x="90.5" y="1062" font-size="10.5"><tspan font-weight="600" fill="#efefef">7.6×</tspan><tspan dx="5" fill="#9c9c9c">236 → 31.1</tspan></text>
 <text x="0" y="1087" fill="#efefef">60% near-degenerate</text>
 <path d="M9 1092v28.5" stroke="#474747"/>
-<path d="M9 1094h123.7a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-123.7z" fill="#2582e3"/>
-<text x="141.7" y="1103" font-size="10.5"><tspan font-weight="600" fill="#efefef">29.3×</tspan><tspan dx="5" fill="#9c9c9c">4,738 → 162</tspan></text>
-<path d="M9 1108.5h117.7a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-117.7z" fill="#e33301"/>
-<text x="135.7" y="1117.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">25.1×</tspan><tspan dx="5" fill="#9c9c9c">4,814 → 192</tspan></text>
+<path d="M9 1094h124.6a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-124.6z" fill="#2582e3"/>
+<text x="142.6" y="1103" font-size="10.5"><tspan font-weight="600" fill="#efefef">30.1×</tspan><tspan dx="5" fill="#9c9c9c">4,726 → 157</tspan></text>
+<path d="M9 1108.5h117.8a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-117.8z" fill="#e33301"/>
+<text x="135.8" y="1117.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">25.1×</tspan><tspan dx="5" fill="#9c9c9c">4,828 → 192</tspan></text>
 <text x="0" y="1142.5" fill="#efefef">hardest cases</text>
 <path d="M9 1147.5v28.5" stroke="#474747"/>
-<path d="M9 1149.5h145a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-145z" fill="#2582e3"/>
-<text x="163" y="1158.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">51.6×</tspan><tspan dx="5" fill="#9c9c9c">31,798 → 616</tspan></text>
+<path d="M9 1149.5h145.4a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-145.4z" fill="#2582e3"/>
+<text x="163.4" y="1158.5" font-size="10.5"><tspan font-weight="600" fill="#efefef">52.2×</tspan><tspan dx="5" fill="#9c9c9c">31,824 → 610</tspan></text>
 <path d="M9 1164h140.2a4 4 0 0 1 4 4v2a4 4 0 0 1 -4 4h-140.2z" fill="#e33301"/>
-<text x="158.2" y="1173" font-size="10.5"><tspan font-weight="600" fill="#efefef">45.4×</tspan><tspan dx="5" fill="#9c9c9c">32,472 → 715</tspan></text>
+<text x="158.2" y="1173" font-size="10.5"><tspan font-weight="600" fill="#efefef">45.4×</tspan><tspan dx="5" fill="#9c9c9c">32,440 → 715</tspan></text>
 </svg>

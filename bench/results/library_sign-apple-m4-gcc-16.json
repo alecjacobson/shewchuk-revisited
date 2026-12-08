@@ -13,7 +13,7 @@
   "cxx_compiler": "GNU 16.2.0",
   "cxx_flags": " -O3 -DNDEBUG",
   "strict_fp_flags": "-fno-fast-math -ffp-contract=off",
-  "git_revision": "5a51fb186194e37a07c2489eb7809547303fa980",
+  "git_revision": "294a26d35ddbdd5b0f6ee7349e638bb22af3ec5e",
   "git_dirty": false,
   "placement": {
    "period": 16384,
@@ -26,7 +26,8 @@
    "table_placed": null,
    "table_at": null,
    "lists_placed": null,
-   "lists_at": null
+   "lists_at": null,
+   "buffers": "written and wired when taken"
   },
   "counters": "macos-proc_pid_rusage",
   "counters_fallback_reason": "",
@@ -35,8 +36,8 @@
   "min_pcore_share": 0.999,
   "scheduling_request": "QOS_CLASS_USER_INTERACTIVE",
   "read_overhead": {
-   "cycles": 1297,
-   "instructions": 5867,
+   "cycles": 1224,
+   "instructions": 5891,
    "ns": 0
   },
   "implementation": "library_sign",
@@ -49,15 +50,87 @@
   "suite": "standard",
   "seed": 0,
   "scale": 1,
-  "date": "2026-12-07T00:31:13Z",
+  "date": "2026-12-08T05:17:17Z",
   "suite_command": "tools/bench_suite.py --build-dir build-bench-gcc16 --impl library_sign --runs 10 --workload uniform,mix_grid --out bench/results/library_sign-apple-m4-gcc-16.json",
   "runs": 10,
   "aggregate": "median over fresh processes; *_cv_percent is the run-to-run variation",
-  "load_avg_1min_before": 3.05712890625,
-  "load_avg_1min_after": 3.05224609375,
-  "noise_cv_percent_median": 0.15439060060955892,
-  "noise_cv_percent_max": 0.9882346561674064,
-  "noise_cv_percent_max_benchmark": "library_sign/incircle/mix_grid"
+  "load_avg_1min_before": 3.404296875,
+  "load_avg_1min_after": 3.29150390625,
+  "loops_read": {
+   "judged": true,
+   "passed": true,
+   "refused": [],
+   "summing_loops": {
+    "throughput_insphere": {
+     "sum": [
+      "x21"
+     ],
+     "arguments_from": [
+      "x19"
+     ]
+    },
+    "throughput_incircle": {
+     "sum": [
+      "x21"
+     ],
+     "arguments_from": [
+      "x19"
+     ]
+    },
+    "throughput_orient3d": {
+     "sum": [
+      "x21"
+     ],
+     "arguments_from": [
+      "x19"
+     ]
+    },
+    "throughput_orient2d": {
+     "sum": [
+      "x21"
+     ],
+     "arguments_from": [
+      "x19"
+     ]
+    },
+    "sign_sum_insphere": {
+     "sum": [
+      "x21"
+     ],
+     "arguments_from": [
+      "x19"
+     ]
+    },
+    "sign_sum_incircle": {
+     "sum": [
+      "x21"
+     ],
+     "arguments_from": [
+      "x19"
+     ]
+    },
+    "sign_sum_orient3d": {
+     "sum": [
+      "x21"
+     ],
+     "arguments_from": [
+      "x19"
+     ]
+    },
+    "sign_sum_orient2d": {
+     "sum": [
+      "x21"
+     ],
+     "arguments_from": [
+      "x19"
+     ]
+    }
+   },
+   "by": "tools/check_loop_placement.py --behind-the-call 8, before the first process"
+  },
+  "noise_cv_percent_median": 0.1752585802881986,
+  "noise_cv_percent_max": 0.4325610881342988,
+  "noise_cv_percent_max_benchmark": "library_sign/incircle/uniform"
  },
  "workloads": [
   {
@@ -280,17 +353,17 @@
    "checksum_checked": true,
    "checksum_ok": true,
    "input_hash": "3034beca33e79832",
-   "iterations": 2064384,
-   "real_time": 1.0409355,
-   "cpu_time": 1.0409355,
-   "ns_min": 0.998361,
-   "ns_cv_percent": 1.3171609851737425,
-   "cycles": 4.153498,
-   "cycles_min": 4.150983,
-   "cycles_max": 4.163528,
-   "cycles_cv_percent": 0.11036779390813774,
-   "instructions": 39.003173,
-   "instructions_cv_percent": 0.0028445753578624135
+   "iterations": 2097152,
+   "real_time": 1.042843,
+   "cpu_time": 1.042843,
+   "ns_min": 1.038551,
+   "ns_cv_percent": 0.3788078193457855,
+   "cycles": 4.152958,
+   "cycles_min": 4.151248,
+   "cycles_max": 4.196252,
+   "cycles_cv_percent": 0.34454720941919914,
+   "instructions": 39.002778000000006,
+   "instructions_cv_percent": 0.006676604808596091
   },
   {
    "name": "library_sign/orient2d/mix_grid",
@@ -311,16 +384,16 @@
    "checksum_ok": true,
    "input_hash": "e45ce888782f9058",
    "iterations": 1048576,
-   "real_time": 2.245426,
-   "cpu_time": 2.245426,
-   "ns_min": 2.203941,
-   "ns_cv_percent": 0.7274342977660991,
-   "cycles": 8.965422499999999,
-   "cycles_min": 8.926296,
-   "cycles_max": 9.002222,
-   "cycles_cv_percent": 0.2694739093415185,
-   "instructions": 44.95774,
-   "instructions_cv_percent": 0.005899898959052611
+   "real_time": 2.240181,
+   "cpu_time": 2.240181,
+   "ns_min": 2.22683,
+   "ns_cv_percent": 0.435773100978623,
+   "cycles": 8.945673,
+   "cycles_min": 8.862355,
+   "cycles_max": 8.988109,
+   "cycles_cv_percent": 0.4292404431169816,
+   "instructions": 44.956773,
+   "instructions_cv_percent": 0.0065336269802750676
   },
   {
    "name": "library_sign/orient3d/uniform",
@@ -341,16 +414,16 @@
    "checksum_ok": true,
    "input_hash": "c0d936419e8257a3",
    "iterations": 2097152,
-   "real_time": 2.8216840000000003,
-   "cpu_time": 2.8216840000000003,
-   "ns_min": 2.774146,
-   "ns_cv_percent": 0.9285099763262274,
-   "cycles": 11.350317,
-   "cycles_min": 11.336955,
-   "cycles_max": 11.380236,
-   "cycles_cv_percent": 0.11762006304851437,
-   "instructions": 102.00428450000001,
-   "instructions_cv_percent": 0.002580036113887946
+   "real_time": 2.825737,
+   "cpu_time": 2.825737,
+   "ns_min": 2.822876,
+   "ns_cv_percent": 0.1521595098880107,
+   "cycles": 11.3298365,
+   "cycles_min": 11.316784,
+   "cycles_max": 11.345926,
+   "cycles_cv_percent": 0.08163383908094737,
+   "instructions": 102.00360649999999,
+   "instructions_cv_percent": 0.0026686680690093836
   },
   {
    "name": "library_sign/orient3d/mix_grid",
@@ -371,16 +444,16 @@
    "checksum_ok": true,
    "input_hash": "c8cd05de136f7495",
    "iterations": 1048576,
-   "real_time": 5.529404,
-   "cpu_time": 5.529404,
-   "ns_min": 5.450833,
-   "ns_cv_percent": 0.8936255006732245,
-   "cycles": 22.211755,
-   "cycles_min": 22.172815,
-   "cycles_max": 22.378522,
-   "cycles_cv_percent": 0.2644559331668711,
-   "instructions": 137.613373,
-   "instructions_cv_percent": 0.006722330570364496
+   "real_time": 5.5360795,
+   "cpu_time": 5.5360795,
+   "ns_min": 5.467415,
+   "ns_cv_percent": 0.48418823804270095,
+   "cycles": 22.2240855,
+   "cycles_min": 22.192861,
+   "cycles_max": 22.268168,
+   "cycles_cv_percent": 0.09532724787682856,
+   "instructions": 137.612448,
+   "instructions_cv_percent": 0.0024432097187924535
   },
   {
    "name": "library_sign/incircle/uniform",
@@ -400,17 +473,17 @@
    "checksum_checked": true,
    "checksum_ok": true,
    "input_hash": "cbcf11a01f595a4c",
-   "iterations": 2064384,
-   "real_time": 3.2770635,
-   "cpu_time": 3.2770635,
-   "ns_min": 3.206768,
-   "ns_cv_percent": 1.176786288938155,
-   "cycles": 13.19406,
-   "cycles_min": 13.186905,
-   "cycles_max": 13.230223,
-   "cycles_cv_percent": 0.11819578628785031,
-   "instructions": 114.005697,
-   "instructions_cv_percent": 0.002379742975869106
+   "iterations": 2097152,
+   "real_time": 3.286123,
+   "cpu_time": 3.286123,
+   "ns_min": 3.251817,
+   "ns_cv_percent": 1.6363594525910503,
+   "cycles": 13.198568,
+   "cycles_min": 13.180404,
+   "cycles_max": 13.374855,
+   "cycles_cv_percent": 0.4325610881342988,
+   "instructions": 114.00576699999999,
+   "instructions_cv_percent": 0.01576209605499206
   },
   {
    "name": "library_sign/incircle/mix_grid",
@@ -431,16 +504,16 @@
    "checksum_ok": true,
    "input_hash": "eeca71abf780a7c1",
    "iterations": 524288,
-   "real_time": 5.558014,
-   "cpu_time": 5.558014,
-   "ns_min": 5.310059,
-   "ns_cv_percent": 2.523415821772584,
-   "cycles": 22.223305500000002,
-   "cycles_min": 22.193556,
-   "cycles_max": 22.91539,
-   "cycles_cv_percent": 0.9882346561674064,
-   "instructions": 143.7973885,
-   "instructions_cv_percent": 0.04154943430904845
+   "real_time": 5.5637360000000005,
+   "cpu_time": 5.5637360000000005,
+   "ns_min": 5.39822,
+   "ns_cv_percent": 2.44865877775355,
+   "cycles": 22.238678,
+   "cycles_min": 22.171561,
+   "cycles_max": 22.266048,
+   "cycles_cv_percent": 0.14284990575996317,
+   "instructions": 143.7998865,
+   "instructions_cv_percent": 0.005085743074056204
   },
   {
    "name": "library_sign/insphere/uniform",
@@ -461,16 +534,16 @@
    "checksum_ok": true,
    "input_hash": "34be7289ac4cb41d",
    "iterations": 2097152,
-   "real_time": 6.2651635,
-   "cpu_time": 6.2651635,
-   "ns_min": 6.243025,
-   "ns_cv_percent": 0.1777623951737508,
-   "cycles": 25.267317499999997,
-   "cycles_min": 25.227501,
-   "cycles_max": 25.323108,
-   "cycles_cv_percent": 0.14488512424403002,
-   "instructions": 157.0068855,
-   "instructions_cv_percent": 0.0017020419346074904
+   "real_time": 6.2720775,
+   "cpu_time": 6.2720775,
+   "ns_min": 6.24752,
+   "ns_cv_percent": 1.0420393633218246,
+   "cycles": 25.2617755,
+   "cycles_min": 25.221759,
+   "cycles_max": 25.383308,
+   "cycles_cv_percent": 0.1752585802881986,
+   "instructions": 157.009639,
+   "instructions_cv_percent": 0.011084940194738265
   },
   {
    "name": "library_sign/insphere/mix_grid",
@@ -491,16 +564,16 @@
    "checksum_ok": true,
    "input_hash": "6828a233633650ef",
    "iterations": 262144,
-   "real_time": 11.400223,
-   "cpu_time": 11.400223,
-   "ns_min": 11.328913,
-   "ns_cv_percent": 0.3440064293845789,
-   "cycles": 45.59008,
-   "cycles_min": 45.502174,
-   "cycles_max": 45.689274,
-   "cycles_cv_percent": 0.15439060060955892,
-   "instructions": 259.08648900000003,
-   "instructions_cv_percent": 0.011487964028291092
+   "real_time": 11.371613,
+   "cpu_time": 11.371613,
+   "ns_min": 11.291504,
+   "ns_cv_percent": 0.40905762414263713,
+   "cycles": 45.463910999999996,
+   "cycles_min": 45.428608,
+   "cycles_max": 45.595016,
+   "cycles_cv_percent": 0.13613628862135668,
+   "instructions": 259.08574699999997,
+   "instructions_cv_percent": 0.004165518871576395
   }
  ]
 }

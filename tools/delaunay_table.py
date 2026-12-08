@@ -4,7 +4,7 @@
     tools/delaunay_table.py            # rewrite the tables
     tools/delaunay_table.py --check    # fail if they are out of date
 
-Five tables and two sentences, each between its own pair of markers, from
+Five tables and three sentences, each between its own pair of markers, from
 committed files in bench/results:
 
   delaunay-decided      who decides the calls of each stream (the stages of
@@ -33,18 +33,16 @@ committed files in bench/results:
                         chunks that no run kept, whose cost is interpolated
   delaunay-oracle       how many calls the census compared with the exact
                         oracle (delaunay_streams --oracle-every)
-
-A cell of the two tables of cycles per call carries the mark † if its stream
-is one that the committed files timed first behind a new input buffer
-(READ_HIGH below; issue 141): its numbers read high.
+  delaunay-noise        the run-to-run variation of the files of the replayed
+                        calls and of latency mode (noise_cv_percent_median in
+                        their context), in the section "Limits"
 
 The check also fails if the timed files do not describe the streams of
 delaunay-streams.json, if a checksum of a timed file did not match, if the
 census records a call on which the library, the 1996 code and the oracle do
-not agree, if a latency file comes from runs that did not verify that the
-processor waited for each result (docs/benchmarking.md, "Latency mode"), or
-if READ_HIGH names a row that its table does not have. Only the standard
-library is used and the output is deterministic.
+not agree, or if a latency file comes from runs that did not verify that the
+processor waited for each result (docs/benchmarking.md, "Latency mode"). Only
+the standard library is used and the output is deterministic.
 """
 import json
 import os
@@ -66,28 +64,6 @@ TIER_1, TIER_2 = 61, 125
 # The replayed stream leaves out the calls that do not fill a chunk
 # (DELAUNAY_MAX_CHUNKS in bench/bench_predicates.cpp).
 MAX_CHUNKS = 4096
-# The streams that a process of the documented commands times first behind a
-# new input buffer (docs/benchmarking.md, "What is not fixed"; issue 141). The
-# harness of the committed files does not write to a buffer it takes, and the
-# first batch of such a stream is timed with work in it that is not the
-# predicate's. Which streams they are follows from the sizes of the buffers in
-# the order of a process, the same for every compiler and for both
-# implementations, so every cell of these rows reads high and carries MARK.
-# The lists go when the files are of a harness that writes a new buffer.
-READ_HIGH = {
-    "delaunay-replay": [("orient2d", "delaunay2d_uniform"), ("orient2d", "delaunay2d_jittered_grid"),
-                        ("orient2d", "delaunay2d_clusters"), ("orient3d", "delaunay3d_uniform"),
-                        ("orient3d", "delaunay3d_clusters"), ("insphere", "delaunay3d_clusters")],
-    "delaunay-latency": [("orient2d", "delaunay2d_uniform"), ("orient3d", "delaunay3d_uniform"),
-                         ("insphere", "delaunay3d_uniform")],
-}
-MARK = "†"
-MARK_LEGEND = (
-    f"{MARK} Not what the predicates cost, and not to be quoted as that: the stream was timed "
-    "first behind a new input buffer of the harness, both numbers of the cell read high, and "
-    "they are not the same from one measurement to the next (issue #141; "
-    "[What is not fixed](#what-is-not-fixed)). The ratio is nearly what it would be. What these "
-    "rows read without that is in the text under the first table of this section.\n")
 
 
 def load(name):
@@ -204,38 +180,25 @@ def check_same_streams(streams, manifest, where):
                      "in delaunay-streams.json: regenerate both")
 
 
-def cycles_table(heading, streams, compilers, old_kind, new_kind, read_high, digits=1):
-    """1996 code → library per predicate and workload, for the workloads of the files.
-
-    Every cell of a row of `read_high` carries MARK, and the legend follows the table.
-    """
+def cycles_table(heading, streams, compilers, old_kind, new_kind, digits=1):
+    """1996 code → library per predicate and workload, for the workloads of the files."""
     lines = [heading, "",
              "| predicate | calls | " + " | ".join(label for _, label, _ in compilers) + " |",
              "|---|---|" + "--:|" * len(compilers)]
     workloads = ["uniform"] + [stream["workload"] for stream in streams["streams"]]
-    marked = set()
     for predicate in PREDICATES:
         for workload in workloads:
             if not all((predicate, workload) in data[old_kind][0] for _, _, data in compilers):
                 continue
-            mark = ""
-            if (predicate, workload) in read_high:
-                mark = MARK
-                marked.add((predicate, workload))
             cells = []
             for _, _, data in compilers:
                 old = data[old_kind][0][(predicate, workload)]["cycles"]
                 new = data[new_kind][0][(predicate, workload)]["cycles"]
-                cells.append(f"{number(old)} → {number(new)} (**{old / new:.{digits}f}x**){mark}")
+                cells.append(f"{number(old)} → {number(new)} (**{old / new:.{digits}f}x**)")
             name = ("independent random points (`uniform`)" if workload == "uniform"
                     else f"`{workload}`")
             lines.append(f"| `{predicate}` | {name} | " + " | ".join(cells) + " |")
-    missing = [f"{predicate}/{workload}" for predicate, workload in read_high
-               if (predicate, workload) not in marked]
-    if missing:
-        sys.exit("READ_HIGH names rows that the table of the files does not have: "
-                 + ", ".join(missing))
-    return "\n".join(lines) + "\n" + ("\n" + MARK_LEGEND if marked else "")
+    return "\n".join(lines) + "\n"
 
 
 def latency_loop_sentence(compilers):
@@ -280,6 +243,16 @@ def chunks_sentence(compilers):
     return (f"In the committed files {len(interpolated)} of the {len(combined)} timed streams and "
             f"triangulations have such chunks, at most {worst['chunks_never_kept']} of "
             f"{worst['chunks']}.\n")
+
+
+def noise_sentence(compilers):
+    """The run-to-run variation of the files of the replayed calls and of latency mode: the
+    smallest and the largest of the files' medians over their benchmarks."""
+    medians = [data[kind][2]["noise_cv_percent_median"] for _, _, data in compilers
+               for kind in ("reference", "library", "latency-reference", "latency-library")]
+    return (f"In the {len(medians)} committed files of the replayed calls and of the latency rows "
+            f"the run-to-run variation of cycles per call is {min(medians):.2f}% to "
+            f"{max(medians):.2f}% in the median over the benchmarks of a file.\n")
 
 
 def end_to_end_table(streams, compilers):
@@ -330,24 +303,33 @@ def tables():
         "delaunay-widths": widths_table(streams),
         "delaunay-replay": cycles_table(
             "CPU cycles per call, 1996 code → this library:", streams, compilers,
-            "reference", "library", READ_HIGH["delaunay-replay"]),
+            "reference", "library"),
         "delaunay-latency": cycles_table(
             "CPU cycles per call when each call waits for the result of the one before, "
             "1996 code → this library:", streams, compilers, "latency-reference", "latency-library",
-            READ_HIGH["delaunay-latency"], digits=2)
+            digits=2)
         + "\n" + latency_loop_sentence(compilers),
         "delaunay-end-to-end": end_to_end_table(streams, compilers),
         "delaunay-chunks": chunks_sentence(compilers),
         "delaunay-oracle": oracle_sentence(streams),
+        "delaunay-noise": noise_sentence(compilers),
     }
 
 
 def with_tables(document, texts):
+    """The page with the text between each pair of markers replaced. Markers inside a list item
+    are indented, and so is the text between them."""
     for name, text in texts.items():
         begin, end = f"<!-- {name}:begin -->", f"<!-- {name}:end -->"
         start, stop = document.find(begin), document.find(end)
         if start < 0 or stop < 0:
             sys.exit(f"{TABLE_FILE} has no {name} markers")
+        indent = document[document.rfind("\n", 0, start) + 1:start]
+        if indent.strip():
+            sys.exit(f"{TABLE_FILE}: the marker {name}:begin is not at the start of its line")
+        if indent:
+            text = "".join(indent + line if line.strip() else line
+                           for line in text.splitlines(True)) + indent
         document = document[:start + len(begin)] + "\n" + text + document[stop:]
     return document
 

@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Draw the performance chart of README.md from committed result files.
 
-    tools/readme_chart.py            # rewrite the chart and the table
-    tools/readme_chart.py --check    # fail if either is out of date
+    tools/readme_chart.py            # rewrite the chart, the table and the sentence
+    tools/readme_chart.py --check    # fail if one of them is out of date
 
 The chart compares bench/results/baseline-<machine>-<compiler>.json (the
 pristine 1996 reference) with bench/results/library-<machine>-<compiler>.json
@@ -18,8 +18,12 @@ the name of a workload above its bars. The README shows one of the four, by
 the reader's colour scheme and the width of the screen; each is drawn on an
 opaque surface of its own and can be read on a page of any colour. And the
 same numbers as a table in docs/benchmarking.md between the
-performance-table markers. Only the standard library is used and the output
-is deterministic.
+performance-table markers. And, between the harness-loop markers of that
+page, the sentence that says what the harness's own loop costs: the rows
+`overhead/<predicate>/uniform` that `tools/bench_suite.py --overhead` adds
+to the baseline and library files, over every compiler that has both files
+(the chart has two compilers; the sentence also the third, if its files are
+there). Only the standard library is used and the output is deterministic.
 
 The room of every text is reserved for the widest font the chart may be
 drawn with (figure_text.py): the column of the workload names is as wide as
@@ -45,6 +49,11 @@ WORKLOADS = [
 ]
 PREDICATES = ["orient2d", "orient3d", "incircle", "insphere"]
 BEGIN, END = "<!-- performance-table:begin -->", "<!-- performance-table:end -->"
+LOOP_BEGIN, LOOP_END = "<!-- harness-loop:begin -->", "<!-- harness-loop:end -->"
+# The compilers whose files the sentence about the harness's loop reads: those
+# of the chart and, if its two files exist, a third.
+LOOP_COMPILERS = ["appleclang-21", "gcc-16", "llvm-22"]
+COUNT = {2: "two", 3: "three", 4: "four", 6: "six"}
 TABLE_FILE = os.path.join("docs", "benchmarking.md")
 CHART_FILES = {
     ("wide", "light"): os.path.join("docs", "img", "performance-light.svg"),
@@ -140,6 +149,44 @@ def table(data):
             lines.append(f"| `{predicate}` | " + " | ".join(cells) + " |")
         lines.append("")
     return "\n".join(lines).rstrip() + "\n"
+
+
+def loop_sentence():
+    """What the harness's own loop costs, from the `overhead` rows of the files."""
+    cost, files, compilers = {}, 0, 0
+    for compiler in LOOP_COMPILERS:
+        paths = [os.path.join(ROOT, "bench", "results", f"{kind}-{MACHINE}-{compiler}.json")
+                 for kind in ("baseline", "library")]
+        if not all(os.path.isfile(path) for path in paths):
+            continue
+        compilers += 1
+        for path in paths:
+            with open(path) as file:
+                rows = [b for b in json.load(file)["benchmarks"] if b["implementation"] == "overhead"]
+            if sorted(b["predicate"] for b in rows) != sorted(PREDICATES):
+                sys.exit(f"{os.path.basename(path)}: no row of the harness's own loop for each "
+                         "predicate: make the file with tools/bench_suite.py --overhead")
+            files += 1
+            for b in rows:
+                cost.setdefault(b["predicate"], []).append(b["cycles"])
+    groups = []  # [(what it costs, [predicates])] in the order of the predicates
+    for predicate in PREDICATES:
+        low, high = f"{min(cost[predicate]):.1f}", f"{max(cost[predicate]):.1f}"
+        said = low if low == high else f"{low} to {high}"
+        for group in groups:
+            if group[0] == said:
+                group[1].append(f"`{predicate}`")
+                break
+        else:
+            groups.append((said, [f"`{predicate}`"]))
+    parts = [f"{said}{' cycles per call' if index == 0 else ''} for "
+             + (" and ".join(names) if len(names) < 3 else ", ".join(names[:-1]) + " and " + names[-1])
+             for index, (said, names) in enumerate(groups)]
+    listed = parts[0] if len(parts) == 1 else ", ".join(parts[:-1]) + " and " + parts[-1]
+    return (f"Cycles per call include the harness's loop: {listed}, over the "
+            f"{COUNT.get(files, files)} files of the {COUNT.get(compilers, compilers)} compilers (the "
+            "rows `overhead/<predicate>/uniform` that `--overhead` adds to them: the loop around a "
+            "function that subtracts two of its coordinates).\n")
 
 
 def coordinate(value):
@@ -312,11 +359,11 @@ def chart(data, theme, variant="wide"):
     return "\n".join(out) + "\n"
 
 
-def with_table(document, text):
-    start, end = document.find(BEGIN), document.find(END)
-    if start < 0 or end < 0:
-        sys.exit(f"{TABLE_FILE} has no performance-table markers")
-    return document[:start + len(BEGIN)] + "\n" + text + document[end:]
+def with_table(document, text, begin=BEGIN, end=END):
+    start, stop = document.find(begin), document.find(end)
+    if start < 0 or stop < 0:
+        sys.exit(f"{TABLE_FILE} has no {begin[5:-10]} markers")
+    return document[:start + len(begin)] + "\n" + text + document[stop:]
 
 
 def main():
@@ -324,7 +371,8 @@ def main():
     data = measurements()
     wanted = {path: chart(data, theme, variant) for (variant, theme), path in CHART_FILES.items()}
     with open(os.path.join(ROOT, TABLE_FILE), encoding="utf-8") as file:
-        wanted[TABLE_FILE] = with_table(file.read(), table(data))
+        wanted[TABLE_FILE] = with_table(with_table(file.read(), table(data)), loop_sentence(),
+                                        LOOP_BEGIN, LOOP_END)
     if "--check" not in sys.argv[1:]:
         for path, text in wanted.items():
             os.makedirs(os.path.dirname(os.path.join(ROOT, path)), exist_ok=True)
