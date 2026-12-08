@@ -1855,3 +1855,15 @@ endif()
 # library.package_subdirectory, library.header_standards and
 # negative_control.header_standards.
 add_subdirectory(package)
+
+# --- The documents and the release: the version is written once and every
+# place that names it has it, the notes of the release are of the tree, and
+# every link of the documents leads somewhere (docs/testing.md, "The
+# documents and the release"; CONTRIBUTING.md, "Releasing"). A block of its
+# own, in a file of its own: it depends on nothing above but
+# shewchuk_add_test(), on whether Python was found, and on the requests for
+# a version that package/CMakeLists.txt makes of the project's version,
+# which is why it stands behind that directory. Five tests
+# (release/CMakeLists.txt): release.version, release.notes, release.tool,
+# docs.links and docs.links_tool.
+add_subdirectory(release)

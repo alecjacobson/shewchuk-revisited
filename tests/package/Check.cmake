@@ -9,9 +9,9 @@
 # tree it is run from:
 #
 #   1. `cmake --install` of the tree, to a prefix. The files below the
-#      prefix are exactly the six of the package: the archive, the two
-#      public headers, the configuration file and the two files of the
-#      export. A file more or less fails.
+#      prefix are exactly the seven of the package: the archive, the two
+#      public headers, the configuration file, the version file and the two
+#      files of the export. A file more or less fails.
 #   2. The members of the installed archive are, byte for byte, the object
 #      files that the tree's library is made of (the archive is read here,
 #      member by member; see package_archive_members() for why not the file
@@ -39,9 +39,9 @@
 #      installed. (Not on a Windows host, where a prefix with a drive
 #      letter takes no DESTDIR.)
 #   6. The controls of steps 1, 3 and 4: a copy of the installed tree with a
-#      file too many, one with an interface option in the export, and one
-#      with the prefix written into the configuration file are each
-#      reported.
+#      file too many, one without its version file, one with an interface
+#      option in the export, and one with the prefix written into the
+#      configuration file are each reported.
 #   7. A SECOND CONFIGURATION is installed to the same prefix. The project
 #      is configured a second time, in the scratch directory, in another
 #      configuration than this tree's (Debug; Release for a Debug tree),
@@ -54,7 +54,7 @@
 #      again, for both. (With one place for every configuration's archive
 #      the second installation wrote over the first, and a consumer of
 #      either configuration linked the objects of the one installed last,
-#      without a word.) The four files that the configurations share are
+#      without a word.) The five files that the configurations share are
 #      byte for byte what the first installation wrote: the second tree is
 #      configured with the prefix and the directories of this one. Then, on
 #      a host that is not Windows, the second tree is configured again as a
@@ -77,8 +77,18 @@
 #      silenced. Required: it builds; what CMake knows of the imported
 #      target has no option, definition, feature or library; the target has
 #      the two installed configurations, each with its own archive, and what
-#      the consumer links is the archive of its own; a request for a version
-#      is not accepted; one for an optional component is found and leaves no
+#      the consumer links is the archive of its own; the package states the
+#      version of the project (VERSION in the facts: what project() names),
+#      and answers the consumer's requests for a version as the facts say
+#      (REQUESTS_FOUND, REQUESTS_REFUSED, made of that version: the version
+#      itself, with one, two and three numbers, exactly, and as a range;
+#      the next minor version, the next major version, an exact request
+#      with two numbers, a range that includes the next major version and
+#      the major version before this one, which are refused, each with
+#      CMake's message, which names the request and the version that is
+#      installed); a
+#      consumer whose pointers have another size than the archive's is
+#      refused; a request for an optional component is found and leaves no
 #      reason behind, and one for a required component is not found, with
 #      the reason; the two programs return the exact sign on twelve
 #      near-degenerate inputs each, in both forms of every predicate, and an
@@ -570,7 +580,7 @@ if(NOT findings)
   if(package_inspect_archive_names_paths)
     set(but_the_archive " but the archive, whose objects name them (the lines above),")
   endif()
-  message(STATUS "ok: exactly the six files of the package; the export sets "
+  message(STATUS "ok: exactly the seven files of the package; the export sets "
     "INTERFACE_INCLUDE_DIRECTORIES and no other INTERFACE_ property; no file${but_the_archive} "
     "names the build tree, the source tree or the prefix")
   if(package_inspect_cmake_lines)
@@ -629,7 +639,7 @@ else()
     endif()
     if(same)
       message(STATUS "ok: installed with DESTDIR in front of the tree's own prefix "
-        "(${INSTALL_PREFIX}), the headers and the three files of the package are byte for "
+        "(${INSTALL_PREFIX}), the headers and the four files of the package are byte for "
         "byte those of the installation to a prefix, and the archive has the same members")
     endif()
   endif()
@@ -640,12 +650,15 @@ endif()
 # inspection above must report.
 set(package_directory "${LIBDIR}/cmake/${package_name}")
 set(package_inspect_a_control ON)
-foreach(control file-too-many interface-option prefix-in-config)
+foreach(control file-too-many no-version-file interface-option prefix-in-config)
   set(copy "${WORK_DIR}/control-${control}")
   file(COPY "${prefix}/" DESTINATION "${copy}")
   if(control STREQUAL "file-too-many")
     file(WRITE "${copy}/${INCLUDEDIR}/shewchuk/pragma_state.h" "/* not a public header */\n")
     set(expected_finding "a file that the package does not have is installed: ${INCLUDEDIR}/shewchuk/pragma_state.h")
+  elseif(control STREQUAL "no-version-file")
+    file(REMOVE "${copy}/${package_directory}/${package_name}-config-version.cmake")
+    set(expected_finding "a file of the package is not installed: ${package_directory}/${package_name}-config-version.cmake")
   elseif(control STREQUAL "interface-option")
     set(file "${copy}/${package_directory}/${package_name}-targets.cmake")
     file(READ "${file}" text)
@@ -680,7 +693,7 @@ set(package_inspect_a_control OFF)
 # the test stays short there too (what is asked is where the files of a
 # configuration go, not what its objects are made with). With the flags, the
 # compilers, the directories and the prefix of this tree: two trees that
-# are configured alike write the same four files for every configuration.
+# are configured alike write the same five files for every configuration.
 # (Trees that are not: CMake's own rule of the export takes the files of the
 # other configurations away when the file of the export changes. A tree
 # configured for /usr and one configured for another prefix are such a
@@ -716,7 +729,7 @@ if(NOT result EQUAL 0)
   message(FATAL_ERROR "the library was not built a second time, in the configuration "
     "${second_config}:\n${output}${errors}")
 endif()
-# The four files that every configuration installs, as the first
+# The five files that every configuration installs, as the first
 # installation wrote them.
 package_expected_files(shared_files "${ARCHIVE_NAME}")
 set(first_hashes "")
@@ -805,7 +818,7 @@ if(NOT findings)
   message(STATUS "ok: ${CONFIG} and ${second_config} in one prefix: two files more, the archive "
     "of ${second_config} in the directory of its own and the file of the export that names "
     "it; each archive has the objects of its own tree; each file of the export names the "
-    "archive of its own configuration; the four files that the two share are byte for byte "
+    "archive of its own configuration; the five files that the two share are byte for byte "
     "those of the first installation; no file${but_the_archives} names the build tree, the "
     "source tree, the prefix or the prefix that the trees were configured with")
 endif()
@@ -938,9 +951,15 @@ endif()
 
 package_toolchain_arguments(arguments)
 set(consumer "${WORK_DIR}/consumer")
+# The requests for a version, as one argument each: a list would be taken
+# apart on the way.
+string(REPLACE ";" "|" requests_found "${REQUESTS_FOUND}")
+string(REPLACE ";" "|" requests_refused "${REQUESTS_REFUSED}")
 list(APPEND arguments "-DCMAKE_BUILD_TYPE=${CONFIG}" "-DCMAKE_PREFIX_PATH=${moved}"
   -DCMAKE_NO_SYSTEM_FROM_IMPORTED=ON -DCMAKE_EXPORT_COMPILE_COMMANDS=ON ${warnings_as_errors}
-  "-DCMAKE_C_FLAGS=${consumer_c_flags}" "-DCMAKE_CXX_FLAGS=${consumer_cxx_flags}")
+  "-DCMAKE_C_FLAGS=${consumer_c_flags}" "-DCMAKE_CXX_FLAGS=${consumer_cxx_flags}"
+  "-DSHEWCHUK_PACKAGE_REQUESTS_FOUND=${requests_found}"
+  "-DSHEWCHUK_PACKAGE_REQUESTS_REFUSED=${requests_refused}")
 if(TOOLCHAIN_FILE)
   # A toolchain file for another target may tell find_package() to look
   # below the target's own root alone (Emscripten's does).
@@ -957,6 +976,9 @@ if(NOT result EQUAL 0)
   message(FATAL_ERROR "the consumer project was not configured against the moved tree:\n"
     "${output}${errors}")
 endif()
+# What CMake said while it configured the consumer: its messages for the
+# requests that the package refuses are in it.
+set(consumer_configure_said "${output}${errors}")
 execute_process(
   COMMAND ${package_environment} "${CMAKE_COMMAND}" --build "${consumer}" ${config_arguments}
   OUTPUT_VARIABLE output ERROR_VARIABLE errors RESULT_VARIABLE result)
@@ -1051,14 +1073,119 @@ message(STATUS "what the consumer's CMake knows of shewchuk::predicates: an impo
   "'${consumer_sees_INTERFACE_LINK_LIBRARIES}'; configurations "
   "${shown_configurations}, and for ${upper_second_config} the archive "
   "${consumer_sees_IMPORTED_LOCATION_${upper_second_config}}")
-if(versioned_request_found OR NOT versioned_request_versions MATCHES "^unknown(;unknown)*$")
-  wrong("find_package(${package_name} 1.0 CONFIG) was answered with FOUND "
-    "'${versioned_request_found}' and the version '${versioned_request_versions}': the "
-    "package states no version, and a request for one must not be accepted")
+
+# The version. What the package states is the version of the project, the
+# one that project() names: nothing in between writes a number.
+if(NOT consumer_sees_version STREQUAL VERSION)
+  wrong("find_package(${package_name} CONFIG REQUIRED) leaves ${package_name}_VERSION "
+    "'${consumer_sees_version}', and the version of the project is ${VERSION}")
 else()
-  message(STATUS "ok: find_package(${package_name} 1.0 CONFIG QUIET) is not accepted: "
-    "${package_name}_FOUND '${versioned_request_found}', considered "
-    "'${versioned_request_considered}', version '${versioned_request_versions}'")
+  message(STATUS "ok: find_package(${package_name} CONFIG REQUIRED), a request without a "
+    "version, is found, and ${package_name}_VERSION is ${consumer_sees_version}, the version "
+    "of the project")
+endif()
+# The requests for a version, each with the answer it must get. Every
+# request of the facts must have been made: the consumer makes those it is
+# given, in the order of the two lists.
+set(expected_requests ${REQUESTS_FOUND} ${REQUESTS_REFUSED})
+list(LENGTH expected_requests expected_request_count)
+if(NOT version_request_count EQUAL expected_request_count OR expected_request_count EQUAL 0)
+  wrong("the consumer made ${version_request_count} requests for a version, and the facts "
+    "of this tree have ${expected_request_count}")
+endif()
+# CMake breaks the lines of a message where it likes: read as one line.
+string(REGEX REPLACE "[ \t\r\n]+" " " configure_said "${consumer_configure_said}")
+set(request_index 0)
+foreach(request IN LISTS expected_requests)
+  set(made "${version_request_${request_index}}")
+  set(found "${version_request_${request_index}_found}")
+  set(stated "${version_request_${request_index}_version}")
+  set(considered "${version_request_${request_index}_considered}")
+  math(EXPR request_index "${request_index} + 1")
+  string(REPLACE ";" ", " shown_considered "${considered}")
+  if(NOT made STREQUAL request)
+    wrong("the consumer asked for '${made}' where the facts of this tree have the request "
+      "'${request}'")
+  elseif(request IN_LIST REQUESTS_FOUND)
+    if(NOT found OR NOT stated STREQUAL VERSION)
+      wrong("find_package(${package_name} ${request} CONFIG) was answered with FOUND '${found}' "
+        "and the version '${stated}' (considered: '${shown_considered}'): the package states "
+        "the version ${VERSION}, and must answer this request")
+    else()
+      message(STATUS "ok: find_package(${package_name} ${request} CONFIG QUIET) is found: "
+        "${package_name}_VERSION '${stated}'")
+    endif()
+  else()
+    # Every file that CMake considered is one of this package, with the
+    # version of the project and nothing behind it (no "(64bit)": the
+    # consumer is built for the target of the archive).
+    set(only_this_version ON)
+    foreach(version IN LISTS considered)
+      if(NOT version STREQUAL VERSION)
+        set(only_this_version OFF)
+      endif()
+    endforeach()
+    # CMake's own message for the request: it names what was asked for (a
+    # version, or a range of versions) and the version that is installed.
+    string(REGEX REPLACE " .*$" "" requested "${request}")
+    string(FIND "${configure_said}" "requested version \"${requested}\"" at_requested)
+    if(at_requested EQUAL -1)
+      string(FIND "${configure_said}" "requested version range \"${requested}\"" at_requested)
+    endif()
+    string(FIND "${configure_said}" "${package_name}-config.cmake, version: ${VERSION}" at_version)
+    if(found OR NOT considered OR NOT only_this_version)
+      wrong("find_package(${package_name} ${request} CONFIG) was answered with FOUND '${found}' "
+        "(considered: '${shown_considered}'): the package states the version ${VERSION}, and "
+        "must refuse this request, as a package of that version")
+    elseif(at_requested EQUAL -1 OR at_version EQUAL -1)
+      wrong("find_package(${package_name} ${request} CONFIG) is refused, and what CMake said "
+        "while it configured the consumer does not name the request and the installed "
+        "version (\"requested version \"${requested}\"\", \"${package_name}-config.cmake, "
+        "version: ${VERSION}\"): ${configure_said}")
+    else()
+      message(STATUS "ok: find_package(${package_name} ${request} CONFIG) is refused: "
+        "${package_name}_FOUND '${found}', considered and not accepted: version "
+        "'${shown_considered}'")
+    endif()
+  endif()
+endforeach()
+# CMake's messages for the refused requests, as a consumer reads them.
+string(REPLACE "\r\n" "\n" consumer_configure_said "${consumer_configure_said}")
+string(REGEX MATCHALL "CMake Warning at [^\n]*find_package[^\n]*\n(  [^\n]*\n|\n)*" warnings
+  "${consumer_configure_said}\n")
+foreach(warning IN LISTS warnings)
+  string(STRIP "${warning}" warning)
+  message(STATUS "CMake said:\n${warning}")
+endforeach()
+# A consumer whose pointers have another size than the archive's.
+if(SIZEOF_VOID_P AND consumer_pointer_size)
+  math(EXPR archive_bits "${SIZEOF_VOID_P} * 8")
+  set(expected_considered "${VERSION} (${archive_bits}bit)")
+  set(only_this_version ON)
+  foreach(version IN LISTS other_pointer_size_considered)
+    if(NOT version STREQUAL expected_considered)
+      set(only_this_version OFF)
+    endif()
+  endforeach()
+  string(REPLACE ";" ", " shown_considered "${other_pointer_size_considered}")
+  if(NOT consumer_pointer_size STREQUAL SIZEOF_VOID_P)
+    wrong("the consumer's pointers have ${consumer_pointer_size} bytes and those of this tree "
+      "${SIZEOF_VOID_P}: the consumer is not built for the target of the archive, and the "
+      "rows above show nothing")
+  elseif(other_pointer_size_found OR NOT other_pointer_size_considered OR NOT only_this_version)
+    wrong("a consumer whose pointers have ${other_pointer_size} bytes was answered with FOUND "
+      "'${other_pointer_size_found}' (considered: '${shown_considered}'): the archive is for "
+      "pointers of ${SIZEOF_VOID_P} bytes, and the version file must refuse such a consumer "
+      "and say so (\"${expected_considered}\")")
+  else()
+    message(STATUS "ok: a consumer whose pointers have ${other_pointer_size} bytes (this one "
+      "is told that size for one request; its own is ${consumer_pointer_size}) is refused: "
+      "${package_name}_FOUND '${other_pointer_size_found}', considered and not accepted: "
+      "version '${shown_considered}'")
+  endif()
+else()
+  wrong("the pointer size of this tree ('${SIZEOF_VOID_P}') or of the consumer "
+    "('${consumer_pointer_size}') is not known: the version file compares them")
 endif()
 
 if(NOT optional_component_request_found OR optional_component_request_reason)
@@ -1137,7 +1264,7 @@ if(programs_not_run)
     "this test was asked and holds")
   return()
 endif()
-message(STATUS "the installed package: six files for a configuration and two more for a "
+message(STATUS "the installed package: seven files for a configuration and two more for a "
   "second, the objects of the build trees, a target without options, no path of this machine "
   "in the headers and in the files of the package, and a consumer of the moved tree that is "
   "compiled with -ffast-math (/fp:fast) and gets the exact signs")

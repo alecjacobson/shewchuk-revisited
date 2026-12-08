@@ -4,11 +4,12 @@
 # shewchuk_add_test().
 #
 #   library.package            `cmake --install` of this tree to a prefix
-#                              installs exactly the six files of the package
-#                              (the archive, in a directory of the name of
-#                              its configuration, the two public headers,
-#                              the configuration file and the two files of
-#                              the export); the members of the installed
+#                              installs exactly the seven files of the
+#                              package (the archive, in a directory of the
+#                              name of its configuration, the two public
+#                              headers, the configuration file, the version
+#                              file and the two files of the export); the
+#                              members of the installed
 #                              archive are, byte for byte, the objects of
 #                              this tree's library; the installed target
 #                              has its include directory and no other
@@ -30,8 +31,14 @@
 #                              link the archive of their own configuration
 #                              and return the exact sign on twelve
 #                              near-degenerate inputs each, which an exact
-#                              oracle in another language computes again
-#                              (Check.cmake). In a sanitizer build, a
+#                              oracle in another language computes again.
+#                              The package states the version of the
+#                              project: the consumer reads it, asks for it
+#                              in the ways listed below (package_requests),
+#                              and each request gets the answer listed
+#                              there; a consumer whose pointers have
+#                              another size is refused (Check.cmake). In a
+#                              sanitizer build, a
 #                              fuzzing build and a coverage tree, which are
 #                              not installed: that `cmake --install` stops
 #                              at the project's message and installs
@@ -44,12 +51,23 @@
 #                              properties it had; `cmake --install` of the
 #                              consumer's tree installs the consumer's own
 #                              file and nothing of the library; and with
-#                              -DSHEWCHUK_INSTALL=ON also the six files of
-#                              the package. The project reads none of the
+#                              -DSHEWCHUK_INSTALL=ON also the seven files
+#                              of the package (that consumer takes the
+#                              project with FetchContent_MakeAvailable()).
+#                              Either consumer reads the version of the
+#                              project in shewchuk_revisited_VERSION. The
+#                              project reads none of the
 #                              consumer's own modules of the names of its
-#                              files; and a find_package() of an installed
+#                              files; a find_package() of an installed
 #                              package behind the add_subdirectory() is
-#                              not found, with the reason
+#                              not found, with the reason; and a consumer
+#                              that declares the project with
+#                              OVERRIDE_FIND_PACKAGE, so that its
+#                              find_package() is answered by the project
+#                              itself (CMake 3.24), reads the version
+#                              behind its first find_package() and gets,
+#                              for every request listed below, the answer
+#                              of the installed package
 #                              (CheckSubdirectory.cmake).
 #   library.header_standards   the two public headers in every standard a
 #                              caller can have: compile-only rows for C++11,
@@ -108,7 +126,7 @@ endif()
 # with debug information (the directory of the compilation and the sources),
 # and with MSVC and clang-cl in every configuration (the object names
 # itself). Step 4 of Check.cmake then prints what it finds in the archive
-# and requires it of the other five files.
+# and requires it of the other six files.
 set(package_archive_names_paths "")
 if(SHEWCHUK_FP_COMPILER_KIND MATCHES "^(msvc|clang-cl)$")
   set(package_archive_names_paths
@@ -131,6 +149,49 @@ if(Python3_FOUND)
   set(package_python "${Python3_EXECUTABLE}")
 endif()
 
+# The requests for a version that the consumer of library.package makes of
+# the installed package, each as the arguments that stand behind the name in
+# find_package(), and the answer each must get. They are made of the
+# project's version, so that they follow it, and no version is written
+# here. For the version X.Y.Z:
+#   found     X, X.Y, X.Y.Z; X.Y.Z EXACT; the range X.Y...<(X+1), which is
+#             "this minor version or a later one of this major version";
+#   refused   X.(Y+1), a minor version that is not out; X+1, the next major
+#             version; X.Y EXACT: CMake's version file answers an exact
+#             request only for the version as the project writes it, three
+#             numbers; the range X.Y...(X+1), which includes the next
+#             major version: CMake's file wants both ends of a range in
+#             the major version of the package; and, where X is not 0,
+#             X-1, the major version before this one: that request is what
+#             a consumer of this major version will make of the next, and
+#             it is the row that tells this compatibility from "any newer
+#             version".
+# (A request without a version is the consumer's first, and is found.)
+# docs/building.md, "The version", has them as a table, and the test
+# release.version (../release/CMakeLists.txt) requires that table, and
+# every versioned find_package() of README.md and docs/, to be of these.
+math(EXPR package_next_minor "${PROJECT_VERSION_MINOR} + 1")
+math(EXPR package_next_major "${PROJECT_VERSION_MAJOR} + 1")
+set(package_this_minor "${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR}")
+set(package_requests_found
+  "${PROJECT_VERSION_MAJOR}"
+  "${package_this_minor}"
+  "${PROJECT_VERSION}"
+  "${PROJECT_VERSION} EXACT"
+  "${package_this_minor}...<${package_next_major}")
+set(package_requests_refused
+  "${PROJECT_VERSION_MAJOR}.${package_next_minor}"
+  "${package_next_major}"
+  "${package_this_minor} EXACT"
+  "${package_this_minor}...${package_next_major}")
+if(PROJECT_VERSION_MAJOR GREATER 0)
+  math(EXPR package_previous_major "${PROJECT_VERSION_MAJOR} - 1")
+  list(APPEND package_requests_refused "${package_previous_major}")
+endif()
+# For the directory of the documents' tests, which is read behind this one.
+set(SHEWCHUK_PACKAGE_REQUESTS_FOUND "${package_requests_found}" PARENT_SCOPE)
+set(SHEWCHUK_PACKAGE_REQUESTS_REFUSED "${package_requests_refused}" PARENT_SCOPE)
+
 set(package_facts "${CMAKE_CURRENT_BINARY_DIR}/facts-$<CONFIG>.cmake")
 file(GENERATE OUTPUT "${package_facts}" CONTENT
 "# Written by tests/package/CMakeLists.txt: what the scripts of that directory
@@ -138,6 +199,10 @@ file(GENERATE OUTPUT "${package_facts}" CONTENT
 set(ROOT [==[${PROJECT_SOURCE_DIR}]==])
 set(BUILD_DIR [==[${PROJECT_BINARY_DIR}]==])
 set(CONFIG [==[$<CONFIG>]==])
+set(VERSION [==[${PROJECT_VERSION}]==])
+set(REQUESTS_FOUND [==[${package_requests_found}]==])
+set(REQUESTS_REFUSED [==[${package_requests_refused}]==])
+set(SIZEOF_VOID_P [==[${CMAKE_SIZEOF_VOID_P}]==])
 set(INSTALL_RULES [==[${SHEWCHUK_INSTALL}]==])
 set(NOT_INSTALLABLE [==[${package_not_installable}]==])
 set(NOT_INSTALLABLE_SAYS [==[${package_not_installable_says}]==])
@@ -201,10 +266,12 @@ shewchuk_add_test(negative_control.header_standards
 # and ends successfully, and ctest reports the test as skipped and not as
 # passed. The header rows for a compiler of a kind that the scripts have no
 # options for; the consumer's programs in a cross-compiling tree that names
-# no emulator (built, and not run). A script that fails has stopped in front
-# of that line.
+# no emulator (built, and not run); the consumer that redirects
+# find_package() to the project, under a CMake older than 3.24, which has no
+# such declaration. A script that fails has stopped in front of that line.
 if(SHEWCHUK_INSTALL)
   set_tests_properties(library.package PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
 endif()
-set_tests_properties(library.header_standards negative_control.header_standards
+set_tests_properties(library.package_subdirectory library.header_standards
+  negative_control.header_standards
   PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
