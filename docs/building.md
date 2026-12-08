@@ -2298,9 +2298,13 @@ consumer. In the other order CMake itself stops, at the project's
 `add_library(shewchuk::predicates ALIAS ...)`: "another target with the
 same name already exists". A `FetchContent_Declare()` with
 `OVERRIDE_FIND_PACKAGE` (CMake 3.24) answers the `find_package()` calls of
-a build with the fetched project and does not read the installed
-configuration file at all; what a request for a version gets in such a
-build is in [The version](#the-version).
+a build with the fetched project, and what a request for a version gets
+there is in [The version](#the-version). The installed configuration file
+is not read for a request that the fetched project answers. For one that
+it refuses CMake goes on searching, and an installed package of a version
+that answers the request is then read and is not found, with the reason
+above (by hand: a request for the next patch version, with an
+installation of that version on the search path).
 
 **The project's own files, and a consumer's of the same names.** The
 top-level `CMakeLists.txt` reads `cmake/StrictFloatingPoint.cmake`,
@@ -2545,20 +2549,24 @@ records for each, and MSVC records a checksum of every file it read.
 
 The version changed nothing of that either. `project()` names a `VERSION`,
 the top-level `CMakeLists.txt` sets one variable in the scope that adds
-the project, and `cmake/InstallPackage.cmake` writes one file more: none
-of it reaches a command line, and no file under `src/` or `include/` was
-touched. `CXX_DEFINES`, `CXX_INCLUDES` and `CXX_FLAGS` of the library's
-sources are the same text as on `main` at 294a26d, and in Release the two
-objects are byte for byte those of that commit with Apple clang 21, LLVM
-clang 22 and GCC 16.2 on the development machine. On hosted runners the
-workflow `Consumer flags`, started by hand for it, found the six objects
-(the shipped library, its three test-only builds, the 1996 file) byte for
-byte those of `main` in Release, in RelWithDebInfo and in Debug in all
-twelve of its jobs: GCC 13.3, 14.2 and 15.2, clang 18.1 and 21.1, Apple
-clang 21, MSVC 19.52 and clang-cl 22.1 (run 47989976232, of the commit
-e3fcbb9, against `main` at 294a26d; behind that commit only documents
-changed). With debug information too, this time: no line of a source or
-of a header moved.
+the project and, where that build redirects `find_package()` to the
+project, writes one file into its directory of redirections, and
+`cmake/InstallPackage.cmake` writes one file more: none of it reaches a
+command line, and no file under `src/` or `include/` was touched.
+`CXX_DEFINES`, `CXX_INCLUDES` and `CXX_FLAGS` of the library's sources
+are the same text as on `main` at 294a26d, and in Release the two objects
+are byte for byte those of that commit with Apple clang 21, LLVM clang 22
+and GCC 16.2 on the development machine. On hosted runners the workflow
+`Consumer flags`, started by hand for it, found the six objects (the
+shipped library, its three test-only builds, the 1996 file) byte for byte
+those of `main` in Release, in RelWithDebInfo and in Debug in all twelve
+of its jobs: GCC 13.3, 14.2 and 15.2, clang 18.1 and 21.1, Apple clang
+21, MSVC 19.52 and clang-cl 22.1 (run 48011619056, of the commit 0e0a510,
+against `main` at 294a26d; behind that commit only this page and a
+comment of the installed configuration file changed. Run 47989976232
+found the same for the commit e3fcbb9, before the top-level file wrote
+the version file of a build that redirects `find_package()`). With debug
+information too, this time: no line of a source or of a header moved.
 
 ### The tests
 

@@ -27,8 +27,10 @@
 # reported as found, and what is then linked is not the installed library.
 # Not found, with the reason: a build takes the library one way. (A second
 # find_package() of this package finds the imported target of the first,
-# and is content. A FetchContent_Declare() with OVERRIDE_FIND_PACKAGE
-# answers find_package() itself and never reads this file.)
+# and is content. Under a FetchContent_Declare() with OVERRIDE_FIND_PACKAGE
+# a find_package() is answered by the project that the build added, and
+# this file is read only for a request for a version that the project
+# refuses and this package answers: not found then, for the same reason.)
 if(TARGET shewchuk::predicates)
   get_target_property(_shewchuk_revisited_imported shewchuk::predicates IMPORTED)
   if(NOT _shewchuk_revisited_imported)
