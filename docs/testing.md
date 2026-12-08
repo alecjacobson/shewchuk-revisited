@@ -1492,7 +1492,7 @@ stage: a `C1` or a `C2` that is not strongly nonoverlapping is an operand
 that the paper's theorem does not admit, so for those evaluations the paper
 has no statement about the next sum. The test requires that the eight
 inputs show it, each for the expansion it was found for, and that the
-family has such a `C2`. (The record of the lengths of the three arrays was
+family near a line has such a `C2`. (The record of the lengths of the three arrays was
 made since pull request #147 and read by no test; it is read here, and the
 corpus fills each array to its last component.)
 
@@ -1580,13 +1580,15 @@ that defect returns a nonzero value for a determinant of zero, for example
 
 (the two fixed inputs of the family, with the `D` that the defective
 routine gives). On the family the defect returns a wrong sign on 14,157 of
-50,002 cases, and on 19,995 with all three comparisons inverted. One defect
-of the table still returns the right sign on every case of the test: the
-exchanged results of `Two_One_Diff`. A test of the sign, which is all that
-`library.orient2d_forced_stages` asks of stage D, does not see it; (R2),
-(R3) and Lemma H do, tens of thousands of times in each family. (Other
-tests see both defects: `library.expansions` compares the routine with the
-1996 routine component for component, and the value hashes change.)
+50,002 cases, and on 19,995 with all three comparisons inverted. Two
+defects of the table still return the right sign on every case of the
+test: the zero roundoffs that the main loop writes, which (R1) sees on
+nearly every evaluation, and the exchanged results of `Two_One_Diff`, which
+(R2), (R3) and Lemma H see tens of thousands of times in each family. A
+test of the sign, which is all that `library.orient2d_forced_stages` asks
+of stage D, sees neither. (Other tests do see a wrong order of the merge
+and the exchanged results: `library.expansions` compares the routine with
+the 1996 routine component for component, and the value hashes change.)
 
 **The sign where the record fails.** With zero roundoffs written, (R1)
 fails on all but 432 evaluations, and the test as it was before the review
