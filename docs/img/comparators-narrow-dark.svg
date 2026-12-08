@@ -35,62 +35,62 @@
 <path d="M128 221v67" stroke="#474747"/>
 <path d="M128 223h46a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-46z" fill="#2582e3"/>
 <text x="183" y="231" font-size="9.5"><tspan font-weight="600" fill="#efefef">8.1×</tspan><tspan dx="4" fill="#9c9c9c">4.2</tspan></text>
-<path d="M128 236.5h46.6a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-46.6z" fill="#e33301"/>
-<text x="183.6" y="244.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">8.3×</tspan><tspan dx="4" fill="#9c9c9c">4.1</tspan></text>
-<path d="M0 250h2.5a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-2.5z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
-<text x="133" y="258" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.76×</tspan><tspan dx="4" fill="#9c9c9c">44.9</tspan></text>
+<path d="M128 236.5h46.5a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-46.5z" fill="#e33301"/>
+<text x="183.5" y="244.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">8.3×</tspan><tspan dx="4" fill="#9c9c9c">4.1</tspan></text>
+<path d="M0 250h2.4a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-2.4z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
+<text x="133" y="258" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.76×</tspan><tspan dx="4" fill="#9c9c9c">44.7</tspan></text>
 <path d="M128 263.5h0.9a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-0.9z" fill="#d28e05"/>
 <text x="137.9" y="271.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.2×</tspan><tspan dx="4" fill="#9c9c9c">27.8</tspan></text>
-<path d="M128 277h3.1a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-3.1z" fill="#ca459d"/>
-<text x="140.1" y="285" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.3×</tspan><tspan dx="4" fill="#9c9c9c">25.5</tspan></text>
+<path d="M128 277h3a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-3z" fill="#ca459d"/>
+<text x="140" y="285" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.3×</tspan><tspan dx="4" fill="#9c9c9c">25.5</tspan></text>
 <text x="0" y="310" fill="#efefef">2% near-degenerate</text>
 <path d="M128 315v67" stroke="#474747"/>
 <path d="M128 317h40.2a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-40.2z" fill="#2582e3"/>
 <text x="177.2" y="325" font-size="9.5"><tspan font-weight="600" fill="#efefef">6.4×</tspan><tspan dx="4" fill="#9c9c9c">5.5</tspan></text>
 <path d="M128 330.5h38.7a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-38.7z" fill="#e33301"/>
 <text x="175.7" y="338.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">6.0×</tspan><tspan dx="4" fill="#9c9c9c">5.9</tspan></text>
-<path d="M0 344h4.2a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-4.2z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
-<text x="133" y="352" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.71×</tspan><tspan dx="4" fill="#9c9c9c">49.4</tspan></text>
+<path d="M0 344h4.3a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-4.3z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
+<text x="133" y="352" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.71×</tspan><tspan dx="4" fill="#9c9c9c">49.5</tspan></text>
 <path d="M0 357.5h0a1.8 1.8 0 0 1 1.8 1.8v5.4a1.8 1.8 0 0 1 -1.8 1.8h-0z" transform="translate(128 0) scale(-1 1)" fill="#d28e05"/>
-<text x="133" y="365.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.93×</tspan><tspan dx="4" fill="#9c9c9c">37.8</tspan></text>
-<path d="M128 371h2.6a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-2.6z" fill="#ca459d"/>
-<text x="139.6" y="379" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.3×</tspan><tspan dx="4" fill="#9c9c9c">26.5</tspan></text>
+<text x="133" y="365.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.93×</tspan><tspan dx="4" fill="#9c9c9c">37.7</tspan></text>
+<path d="M128 371h2.7a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-2.7z" fill="#ca459d"/>
+<text x="139.7" y="379" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.3×</tspan><tspan dx="4" fill="#9c9c9c">26.4</tspan></text>
 <text x="0" y="404" fill="#efefef">60% near-degenerate</text>
 <path d="M128 409v67" stroke="#474747"/>
-<path d="M128 411h4.7a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-4.7z" fill="#2582e3"/>
-<text x="141.7" y="419" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.4×</tspan><tspan dx="4" fill="#9c9c9c">39.0</tspan></text>
-<path d="M128 424.5h0.8a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-0.8z" fill="#e33301"/>
-<text x="137.8" y="432.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.2×</tspan><tspan dx="4" fill="#9c9c9c">45.9</tspan></text>
-<path d="M0 438h21.4a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-21.4z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
-<text x="133" y="446" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.34×</tspan><tspan dx="4" fill="#9c9c9c">163</tspan></text>
-<path d="M0 451.5h37a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-37z" transform="translate(128 0) scale(-1 1)" fill="#d28e05"/>
-<text x="133" y="459.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.18×</tspan><tspan dx="4" fill="#9c9c9c">312</tspan></text>
-<path d="M128 465h0a0.6 0.6 0 0 1 0.6 0.6v7.9a0.6 0.6 0 0 1 -0.6 0.6h-0z" fill="#ca459d"/>
-<text x="133.6" y="473" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.0×</tspan><tspan dx="4" fill="#9c9c9c">54.8</tspan></text>
+<path d="M128 411h4.4a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-4.4z" fill="#2582e3"/>
+<text x="141.4" y="419" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.4×</tspan><tspan dx="4" fill="#9c9c9c">39.5</tspan></text>
+<path d="M128 424.5h0.5a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-0.5z" fill="#e33301"/>
+<text x="137.5" y="432.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.2×</tspan><tspan dx="4" fill="#9c9c9c">46.3</tspan></text>
+<path d="M0 438h21.3a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-21.3z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
+<text x="133" y="446" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.35×</tspan><tspan dx="4" fill="#9c9c9c">162</tspan></text>
+<path d="M0 451.5h37.3a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-37.3z" transform="translate(128 0) scale(-1 1)" fill="#d28e05"/>
+<text x="133" y="459.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.18×</tspan><tspan dx="4" fill="#9c9c9c">316</tspan></text>
+<path d="M128 465h0a0.5 0.5 0 0 1 0.5 0.5v7.9a0.5 0.5 0 0 1 -0.5 0.5h-0z" fill="#ca459d"/>
+<text x="133.5" y="473" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.0×</tspan><tspan dx="4" fill="#9c9c9c">54.8</tspan></text>
 <text x="0" y="498" fill="#efefef">hardest cases</text>
 <path d="M128 503v67" stroke="#474747"/>
-<path d="M128 505h21.4a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-21.4z" fill="#2582e3"/>
-<text x="158.4" y="513" font-size="9.5"><tspan font-weight="600" fill="#efefef">2.9×</tspan><tspan dx="4" fill="#9c9c9c">76.0</tspan></text>
+<path d="M128 505h21.3a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-21.3z" fill="#2582e3"/>
+<text x="158.3" y="513" font-size="9.5"><tspan font-weight="600" fill="#efefef">2.9×</tspan><tspan dx="4" fill="#9c9c9c">76.0</tspan></text>
 <path d="M0 518.5h0.2a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-0.2z" transform="translate(128 0) scale(-1 1)" fill="#e33301"/>
 <text x="133" y="526.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.84×</tspan><tspan dx="4" fill="#9c9c9c">262</tspan></text>
-<path d="M0 532h4.4a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-4.4z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
-<text x="133" y="540" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.70×</tspan><tspan dx="4" fill="#9c9c9c">313</tspan></text>
-<path d="M0 545.5h22.4a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-22.4z" transform="translate(128 0) scale(-1 1)" fill="#d28e05"/>
-<text x="133" y="553.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.33×</tspan><tspan dx="4" fill="#9c9c9c">665</tspan></text>
-<path d="M128 559h4.7a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-4.7z" fill="#ca459d"/>
-<text x="141.7" y="567" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.4×</tspan><tspan dx="4" fill="#9c9c9c">153</tspan></text>
+<path d="M0 532h4.6a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-4.6z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
+<text x="133" y="540" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.70×</tspan><tspan dx="4" fill="#9c9c9c">314</tspan></text>
+<path d="M0 545.5h22.6a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-22.6z" transform="translate(128 0) scale(-1 1)" fill="#d28e05"/>
+<text x="133" y="553.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.33×</tspan><tspan dx="4" fill="#9c9c9c">666</tspan></text>
+<path d="M128 559h4.6a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-4.6z" fill="#ca459d"/>
+<text x="141.6" y="567" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.4×</tspan><tspan dx="4" fill="#9c9c9c">153</tspan></text>
 <text x="0" y="592" fill="#efefef">wide exponents</text>
 <path d="M128 597v67" stroke="#474747"/>
 <path d="M128 599h31.6a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-31.6z" fill="#2582e3"/>
 <text x="168.6" y="607" font-size="9.5"><tspan font-weight="600" fill="#efefef">4.4×</tspan><tspan dx="4" fill="#9c9c9c">8.8</tspan></text>
-<path d="M128 612.5h39.1a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-39.1z" fill="#e33301"/>
-<text x="176.1" y="620.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">6.1×</tspan><tspan dx="4" fill="#9c9c9c">6.4</tspan></text>
-<path d="M0 626h31.2a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-31.2z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
-<text x="133" y="634" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.23×</tspan><tspan dx="4" fill="#9c9c9c">170</tspan></text>
+<path d="M128 612.5h39a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-39z" fill="#e33301"/>
+<text x="176" y="620.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">6.0×</tspan><tspan dx="4" fill="#9c9c9c">6.5</tspan></text>
+<path d="M0 626h30.8a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-30.8z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
+<text x="133" y="634" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.23×</tspan><tspan dx="4" fill="#9c9c9c">168</tspan></text>
 <path d="M0 639.5h11a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-11z" transform="translate(128 0) scale(-1 1)" fill="#d28e05"/>
-<text x="133" y="647.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.53×</tspan><tspan dx="4" fill="#9c9c9c">73.2</tspan></text>
-<path d="M128 653h1.8a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-1.8z" fill="#ca459d"/>
-<text x="138.8" y="661" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.3×</tspan><tspan dx="4" fill="#9c9c9c">30.7</tspan></text>
+<text x="133" y="647.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.53×</tspan><tspan dx="4" fill="#9c9c9c">73.1</tspan></text>
+<path d="M128 653h1.9a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-1.9z" fill="#ca459d"/>
+<text x="138.9" y="661" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.3×</tspan><tspan dx="4" fill="#9c9c9c">30.4</tspan></text>
 <text x="0" y="716" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13" font-weight="600" fill="#efefef">orient3d</text>
 <path d="M18 1200v4" stroke="#474747"/>
 <text x="18" y="1217" font-size="11" text-anchor="middle" fill="#9c9c9c">0.01×</text>
@@ -108,60 +108,60 @@
 <text x="137.9" y="763" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.2×</tspan><tspan dx="4" fill="#9c9c9c">11.0</tspan></text>
 <path d="M128 768.5h0.8a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-0.8z" fill="#e33301"/>
 <text x="137.8" y="776.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.2×</tspan><tspan dx="4" fill="#9c9c9c">11.1</tspan></text>
-<path d="M0 782h30a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-30z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
-<text x="133" y="790" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.24×</tspan><tspan dx="4" fill="#9c9c9c">56.2</tspan></text>
-<path d="M0 795.5h33.7a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-33.7z" transform="translate(128 0) scale(-1 1)" fill="#d28e05"/>
-<text x="133" y="803.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.21×</tspan><tspan dx="4" fill="#9c9c9c">65.8</tspan></text>
-<path d="M0 809h4.2a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-4.2z" transform="translate(128 0) scale(-1 1)" fill="#ca459d"/>
-<text x="133" y="817" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.71×</tspan><tspan dx="4" fill="#9c9c9c">19.1</tspan></text>
+<path d="M0 782h29.7a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-29.7z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
+<text x="133" y="790" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.24×</tspan><tspan dx="4" fill="#9c9c9c">55.6</tspan></text>
+<path d="M0 795.5h33.3a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-33.3z" transform="translate(128 0) scale(-1 1)" fill="#d28e05"/>
+<text x="133" y="803.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.21×</tspan><tspan dx="4" fill="#9c9c9c">64.6</tspan></text>
+<path d="M0 809h4.3a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-4.3z" transform="translate(128 0) scale(-1 1)" fill="#ca459d"/>
+<text x="133" y="817" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.71×</tspan><tspan dx="4" fill="#9c9c9c">19.2</tspan></text>
 <text x="0" y="842" fill="#efefef">2% near-degenerate</text>
 <path d="M128 847v67" stroke="#474747"/>
 <path d="M128 849h11.1a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-11.1z" fill="#2582e3"/>
 <text x="148.1" y="857" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.9×</tspan><tspan dx="4" fill="#9c9c9c">14.1</tspan></text>
-<path d="M128 862.5h0a3.8 3.8 0 0 1 3.8 3.8v1.5a3.8 3.8 0 0 1 -3.8 3.8h-0z" fill="#e33301"/>
-<text x="136.8" y="870.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.2×</tspan><tspan dx="4" fill="#9c9c9c">22.7</tspan></text>
-<path d="M0 876h21.5a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-21.5z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
-<text x="133" y="884" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.34×</tspan><tspan dx="4" fill="#9c9c9c">77.3</tspan></text>
-<path d="M0 889.5h28.5a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-28.5z" transform="translate(128 0) scale(-1 1)" fill="#d28e05"/>
-<text x="133" y="897.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.26×</tspan><tspan dx="4" fill="#9c9c9c">104</tspan></text>
-<path d="M0 903h0a2.7 2.7 0 0 1 2.7 2.7v3.6a2.7 2.7 0 0 1 -2.7 2.7h-0z" transform="translate(128 0) scale(-1 1)" fill="#ca459d"/>
+<path d="M128 862.5h0a3.7 3.7 0 0 1 3.7 3.7v1.6a3.7 3.7 0 0 1 -3.7 3.7h-0z" fill="#e33301"/>
+<text x="136.7" y="870.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.2×</tspan><tspan dx="4" fill="#9c9c9c">22.8</tspan></text>
+<path d="M0 876h21.2a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-21.2z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
+<text x="133" y="884" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.35×</tspan><tspan dx="4" fill="#9c9c9c">76.5</tspan></text>
+<path d="M0 889.5h28.4a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-28.4z" transform="translate(128 0) scale(-1 1)" fill="#d28e05"/>
+<text x="133" y="897.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.26×</tspan><tspan dx="4" fill="#9c9c9c">103</tspan></text>
+<path d="M0 903h0a2.8 2.8 0 0 1 2.8 2.8v3.4a2.8 2.8 0 0 1 -2.8 2.8h-0z" transform="translate(128 0) scale(-1 1)" fill="#ca459d"/>
 <text x="133" y="911" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.89×</tspan><tspan dx="4" fill="#9c9c9c">29.8</tspan></text>
 <text x="0" y="936" fill="#efefef">60% near-degenerate</text>
 <path d="M128 941v67" stroke="#474747"/>
-<path d="M128 943h32.9a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-32.9z" fill="#2582e3"/>
-<text x="169.9" y="951" font-size="9.5"><tspan font-weight="600" fill="#efefef">4.7×</tspan><tspan dx="4" fill="#9c9c9c">80.8</tspan></text>
-<path d="M128 956.5h0a3.2 3.2 0 0 1 3.2 3.2v2.7a3.2 3.2 0 0 1 -3.2 3.2h-0z" fill="#e33301"/>
+<path d="M128 943h33.1a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-33.1z" fill="#2582e3"/>
+<text x="170.1" y="951" font-size="9.5"><tspan font-weight="600" fill="#efefef">4.7×</tspan><tspan dx="4" fill="#9c9c9c">80.3</tspan></text>
+<path d="M128 956.5h0a3.2 3.2 0 0 1 3.2 3.2v2.6a3.2 3.2 0 0 1 -3.2 3.2h-0z" fill="#e33301"/>
 <text x="136.2" y="964.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.1×</tspan><tspan dx="4" fill="#9c9c9c">332</tspan></text>
-<path d="M0 970h8.8a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-8.8z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
-<text x="133" y="978" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.59×</tspan><tspan dx="4" fill="#9c9c9c">647</tspan></text>
-<path d="M0 983.5h22.6a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-22.6z" transform="translate(128 0) scale(-1 1)" fill="#d28e05"/>
-<text x="133" y="991.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.33×</tspan><tspan dx="4" fill="#9c9c9c">1,155</tspan></text>
-<path d="M128 997h0a2.9 2.9 0 0 1 2.9 2.9v3.2a2.9 2.9 0 0 1 -2.9 2.9h-0z" fill="#ca459d"/>
-<text x="135.9" y="1005" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.1×</tspan><tspan dx="4" fill="#9c9c9c">335</tspan></text>
+<path d="M0 970h8.7a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-8.7z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
+<text x="133" y="978" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.59×</tspan><tspan dx="4" fill="#9c9c9c">646</tspan></text>
+<path d="M0 983.5h22.9a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-22.9z" transform="translate(128 0) scale(-1 1)" fill="#d28e05"/>
+<text x="133" y="991.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.32×</tspan><tspan dx="4" fill="#9c9c9c">1,172</tspan></text>
+<path d="M128 997h0a3 3 0 0 1 3 3v3a3 3 0 0 1 -3 3h-0z" fill="#ca459d"/>
+<text x="136" y="1005" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.1×</tspan><tspan dx="4" fill="#9c9c9c">335</tspan></text>
 <text x="0" y="1030" fill="#efefef">hardest cases</text>
 <path d="M128 1035v67" stroke="#474747"/>
-<path d="M128 1037h64.1a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-64.1z" fill="#2582e3"/>
-<text x="201.1" y="1045" font-size="9.5"><tspan font-weight="600" fill="#efefef">17.3×</tspan><tspan dx="4" fill="#9c9c9c">196</tspan></text>
-<path d="M128 1050.5h0a3.9 3.9 0 0 1 3.9 3.9v1.3a3.9 3.9 0 0 1 -3.9 3.9h-0z" fill="#e33301"/>
-<text x="136.9" y="1058.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.2×</tspan><tspan dx="4" fill="#9c9c9c">2,889</tspan></text>
-<path d="M128 1064h9.3a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-9.3z" fill="#14b795"/>
-<text x="146.3" y="1072" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.7×</tspan><tspan dx="4" fill="#9c9c9c">1,948</tspan></text>
-<path d="M128 1077.5h7.7a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-7.7z" fill="#d28e05"/>
-<text x="144.7" y="1085.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.6×</tspan><tspan dx="4" fill="#9c9c9c">2,082</tspan></text>
-<path d="M0 1091h0a3.5 3.5 0 0 1 3.5 3.5v2a3.5 3.5 0 0 1 -3.5 3.5h-0z" transform="translate(128 0) scale(-1 1)" fill="#ca459d"/>
-<text x="133" y="1099" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.86×</tspan><tspan dx="4" fill="#9c9c9c">3,936†</tspan></text>
+<path d="M128 1037h64a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-64z" fill="#2582e3"/>
+<text x="201" y="1045" font-size="9.5"><tspan font-weight="600" fill="#efefef">17.2×</tspan><tspan dx="4" fill="#9c9c9c">196</tspan></text>
+<path d="M128 1050.5h0a3.8 3.8 0 0 1 3.8 3.8v1.4a3.8 3.8 0 0 1 -3.8 3.8h-0z" fill="#e33301"/>
+<text x="136.8" y="1058.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.2×</tspan><tspan dx="4" fill="#9c9c9c">2,886</tspan></text>
+<path d="M128 1064h9.2a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-9.2z" fill="#14b795"/>
+<text x="146.2" y="1072" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.7×</tspan><tspan dx="4" fill="#9c9c9c">1,946</tspan></text>
+<path d="M128 1077.5h7.5a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-7.5z" fill="#d28e05"/>
+<text x="144.5" y="1085.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.6×</tspan><tspan dx="4" fill="#9c9c9c">2,095</tspan></text>
+<path d="M0 1091h0a3.6 3.6 0 0 1 3.6 3.6v1.9a3.6 3.6 0 0 1 -3.6 3.6h-0z" transform="translate(128 0) scale(-1 1)" fill="#ca459d"/>
+<text x="133" y="1099" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.86×</tspan><tspan dx="4" fill="#9c9c9c">3,929†</tspan></text>
 <text x="0" y="1124" fill="#efefef">wide exponents</text>
 <path d="M128 1129v67" stroke="#474747"/>
 <path d="M128 1131h13.3a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-13.3z" fill="#2582e3"/>
 <text x="150.3" y="1139" font-size="9.5"><tspan font-weight="600" fill="#efefef">2.1×</tspan><tspan dx="4" fill="#9c9c9c">51.9</tspan></text>
 <path d="M128 1144.5h3.8a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-3.8z" fill="#e33301"/>
-<text x="140.8" y="1152.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.4×</tspan><tspan dx="4" fill="#9c9c9c">77.2</tspan></text>
+<text x="140.8" y="1152.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.4×</tspan><tspan dx="4" fill="#9c9c9c">77.3</tspan></text>
 <path d="M0 1158h68.1a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-68.1z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
-<text x="133" y="1166" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.05×</tspan><tspan dx="4" fill="#9c9c9c">2,194</tspan></text>
-<path d="M0 1171.5h18.8a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-18.8z" transform="translate(128 0) scale(-1 1)" fill="#d28e05"/>
-<text x="133" y="1179.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.38×</tspan><tspan dx="4" fill="#9c9c9c">278</tspan></text>
-<path d="M0 1185h0a3.8 3.8 0 0 1 3.8 3.8v1.5a3.8 3.8 0 0 1 -3.8 3.8h-0z" transform="translate(128 0) scale(-1 1)" fill="#ca459d"/>
-<text x="133" y="1193" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.85×</tspan><tspan dx="4" fill="#9c9c9c">125†</tspan></text>
+<text x="133" y="1166" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.05×</tspan><tspan dx="4" fill="#9c9c9c">2,191</tspan></text>
+<path d="M0 1171.5h18.6a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-18.6z" transform="translate(128 0) scale(-1 1)" fill="#d28e05"/>
+<text x="133" y="1179.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.39×</tspan><tspan dx="4" fill="#9c9c9c">276</tspan></text>
+<path d="M0 1185h0a3.9 3.9 0 0 1 3.9 3.9v1.2a3.9 3.9 0 0 1 -3.9 3.9h-0z" transform="translate(128 0) scale(-1 1)" fill="#ca459d"/>
+<text x="133" y="1193" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.85×</tspan><tspan dx="4" fill="#9c9c9c">126†</tspan></text>
 <text x="0" y="1248" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13" font-weight="600" fill="#efefef">incircle</text>
 <path d="M18 1732v4" stroke="#474747"/>
 <text x="18" y="1749" font-size="11" text-anchor="middle" fill="#9c9c9c">0.01×</text>
@@ -177,62 +177,62 @@
 <path d="M128 1285v67" stroke="#474747"/>
 <path d="M128 1287h2.1a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-2.1z" fill="#2582e3"/>
 <text x="139.1" y="1295" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.3×</tspan><tspan dx="4" fill="#9c9c9c">11.8</tspan></text>
-<path d="M0 1300.5h0a1.4 1.4 0 0 1 1.4 1.4v6.2a1.4 1.4 0 0 1 -1.4 1.4h-0z" transform="translate(128 0) scale(-1 1)" fill="#e33301"/>
+<path d="M0 1300.5h0a1.5 1.5 0 0 1 1.5 1.5v6.1a1.5 1.5 0 0 1 -1.5 1.5h-0z" transform="translate(128 0) scale(-1 1)" fill="#e33301"/>
 <text x="133" y="1308.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.94×</tspan><tspan dx="4" fill="#9c9c9c">16.2</tspan></text>
-<path d="M0 1314h39.9a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-39.9z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
-<text x="133" y="1322" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.16×</tspan><tspan dx="4" fill="#9c9c9c">95.9‡</tspan></text>
+<path d="M0 1314h40.2a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-40.2z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
+<text x="133" y="1322" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.16×</tspan><tspan dx="4" fill="#9c9c9c">97.0‡</tspan></text>
 <path d="M0 1327.5h25.9a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-25.9z" transform="translate(128 0) scale(-1 1)" fill="#d28e05"/>
-<text x="133" y="1335.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.29×</tspan><tspan dx="4" fill="#9c9c9c">53.3</tspan></text>
-<path d="M128 1341h2.7a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-2.7z" fill="#ca459d"/>
-<text x="139.7" y="1349" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.3×</tspan><tspan dx="4" fill="#9c9c9c">11.5</tspan></text>
+<text x="133" y="1335.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.29×</tspan><tspan dx="4" fill="#9c9c9c">53.4</tspan></text>
+<path d="M128 1341h2.6a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-2.6z" fill="#ca459d"/>
+<text x="139.6" y="1349" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.3×</tspan><tspan dx="4" fill="#9c9c9c">11.6</tspan></text>
 <text x="0" y="1374" fill="#efefef">2% near-degenerate</text>
 <path d="M128 1379v67" stroke="#474747"/>
-<path d="M128 1381h28.2a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-28.2z" fill="#2582e3"/>
-<text x="165.2" y="1389" font-size="9.5"><tspan font-weight="600" fill="#efefef">3.9×</tspan><tspan dx="4" fill="#9c9c9c">14.4</tspan></text>
-<path d="M0 1394.5h3.7a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-3.7z" transform="translate(128 0) scale(-1 1)" fill="#e33301"/>
-<text x="133" y="1402.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.73×</tspan><tspan dx="4" fill="#9c9c9c">76.2</tspan></text>
-<path d="M0 1408h34.1a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-34.1z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
-<text x="133" y="1416" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.20×</tspan><tspan dx="4" fill="#9c9c9c">273‡</tspan></text>
+<path d="M128 1381h28.4a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-28.4z" fill="#2582e3"/>
+<text x="165.4" y="1389" font-size="9.5"><tspan font-weight="600" fill="#efefef">3.9×</tspan><tspan dx="4" fill="#9c9c9c">14.2</tspan></text>
+<path d="M0 1394.5h3.6a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-3.6z" transform="translate(128 0) scale(-1 1)" fill="#e33301"/>
+<text x="133" y="1402.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.73×</tspan><tspan dx="4" fill="#9c9c9c">76.1</tspan></text>
+<path d="M0 1408h34.3a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-34.3z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
+<text x="133" y="1416" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.20×</tspan><tspan dx="4" fill="#9c9c9c">275‡</tspan></text>
 <path d="M0 1421.5h4.3a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-4.3z" transform="translate(128 0) scale(-1 1)" fill="#d28e05"/>
-<text x="133" y="1429.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.71×</tspan><tspan dx="4" fill="#9c9c9c">78.3</tspan></text>
-<path d="M128 1435h0a2.1 2.1 0 0 1 2.1 2.1v4.7a2.1 2.1 0 0 1 -2.1 2.1h-0z" fill="#ca459d"/>
-<text x="135.1" y="1443" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.1×</tspan><tspan dx="4" fill="#9c9c9c">50.6</tspan></text>
+<text x="133" y="1429.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.71×</tspan><tspan dx="4" fill="#9c9c9c">78.2</tspan></text>
+<path d="M128 1435h0a2 2 0 0 1 2 2v4.9a2 2 0 0 1 -2 2h-0z" fill="#ca459d"/>
+<text x="135" y="1443" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.1×</tspan><tspan dx="4" fill="#9c9c9c">50.8</tspan></text>
 <text x="0" y="1468" fill="#efefef">60% near-degenerate</text>
 <path d="M128 1473v67" stroke="#474747"/>
-<path d="M128 1475h63.3a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-63.3z" fill="#2582e3"/>
-<text x="200.3" y="1483" font-size="9.5"><tspan font-weight="600" fill="#efefef">16.7×</tspan><tspan dx="4" fill="#9c9c9c">70.4</tspan></text>
-<path d="M0 1488.5h5a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-5z" transform="translate(128 0) scale(-1 1)" fill="#e33301"/>
-<text x="133" y="1496.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.69×</tspan><tspan dx="4" fill="#9c9c9c">1,721</tspan></text>
+<path d="M128 1475h63.4a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-63.4z" fill="#2582e3"/>
+<text x="200.4" y="1483" font-size="9.5"><tspan font-weight="600" fill="#efefef">16.8×</tspan><tspan dx="4" fill="#9c9c9c">70.1</tspan></text>
+<path d="M0 1488.5h5.2a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-5.2z" transform="translate(128 0) scale(-1 1)" fill="#e33301"/>
+<text x="133" y="1496.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.68×</tspan><tspan dx="4" fill="#9c9c9c">1,726</tspan></text>
 <path d="M0 1502h31.5a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-31.5z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
-<text x="133" y="1510" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.23×</tspan><tspan dx="4" fill="#9c9c9c">5,211‡</tspan></text>
-<path d="M128 1515.5h6.9a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-6.9z" fill="#d28e05"/>
-<text x="143.9" y="1523.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.6×</tspan><tspan dx="4" fill="#9c9c9c">748</tspan></text>
-<path d="M128 1529h0a1.8 1.8 0 0 1 1.8 1.8v5.4a1.8 1.8 0 0 1 -1.8 1.8h-0z" fill="#ca459d"/>
+<text x="133" y="1510" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.23×</tspan><tspan dx="4" fill="#9c9c9c">5,205‡</tspan></text>
+<path d="M128 1515.5h6.8a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-6.8z" fill="#d28e05"/>
+<text x="143.8" y="1523.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.6×</tspan><tspan dx="4" fill="#9c9c9c">749</tspan></text>
+<path d="M128 1529h0a1.8 1.8 0 0 1 1.8 1.8v5.5a1.8 1.8 0 0 1 -1.8 1.8h-0z" fill="#ca459d"/>
 <text x="134.8" y="1537" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.1×</tspan><tspan dx="4" fill="#9c9c9c">1,093</tspan></text>
 <text x="0" y="1562" fill="#efefef">hardest cases</text>
 <path d="M128 1567v67" stroke="#474747"/>
-<path d="M128 1569h99.7a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-99.7z" fill="#2582e3"/>
-<text x="236.7" y="1577" font-size="9.5"><tspan font-weight="600" fill="#efefef">76.9×</tspan><tspan dx="4" fill="#9c9c9c">201</tspan></text>
-<path d="M128 1582.5h9.9a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-9.9z" fill="#e33301"/>
-<text x="146.9" y="1590.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.8×</tspan><tspan dx="4" fill="#9c9c9c">8,624</tspan></text>
-<path d="M0 1596h12.1a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-12.1z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
-<text x="133" y="1604" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.51×</tspan><tspan dx="4" fill="#9c9c9c">30,256‡</tspan></text>
+<path d="M128 1569h99.6a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-99.6z" fill="#2582e3"/>
+<text x="236.6" y="1577" font-size="9.5"><tspan font-weight="600" fill="#efefef">76.5×</tspan><tspan dx="4" fill="#9c9c9c">202</tspan></text>
+<path d="M128 1582.5h9.8a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-9.8z" fill="#e33301"/>
+<text x="146.8" y="1590.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.8×</tspan><tspan dx="4" fill="#9c9c9c">8,650</tspan></text>
+<path d="M0 1596h12a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-12z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
+<text x="133" y="1604" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.51×</tspan><tspan dx="4" fill="#9c9c9c">30,122‡</tspan></text>
 <path d="M128 1609.5h49.6a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-49.6z" fill="#d28e05"/>
-<text x="186.6" y="1617.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">9.4×</tspan><tspan dx="4" fill="#9c9c9c">1,639</tspan></text>
+<text x="186.6" y="1617.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">9.4×</tspan><tspan dx="4" fill="#9c9c9c">1,638</tspan></text>
 <path d="M128 1623h10a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-10z" fill="#ca459d"/>
-<text x="147" y="1631" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.8×</tspan><tspan dx="4" fill="#9c9c9c">8,576</tspan></text>
+<text x="147" y="1631" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.8×</tspan><tspan dx="4" fill="#9c9c9c">8,591</tspan></text>
 <text x="0" y="1656" fill="#efefef">wide exponents</text>
 <path d="M128 1661v67" stroke="#474747"/>
-<path d="M128 1663h55.3a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-55.3z" fill="#2582e3"/>
-<text x="192.3" y="1671" font-size="9.5"><tspan font-weight="600" fill="#efefef">12.0×</tspan><tspan dx="4" fill="#9c9c9c">144</tspan></text>
-<path d="M0 1676.5h57.1a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-57.1z" transform="translate(128 0) scale(-1 1)" fill="#e33301"/>
-<text x="133" y="1684.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.08×</tspan><tspan dx="4" fill="#9c9c9c">22,300</tspan></text>
+<path d="M128 1663h55.4a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-55.4z" fill="#2582e3"/>
+<text x="192.4" y="1671" font-size="9.5"><tspan font-weight="600" fill="#efefef">12.0×</tspan><tspan dx="4" fill="#9c9c9c">144</tspan></text>
+<path d="M0 1676.5h57a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-57z" transform="translate(128 0) scale(-1 1)" fill="#e33301"/>
+<text x="133" y="1684.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.08×</tspan><tspan dx="4" fill="#9c9c9c">22,308</tspan></text>
 <path d="M0 1690h102.1a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-102.1z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
-<text x="133" y="1698" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.01×</tspan><tspan dx="4" fill="#9c9c9c">147,169‡</tspan></text>
+<text x="133" y="1698" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.01×</tspan><tspan dx="4" fill="#9c9c9c">147,051‡</tspan></text>
 <path d="M128 1703.5h35.4a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-35.4z" fill="#d28e05"/>
-<text x="172.4" y="1711.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">5.2×</tspan><tspan dx="4" fill="#9c9c9c">332</tspan></text>
+<text x="172.4" y="1711.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">5.2×</tspan><tspan dx="4" fill="#9c9c9c">333</tspan></text>
 <path d="M128 1717h16.9a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-16.9z" fill="#ca459d"/>
-<text x="153.9" y="1725" font-size="9.5"><tspan font-weight="600" fill="#efefef">2.4×</tspan><tspan dx="4" fill="#9c9c9c">721</tspan></text>
+<text x="153.9" y="1725" font-size="9.5"><tspan font-weight="600" fill="#efefef">2.4×</tspan><tspan dx="4" fill="#9c9c9c">722</tspan></text>
 <text x="0" y="1780" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,monospace" font-size="13" font-weight="600" fill="#efefef">insphere</text>
 <path d="M18 2264v4" stroke="#474747"/>
 <text x="18" y="2281" font-size="11" text-anchor="middle" fill="#9c9c9c">0.01×</text>
@@ -246,62 +246,62 @@
 <text x="238" y="2281" font-size="11" text-anchor="middle" fill="#9c9c9c">100×</text>
 <text x="0" y="1812" fill="#efefef">random points</text>
 <path d="M128 1817v67" stroke="#474747"/>
-<path d="M128 1819h8.2a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-8.2z" fill="#2582e3"/>
-<text x="145.2" y="1827" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.7×</tspan><tspan dx="4" fill="#9c9c9c">24.5</tspan></text>
-<path d="M128 1832.5h3.5a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-3.5z" fill="#e33301"/>
-<text x="140.5" y="1840.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.4×</tspan><tspan dx="4" fill="#9c9c9c">29.9</tspan></text>
-<path d="M0 1846h2.2a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-2.2z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
-<text x="133" y="1854" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.77×</tspan><tspan dx="4" fill="#9c9c9c">53.0‡</tspan></text>
-<path d="M0 1859.5h15.8a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-15.8z" transform="translate(128 0) scale(-1 1)" fill="#d28e05"/>
-<text x="133" y="1867.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.44×</tspan><tspan dx="4" fill="#9c9c9c">93.5</tspan></text>
-<path d="M128 1873h0a3 3 0 0 1 3 3v2.9a3 3 0 0 1 -3 3h-0z" fill="#ca459d"/>
+<path d="M128 1819h8.1a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-8.1z" fill="#2582e3"/>
+<text x="145.1" y="1827" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.7×</tspan><tspan dx="4" fill="#9c9c9c">24.6</tspan></text>
+<path d="M128 1832.5h2.9a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-2.9z" fill="#e33301"/>
+<text x="139.9" y="1840.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.3×</tspan><tspan dx="4" fill="#9c9c9c">30.5</tspan></text>
+<path d="M0 1846h2.3a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-2.3z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
+<text x="133" y="1854" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.77×</tspan><tspan dx="4" fill="#9c9c9c">53.1‡</tspan></text>
+<path d="M0 1859.5h15.5a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-15.5z" transform="translate(128 0) scale(-1 1)" fill="#d28e05"/>
+<text x="133" y="1867.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.44×</tspan><tspan dx="4" fill="#9c9c9c">92.4</tspan></text>
+<path d="M128 1873h0a3 3 0 0 1 3 3v3a3 3 0 0 1 -3 3h-0z" fill="#ca459d"/>
 <text x="136" y="1881" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.1×</tspan><tspan dx="4" fill="#9c9c9c">36.0</tspan></text>
 <text x="0" y="1906" fill="#efefef">2% near-degenerate</text>
 <path d="M128 1911v67" stroke="#474747"/>
 <path d="M128 1913h42a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-42z" fill="#2582e3"/>
-<text x="179" y="1921" font-size="9.5"><tspan font-weight="600" fill="#efefef">6.9×</tspan><tspan dx="4" fill="#9c9c9c">29.8</tspan></text>
-<path d="M128 1926.5h1.7a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-1.7z" fill="#e33301"/>
-<text x="138.7" y="1934.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.3×</tspan><tspan dx="4" fill="#9c9c9c">161</tspan></text>
-<path d="M0 1940h0a0.8 0.8 0 0 1 0.8 0.8v7.5a0.8 0.8 0 0 1 -0.8 0.8h-0z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
+<text x="179" y="1921" font-size="9.5"><tspan font-weight="600" fill="#efefef">6.9×</tspan><tspan dx="4" fill="#9c9c9c">29.6</tspan></text>
+<path d="M128 1926.5h1.6a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-1.6z" fill="#e33301"/>
+<text x="138.6" y="1934.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.3×</tspan><tspan dx="4" fill="#9c9c9c">160</tspan></text>
+<path d="M0 1940h0a0.9 0.9 0 0 1 0.9 0.9v7.2a0.9 0.9 0 0 1 -0.9 0.9h-0z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
 <text x="133" y="1948" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.0×</tspan><tspan dx="4" fill="#9c9c9c">211‡</tspan></text>
-<path d="M128 1953.5h0a3.1 3.1 0 0 1 3.1 3.1v2.8a3.1 3.1 0 0 1 -3.1 3.1h-0z" fill="#d28e05"/>
-<text x="136.1" y="1961.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.1×</tspan><tspan dx="4" fill="#9c9c9c">179</tspan></text>
-<path d="M0 1967h0a0.8 0.8 0 0 1 0.8 0.8v7.4a0.8 0.8 0 0 1 -0.8 0.8h-0z" transform="translate(128 0) scale(-1 1)" fill="#ca459d"/>
+<path d="M128 1953.5h0a3 3 0 0 1 3 3v2.9a3 3 0 0 1 -3 3h-0z" fill="#d28e05"/>
+<text x="136" y="1961.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.1×</tspan><tspan dx="4" fill="#9c9c9c">179</tspan></text>
+<path d="M0 1967h0a0.9 0.9 0 0 1 0.9 0.9v7.1a0.9 0.9 0 0 1 -0.9 0.9h-0z" transform="translate(128 0) scale(-1 1)" fill="#ca459d"/>
 <text x="133" y="1975" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.0×</tspan><tspan dx="4" fill="#9c9c9c">211</tspan></text>
 <text x="0" y="2000" fill="#efefef">60% near-degenerate</text>
 <path d="M128 2005v67" stroke="#474747"/>
-<path d="M128 2007h76.7a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-76.7z" fill="#2582e3"/>
-<text x="213.7" y="2015" font-size="9.5"><tspan font-weight="600" fill="#efefef">29.3×</tspan><tspan dx="4" fill="#9c9c9c">162</tspan></text>
-<path d="M128 2020.5h1.7a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-1.7z" fill="#e33301"/>
-<text x="138.7" y="2028.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.3×</tspan><tspan dx="4" fill="#9c9c9c">3,734</tspan></text>
-<path d="M128 2034h0a0.9 0.9 0 0 1 0.9 0.9v7.2a0.9 0.9 0 0 1 -0.9 0.9h-0z" fill="#14b795"/>
-<text x="133.9" y="2042" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.0×</tspan><tspan dx="4" fill="#9c9c9c">4,559‡</tspan></text>
-<path d="M128 2047.5h12.3a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-12.3z" fill="#d28e05"/>
-<text x="149.3" y="2055.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">2.0×</tspan><tspan dx="4" fill="#9c9c9c">2,398</tspan></text>
-<path d="M0 2061h0a1.7 1.7 0 0 1 1.7 1.7v5.6a1.7 1.7 0 0 1 -1.7 1.7h-0z" transform="translate(128 0) scale(-1 1)" fill="#ca459d"/>
-<text x="133" y="2069" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.93×</tspan><tspan dx="4" fill="#9c9c9c">5,084</tspan></text>
+<path d="M128 2007h77.3a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-77.3z" fill="#2582e3"/>
+<text x="214.3" y="2015" font-size="9.5"><tspan font-weight="600" fill="#efefef">30.1×</tspan><tspan dx="4" fill="#9c9c9c">157</tspan></text>
+<path d="M128 2020.5h1.4a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-1.4z" fill="#e33301"/>
+<text x="138.4" y="2028.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.3×</tspan><tspan dx="4" fill="#9c9c9c">3,773</tspan></text>
+<path d="M128 2034h0a1 1 0 0 1 1 1v7.1a1 1 0 0 1 -1 1h-0z" fill="#14b795"/>
+<text x="134" y="2042" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.0×</tspan><tspan dx="4" fill="#9c9c9c">4,541‡</tspan></text>
+<path d="M128 2047.5h12a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-12z" fill="#d28e05"/>
+<text x="149" y="2055.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">2.0×</tspan><tspan dx="4" fill="#9c9c9c">2,414</tspan></text>
+<path d="M0 2061h0a1.8 1.8 0 0 1 1.8 1.8v5.5a1.8 1.8 0 0 1 -1.8 1.8h-0z" transform="translate(128 0) scale(-1 1)" fill="#ca459d"/>
+<text x="133" y="2069" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.93×</tspan><tspan dx="4" fill="#9c9c9c">5,087</tspan></text>
 <text x="0" y="2094" fill="#efefef">hardest cases</text>
 <path d="M128 2099v67" stroke="#474747"/>
-<path d="M128 2101h90.2a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-90.2z" fill="#2582e3"/>
-<text x="227.2" y="2109" font-size="9.5"><tspan font-weight="600" fill="#efefef">51.6×</tspan><tspan dx="4" fill="#9c9c9c">616</tspan></text>
-<path d="M128 2114.5h34a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-34z" fill="#e33301"/>
-<text x="171" y="2122.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">4.9×</tspan><tspan dx="4" fill="#9c9c9c">6,472</tspan></text>
-<path d="M128 2128h9.8a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-9.8z" fill="#14b795"/>
-<text x="146.8" y="2136" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.8×</tspan><tspan dx="4" fill="#9c9c9c">17,851‡</tspan></text>
+<path d="M128 2101h90.5a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-90.5z" fill="#2582e3"/>
+<text x="227.5" y="2109" font-size="9.5"><tspan font-weight="600" fill="#efefef">52.2×</tspan><tspan dx="4" fill="#9c9c9c">610</tspan></text>
+<path d="M128 2114.5h34.1a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-34.1z" fill="#e33301"/>
+<text x="171.1" y="2122.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">4.9×</tspan><tspan dx="4" fill="#9c9c9c">6,456</tspan></text>
+<path d="M128 2128h9.9a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-9.9z" fill="#14b795"/>
+<text x="146.9" y="2136" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.8×</tspan><tspan dx="4" fill="#9c9c9c">17,786‡</tspan></text>
 <path d="M128 2141.5h36.2a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-36.2z" fill="#d28e05"/>
-<text x="173.2" y="2149.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">5.4×</tspan><tspan dx="4" fill="#9c9c9c">5,913</tspan></text>
-<path d="M0 2155h0a2 2 0 0 1 2 2v4.9a2 2 0 0 1 -2 2h-0z" transform="translate(128 0) scale(-1 1)" fill="#ca459d"/>
-<text x="133" y="2163" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.92×</tspan><tspan dx="4" fill="#9c9c9c">34,623</tspan></text>
+<text x="173.2" y="2149.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">5.4×</tspan><tspan dx="4" fill="#9c9c9c">5,924</tspan></text>
+<path d="M0 2155h0a2 2 0 0 1 2 2v5a2 2 0 0 1 -2 2h-0z" transform="translate(128 0) scale(-1 1)" fill="#ca459d"/>
+<text x="133" y="2163" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.92×</tspan><tspan dx="4" fill="#9c9c9c">34,635</tspan></text>
 <text x="0" y="2188" fill="#efefef">wide exponents</text>
 <path d="M128 2193v67" stroke="#474747"/>
 <path d="M128 2195h42.6a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-42.6z" fill="#2582e3"/>
 <text x="179.6" y="2203" font-size="9.5"><tspan font-weight="600" fill="#efefef">7.0×</tspan><tspan dx="4" fill="#9c9c9c">122</tspan></text>
-<path d="M0 2208.5h49a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-49z" transform="translate(128 0) scale(-1 1)" fill="#e33301"/>
-<text x="133" y="2216.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.11×</tspan><tspan dx="4" fill="#9c9c9c">7,869</tspan></text>
+<path d="M0 2208.5h49.1a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-49.1z" transform="translate(128 0) scale(-1 1)" fill="#e33301"/>
+<text x="133" y="2216.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.11×</tspan><tspan dx="4" fill="#9c9c9c">7,890</tspan></text>
 <path d="M0 2222h73.9a4 4 0 0 1 4 4v1a4 4 0 0 1 -4 4h-73.9z" transform="translate(128 0) scale(-1 1)" fill="#14b795"/>
-<text x="133" y="2230" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.04×</tspan><tspan dx="4" fill="#9c9c9c">22,292‡</tspan></text>
-<path d="M128 2235.5h0a3.4 3.4 0 0 1 3.4 3.4v2.3a3.4 3.4 0 0 1 -3.4 3.4h-0z" fill="#d28e05"/>
-<text x="136.4" y="2243.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.2×</tspan><tspan dx="4" fill="#9c9c9c">744</tspan></text>
-<path d="M0 2249h0a2 2 0 0 1 2 2v5a2 2 0 0 1 -2 2h-0z" transform="translate(128 0) scale(-1 1)" fill="#ca459d"/>
-<text x="133" y="2257" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.92×</tspan><tspan dx="4" fill="#9c9c9c">931</tspan></text>
+<text x="133" y="2230" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.04×</tspan><tspan dx="4" fill="#9c9c9c">22,306‡</tspan></text>
+<path d="M128 2235.5h0a3.7 3.7 0 0 1 3.7 3.7v1.7a3.7 3.7 0 0 1 -3.7 3.7h-0z" fill="#d28e05"/>
+<text x="136.7" y="2243.5" font-size="9.5"><tspan font-weight="600" fill="#efefef">1.2×</tspan><tspan dx="4" fill="#9c9c9c">734</tspan></text>
+<path d="M0 2249h0a2 2 0 0 1 2 2v4.9a2 2 0 0 1 -2 2h-0z" transform="translate(128 0) scale(-1 1)" fill="#ca459d"/>
+<text x="133" y="2257" font-size="9.5"><tspan font-weight="600" fill="#efefef">0.92×</tspan><tspan dx="4" fill="#9c9c9c">932</tspan></text>
 </svg>

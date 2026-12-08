@@ -4913,51 +4913,51 @@ caveats of the comparison are in [comparators.md](comparators.md); read its
 
 | predicate | workload | 1996 | this library | Indirect_Predicates | Geogram PCK | CGAL EPICK | GeometricPredicates | GMP rationals |
 |---|---|--:|--:|--:|--:|--:|--:|--:|
-| `orient2d` | `uniform` | 34.2 | 4.2 | **4.1** | 44.9 | 27.8 | 25.5 | 9,152 |
-| `orient2d` | `mix_easy` | 35.0 | **5.5** | 5.9 | 49.4 | 37.8 | 26.5 | 9,255 |
-| `orient2d` | `mix_surface` | 56.1 | **39.0** | 45.9 | 163 | 312 | 54.8 | 9,251 |
-| `orient2d` | `stage_D` | 220 | **76.0** | 262 | 313 | 665 | 153 | 10,555 |
-| `orient2d` | `wide_exponents` | 39.1 | 8.8 | **6.4** | 170 | 73.2 | 30.7 | 12,664 |
-| `orient3d` | `uniform` | 13.6 | **11.0** | 11.1 | 56.2 | 65.8 | 19.1 | 35,973 |
-| `orient3d` | `mix_easy` | 26.6 | **14.1** | 22.7 | 77.3 | 104 | 29.8 | 35,912 |
-| `orient3d` | `mix_surface` | 379 | **80.8** | 332 | 647 | 1,155 | 335 | 35,871 |
-| `orient3d` | `stage_D` | 3,398 | **196** | 2,889 | 1,948 | 2,082 | 3,936† | 39,072 |
-| `orient3d` | `wide_exponents` | 107 | **51.9** | 77.2 | 2,194 | 278 | 125† | 50,228 |
-| `incircle` | `uniform` | 15.3 | 11.8 | 16.2 | 95.9‡ | 53.3 | **11.5** | 46,007 |
-| `incircle` | `mix_easy` | 55.3 | **14.4** | 76.2 | 273‡ | 78.3 | 50.6 | 46,324 |
-| `incircle` | `mix_surface` | 1,179 | **70.4** | 1,721 | 5,211‡ | 748 | 1,093 | 46,289 |
-| `incircle` | `stage_D` | 15,438 | **201** | 8,624 | 30,256‡ | 1,639 | 8,576 | 52,102 |
-| `incircle` | `wide_exponents` | 1,730 | **144** | 22,300 | 147,169‡ | 332 | 721 | 60,230 |
-| `insphere` | `uniform` | 40.8 | **24.5** | 29.9 | 53.0‡ | 93.5 | 36.0 | 202,959 |
-| `insphere` | `mix_easy` | 204 | **29.8** | 161 | 211‡ | 179 | 211 | 203,310 |
-| `insphere` | `mix_surface` | 4,738 | **162** | 3,734 | 4,559‡ | 2,398 | 5,084 | 203,137 |
-| `insphere` | `stage_D` | 31,798 | **616** | 6,472 | 17,851‡ | 5,913 | 34,623 | 216,732 |
-| `insphere` | `wide_exponents` | 856 | **122** | 7,869 | 22,292‡ | 744 | 931 | 248,573 |
+| `orient2d` | `uniform` | 34.2 | 4.2 | **4.1** | 44.7 | 27.8 | 25.5 | 9,145 |
+| `orient2d` | `mix_easy` | 35.0 | **5.5** | 5.9 | 49.5 | 37.7 | 26.4 | 9,175 |
+| `orient2d` | `mix_surface` | 56.0 | **39.5** | 46.3 | 162 | 316 | 54.8 | 9,180 |
+| `orient2d` | `stage_D` | 219 | **76.0** | 262 | 314 | 666 | 153 | 10,509 |
+| `orient2d` | `wide_exponents` | 39.0 | 8.8 | **6.5** | 168 | 73.1 | 30.4 | 12,756 |
+| `orient3d` | `uniform` | 13.6 | **11.0** | 11.1 | 55.6 | 64.6 | 19.2 | 35,879 |
+| `orient3d` | `mix_easy` | 26.6 | **14.1** | 22.8 | 76.5 | 103 | 29.8 | 36,000 |
+| `orient3d` | `mix_surface` | 380 | **80.3** | 332 | 646 | 1,172 | 335 | 35,764 |
+| `orient3d` | `stage_D` | 3,386 | **196** | 2,886 | 1,946 | 2,095 | 3,929† | 38,925 |
+| `orient3d` | `wide_exponents` | 107 | **51.9** | 77.3 | 2,191 | 276 | 126† | 50,026 |
+| `incircle` | `uniform` | 15.3 | 11.8 | 16.2 | 97.0‡ | 53.4 | **11.6** | 45,769 |
+| `incircle` | `mix_easy` | 55.3 | **14.2** | 76.1 | 275‡ | 78.2 | 50.8 | 46,229 |
+| `incircle` | `mix_surface` | 1,177 | **70.1** | 1,726 | 5,205‡ | 749 | 1,093 | 46,136 |
+| `incircle` | `stage_D` | 15,439 | **202** | 8,650 | 30,122‡ | 1,638 | 8,591 | 51,684 |
+| `incircle` | `wide_exponents` | 1,734 | **144** | 22,308 | 147,051‡ | 333 | 722 | 59,764 |
+| `insphere` | `uniform` | 40.8 | **24.6** | 30.5 | 53.1‡ | 92.4 | 36.0 | 201,956 |
+| `insphere` | `mix_easy` | 203 | **29.6** | 160 | 211‡ | 179 | 211 | 202,531 |
+| `insphere` | `mix_surface` | 4,726 | **157** | 3,773 | 4,541‡ | 2,414 | 5,087 | 202,460 |
+| `insphere` | `stage_D` | 31,824 | **610** | 6,456 | 17,786‡ | 5,924 | 34,635 | 214,719 |
+| `insphere` | `wide_exponents` | 856 | **122** | 7,890 | 22,306‡ | 734 | 932 | 245,520 |
 
 **GCC 16**, CPU cycles per call:
 
 | predicate | workload | 1996 | this library | Indirect_Predicates | Geogram PCK | CGAL EPICK | GeometricPredicates | GMP rationals |
 |---|---|--:|--:|--:|--:|--:|--:|--:|
-| `orient2d` | `uniform` | 44.1 | **4.2** | 5.0 | 40.7 | 29.4 | 26.4 | 9,427 |
-| `orient2d` | `mix_easy` | 45.0 | **5.6** | 6.4 | 45.3 | 38.2 | 27.3 | 9,305 |
-| `orient2d` | `mix_surface` | 58.2 | **38.9** | 45.8 | 158 | 277 | 51.1 | 9,450 |
-| `orient2d` | `stage_D` | 225 | **113** | 191 | 313 | 572 | 147 | 10,761 |
-| `orient2d` | `wide_exponents` | 49.5 | 9.4 | **6.9** | 165 | 69.2 | 30.6 | 13,024 |
-| `orient3d` | `uniform` | 39.9 | **11.0** | 11.1 | 54.5 | 60.9 | 15.2 | 36,895 |
-| `orient3d` | `mix_easy` | 52.1 | **14.7** | 22.0 | 74.6 | 95.9 | 24.6 | 36,958 |
-| `orient3d` | `mix_surface` | 372 | **99.7** | 310 | 627 | 1,076 | 297 | 36,821 |
-| `orient3d` | `stage_D` | 3,423 | **238** | 4,097 | 1,960 | 1,882 | 3,688† | 40,178 |
-| `orient3d` | `wide_exponents` | 134 | **52.5** | 88.2 | 2,237 | 262 | 103† | 51,690 |
-| `incircle` | `uniform` | 39.7 | **12.0** | 13.6 | 81.5‡ | 38.5 | 16.4 | 46,830 |
-| `incircle` | `mix_easy` | 78.8 | **15.1** | 61.3 | 262‡ | 60.5 | 51.9 | 46,821 |
-| `incircle` | `mix_surface` | 1,145 | **86.3** | 1,358 | 5,273‡ | 674 | 1,017 | 46,993 |
-| `incircle` | `stage_D` | 15,829 | **258** | 7,682 | 31,326‡ | 1,520 | 7,651 | 52,623 |
-| `incircle` | `wide_exponents` | 1,761 | **154** | 18,981 | 152,682‡ | 289 | 651 | 61,090 |
-| `insphere` | `uniform` | 70.4 | **24.8** | 29.7 | 55.9‡ | 80.8 | 33.9 | 207,560 |
-| `insphere` | `mix_easy` | 234 | **31.1** | 220 | 216‡ | 167 | 193 | 208,011 |
-| `insphere` | `mix_surface` | 4,814 | **192** | 5,570 | 4,604‡ | 2,504 | 4,647 | 207,894 |
-| `insphere` | `stage_D` | 32,472 | **715** | 9,469 | 18,313‡ | 5,908 | 31,251 | 219,894 |
-| `insphere` | `wide_exponents` | 900 | **131** | 10,943 | 23,212‡ | 735 | 854 | 253,130 |
+| `orient2d` | `uniform` | 44.1 | **4.2** | 5.0 | 40.7 | 29.4 | 25.5 | 9,389 |
+| `orient2d` | `mix_easy` | 45.0 | **5.6** | 6.4 | 45.3 | 38.1 | 26.4 | 9,328 |
+| `orient2d` | `mix_surface` | 58.2 | **39.0** | 46.2 | 158 | 278 | 50.6 | 9,380 |
+| `orient2d` | `stage_D` | 225 | **113** | 191 | 314 | 568 | 143 | 10,733 |
+| `orient2d` | `wide_exponents` | 49.6 | 9.4 | **6.9** | 165 | 69.2 | 29.7 | 13,052 |
+| `orient3d` | `uniform` | 39.8 | **11.1** | **11.1** | 54.5 | 60.9 | 15.2 | 36,730 |
+| `orient3d` | `mix_easy` | 52.1 | **14.7** | 22.0 | 74.8 | 95.8 | 24.6 | 37,172 |
+| `orient3d` | `mix_surface` | 372 | **99.7** | 310 | 632 | 1,072 | 297 | 37,280 |
+| `orient3d` | `stage_D` | 3,430 | **238** | 4,091 | 1,968 | 1,879 | 3,677† | 40,046 |
+| `orient3d` | `wide_exponents` | 134 | **52.5** | 88.4 | 2,235 | 261 | 102† | 51,640 |
+| `incircle` | `uniform` | 39.7 | **12.0** | 13.6 | 81.5‡ | 38.5 | 16.5 | 47,039 |
+| `incircle` | `mix_easy` | 78.7 | **15.0** | 61.9 | 262‡ | 60.4 | 52.0 | 47,063 |
+| `incircle` | `mix_surface` | 1,144 | **86.0** | 1,355 | 5,271‡ | 671 | 1,018 | 47,229 |
+| `incircle` | `stage_D` | 15,798 | **257** | 7,693 | 31,373‡ | 1,521 | 7,650 | 52,507 |
+| `incircle` | `wide_exponents` | 1,762 | **154** | 18,992 | 152,848‡ | 289 | 653 | 61,170 |
+| `insphere` | `uniform` | 70.8 | **24.8** | 29.7 | 55.9‡ | 80.8 | 33.9 | 208,122 |
+| `insphere` | `mix_easy` | 236 | **31.1** | 220 | 214‡ | 167 | 193 | 208,662 |
+| `insphere` | `mix_surface` | 4,828 | **192** | 5,576 | 4,601‡ | 2,492 | 4,658 | 209,160 |
+| `insphere` | `stage_D` | 32,440 | **715** | 9,495 | 18,297‡ | 5,908 | 31,294 | 219,306 |
+| `insphere` | `wide_exponents` | 900 | **131** | 10,995 | 23,180‡ | 730 | 855 | 254,206 |
 <!-- comparator-table:end -->
 
 † the comparator's sign checksum differs from the reference's on this
@@ -4975,7 +4975,7 @@ the test `bench.loop_placement` holds. A caller can be in the other
 condition, the sum next to the pointer, and four entries of the table
 then read otherwise, all of GCC's Indirect_Predicates: `incircle/uniform`,
 `incircle/mix_easy`, `insphere/uniform` and `insphere/mix_easy`, which the
-table has at 13.6, 61.3, 29.7 and 220. In a session that measured the
+table has at 13.6, 61.9, 29.7 and 220. In a session that measured the
 two conditions in turn (12 rounds) they read 13.6, 62.2, 29.7 and 222
 with the two apart and 39.3, 88.4, 60.2 and 253 with the sum next to
 the pointer

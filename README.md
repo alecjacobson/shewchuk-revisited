@@ -105,7 +105,7 @@ Indirect_Predicates, GeometricPredicates), measured the same way
 mixtures of random and near-degenerate points and on the hardest cases, by 6x
 to 10x on the hardest `orient3d`, `incircle` and `insphere` inputs. It is not
 the fastest everywhere: on random points GeometricPredicates' `incircle` is
-about 3% faster with Apple clang, and when coordinates span very different
+about 2% faster with Apple clang, and when coordinates span very different
 magnitudes Indirect_Predicates' `orient2d` is about 1.4x faster.
 
 Both implementations return the exact sign on every input tested inside the
