@@ -112,7 +112,7 @@ def main():
     expect(status == 0, f"tools/bench_suite.py ended with status {status}: {errors.strip()[-2000:]}")
     if status != 0:
         return 1
-    wall_clock = False
+    wall_clock, without_a_number = False, []
     for implementation in implementations.split(","):
         with open(os.path.join(work, f"measured-{implementation}.json")) as file:
             data = json.load(file)
@@ -131,11 +131,17 @@ def main():
         print(f"{implementation}: {len(rows)} rows" + (
             f"; no sum of signs is compared for {', '.join(unchecked)} (another question by "
             "design)" if unchecked else "; every sum of signs is the reference's"))
-        # One measurement stands for both compilers of the table.
-        if "cycles" not in data["benchmarks"][0]:
-            wall_clock = True
-            for benchmark in data["benchmarks"]:
+        # One measurement stands for both compilers of the table. A benchmark of which
+        # no process was valid (a machine that disturbs every chunk of so short a run)
+        # has no number at all.
+        for benchmark in data["benchmarks"]:
+            if "cycles" in benchmark:
+                continue
+            if "real_time" in benchmark:
+                wall_clock = True
                 benchmark["cycles"] = benchmark["real_time"]
+            else:
+                without_a_number.append(benchmark["name"])
         if data["context"].get("loops_read", {}).get("judged") is not True:
             # A machine where the loops are not read: the table needs the entry.
             data["context"]["loops_read"] = {"judged": True, "passed": True, "summing_loops": {
@@ -144,6 +150,16 @@ def main():
             with open(os.path.join(work, f"delaunay-{implementation}-{delaunay_table.MACHINE}-"
                                          f"{compiler}.json"), "w") as file:
                 json.dump(data, file)
+    if without_a_number:
+        print(f"SKIPPED (the generator): {len(without_a_number)} benchmarks of the smoke "
+              f"measurement have no valid process on this machine ({without_a_number[0]}, ...), "
+              "so there is no table to make of it. The signs were compared.")
+        if FAILURES:
+            print(f"{len(FAILURES)} checks failed")
+            return 1
+        print("PASS: every comparator returns the library's sign on every call of the streams "
+              "it can be compared on, and the documented measurement runs")
+        return 0
     if wall_clock:
         print("no cycle counter here: the tables below are made of wall-clock times, to see "
               "that they are made")

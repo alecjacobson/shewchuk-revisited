@@ -290,6 +290,17 @@ The table for the main workloads is in
   stage has tiers up to 317 bits, **and loses for `orient2d`**, where
   Indirect_Predicates is 1.37x to 1.38x faster.
 
+**On the calls of a Delaunay triangulation** the picture is the same, by one
+measurement of 8 December 2026 that is not yet in the committed files
+([benchmarking.md](benchmarking.md#comparators-on-the-streams)): the
+library is the fastest or within 5% of the fastest on every stream that a
+first filter decides, and far ahead where points are rounded (15 to 19
+cycles per in-circle test on a rotated grid against 39 to 67 for the best
+comparator). One row goes the other way with both compilers:
+Indirect_Predicates' `orient2d` on a long walk across the rotated grid, 4.55
+cycles against 5.74 with Apple clang and 5.30 against 5.81 with GCC, for the
+reason of the `orient2d` rows of the list below.
+
 Every benchmark, of all workloads, on which a comparator beats the library by
 more than 2% (`tools/comparator_table.py --losses`). The comparators' numbers
 and the library's are medians of separate sessions, and of two programs

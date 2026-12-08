@@ -5572,9 +5572,112 @@ says of a comparator's row holds here: the comparators' programs keep the
 pointer in `x20` and the sum in `x22` (Apple clang 21) and the pointer in
 `x19` and the sum in `x21` (GCC 16), registers of different pairs, which is
 the condition of every table of this page; the files record it, and the
-generator prints it under its table.
+generator prints it under its table. What the other condition reads on a
+stream was not measured. **Inferred** from the rows of the same functions on
+independent points: where a first filter decides the calls, GCC's
+Indirect_Predicates would read about 39 cycles for `incircle` and 60 for
+`insphere` with the sum next to the pointer, where it reads 13.7 and 29.7
+here (`delaunay2d_uniform`, `delaunay3d_uniform` and their long walks).
 
-**Measured once** for this part: the tables follow with the next commit of this pull request.
+**Measured once** for this part, on 8 December 2026 at commit `80c2ba5`:
+four fresh processes per comparator and compiler, combined chunk by chunk,
+on `uniform`, three of the short-walk streams and the four long-walk ones
+(`--workload`; the command above measures the whole suite). Load average
+3.5 to 8.8, and 11.4 falling to 7.7 for Indirect_Predicates with Apple
+clang 21, which was measured right behind a build. CPU cycles per call. The
+columns of the 1996 code and of the library are those of the table of
+[Long walks](#long-walks), measured in the same hour with the program
+without the comparators. These are not rows of a generated table: the
+committed files are measured as a whole.
+
+**Apple clang 21**, CPU cycles per call:
+
+| predicate | calls | 1996 | this library | Indirect_Predicates | Geogram PCK | CGAL EPICK | GeometricPredicates |
+|---|---|--:|--:|--:|--:|--:|--:|
+| `orient2d` | independent random points (`uniform`) | 34.21 | 4.21 | **4.13** | 44.69 | 27.83 | 25.45 |
+| `orient2d` | `delaunay2d_uniform` | 22.82 | 4.33 | **4.27** | 30.18 | 25.62 | 19.61 |
+| `orient2d` | `delaunay2d_uniform_random_order` | 6.25 | 4.32 | **4.24** | 20.40 | 18.27 | 8.20 |
+| `orient2d` | `delaunay2d_uniform_sorted_by_x` | 6.18 | 4.32 | **4.23** | 20.43 | 17.98 | 8.09 |
+| `orient2d` | `delaunay2d_rotated_grid` | 23.11 | **5.67** | 5.86 | 33.80 | 37.61 | 20.75 |
+| `orient2d` | `delaunay2d_rotated_grid_random_order` | 7.39 | 5.74 | **4.55** | 21.24 | 22.20 | 9.53 |
+| `incircle` | independent random points (`uniform`) | 15.25 | 11.84 | 16.22 | 96.93‡ | 53.60 | **11.53** |
+| `incircle` | `delaunay2d_uniform` | 15.30 | 11.90 | 16.10 | 92.09‡ | 37.99 | **11.32** |
+| `incircle` | `delaunay2d_uniform_random_order` | 15.34 | 11.97 | 16.14 | 92.93‡ | 38.29 | **11.38** |
+| `incircle` | `delaunay2d_uniform_sorted_by_x` | 15.29 | 11.90 | 16.10 | 87.94‡ | 46.31 | **11.32** |
+| `incircle` | `delaunay2d_rotated_grid` | 46.65 | **15.17** | 330.6 | 1,074‡ | 96.90 | 39.23 |
+| `incircle` | `delaunay2d_rotated_grid_random_order` | 76.36 | **17.71** | 409.9 | 1,247‡ | 119.4 | 66.68 |
+| `orient3d` | independent random points (`uniform`) | 13.58 | **11.05** | 11.13 | 55.42 | 64.45 | 19.17 |
+| `orient3d` | `delaunay3d_uniform` | 13.65 | **11.15** | 11.21 | 48.67 | 57.15 | 19.16 |
+| `orient3d` | `delaunay3d_uniform_random_order` | 13.65 | **11.15** | 11.21 | 37.21 | 39.22 | 19.16 |
+| `insphere` | independent random points (`uniform`) | 40.83 | **24.57** | 30.42 | 53.05‡ | 92.45 | 35.96 |
+| `insphere` | `delaunay3d_uniform` | 40.87 | **24.63** | 30.01 | 46.79‡ | 85.09 | 35.99 |
+| `insphere` | `delaunay3d_uniform_random_order` | 40.88 | **24.64** | 29.95 | 46.81‡ | 85.27 | 35.99 |
+
+**GCC 16**, CPU cycles per call:
+
+| predicate | calls | 1996 | this library | Indirect_Predicates | Geogram PCK | CGAL EPICK | GeometricPredicates |
+|---|---|--:|--:|--:|--:|--:|--:|
+| `orient2d` | independent random points (`uniform`) | 44.09 | **4.22** | 5.01 | 40.63 | 29.40 | 25.49 |
+| `orient2d` | `delaunay2d_uniform` | 29.42 | **4.34** | 4.99 | 27.63 | 26.42 | 19.95 |
+| `orient2d` | `delaunay2d_uniform_random_order` | 16.91 | **4.32** | 4.77 | 17.92 | 19.06 | 10.00 |
+| `orient2d` | `delaunay2d_uniform_sorted_by_x` | 16.79 | **4.36** | 4.76 | 18.06 | 18.72 | 9.88 |
+| `orient2d` | `delaunay2d_rotated_grid` | 29.74 | **5.80** | 6.40 | 31.04 | 36.83 | 20.74 |
+| `orient2d` | `delaunay2d_rotated_grid_random_order` | 18.16 | 5.81 | **5.30** | 18.73 | 22.40 | 11.12 |
+| `incircle` | independent random points (`uniform`) | 39.67 | **12.02** | 13.64 | 81.51‡ | 38.49 | 16.48 |
+| `incircle` | `delaunay2d_uniform` | 31.15 | **12.09** | 13.69 | 74.27‡ | 30.10 | 16.55 |
+| `incircle` | `delaunay2d_uniform_random_order` | 31.31 | **12.14** | 13.74 | 74.34‡ | 31.03 | 16.58 |
+| `incircle` | `delaunay2d_uniform_sorted_by_x` | 35.34 | **12.09** | 13.69 | 80.62‡ | 34.66 | 16.54 |
+| `incircle` | `delaunay2d_rotated_grid` | 61.24 | **15.98** | 225.5 | 1,029‡ | 79.35 | 40.34 |
+| `incircle` | `delaunay2d_rotated_grid_random_order` | 88.84 | **19.24** | 287.8 | 1,230‡ | 99.47 | 64.15 |
+| `orient3d` | independent random points (`uniform`) | 39.79 | **11.06** | 11.16 | 54.38 | 60.91 | 15.23 |
+| `orient3d` | `delaunay3d_uniform` | 38.12 | **11.15** | 11.21 | 49.21 | 51.98 | 15.29 |
+| `orient3d` | `delaunay3d_uniform_random_order` | 34.14 | **11.16** | 11.19 | 34.27 | 34.81 | 15.29 |
+| `insphere` | independent random points (`uniform`) | 70.74 | **24.83** | 29.68 | 55.89‡ | 80.82 | 33.90 |
+| `insphere` | `delaunay3d_uniform` | 63.89 | **24.90** | 29.74 | 50.58‡ | 72.90 | 33.92 |
+| `insphere` | `delaunay3d_uniform_random_order` | 63.96 | **24.92** | 29.76 | 50.19‡ | 72.86 | 33.94 |
+
+‡ the comparator answers another question there (above): no sign is
+compared. Bold: the fastest of the row among the others.
+
+- **On the streams that a first filter decides the library is the fastest
+  or within a few percent of it.** With GCC it is ahead on every one. With
+  Apple clang two comparators are ahead on rows of uniform points, as they
+  are on independent points ([comparators.md](comparators.md#speed)):
+  Indirect_Predicates' `orient2d` by 2% on the short and on the long walk
+  (4.23 to 4.27 cycles against 4.32 to 4.33), and GeometricPredicates'
+  `incircle` by 5% (11.3 to 11.4 against 11.9 to 12.0).
+- **On the long walk across the rotated grid Indirect_Predicates'
+  `orient2d` is faster than the library with both compilers**: 4.55 cycles
+  against 5.74 with Apple clang (1.26x) and 5.30 against 5.81 with GCC
+  (1.10x). One call in 66 leaves the first filter there; the library sends
+  it through its stages B and C, and Indirect_Predicates straight to one
+  exact evaluation, which is the difference that the rows `stage_B`,
+  `stage_Bx` and `stage_C` of the synthetic workloads have
+  ([comparators.md](comparators.md#speed)). On the short walk across the
+  same grid, where the calls behind the filter are exact zeros, the library
+  is ahead by 3% and 10% (5.67 against 5.86, 5.80 against 6.40).
+- **The comparators that branch on their input are cheaper on a walk than
+  on independent points, as the 1996 code is.** With Apple clang, from
+  independent points to the short walk to the long one, Geogram's
+  `orient2d` takes 44.7, 30.2 and 20.4 cycles, CGAL's 27.8, 25.6 and 18.3,
+  GeometricPredicates' 25.5, 19.6 and 8.2. So the library's `orient2d` is
+  6.0x to 10.6x faster than these three on independent points and 1.9x to
+  4.7x on a long walk.
+- **In-circle tests of rounded points are where the comparators are far
+  behind**: on the rotated grid the library takes 15 to 19 cycles, the
+  best comparator 39 to 67 (GeometricPredicates), CGAL 79 to 119,
+  Indirect_Predicates 226 to 410, Geogram more than 1,000.
+- **How the rows repeat.** The run-to-run variation of the 144 numbers of
+  the comparators is 0.13% to 0.29% in the median of each of the eight
+  files. With Apple clang it is at most 1.15% (Indirect_Predicates'
+  `insphere` on independent points). With GCC three rows of
+  Indirect_Predicates' `orient2d` vary by 2.7% to 4.5% (the short walk and
+  the two long walks of uniform points: this function has a second value
+  in single processes, 5.0 cycles and 4.2, as on independent points,
+  [comparators.md](comparators.md#speed)), one row of CGAL by 2.4% and two
+  of Geogram by 1.5% and 2.0%; every other number varies by less than
+  1.5%. Every sum of signs that is compared is the reference's, and no
+  chunk of a stream was lost to every process.
 
 <!-- delaunay-comparators:begin -->
 No comparator has been measured on the streams in the committed files: the table is written when `bench/results/delaunay-<comparator>-apple-m4-<compiler>.json` exist ([Regenerate](#regenerate)).
