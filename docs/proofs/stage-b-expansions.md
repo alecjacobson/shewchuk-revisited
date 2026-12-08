@@ -32,12 +32,13 @@ and not derived**:
 |---|---|
 | (C) on every evaluation of stage B that the suite makes: the shipped flow on the corpus, the sliver families and the constructed inputs, and stage B forced onto every case of the corpus | checked, with the determinant computed exactly. No violation. The largest share of its bound that an evaluation needs is in [testing.md](../testing.md) |
 | `det` has the sign of `D` whenever `\|det\| >= (1 + kε) errbound`, with `k` = 1 for `orient3d` and `incircle` and `k` = 4 for `insphere` | proved in section 4, **for an expansion of the shape (S)** of section 3 |
-| the expansion that stage B sums has the shape (S) | **observed** on every evaluation of the suite, not proved. The statement of the paper that would give it, Theorem 13, does not hold as it is printed (section 2) |
+| the expansion that stage B sums has the shape (S) | for `orient3d` and `incircle`: **proved** since issue #153, by Theorem A of [fast-expansion-sum.md](fast-expansion-sum.md) (FAST-EXPANSION-SUM of two expansions of the shape (S) has that shape) and the paper's Theorem 19 for the scalings of the 2 x 2 minors, which are nonadjacent (inherited). For `insphere`, which scales sums: **observed** on every evaluation of the suite, not proved. The statement of the paper in this place, Theorem 13, does not hold as it is printed (section 2) |
 | `det` has the sign of `D` when `errbound <= \|det\| < (1 + kε) errbound` | not proved. For `orient3d` and `incircle` that interval holds one double, `errbound` itself: an estimate that equals its bound, bit for bit. For `insphere` it holds `errbound` and at most the three doubles above it. The test counts such decisions and has a constructed input for the tie of each predicate. With stage B forced onto every case there is none in the quick corpus, and in the deep corpus there are 6 among the 1,682,704 decisions of stage B of `orient3d` and 52 among the 2,103,828 of `incircle` (the corpus has cases at the thresholds of the stages); the claim (C) holds on them |
 
-So a wrong sign from stage B would need an input whose expansion is not of
-the shape (S), or whose estimate is within a few units in the last place of
-its bound. Neither has been seen, and neither is excluded by a proof.
+So a wrong sign from stage B would need an estimate that is within a few
+units in the last place of its bound, or, for `insphere`, an expansion that
+is not of the shape (S). Neither has been seen. The second is excluded by a
+proof for `orient3d` and `incircle`; the first for none of the three.
 
 The interval is narrow because the constants have little room: of the 28,
 48 and 72 in `(3 + 28ε)ε`, `(4 + 48ε)ε` and `(5 + 72ε)ε`, the count of
@@ -125,13 +126,17 @@ What this changes, and what it does not:
   of a FAST-EXPANSION-SUM: `fin1` of `orient3d` and `incircle` is a sum of a
   sum, `temp48` of `insphere` is a scaled sum, stage D of `orient2d` adds to
   a sum twice. Where the first result is not strongly nonoverlapping, the
-  paper has no statement about the second. Whether a weaker property, such
-  as (S) below, is preserved by the three operations and is enough for
-  their proofs is not known to this repository. For stage D of `orient2d`,
-  whose returned value is the largest component of such a sum, that is a
-  gap in what [input-domain.md](input-domain.md) inherits (R2); what holds
-  it is the test that runs that stage as the sole decider on every case
-  (`library.orient2d_forced_stages`).
+  paper has no statement about the second.
+- **The sums are proved again; the scalings of sums are not.** The shape
+  (S) below, which is weaker than "strongly nonoverlapping", is preserved
+  by FAST-EXPANSION-SUM: Theorem A of
+  [fast-expansion-sum.md](fast-expansion-sum.md) (issue #153). That closes
+  stage D of `orient2d`, whose returned value is the largest component of
+  such a sum of sums (its sign is proved there, Theorem B), and it gives
+  the shape (S) for `fin1` of `orient3d` and of `incircle`, whose sums add
+  scalings of nonadjacent expansions (nonadjacent by Theorem 19). Whether
+  SCALE-EXPANSION of an expansion of the shape (S) has that shape is not
+  known to this repository: `temp48` of `insphere` is such a scaling.
 
 ## 3. Lemma S: the sum of an expansion from its smallest component
 
@@ -148,7 +153,9 @@ adjacent, the smaller one is a power of two and is not adjacent to a
 component below it.
 
 (S) is the paper's "strongly nonoverlapping" with "both are powers of two"
-weakened to "the smaller is". The expansions of section 2 have it.
+weakened to "the smaller is". The expansions of section 2 have it, and the
+sum of two expansions that have it has it
+([fast-expansion-sum.md](fast-expansion-sum.md), Theorem A).
 
 For `i < j`, nonoverlapping components have `top(f_i) <= low(f_j) / 2`, with
 equality exactly if they are adjacent, and then `j = i + 1` (a component
@@ -291,7 +298,7 @@ and checks, without rounding:
 
 | | | a failure would mean |
 |---|---|---|
-| (E1) | the components are in order of increasing magnitude and have the shape (S) | the premise of Lemma S does not hold for an input: the derivation does not cover it |
+| (E1) | the components are in order of increasing magnitude and have the shape (S) | the premise of Lemma S does not hold for an input: the derivation does not cover it. For `orient3d` and `incircle`, where the shape is proved: Theorem A of [fast-expansion-sum.md](fast-expansion-sum.md) or the paper's Theorem 19 is wrong for an input |
 | (E2) | the components add up to `B`, the determinant of the rounded differences; `det` is their sum in double arithmetic from the first | the expansion routines do not compute what section 2 says |
 | (E3) | `7 \|det - B\| <= 20 ε \|det\|` | Lemma S is wrong |
 | (E4) | (i) and (ii) of section 4 | the count of the rounded operations is wrong |

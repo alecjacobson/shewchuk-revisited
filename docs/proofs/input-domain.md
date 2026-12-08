@@ -28,7 +28,7 @@ The claim rests on four things, and on nothing else:
 | | | status |
 |---|---|---|
 | R1 | Each `+ - *` of the library is one correctly rounded binary64 operation, round to nearest, ties to even, with gradual underflow (assumptions 1, 2 and 4 of the ledger). | assumed, as before |
-| R2 | The claims of the 1996 stages that the library has (ledger, "Stages": A, B, Bx and C of every predicate, D of `orient2d`) **for arithmetic with an unbounded exponent range**: that is what the paper analyses when it assumes that nothing overflows or underflows. | inherited from the paper, as before |
+| R2 | The claims of the 1996 stages that the library has (ledger, "Stages": A, B, Bx and C of every predicate, D of `orient2d`) **for arithmetic with an unbounded exponent range**: that is what the paper analyses when it assumes that nothing overflows or underflows. | inherited from the paper, as before, with two exceptions that are proved for that arithmetic in this repository: the claim of stage B of `orient2d` ([stage-b-estimate.md](stage-b-estimate.md)), and the claim of stage D of `orient2d`, that the last component of its expansion has the sign of the determinant ([fast-expansion-sum.md](fast-expansion-sum.md), Theorem B). The paper has the second from its Theorem 13, which does not hold as printed (issue #153) |
 | R3 | The integer stage returns the exact sign of every finite input it is asked to decide ([integer-stage.md](integer-stage.md)). | proved there |
 | R4 | A premise about the structure of the 1996 code, used only in section 5 (which values it multiplies), and the paper's statement that nothing overflows for coordinates below 2^202. | by inspection, and inherited; tested (section 10) |
 
@@ -460,7 +460,15 @@ all terms has one more case: `insphereexact()` works on the coordinates,
 *Status, and who needs it.* By reading the 1996 code (R4) and by the
 paper's statement about overflow, as for Theorem 3; that code was not read
 again for issue #81, and it cannot have changed (`reference/predicates.c`
-is never edited). No result of the library rests on this statement. Two
+is never edited). That is the first half of the statement, the clean
+values. Its second half, the sign, is the paper's, and the paper's Theorem
+13 does not hold as printed (issue #153). For stage D of `orient2d`, whose
+text in the 1996 code is the library's, the sign is proved all the same
+([fast-expansion-sum.md](fast-expansion-sum.md), Theorem B and section 9).
+For stage D of the other three, which adds many more sums and scales sums,
+it is not: that proof covers every sum of theirs whose operands have the
+shape (S) of that page, and whether a scaling of a sum has that shape is
+open. No result of the library rests on this statement. Two
 things do:
 
 - the checksums of the opt-in `sliver` rows of the benchmark
@@ -528,7 +536,10 @@ filled from does not compile. `insphereadapt()` has its 1996 declarations
 function of its own), and `static_assert`s state its line of the table in
 the same way. Stage D of
 `orient2d` is unchanged: `B`, `C1`, `C2`, `D` of 4, 8, 12 and 16
-components, each sum with a 4-component operand.
+components, each sum with a 4-component operand. Their record is read by
+`library.orient2d_stage_d`, on every case of `orient2d` of the corpus: no
+array is written past its end, and each of the three is filled to its last
+component by cases of the quick corpus (8 of 8, 12 of 12, 16 of 16).
 
 What a test can see of this: the builds with AddressSanitizer run the corpus
 through these functions, and a write past `fin1` is a stack-buffer overflow
@@ -917,6 +928,7 @@ of every one of them is the oracle's ([testing.md](../testing.md)).
 | Lemmas of section 2; Theorems 1, 2, 4 | proved here, from R1 to R3 |
 | The control exponents, floors and powers of the guards | derived by `constexpr` code that mirrors the lemmas, tied to the constants by `static_assert` |
 | Theorem 3, underflow | proved from R4; R4 by inspection |
+| R2 for stage D of `orient2d`: the last component of its expansion has the sign of the determinant | proved in [fast-expansion-sum.md](fast-expansion-sum.md), from R1 and the exactness of `Fast_Two_Sum`, `Two_Sum` and `Two_Product` (the paper's Theorems 6, 7 and 18) |
 | Theorem 3, overflow | the paper's statement, with the bound it rests on |
 | The wide tier | [integer-stage.md](integer-stage.md), generic in the number of limbs |
 

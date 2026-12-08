@@ -45,7 +45,7 @@ section 6.
 | R1 | Each `+ - *` is one correctly rounded binary64 operation, round to nearest, ties to even. | assumed (assumptions 1 and 2 of the ledger; R1 of [input-domain.md](input-domain.md)) |
 | C | On the calls of the claim every value of the first test and of stage B (the four differences, the two products and their tails, the components of `B`, `det`, `detsum`, `errbound`) is *clean*: it is the value that the same operations give in arithmetic with an unbounded exponent range. | proved in [input-domain.md](input-domain.md): Theorem 3 inside the floating-point domain, Theorem 2 under the window |
 | P18 | Theorem 18 of the paper: `Two_Product(a, b)` returns `x = fl(ab)` and `y` with `x + y = ab` exactly, and with round-to-even `x` and `y` are nonadjacent. | inherited from the paper |
-| P12 | Theorem 12 of the paper (EXPANSION-SUM): for nonoverlapping expansions `e` and `f` whose components are in order of increasing magnitude, except that any of them may be zero, the result `h` has `h = e + f` exactly, is nonoverlapping, and its components are in order of increasing magnitude, except that any of them may be zero; if `e` and `f` are nonadjacent and round-to-even is used, `h` is nonadjacent. | inherited from the paper |
+| P12 | Theorem 12 of the paper (EXPANSION-SUM): for nonoverlapping expansions `e` and `f` whose components are in order of increasing magnitude, except that any of them may be zero, the result `h` has `h = e + f` exactly, is nonoverlapping, and its components are in order of increasing magnitude, except that any of them may be zero; if `e` and `f` are nonadjacent and round-to-even is used, `h` is nonadjacent. | inherited from the paper. This page needs it for `Two_Two_Diff` alone, and for that macro [fast-expansion-sum.md](fast-expansion-sum.md), Lemma D, proves it from P7 |
 | P7 | Theorem 7 of the paper, and the sequence for a two-term subtraction that it gives behind that theorem: `Two_Sum(a, b)` returns `x = fl(a + b)` and `y = a + b - x`, `Two_Diff(a, b)` returns `x = fl(a - b)` and `y = a - b - x`. | inherited from the paper |
 
 The paper's definitions: two doubles `x` and `y` are *nonoverlapping* if
@@ -166,7 +166,10 @@ the result by `-b1`, with `Two_Diff(a, b)` where the paper has
 `Two_Sum(a, -b)`. By P7 the two return the same pair of doubles, so every
 value is the one of EXPANSION-SUM. `f` is nonoverlapping, nonadjacent and
 ordered because `(b0, b1)` is. P12 gives the statement. (Two nonzero numbers
-that do not overlap differ in magnitude, so "increasing" is strict.)
+that do not overlap differ in magnitude, so "increasing" is strict.) Lemma D
+of [fast-expansion-sum.md](fast-expansion-sum.md) proves the same statement
+for the four lines above as they are, from P7 and the definition of
+rounding, without P12.
 
 **(ii) `|det - B| <= (5/3) ε |det|`, and `det = 0` only if `B = 0`.**
 Adding a zero changes nothing and is exact, so `det` is the `Q_n` of the
@@ -220,7 +223,7 @@ calls of the claim. ∎
 | Statement | Status |
 |---|---|
 | The lemma of section 3; (ii) and (iii) of section 4; section 5 | proved here, from R1 |
-| `B` is the exact determinant of the rounded differences, in components of increasing magnitude that are nonadjacent ((i) of section 4) | the paper's Theorems 7, 12 and 18, with their statements about round-to-even; that `Two_Two_Diff` is EXPANSION-SUM is read off the macros |
+| `B` is the exact determinant of the rounded differences, in components of increasing magnitude that are nonadjacent ((i) of section 4) | the paper's Theorems 7 and 18, and for the shape Theorem 12, which [fast-expansion-sum.md](fast-expansion-sum.md) proves for `Two_Two_Diff` (Lemma D); `library.orient2d_stage_d` checks the shape of `B` on every evaluation of stage D |
 | The values are those of arithmetic with an unbounded exponent range (C) | [input-domain.md](input-domain.md), Theorems 2 and 3, with what they rest on |
 
 The tests check the claim itself, with the determinant computed exactly, at
@@ -229,10 +232,11 @@ constructed inputs (`library.filter_soundness`), and with stage B forced
 onto every case (`library.orient2d_forced_stages`), which is where `B` has
 more than two nonzero components. With an allowance of 0 in place of 2ε the
 second test fails on 36 evaluations of the quick tier, by up to 1.352 times
-the bound (pull request #100); with ε it passes there. The tests do not
-check (i), the nonadjacency of `B`, on its own, and nothing in the suite
-pins the constant 5/3 of the lemma: the check has the paper's 2ε, which is
-larger.
+the bound (pull request #100); with ε it passes there. (i), the
+nonadjacency of `B`, is checked on its own by `library.orient2d_stage_d`,
+on the `B` that stage D computes again from the same operations, on every
+case of the corpus. Nothing in the suite pins the constant 5/3 of the
+lemma: the check has the paper's 2ε, which is larger.
 
 Not covered: stage B of `orient3d`, `incircle` and `insphere`. Their
 expansions are sums made by `fast_expansion_sum_zeroelim`, which does not

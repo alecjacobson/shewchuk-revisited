@@ -1060,8 +1060,8 @@ Each is an error-free transformation: the outputs represent the exact result.
 | `Two_Sum`, `Two_Diff` | x + y = a ± b exactly | Theorem 7 |
 | `Split` | a = ahi + alo exactly, each half fits in 26 bits | Theorem 17 |
 | `Two_Product`, `Square` | x + y = a * b exactly | Theorem 18 |
-| `Two_One_Sum` ... `Two_Two_Diff` | fixed-length expansion sums, exact | Theorem 12 (Expansion-Sum) |
-| `fast_expansion_sum_zeroelim` | h = e + f exactly; h is strongly nonoverlapping if e and f are. **The second half does not hold as the paper prints it**: see below | Theorem 13 |
+| `Two_One_Sum` ... `Two_Two_Diff` | fixed-length expansion sums, exact; the components of a `Two_Two_Diff` of two products with their roundoffs are nonadjacent and in order of increasing magnitude | Theorem 12 (Expansion-Sum); for `Two_Two_Diff` proved from Theorem 7 in [proofs/fast-expansion-sum.md](proofs/fast-expansion-sum.md), Lemma D |
+| `fast_expansion_sum_zeroelim` | h = e + f exactly; h has the shape (S) if e and f have it: in order of increasing magnitude, nonoverlapping, and of two adjacent components the smaller is a power of two that is not adjacent to the one below it. The paper has "strongly nonoverlapping" in the place of (S), and **that does not hold as printed**: see below | Theorem A of [proofs/fast-expansion-sum.md](proofs/fast-expansion-sum.md), in the place of the paper's Theorem 13 |
 | `scale_expansion_zeroelim` | h = b * e exactly; preserves nonoverlapping and strongly nonoverlapping | Theorem 19, Corollary 22 |
 | `estimate` | one-word approximation of an expansion | section 2.7 |
 
@@ -1079,7 +1079,10 @@ of `orient3d` computes on the quick corpus are of that kind, 106 of 235,000
 of `incircle` and 156 of 225,000 of `insphere`
 ([proofs/stage-b-expansions.md](proofs/stage-b-expansions.md), section 2,
 has the cases and where the paper's proof stops; `library.forced_stages.*`
-pins the count and the smallest instance). What that leaves:
+pins the count and the smallest instance). In stage D of `orient2d`, run on
+every case of `orient2d` of that corpus, 1 of the 235,000 results of the
+first sum is of that kind, 9 of the second and 2 of the third
+(`library.orient2d_stage_d`). What that leaves, and what was done about it:
 
 - **the value of every sum and product is exact**, whatever the shape of
   the operands: that follows from Theorems 6, 7 and 18 alone, and the test
@@ -1088,18 +1091,33 @@ pins the count and the smallest instance). What that leaves:
 - **no wrong result is known.** Every expansion of stage B that the suite
   has examined is nonoverlapping and in order of increasing magnitude,
   which is all that reading the sign off the largest component would need;
-- **the inherited proof has a gap** wherever the result of a
+- **the inherited proof had a gap** wherever the result of a
   FAST-EXPANSION-SUM is the operand of another one or of a scaling, because
   Theorem 13, Theorem 19 and Corollary 22 ask for operands that the first
   result is not proved to be: the last sum of stage B of `orient3d`, the
   last two of `incircle`, most of stage B of `insphere`, and the second
-  and third sum
-  of stage D of `orient2d`, which is the one place where the library takes
-  a sign from such an expansion. A weaker property that is preserved, and
-  that the proofs of those statements can do with, is not known here.
-  Stage D of `orient2d` is run as the sole decider on every case of the
-  corpus by `library.orient2d_forced_stages`, with the oracle's sign
-  required; that is a test, not the proof that the row above cites.
+  and third sum of stage D of `orient2d`, which is the one place where the
+  library takes a sign from such an expansion;
+- **the sums are proved again, with another property** (issue #153;
+  [proofs/fast-expansion-sum.md](proofs/fast-expansion-sum.md)). The shape
+  (S) of the table above is "strongly nonoverlapping" with "both are powers
+  of two" weakened to "the smaller is". FAST-EXPANSION-SUM of two expansions
+  of that shape has that shape (Theorem A there: any format of four
+  significand bits or more, ties to even), the components of a
+  `Two_Two_Diff` have it, and an expansion that has it is nonoverlapping
+  and in order of increasing magnitude. So **the sign that stage D of
+  `orient2d` returns is proved** (Theorem B there), and nothing of it is
+  inherited from the paper but the exactness of `Fast_Two_Sum`, `Two_Sum`
+  and `Two_Product`. The same theorem gives the shape (S) for the expansion
+  of stage B of `orient3d` and of `incircle`, whose sums add scalings of
+  `Two_Two_Diff`s, with the paper's Theorem 19 for those scalings;
+- **what stays open** is the paper's statement about the *scaling* of a sum
+  (Theorem 19 and Corollary 22 for an operand that has the shape (S) and is
+  not strongly nonoverlapping). Stage B of `insphere` scales sums, so the
+  shape of its expansion is still observed on every evaluation of the suite
+  and not proved. No sign is read off that expansion: the stage compares an
+  estimate with a bound
+  ([proofs/stage-b-expansions.md](proofs/stage-b-expansions.md)).
 
 ## Stages
 
@@ -1127,9 +1145,11 @@ of an expansion from the smallest to the largest "errs by less than one
 ulp", which holds for the nonadjacent expansions that round-to-nearest-even
 produces. For stage B of `orient2d` the claim with 2ε is derived in
 [proofs/stage-b-estimate.md](proofs/stage-b-estimate.md), without that
-remark: from correct rounding, from the paper's Theorems 7, 12 and 18, which
-make `B` a nonadjacent expansion, and from the proof that the values are
-those of arithmetic with an unbounded exponent range. The derivation gives
+remark: from correct rounding, from the paper's Theorems 7 and 18 and Lemma
+D of [proofs/fast-expansion-sum.md](proofs/fast-expansion-sum.md) (the
+paper's Theorem 12 for `Two_Two_Diff`, proved there), which make `B` a
+nonadjacent expansion, and from the proof that the values are those of
+arithmetic with an unbounded exponent range. The derivation gives
 (5/3)ε). So the distance is within
 `errbound` wherever a stage does not certify; where it does, the distance can
 exceed `errbound` and is still below `|det|`. Measured: in the first test of
@@ -1150,8 +1170,11 @@ the call on. For stage B of those three the claim with 2ε is the paper's
 and is **not derived**: [proofs/stage-b-expansions.md](proofs/stage-b-expansions.md)
 derives the sign for every decision except one on an estimate that equals
 its bound (`insphere`: that is among the four doubles from the bound up),
-and only for an expansion of a shape that is observed on every evaluation
-of the suite and not proved.
+and only for an expansion of the shape (S), which the expansion of stage B
+is proved to have for `orient3d` and `incircle`
+([proofs/fast-expansion-sum.md](proofs/fast-expansion-sum.md), section 9,
+with the paper's Theorem 19) and is observed to have on every evaluation of
+the suite for `insphere`.
 
 ### The integer stage (I), all four predicates
 
@@ -1188,11 +1211,15 @@ step 2 of Theorem 1, for every exponent an error bound can have
 | B | Certified. `B` is the exact determinant of the rounded differences; `det = estimate(B)`. The bound and the rounding of the estimate are derived in [proofs/stage-b-estimate.md](proofs/stage-b-estimate.md). | `ccwerrboundB * detsum`, (2ε + 12ε²) |
 | Bx | Exact. All four difference tails are zero, so the differences were exact and `B` is the exact determinant. | none |
 | C | Certified. `det` plus a first-order correction for the difference tails. | `ccwerrboundC * detsum + resulterrbound * \|det\|`, (9ε² + 64ε³) and (3ε + 8ε²) |
-| D | Exact. The full determinant as an expansion of at most 16 components; returns its most significant component. | none |
+| D | Exact. The full determinant as an expansion of at most 16 components, the result of three sums of four nonadjacent expansions; returns its most significant component, which has the sign of the determinant because the expansion is nonoverlapping and in order of increasing magnitude. Proved in [proofs/fast-expansion-sum.md](proofs/fast-expansion-sum.md), Theorem B; the paper's Theorem 13, which the 1996 text rests on, does not hold as printed. | none |
 
 The paper derives the bound for A as a worked example in section 4.3; the
 others are stated there. The bound for B is derived in
-[proofs/stage-b-estimate.md](proofs/stage-b-estimate.md).
+[proofs/stage-b-estimate.md](proofs/stage-b-estimate.md), and the sign of D
+in [proofs/fast-expansion-sum.md](proofs/fast-expansion-sum.md):
+`library.orient2d_stage_d` checks every statement of that proof on every
+evaluation of the stage, with the seven expansions of the stage that the
+test-only build keeps.
 
 ### orient3d, incircle, insphere
 
@@ -1613,7 +1640,13 @@ a link-time-optimized program, and what keeps it from them, is in
   several hundred thousand inputs up to both ends of the format, the
   library's sign is the oracle's while the reference fails.
 - Proved (and tested): the integer stage, in
-  [proofs/integer-stage.md](proofs/integer-stage.md); the guard of the first
+  [proofs/integer-stage.md](proofs/integer-stage.md); the sign that stage D
+  of `orient2d` returns, in
+  [proofs/fast-expansion-sum.md](proofs/fast-expansion-sum.md) (the sum of
+  two expansions by `fast_expansion_sum_zeroelim`, which the paper's
+  Theorem 13 does not give as printed; checked on every evaluation of the
+  stage by `library.orient2d_stage_d` and exhaustively in formats of 4 and
+  5 bits by `expansions.toy_formats`); the guard of the first
   filter and the routing of every finite input, in
   [proofs/input-domain.md](proofs/input-domain.md). The latter says which of
   its parts are proofs, which rest on a premise about the 1996 code that was
@@ -1666,16 +1699,20 @@ a link-time-optimized program, and what keeps it from them, is in
   constant has a derivation under `docs/proofs/`: `ccwerrboundB`, the bound
   of stage B of `orient2d`, with the rounding of its estimate
   ([proofs/stage-b-estimate.md](proofs/stage-b-estimate.md), which inherits
-  three theorems of the paper about the expansion it sums). For the bounds
+  two theorems of the paper about the expansion it sums, Theorems 7 and 18;
+  the third that it cites, Theorem 12, is proved for `Two_Two_Diff` in
+  [proofs/fast-expansion-sum.md](proofs/fast-expansion-sum.md)). For the bounds
   of stage B of the other three predicates a derivation was attempted and
   does not reach them
   ([proofs/stage-b-expansions.md](proofs/stage-b-expansions.md)): a count
   of the worst cases of every rounding needs more than `isperrboundB` has,
   and what the paper states about the expansion that is summed does not
   hold as printed (above, "Theorem 13 and what rests on it"). What it does
-  prove, for an expansion of the shape that every evaluation of the suite
-  has, is the sign of every decision but those on an estimate within one
-  (`insphere`: four) units in the last place of its bound. Until the
+  prove, for an expansion of the shape (S), is the sign of every decision
+  but those on an estimate within one (`insphere`: four) units in the last
+  place of its bound; the expansion is proved to have that shape for
+  `orient3d` and `incircle`, with the paper's Theorem 19, and every
+  evaluation of the suite has it for `insphere`. Until the
   others have a derivation, they rest on the paper and on decades of use.
 - Any future change to a constant, a filter expression, a guard, an expansion
   routine or a buffer capacity must update this ledger and add its derivation
