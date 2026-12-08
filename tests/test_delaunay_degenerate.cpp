@@ -272,6 +272,9 @@ struct Family {
   std::vector<double> (*generate)(Rng&, long);
   // The argument of the generator for the small set (every simplex is
   // checked against every point), for the larger one, and for the deep tier.
+  // The sets stay at a few thousand points: where all points lie on a line
+  // or a circle the walk crosses a number of simplices that grows with the
+  // number of points, and a triangulation takes time quadratic in it.
   long small, large, deep;
   // The kind of test that is an exact zero in this set, and the share of the
   // calls of that predicate that must be zero in every insertion order (in
@@ -282,15 +285,15 @@ struct Family {
 };
 
 const Family FAMILIES[] = {
-    {"cocircular", 2, cocircular, 3, 5, 7, INCIRCLE, 100},
-    {"cocircular_disk", 2, cocircular_disk, 3, 5, 7, INCIRCLE, 0},
-    {"collinear_fan", 2, collinear_fan, 60, 600, 20000, ORIENT2D, 0},
-    {"two_lines", 2, two_lines, 30, 300, 10000, ORIENT2D, 0},
-    {"near_collinear", 2, near_collinear, 60, 600, 20000, ORIENT2D, -1},
+    {"cocircular", 2, cocircular, 3, 5, 6, INCIRCLE, 100},
+    {"cocircular_disk", 2, cocircular_disk, 3, 5, 6, INCIRCLE, 0},
+    {"collinear_fan", 2, collinear_fan, 60, 600, 3000, ORIENT2D, 0},
+    {"two_lines", 2, two_lines, 30, 300, 1000, ORIENT2D, 0},
+    {"near_collinear", 2, near_collinear, 60, 600, 3000, ORIENT2D, -1},
     {"cospherical", 3, cospherical, 26, 425, 160225, INSPHERE, 100},
-    {"equator_and_poles", 3, equator_and_poles, 2, 4, 6, INSPHERE, 100},
-    {"coplanar_fan", 3, coplanar_fan, 6, 16, 100, ORIENT3D, 0},
-    {"axes", 3, axes, 8, 100, 3000, ORIENT3D, 0},
+    {"equator_and_poles", 3, equator_and_poles, 2, 4, 5, INSPHERE, 100},
+    {"coplanar_fan", 3, coplanar_fan, 6, 16, 50, ORIENT3D, 0},
+    {"axes", 3, axes, 8, 100, 800, ORIENT3D, 0},
 };
 
 // --- One point set, every implementation, one order ------------------------------

@@ -5349,14 +5349,34 @@ three compilers:
 | LLVM 22 | the same | the same | 908 of 948; 40 lie 4 bytes further on (the same) |
 | GCC 16 | the same | the same | 816 of 816 at the same addresses |
 
-Among the 32 are the four functions of the implementation `recorded`, which
-a whole triangulation with no predicate calls: each starts 4 bytes later in
-its 64-byte line with the clangs. No timed loop calls them. Behind the code,
-the constants of the program lie 8,620 to 10,992 bytes further on (the new
-code stands in front of them, as [the code of the buffers](#the-pages-of-the-inputs)
-did), and with GCC its variables one page further on.
+Among the 32 and the 40 are the four functions of the implementation
+`recorded`, which a whole triangulation with no predicate calls: with the
+clangs each starts 4 bytes later in its 64-byte line. No timed loop calls
+them. **What lies behind the code did move**, as with
+[the code of the buffers](#the-pages-of-the-inputs): the section of the
+code that lies behind all other code is 10,164 to 11,084 bytes longer, the constants
+of the program (`__TEXT,__const`, the library's among them) lie
+10,992 to 11,904 bytes further on, and its variables lie one page of 16,384 bytes
+further on with LLVM 22 and GCC 16 and where they lay with Apple clang 21.
 `tools/check_loop_placement.py` prints the same lines for both programs,
-and the two objects of the library are byte for byte those of `main`.
+and the two objects of the library, the object of the 1996 code and the
+two objects of the timed loops are byte for byte those of `main`.
+
+**The two programs compared**, because of that: `tools/compare_revs.py
+--build-dir-a --build-dir-b`, the standard suite, the library on both
+sides, 12 rounds, one comparison per hold of the machine (8 December 2026,
+load average 2.7 to 4.6): `main`'s harness (`5b2bce0`) against this one
+(`80c2ba5`), and this one against itself. How many of the 50 rows the
+[rule](#the-acceptance-rule) calls "no difference", with the lowest and the
+highest ratio, and every row with another verdict:
+
+| compiler | `main`'s harness against this one | this harness against itself | rows with another verdict |
+|---|---|---|---|
+| LLVM 22 | 46 (0.9964 to 1.0032; load 2.8) | 49 (0.9969 to 1.0052; load 2.9 to 2.7) | inconclusive, `main`'s against this one: `orient3d/near_degenerate` 1.0010 [0.9952, 1.0121], `incircle/near_degenerate` 1.0032 [0.9983, 1.0117], `insphere/stage_C` 0.9964 [0.9939, 1.0113], `insphere/stage_D` 1.0003 [0.9981, 1.0105]; inconclusive, this one against itself: `orient3d/stage_B` 1.0014 [0.9974, 1.0111] |
+| GCC 16 | 50 (0.9976 to 1.0059; load 4.1 to 3.2) | 50 (0.9946 to 1.0034; load 3.0 to 3.1) | none |
+
+The row of Apple clang 21 and the undecided rows over more rounds follow
+with the next commit of this pull request.
 
 **The size.** 100,000 points each. A long walk makes hundreds of
 orientation tests per point, and the harness keeps one byte per call of the
@@ -5959,7 +5979,23 @@ unchanged with the clangs.
   on hosted runners since the workflow of [x86-64](#x86-64) takes a suite
   and a list of workloads (`gh workflow run bench.yml -f suite=delaunay -f
   workloads=...`; [Reproducing](#reproducing)): ratios of wall-clock times
-  in interleaved rounds, as for the standard suite.
+  in interleaved rounds, as for the standard suite. One run of it, on 8
+  December 2026 (run 47969817392, commit `89c6c56`; `uniform`, three
+  short-walk streams and the four long walks; its files are not committed
+  and no table is made of them), read the library's `orient2d` on the two
+  long walks of uniform points 2.3x to 2.6x faster than the 1996 code on an
+  AMD EPYC 7763 (clang 21 and GCC 15, for baseline x86-64 and for
+  x86-64-v3; six rounds, wall-clock time), where the short walk read 3.6x
+  to 3.8x and independent points 5.7x to 7.3x. On the arm64 runners of that
+  run (Neoverse-N2, in cycles, ten and eleven rounds) it read 1.08x with
+  clang 21 and 1.55x with GCC 15 on the long walks, 1.9x and 2.2x on the
+  short one and 3.3x and 3.9x on independent points. The library is slower
+  on no row of the run; the smallest ratio is 1.06 [1.04, 1.09], the long
+  walk across the rotated grid on arm64 with clang. So the long walk is
+  where the library gains least on each of the three machines, and how
+  little depends on the processor and on what the compiler made of the 1996
+  code: 1.4x on the M4 with the clangs is neither the smallest nor the
+  largest of what was measured.
 
 ### Regenerate
 
