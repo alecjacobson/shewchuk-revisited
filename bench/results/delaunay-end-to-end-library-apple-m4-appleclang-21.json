@@ -12,8 +12,8 @@
   "c_flags": " -O3 -DNDEBUG",
   "cxx_compiler": "AppleClang 21.0.0.21000101",
   "cxx_flags": " -O3 -DNDEBUG",
-  "strict_fp_flags": "-fno-fast-math -ffp-contract=off",
-  "git_revision": "5a51fb186194e37a07c2489eb7809547303fa980",
+  "strict_fp_flags": "-Xclang -ffp-contract=off -fno-fast-math -ffp-contract=off",
+  "git_revision": "294a26d35ddbdd5b0f6ee7349e638bb22af3ec5e",
   "git_dirty": false,
   "placement": {
    "period": 16384,
@@ -26,7 +26,8 @@
    "table_placed": null,
    "table_at": null,
    "lists_placed": null,
-   "lists_at": null
+   "lists_at": null,
+   "buffers": "written and wired when taken"
   },
   "counters": "macos-proc_pid_rusage",
   "counters_fallback_reason": "",
@@ -35,12 +36,12 @@
   "min_pcore_share": 0.999,
   "scheduling_request": "QOS_CLASS_USER_INTERACTIVE",
   "read_overhead": {
-   "cycles": 1282,
-   "instructions": 5839,
-   "ns": 291
+   "cycles": 1295,
+   "instructions": 5853,
+   "ns": 375
   },
   "implementation": "library",
-  "implementation_description": "the library (src/predicates.cpp): the 1996 filter, the exact integer stage, then the 1996 adaptive stages",
+  "implementation_description": "the library (src/predicates.cpp): the 1996 filter, the exact integer stage, then the 1996 adaptive stages it has",
   "scenario": "end to end: a whole Delaunay triangulation, per inserted point; the predicates are library calls (function pointers into another translation unit)",
   "mode": "throughput",
   "interface": "value",
@@ -48,14 +49,86 @@
   "suite": "delaunay",
   "seed": 0,
   "scale": 1,
-  "date": "2026-12-07T07:56:24Z",
+  "date": "2026-12-08T06:21:08Z",
   "suite_command": "tools/bench_suite.py --build-dir build-bench-appleclang --suite delaunay --end-to-end --runs 10 --impl reference,library,recorded --out bench/results/delaunay-end-to-end-{impl}-apple-m4-appleclang-21.json",
   "runs": 10,
   "aggregate": "median over fresh processes; *_cv_percent is the run-to-run variation. A Delaunay stream or triangulation (aggregate_name 'median per chunk'): the median of every chunk over the runs that kept it, summed over the chunks (a chunk no run kept, counted in chunks_never_kept, takes the mean of its nearest kept neighbours); its *_cv_percent is the variation, between runs, of a run's kept chunks relative to those medians",
-  "load_avg_1min_before": 5.52001953125,
-  "load_avg_1min_after": 4.228515625,
-  "noise_cv_percent_median": 0.5506542841634449,
-  "noise_cv_percent_max": 1.6068437017157549,
+  "load_avg_1min_before": 1.5166015625,
+  "load_avg_1min_after": 2.00146484375,
+  "loops_read": {
+   "judged": true,
+   "passed": true,
+   "refused": [],
+   "summing_loops": {
+    "throughput_orient2d": {
+     "sum": [
+      "x22"
+     ],
+     "arguments_from": [
+      "x20"
+     ]
+    },
+    "throughput_orient3d": {
+     "sum": [
+      "x22"
+     ],
+     "arguments_from": [
+      "x20"
+     ]
+    },
+    "throughput_incircle": {
+     "sum": [
+      "x22"
+     ],
+     "arguments_from": [
+      "x20"
+     ]
+    },
+    "throughput_insphere": {
+     "sum": [
+      "x22"
+     ],
+     "arguments_from": [
+      "x20"
+     ]
+    },
+    "sign_sum_orient2d": {
+     "sum": [
+      "x22"
+     ],
+     "arguments_from": [
+      "x20"
+     ]
+    },
+    "sign_sum_orient3d": {
+     "sum": [
+      "x22"
+     ],
+     "arguments_from": [
+      "x20"
+     ]
+    },
+    "sign_sum_incircle": {
+     "sum": [
+      "x22"
+     ],
+     "arguments_from": [
+      "x20"
+     ]
+    },
+    "sign_sum_insphere": {
+     "sum": [
+      "x22"
+     ],
+     "arguments_from": [
+      "x20"
+     ]
+    }
+   },
+   "by": "tools/check_loop_placement.py --behind-the-call 8, before the first process"
+  },
+  "noise_cv_percent_median": 0.3843715699611623,
+  "noise_cv_percent_max": 0.8033470807229791,
   "noise_cv_percent_max_benchmark": "library/triangulation/delaunay2d_clusters"
  },
  "workloads": [
@@ -420,16 +493,16 @@
    "checksum_ok": true,
    "input_hash": "0000000000000000",
    "iterations": 499712,
-   "real_time": 299.60497546586834,
-   "cpu_time": 299.60497546586834,
-   "ns_min": 296.50560683561093,
-   "ns_cv_percent": 0.9769509587032601,
-   "cycles": 1208.436351338371,
-   "cycles_min": 1199.6288642257941,
-   "cycles_max": 1230.6493219808676,
-   "cycles_cv_percent": 0.7535711439600487,
-   "instructions": 3021.056438508581,
-   "instructions_cv_percent": 0.02910048545843671
+   "real_time": 339.7266375432249,
+   "cpu_time": 339.7266375432249,
+   "ns_min": 331.2990100242079,
+   "ns_cv_percent": 2.642838004584901,
+   "cycles": 1205.3425993372182,
+   "cycles_min": 1197.9536528426286,
+   "cycles_max": 1219.706290823514,
+   "cycles_cv_percent": 0.5606427463622818,
+   "instructions": 3021.736442190702,
+   "instructions_cv_percent": 0.022457315944900864
   },
   {
    "name": "library/triangulation/delaunay2d_grid",
@@ -454,16 +527,16 @@
    "checksum_ok": true,
    "input_hash": "0000000000000000",
    "iterations": 499712,
-   "real_time": 287.7608482485912,
-   "cpu_time": 287.7608482485912,
-   "ns_min": 284.8280231122207,
-   "ns_cv_percent": 0.742023157564894,
-   "cycles": 1160.494149630187,
-   "cycles_min": 1152.5077364561987,
-   "cycles_max": 1169.3769520517976,
-   "cycles_cv_percent": 0.545182586044736,
-   "instructions": 3296.789496750128,
-   "instructions_cv_percent": 0.010095966580768355
+   "real_time": 330.8804271260246,
+   "cpu_time": 330.8804271260246,
+   "ns_min": 318.254162397541,
+   "ns_cv_percent": 2.365359840500012,
+   "cycles": 1156.4027900070441,
+   "cycles_min": 1150.2647544985912,
+   "cycles_max": 1162.8683297825312,
+   "cycles_cv_percent": 0.32024329949271557,
+   "instructions": 3296.8226708584143,
+   "instructions_cv_percent": 0.009356953508887758
   },
   {
    "name": "library/triangulation/delaunay2d_jittered_grid",
@@ -488,16 +561,16 @@
    "checksum_ok": true,
    "input_hash": "0000000000000000",
    "iterations": 499712,
-   "real_time": 286.29116871317876,
-   "cpu_time": 286.29116871317876,
-   "ns_min": 283.9327092405225,
-   "ns_cv_percent": 0.9564182441538697,
-   "cycles": 1153.4432733254355,
-   "cycles_min": 1144.525486680328,
-   "cycles_max": 1168.7656258608176,
-   "cycles_cv_percent": 0.6908158231605532,
-   "instructions": 2991.5002211273695,
-   "instructions_cv_percent": 0.01441679355188138
+   "real_time": 331.90190149526126,
+   "cpu_time": 331.90190149526126,
+   "ns_min": 318.8798811948592,
+   "ns_cv_percent": 3.7075737138583444,
+   "cycles": 1148.6505517177895,
+   "cycles_min": 1140.5622378490011,
+   "cycles_max": 1158.7033754715962,
+   "cycles_cv_percent": 0.45084215682588125,
+   "instructions": 2991.50866899334,
+   "instructions_cv_percent": 0.007643704065943883
   },
   {
    "name": "library/triangulation/delaunay2d_rotated_grid",
@@ -522,16 +595,16 @@
    "checksum_ok": true,
    "input_hash": "0000000000000000",
    "iterations": 499712,
-   "real_time": 293.1924778672515,
-   "cpu_time": 293.1924778672515,
-   "ns_min": 289.246784147669,
-   "ns_cv_percent": 0.887466344706354,
-   "cycles": 1182.285909683978,
-   "cycles_min": 1176.2859427029969,
-   "cycles_max": 1198.2724264343058,
-   "cycles_cv_percent": 0.5399992814044735,
-   "instructions": 3106.1222784323772,
-   "instructions_cv_percent": 0.00906928889707598
+   "real_time": 349.7406035876665,
+   "cpu_time": 349.7406035876665,
+   "ns_min": 326.47604453227353,
+   "ns_cv_percent": 4.733854708726063,
+   "cycles": 1178.997049300397,
+   "cycles_min": 1177.4988313268443,
+   "cycles_max": 1184.9799201877304,
+   "cycles_cv_percent": 0.22861951628763433,
+   "instructions": 3106.0357255779327,
+   "instructions_cv_percent": 0.0034278764851703174
   },
   {
    "name": "library/triangulation/delaunay2d_circle",
@@ -548,7 +621,7 @@
    "runs": 10,
    "runs_valid": 10,
    "chunks": 3125,
-   "chunk_runs_min": 10,
+   "chunk_runs_min": 9,
    "chunk_runs_median": 10,
    "chunks_never_kept": 0,
    "checksum": 249112,
@@ -556,16 +629,16 @@
    "checksum_ok": true,
    "input_hash": "0000000000000000",
    "iterations": 50000,
-   "real_time": 207.50189,
-   "cpu_time": 207.50189,
-   "ns_min": 205.6448,
-   "ns_cv_percent": 0.7047696485093318,
-   "cycles": 828.27519,
-   "cycles_min": 822.31048,
-   "cycles_max": 837.9198199999998,
-   "cycles_cv_percent": 0.49007558085054465,
-   "instructions": 2352.65713,
-   "instructions_cv_percent": 0.07995549237653071
+   "real_time": 251.34743,
+   "cpu_time": 251.34743,
+   "ns_min": 229.56934,
+   "ns_cv_percent": 5.08993075439264,
+   "cycles": 829.70681,
+   "cycles_min": 825.0588200000001,
+   "cycles_max": 835.38058,
+   "cycles_cv_percent": 0.5200956917559668,
+   "instructions": 2353.18539,
+   "instructions_cv_percent": 0.03420792948448222
   },
   {
    "name": "library/triangulation/delaunay2d_clusters",
@@ -582,7 +655,7 @@
    "runs": 10,
    "runs_valid": 10,
    "chunks": 4096,
-   "chunk_runs_min": 8,
+   "chunk_runs_min": 9,
    "chunk_runs_median": 10.0,
    "chunks_never_kept": 0,
    "checksum": 3010324,
@@ -590,16 +663,16 @@
    "checksum_ok": true,
    "input_hash": "0000000000000000",
    "iterations": 499712,
-   "real_time": 309.8167064228996,
-   "cpu_time": 309.8167064228996,
-   "ns_min": 307.43412910953356,
-   "ns_cv_percent": 1.639176412999535,
-   "cycles": 1249.0835851450436,
-   "cycles_min": 1239.0008301692171,
-   "cycles_max": 1310.4156793076072,
-   "cycles_cv_percent": 1.6068437017157549,
-   "instructions": 3069.039988033107,
-   "instructions_cv_percent": 0.01241469500461625
+   "real_time": 375.79850794057376,
+   "cpu_time": 375.79850794057376,
+   "ns_min": 352.7574062660092,
+   "ns_cv_percent": 5.041206496812459,
+   "cycles": 1240.6057319015754,
+   "cycles_min": 1231.3960781410092,
+   "cycles_max": 1264.4956695291569,
+   "cycles_cv_percent": 0.8033470807229791,
+   "instructions": 3068.9271000096055,
+   "instructions_cv_percent": 0.004528141340039415
   },
   {
    "name": "library/triangulation/delaunay3d_uniform",
@@ -624,16 +697,16 @@
    "checksum_ok": true,
    "input_hash": "0000000000000000",
    "iterations": 98304,
-   "real_time": 1697.5711110432942,
-   "cpu_time": 1697.5711110432942,
-   "ns_min": 1685.2479648677538,
-   "ns_cv_percent": 0.6065976535896702,
-   "cycles": 6839.43283589681,
-   "cycles_min": 6805.692199707031,
-   "cycles_max": 6897.046600341796,
-   "cycles_cv_percent": 0.4833523052063662,
-   "instructions": 17519.605865478516,
-   "instructions_cv_percent": 0.032265331293073365
+   "real_time": 2062.3842417399087,
+   "cpu_time": 2062.3842417399087,
+   "ns_min": 1986.281628028443,
+   "ns_cv_percent": 3.8368402345602943,
+   "cycles": 6825.997172037761,
+   "cycles_min": 6808.761443233214,
+   "cycles_max": 6894.162038402176,
+   "cycles_cv_percent": 0.3843715699611623,
+   "instructions": 17528.091283162434,
+   "instructions_cv_percent": 0.030927648358783994
   },
   {
    "name": "library/triangulation/delaunay3d_grid",
@@ -658,16 +731,16 @@
    "checksum_ok": true,
    "input_hash": "0000000000000000",
    "iterations": 94208,
-   "real_time": 1733.2189039147418,
-   "cpu_time": 1733.2189039147418,
-   "ns_min": 1722.2971328003043,
-   "ns_cv_percent": 0.33025118717507684,
-   "cycles": 6986.5876411769705,
-   "cycles_min": 6975.392673658289,
-   "cycles_max": 7012.518812615647,
-   "cycles_cv_percent": 0.14857459174725463,
-   "instructions": 25137.116593070652,
-   "instructions_cv_percent": 0.009966049705656718
+   "real_time": 2076.1183445142665,
+   "cpu_time": 2076.1183445142665,
+   "ns_min": 2000.5506609491663,
+   "ns_cv_percent": 3.8161206930218223,
+   "cycles": 6923.059485394022,
+   "cycles_min": 6912.777461870644,
+   "cycles_max": 6991.179148419928,
+   "cycles_cv_percent": 0.3435407497645347,
+   "instructions": 24757.831818953804,
+   "instructions_cv_percent": 0.007137613147297352
   },
   {
    "name": "library/triangulation/delaunay3d_jittered_grid",
@@ -692,16 +765,16 @@
    "checksum_ok": true,
    "input_hash": "0000000000000000",
    "iterations": 94208,
-   "real_time": 1664.5214259935462,
-   "cpu_time": 1664.5214259935462,
-   "ns_min": 1660.9059711026023,
-   "ns_cv_percent": 0.8597939533766912,
-   "cycles": 6704.291280995245,
-   "cycles_min": 6686.37528644762,
-   "cycles_max": 6830.583602241848,
-   "cycles_cv_percent": 0.6483436332349606,
-   "instructions": 17392.40024732507,
-   "instructions_cv_percent": 0.010062392071619294
+   "real_time": 2029.311088230299,
+   "cpu_time": 2029.311088230299,
+   "ns_min": 1935.0631948247442,
+   "ns_cv_percent": 3.2716218587839805,
+   "cycles": 6674.924040421196,
+   "cycles_min": 6658.813096870482,
+   "cycles_max": 6725.319463315218,
+   "cycles_cv_percent": 0.33203883302635256,
+   "instructions": 17391.751597528873,
+   "instructions_cv_percent": 0.005320662420757014
   },
   {
    "name": "library/triangulation/delaunay3d_rotated_grid",
@@ -718,7 +791,7 @@
    "runs": 10,
    "runs_valid": 10,
    "chunks": 4096,
-   "chunk_runs_min": 8,
+   "chunk_runs_min": 9,
    "chunk_runs_median": 10.0,
    "chunks_never_kept": 0,
    "checksum": 2374363,
@@ -726,16 +799,16 @@
    "checksum_ok": true,
    "input_hash": "0000000000000000",
    "iterations": 94208,
-   "real_time": 2462.399854577106,
-   "cpu_time": 2462.399854577106,
-   "ns_min": 2453.2545219089675,
-   "ns_cv_percent": 0.795780004660384,
-   "cycles": 9928.569240404211,
-   "cycles_min": 9891.509977921196,
-   "cycles_max": 10083.612566323474,
-   "cycles_cv_percent": 0.5506542841634449,
-   "instructions": 35213.569415548576,
-   "instructions_cv_percent": 0.002865988577381626
+   "real_time": 2908.555372155231,
+   "cpu_time": 2908.555372155231,
+   "ns_min": 2829.860241215964,
+   "ns_cv_percent": 3.2081083833825503,
+   "cycles": 9780.584260360054,
+   "cycles_min": 9747.04867687405,
+   "cycles_max": 9828.712543992679,
+   "cycles_cv_percent": 0.24998214232779858,
+   "instructions": 34601.040686565895,
+   "instructions_cv_percent": 0.009381689595358681
   },
   {
    "name": "library/triangulation/delaunay3d_sphere",
@@ -760,16 +833,16 @@
    "checksum_ok": true,
    "input_hash": "0000000000000000",
    "iterations": 4992,
-   "real_time": 1899.388922275641,
-   "cpu_time": 1899.388922275641,
-   "ns_min": 1896.4639423076924,
-   "ns_cv_percent": 0.3016103595656771,
-   "cycles": 7650.411057692308,
-   "cycles_min": 7634.819711538462,
-   "cycles_max": 7683.582532051281,
-   "cycles_cv_percent": 0.21055392285780133,
-   "instructions": 33880.303185096156,
-   "instructions_cv_percent": 0.006151728450255172
+   "real_time": 2278.9036458333335,
+   "cpu_time": 2278.9036458333335,
+   "ns_min": 2184.0524839743593,
+   "ns_cv_percent": 3.189677636979869,
+   "cycles": 7535.616586538462,
+   "cycles_min": 7514.0406650641025,
+   "cycles_max": 7573.183493589744,
+   "cycles_cv_percent": 0.2323096147688304,
+   "instructions": 33130.375901442305,
+   "instructions_cv_percent": 0.004213593902938552
   },
   {
    "name": "library/triangulation/delaunay3d_clusters",
@@ -786,7 +859,7 @@
    "runs": 10,
    "runs_valid": 10,
    "chunks": 4096,
-   "chunk_runs_min": 9,
+   "chunk_runs_min": 8,
    "chunk_runs_median": 10.0,
    "chunks_never_kept": 0,
    "checksum": 2678207,
@@ -794,16 +867,16 @@
    "checksum_ok": true,
    "input_hash": "0000000000000000",
    "iterations": 98304,
-   "real_time": 1721.1480305989583,
-   "cpu_time": 1721.1480305989583,
-   "ns_min": 1708.0580299337923,
-   "ns_cv_percent": 1.7070065471985634,
-   "cycles": 6928.196182250977,
-   "cycles_min": 6903.137189165592,
-   "cycles_max": 7171.228426646168,
-   "cycles_cv_percent": 1.1422281082040433,
-   "instructions": 17808.238723754883,
-   "instructions_cv_percent": 0.014735224261324169
+   "real_time": 2075.57199605306,
+   "cpu_time": 2075.57199605306,
+   "ns_min": 2023.5444212988448,
+   "ns_cv_percent": 1.647216963726084,
+   "cycles": 6893.2921142578125,
+   "cycles_min": 6863.880065917969,
+   "cycles_max": 6973.087238586858,
+   "cycles_cv_percent": 0.44546963167096426,
+   "instructions": 17803.79244486491,
+   "instructions_cv_percent": 0.001991759370887804
   }
  ]
 }

@@ -2816,7 +2816,7 @@ defect:
 | the two lists of the branching loops (8 KiB) | `PlacedBuffer`, written when the process starts | no: one page, written by every chunk |
 | the per-chunk results | a `std::vector`, written behind the timed region | no: not read or written while a chunk is timed |
 | the arrays of a chunk of `float_filter_bench` (two chunks per stream, six arrays of up to 1 MB each) | were `std::vector`s, written with zeros when a stream started and not wired; `PlacedBuffer`s now | yes, found in the review of this change ([The other timed program](#the-other-timed-program)): the array that the narrowing writes and nothing else touches, in 8 to 13 of 640 timed chunks of that kernel; and in single chunks of the other kernels, whose arrays are written right before a chunk is timed |
-| a whole triangulation (`--end-to-end`) | the triangulator's own memory, taken and first written inside the timed region, as a triangulation does | no buffer of the harness, and not changed. The committed files do not show such work: the retired instructions per inserted point vary between the ten runs of a triangulation by 0.005% to 0.025% in the median over the triangulations of a file and by 0.09% at most, where those of the marked rows of the replayed calls vary by 0.2% to 2.1% |
+| a whole triangulation (`--end-to-end`) | the triangulator's own memory, taken and first written inside the timed region, as a triangulation does | no buffer of the harness, and not changed. The committed files do not show such work: the retired instructions per inserted point vary between the ten runs of a triangulation by 0.007% to 0.04% in the median over the triangulations of a file and by 0.14% at most, where those of the nine rows of the replayed calls that the harness of 7 December timed behind a new buffer varied by 0.2% to 2.1% in its files (in the files now no row of the replayed calls varies by more than 0.06%) |
 
 **What the rows read with it.** The rows of `orient3d` that the issue
 names, with the harness of `5e0d165` and with this one, each program four
@@ -4231,22 +4231,15 @@ of the 1996 code that a first filter decides do not show any of it; they
 save no register there.
 
 **The first batch of a replayed Delaunay stream behind a new buffer** (issue
-#141) **is fixed in the harness, and the committed files are of the harness
-before the fix.** They were measured at `5a51fb1`, when `PlacedBuffer` did
-not write to the memory it took: where the buffer was new, chunks of the
-first batch of a Delaunay stream were timed with work of the system in them,
-and the six rows of the replayed calls and the three of the latency table
-that [Cycles per call](#cycles-per-call) marks read high and do not repeat.
-[The pages of the inputs](#the-pages-of-the-inputs) says what that work is
-(the system takes the "referenced" state from pages that a process has just
-touched for the first time, and the next access to such a page costs about
-3,300 instructions of the kernel), what the harness does about it since
-(every buffer is written when it is taken, and on macOS wired) and what
-checks it. The marks and the notes under the two tables stay until the files
-are measured again, with the harness that has the fix; until then a marked
-cell is not to be quoted. What the fix leaves: the whole triangulations take
-and first write their memory inside the timed region, as a triangulation
-does, and are not wired; the committed files do not show such work in them
+#141) stood here while the committed files were of the harness that did not
+write to a buffer it took (7 December 2026). The harness writes and wires
+every buffer since, the files were measured again with it on 8 December,
+and the nine rows that carried a mark read what the streams cost
+([The pages of the inputs](#the-pages-of-the-inputs);
+[Cycles per call](#cycles-per-call) has both sets of numbers). What the fix
+leaves: the whole triangulations take and first write their memory inside
+the timed region, as a triangulation does, and are not wired; the committed
+files do not show such work in them
 ([The pages of the inputs](#the-pages-of-the-inputs)).
 
 **The narrowing rows of the float32 experiment** are of the same harness
@@ -5317,18 +5310,18 @@ ratios understate the difference between the predicates themselves.
 
 | triangulation | predicate calls per point | no predicate | 1996 code | this library | times faster | share of the predicates: 1996 code | this library | cycles per call inside: 1996 code | this library |
 |---|--:|--:|--:|--:|--:|--:|--:|--:|--:|
-| `delaunay2d_uniform` | 17.9 | 1,045 | 1,402 | 1,274 | **1.10x** | 25% | 18% | 20.0 | 12.8 |
-| `delaunay2d_grid` | 15.2 | 862 | 1,816 | 1,227 | **1.48x** | 53% | 30% | 62.6 | 24.0 |
-| `delaunay2d_jittered_grid` | 17.6 | 1,015 | 1,336 | 1,212 | **1.10x** | 24% | 16% | 18.3 | 11.2 |
-| `delaunay2d_rotated_grid` | 17.6 | 1,004 | 1,616 | 1,243 | **1.30x** | 38% | 19% | 34.8 | 13.6 |
-| `delaunay2d_circle` | 13.4 | 719 | 1,511 | 884 | **1.71x** | 52% | 19% | 59.0 | 12.3 |
-| `delaunay2d_clusters` | 18.5 | 1,079 | 1,451 | 1,315 | **1.10x** | 26% | 18% | 20.1 | 12.8 |
-| `delaunay3d_uniform` | 59.6 | 5,690 | 7,807 | 7,043 | **1.11x** | 27% | 19% | 35.5 | 22.7 |
-| `delaunay3d_grid` | 42.1 | 3,754 | 15,211 | 7,402 | **2.06x** | 75% | 49% | 272 | 86.7 |
-| `delaunay3d_jittered_grid` | 59.1 | 5,611 | 7,659 | 6,855 | **1.12x** | 27% | 18% | 34.7 | 21.1 |
-| `delaunay3d_rotated_grid` | 55.3 | 5,170 | 92,311 | 10,578 | **8.73x** | 94% | 51% | 1,574 | 97.7 |
-| `delaunay3d_sphere` | 40.2 | 3,828 | 125,895 | 8,204 | **15.35x** | 97% | 53% | 3,034 | 109 |
-| `delaunay3d_clusters` | 60.5 | 5,696 | 8,534 | 7,083 | **1.20x** | 33% | 20% | 46.9 | 22.9 |
+| `delaunay2d_uniform` | 17.9 | 1,046 | 1,406 | 1,273 | **1.10x** | 26% | 18% | 20.1 | 12.7 |
+| `delaunay2d_grid` | 15.2 | 861 | 1,814 | 1,228 | **1.48x** | 53% | 30% | 62.6 | 24.1 |
+| `delaunay2d_jittered_grid` | 17.6 | 1,015 | 1,338 | 1,209 | **1.11x** | 24% | 16% | 18.3 | 11.0 |
+| `delaunay2d_rotated_grid` | 17.6 | 1,006 | 1,615 | 1,245 | **1.30x** | 38% | 19% | 34.5 | 13.5 |
+| `delaunay2d_circle` | 13.4 | 721 | 1,511 | 891 | **1.70x** | 52% | 19% | 58.8 | 12.7 |
+| `delaunay2d_clusters` | 18.5 | 1,078 | 1,446 | 1,316 | **1.10x** | 25% | 18% | 19.9 | 12.9 |
+| `delaunay3d_uniform` | 59.6 | 5,692 | 7,830 | 7,009 | **1.12x** | 27% | 19% | 35.9 | 22.1 |
+| `delaunay3d_grid` | 42.1 | 3,758 | 15,231 | 7,402 | **2.06x** | 75% | 49% | 273 | 86.6 |
+| `delaunay3d_jittered_grid` | 59.1 | 5,599 | 7,648 | 6,856 | **1.12x** | 27% | 18% | 34.7 | 21.3 |
+| `delaunay3d_rotated_grid` | 55.3 | 5,167 | 92,267 | 10,552 | **8.74x** | 94% | 51% | 1,574 | 97.3 |
+| `delaunay3d_sphere` | 40.2 | 3,831 | 125,996 | 8,208 | **15.35x** | 97% | 53% | 3,037 | 109 |
+| `delaunay3d_clusters` | 60.5 | 5,692 | 8,523 | 7,079 | **1.20x** | 33% | 20% | 46.8 | 22.9 |
 
 **LLVM 22**, CPU cycles per inserted point:
 
@@ -5425,30 +5418,30 @@ stage; they decide 149,813 calls, the integer stage 117, stage D none.)
 **How much of a triangulation the predicates are.** In the plane and in
 general position (`uniform`, `jittered_grid`, `clusters`) they are 23% to 25%
 of the time with the 1996 code and 15% to 17% with the library (GCC: 24% to
-26% and 17% to 18%), and the whole triangulation is 1.11x faster (GCC:
-1.10x). In space they are 22% to 30% with the 1996 code and 18% to 20% with
-the library. These shares grow when other programs compete for the caches:
+26% and 16% to 18%), and the whole triangulation is 1.10x to 1.11x faster
+(GCC the same). In space they are 22% to 29% with the 1996 code and 18% to
+19% with the library. These shares grow when other programs compete for the caches:
 up to 31% and 24% were measured in the plane (see [Limits](#limits)). With
 ties the predicates dominate: 55% of the triangulation of the integer grid
 in the plane and 74% in space with the 1996 code (the library makes the
-whole triangulation 1.61x and 2.03x faster), and 94% and 97% of the rotated
-grid and the sphere in space, which the library triangulates 9.0x and 16.1x
+whole triangulation 1.60x and 2.04x faster), and 94% and 97% of the rotated
+grid and the sphere in space, which the library triangulates 9.2x and 16.3x
 faster and where its predicates are still half of the time.
 
 **In space and in general position the library makes this triangulator a
 twentieth faster with clang, and it did not before its `insphere` filter was
-rewritten.** `uniform` and `jittered_grid` take 1.05x fewer cycles with the
-library (LLVM 22 the same; these numbers vary by 1% to 2% from run to
+rewritten.** `uniform` and `jittered_grid` take 1.05x and 1.06x fewer cycles
+with the library (LLVM 22: 1.05x; these numbers vary by 1% to 2% from run to
 run),
 where the replayed `insphere` calls are 1.7x faster. The replay measures
 throughput. When each call waits for the result of the one before, the
-library's `insphere` filter takes 51.8 cycles against 53.7, and the
+library's `insphere` filter takes 51.7 cycles against 53.7, and the
 triangulator takes a branch on every in-sphere result, so its calls overlap
 less than those of the replay loop (how much less was not measured). Inside
 the triangulation a predicate call costs 27.2 cycles with the 1996 code and
-21.2 with the library (LLVM 22: 27.3 and 21.1). With GCC, whose build of the
-1996 filter is slower both ways (64.0 against 24.9 for the replayed calls,
-80.5 against 51.9 from arguments to result), a call costs 36.4 and 22.4 and
+21.1 with the library (LLVM 22: 27.1 and 21.4). With GCC, whose build of the
+1996 filter is slower both ways (64.0 against 24.8 for the replayed calls,
+80.3 against 51.9 from arguments to result), a call costs 35.9 and 22.1 and
 the triangulation is 1.12x faster. What the library gains in an application
 on input without ties is therefore between what its filters gain from
 arguments to result and the ratio of the first filters, depending on how
@@ -5483,9 +5476,9 @@ numbers are not the same to the last digit):
 
 The tables of this section, measured since, agree with those comparisons:
 the replayed `insphere` calls of `delaunay3d_uniform` read 24.6, 24.6 and
-24.9 cycles, and the whole triangulation takes 0.95 times the cycles of the
-1996 code with Apple clang (6,839 against 7,196) and 0.89 with GCC (7,046
-against 7,876). `orient3d` (17 of the 60 predicate calls per point) is
+24.8 cycles, and the whole triangulation takes 0.95 times the cycles of the
+1996 code with Apple clang (6,826 against 7,187) and 0.90 with GCC (7,009
+against 7,830). `orient3d` (17 of the 60 predicate calls per point) is
 unchanged with the clangs.
 
 ### Limits
@@ -5517,36 +5510,41 @@ unchanged with the clangs.
   triangulations spend more of their time waiting for memory, and the share
   of the predicates is then smaller than here.
 - **A busy machine.** The files were measured on the shared Apple M4 at a
-  load average of 2.5 to 9 (7 December 2026; those they replace, of 2
-  December, at 5 to 28). The replayed calls do not mind (run-to-run
-  variation at most 0.7% in the median over the benchmarks of a file).
-  Whole triangulations do, those of the two largest random point sets in
-  the plane most, and the load average does not say when. The whole
-  triangulations were measured twice on 7 December. The first files, at a
-  load average of 4.9 to 7.2, read `delaunay2d_uniform` and
-  `delaunay2d_clusters` 2.2% to 4.9% higher than the files here with
-  LLVM 22, 0.7% to 2.5% with Apple clang and 0.7% to 1.5% with GCC, with
-  the 1996 code, the library and no predicate alike; single runs of ten
-  were 18% above their median (24% with no predicate), and the cycles per
-  call inside those two triangulations came out at 19.5 and 20.9 with the
-  1996 code where the files here have 17.7 and 18.4 (LLVM 22). A review
-  that measured again found it, and the files here are of the same
-  evening, from sessions at a load average of 2.0 to 5.5: one with Apple
-  clang, with which the review's own measurement agrees within 0.4% on
-  these two triangulations, two with LLVM 22 and three with GCC, which
-  agree with each other within 0.9% on every row but one (the
-  triangulation of the sphere with no predicate and LLVM 22, 1.9%). One
-  session per compiler is committed. In it the two triangulations vary by
-  0.2% to 1.7% between the ten runs of an implementation, where the median
-  over the twelve triangulations is 0.4% to 1.5%: in each of the six
-  sessions one or two of these six rows have one run of ten that is 5% to
-  8% above the median of its row. Against the
-  files of 2 December the rows whose code is the same, those of the 1996
-  code and of the triangulator alone, read within 0.9% with Apple clang,
-  1.9% with LLVM 22 and 1.7% with GCC; with the 1996 code the two
-  triangulations read 1.9% less with LLVM 22 and 1.0% to 1.2% less with
-  GCC, whose files of 2 December were measured at a load average of 22 to
-  28. In an earlier session
+  load average of 1.3 to 4.2 (the evening of 8 December 2026; those they
+  replace, of 7 December, at 2.5 to 9). The replayed calls and the latency
+  rows do not mind (run-to-run variation 0.09% to 0.16% in the median over
+  the benchmarks of a file). Whole triangulations do, those of the two
+  largest random point sets in the plane most, and the load average does
+  not say when: in each of the nine sessions of 8 December one of the six
+  rows of `delaunay2d_uniform` and `delaunay2d_clusters` (the 1996 code,
+  the library, no predicate) has a run of ten that is 3% to 7% above the
+  median of its row. So the whole triangulations were measured in several
+  sessions of three minutes per compiler, at a load average of 1.5 to 5.1,
+  four with Apple clang, three with LLVM 22 and two with GCC, and a
+  session is committed only if those six rows vary by at most 1.7% between
+  its ten runs (the condition of the review of 7 December). Five of the
+  nine do: one of Apple clang's (1.5%; the other three 2.2% to 2.6%), two
+  of LLVM 22's (1.1% and 1.4%; the third 1.73%) and both of GCC's (1.3%
+  and 1.6%); the committed session of a compiler is the one whose six rows
+  vary least. The sessions of a compiler agree within 1.5% on every one of
+  their 36 rows (LLVM 22: 1.1%, GCC: 0.8%). On the six rows those of
+  Apple clang agree within 0.6% but for one: the 1996 code's
+  `delaunay2d_uniform` reads 1,331 cycles per point in the committed
+  session and 1,317 to 1,319 in the three others, so that cell, and with
+  it the share and the cycles per call of the 1996 code in that
+  triangulation, is likely a percent high.
+  Against the files of 7 December every row reads within 1.7%, those whose
+  code is the same (the 1996 code, the triangulator alone) within 1.6%;
+  against those of 2 December the rows whose code is the same read within
+  2.0% but for one (GCC, `delaunay2d_uniform` with the 1996 code, 2.2%
+  less; those files of GCC were measured at a load average of 22 to 28).
+  The files of 7 December had themselves been measured twice: a first
+  set, at a load average of 4.9 to 7.2, read `delaunay2d_uniform` and
+  `delaunay2d_clusters` 2.2% to 4.9% higher with LLVM 22 than the set
+  that was committed, 0.7% to 2.5% with Apple clang and 0.7% to 1.5% with
+  GCC, with the 1996 code, the library and no predicate alike; single
+  runs of ten were 18% above their median (24% with no predicate), and a
+  review that measured again found it. In an earlier session
   still, that of this section's first Apple clang files (load 16 to 21),
   those two took 14% to 17% more cycles per point than in the files of 2
   December, with either implementation (1,545 against 1,345 for the 1996
