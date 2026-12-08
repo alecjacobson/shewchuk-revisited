@@ -16,8 +16,13 @@
 // (the sum of two strongly nonoverlapping expansions is not always strongly
 // nonoverlapping). docs/proofs/fast-expansion-sum.md proves it another way,
 // and the test-only build keeps the seven expansions of the stage
-// (src/test_hooks.h), so that every statement of that proof is checked here
-// on every evaluation, without rounding:
+// (src/test_hooks.h), so that the statements of that page about the stage
+// (its Theorems A and B, its Lemmas D and H, and its section 7) are checked
+// here on every evaluation, without rounding. (Not checked here: Lemma R
+// and the bound that the three cases of the proof of Lemma H have in common,
+// which tests/test_expansion_sum_toy.cpp checks in its formats; and Lemma
+// E(b) and the separate bounds of those three cases, which no test of the
+// tree checks.)
 //
 //   (R1)  the record: all seven expansions are kept, B and the three u have
 //         four components, C1, C2 and D have at least one and at most 8, 12
@@ -52,6 +57,11 @@
 // an input, which would be a finding about the page and, if it is (R3) for
 // D, possibly a wrong sign.
 //
+// An evaluation whose record fails (R1) is examined no further for (R2) to
+// (R5), which read the record. The sign of what the stage returned needs no
+// record: that half of (R6) is asked of every evaluation, so that "(R6) 0"
+// is a statement about all of them.
+//
 // Counted and not required to be any number: how many C1, C2 and D are not
 // nonadjacent, and how many of those are not strongly nonoverlapping. The
 // test REQUIRES THAT THERE ARE SOME: an operand of the second or of the
@@ -64,7 +74,14 @@
 // THE INPUTS. Every case of orient2d of the corpus; a family of its own,
 // near-degenerate cases whose three points are spread over up to 60 binades
 // (on the corpus most cases have difference tails that are zero or few
-// bits, and the sums then have little to do); the inputs of NOT_STRONGLY.
+// bits, and the sums then have little to do); the inputs of NOT_STRONGLY;
+// and a second family for the sign, two equal points and a third that is
+// many binades away from them (EQUAL_POINTS and two_equal_points(), below):
+// the determinant is zero, and the stage returns a zero only if its sums
+// cancel expansions of several components exactly. That is where a sum that
+// takes its components in another order than that of their magnitudes shows
+// in the SIGN: on the other inputs such a routine returns the right sign
+// from expansions that are out of order, and (R3) and (R5) alone see it.
 // All are inside the floating-point domain, where the library runs the
 // stage; here it is called on its own, as the sole decider, on every one.
 //
@@ -87,6 +104,7 @@
 // paper's Corollary 22, its statement about the other routine
 // (scale_expansion_zeroelim(), which stage D does not call): the scaling of
 // a strongly nonoverlapping expansion that is not strongly nonoverlapping.
+#include <climits>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -286,6 +304,10 @@ struct Totals {
   long not_nonadjacent[3] = {}, not_strongly[3] = {};
   int longest[3] = {};
   long nonzero_tails = 0, zero_determinants = 0;
+  // A determinant of zero from operands that are not all zero: the sums
+  // cancel them. And of those, the evaluations in which the first sum has
+  // more than one component to be cancelled.
+  long cancelled = 0, cancelled_several = 0;
 
   long failures() const {
     return record + operands + results + values + algorithm + lemma + roundoffs + sign;
@@ -305,6 +327,12 @@ Evaluation examine(Totals& totals, const double* c, const char* where) {
   shewchuk_hooked_last_stage = -1;
   const double value = shewchuk_hooked_orient2d_stage_d(c, c + 2, c + 4);
   evaluation.value = value;
+  // The first half of (R6), which needs no record.
+  const int exact = oracle_sign(ORIENT2D, c);
+  const bool wrong_sign = sign_of(value) != exact;
+  const char* const sign_message =
+      "(R6) THE SIGN: what the stage returns is not the last component of D, or has not the sign "
+      "of the determinant";
 
   bool reported = false;
   auto report = [&](const char* what) {
@@ -340,6 +368,10 @@ Evaluation examine(Totals& totals, const double* c, const char* where) {
     totals.record++;
     report("(R1) the record is not the seven expansions of the stage, or an array was written "
            "past its end");
+    if (wrong_sign) {
+      totals.sign++;
+      report(sign_message);
+    }
     return evaluation;
   }
   double (*const expansion)[SHEWCHUK_MAX_STAGE_D_COMPONENTS] = shewchuk_hooked_stage_d_expansion;
@@ -355,6 +387,10 @@ Evaluation examine(Totals& totals, const double* c, const char* where) {
   if (!record) {
     totals.record++;
     report("(R1) a component that is not finite, or a zero among the components of a result");
+    if (wrong_sign) {
+      totals.sign++;
+      report(sign_message);
+    }
     return evaluation;
   }
 
@@ -412,7 +448,16 @@ Evaluation examine(Totals& totals, const double* c, const char* where) {
     totals.values++;
     report("(R4) D DOES NOT ADD UP TO THE DETERMINANT");
   }
-  if (determinant.mantissa.sign() == 0) totals.zero_determinants++;
+  if (determinant.mantissa.sign() == 0) {
+    totals.zero_determinants++;
+    bool operands_zero = true;
+    for (const int which : {SHEWCHUK_STAGE_D_B, SHEWCHUK_STAGE_D_U1, SHEWCHUK_STAGE_D_U2,
+                            SHEWCHUK_STAGE_D_U3}) {
+      for (int i = 0; i < 4; i++) operands_zero = operands_zero && expansion[which][i] == 0.0;
+    }
+    if (!operands_zero) totals.cancelled++;
+    if (length[SHEWCHUK_STAGE_D_C1] > 1) totals.cancelled_several++;
+  }
   if (compare(sum_of[SHEWCHUK_STAGE_D_B], determinant) != 0) totals.nonzero_tails++;
 
   // (R5)
@@ -440,20 +485,20 @@ Evaluation examine(Totals& totals, const double* c, const char* where) {
   }
 
   // (R6)
-  const int exact = oracle_sign(ORIENT2D, c);
-  if (!same_bits(value, expansion[SHEWCHUK_STAGE_D_D][length[SHEWCHUK_STAGE_D_D] - 1]) ||
-      sign_of(value) != exact || determinant.mantissa.sign() != exact) {
+  if (wrong_sign || determinant.mantissa.sign() != exact ||
+      !same_bits(value, expansion[SHEWCHUK_STAGE_D_D][length[SHEWCHUK_STAGE_D_D] - 1])) {
     totals.sign++;
-    report("(R6) THE SIGN: what the stage returns is not the last component of D, or has not "
-           "the sign of the determinant");
+    report(sign_message);
   }
   return evaluation;
 }
 
 void print_totals(const Totals& totals) {
   std::printf("  %ld evaluations (%ld with a tail that changes the value, %ld with a determinant "
-              "of zero)\n",
-              totals.evaluations, totals.nonzero_tails, totals.zero_determinants);
+              "of zero:\n  in %ld of those the sums cancel operands that are not zero, in %ld a "
+              "C1 of several components)\n",
+              totals.evaluations, totals.nonzero_tails, totals.zero_determinants, totals.cancelled,
+              totals.cancelled_several);
   std::printf("  failures: (R1) the record %ld, (R2) the operands %ld, (R3) the results %ld, (R4) "
               "the values %ld,\n            (R5) the algorithm %ld, its roundoffs %ld, the lemma "
               "%ld, (R6) the sign %ld\n",
@@ -509,6 +554,60 @@ void near_a_line(Rng& rng, double* c) {
   c[0] = ax, c[1] = ay, c[2] = bx, c[3] = by, c[4] = cx, c[5] = cy;
 }
 const std::uint64_t FAMILY_SEED = 0x153d153d153d153dull;
+
+// ---------------------------------------------------------------------------
+// A family for the sign: two equal points, the third many binades away
+// ---------------------------------------------------------------------------
+// a = b, so the determinant is zero, and the coordinates of c at other
+// exponents than those of a, so that the differences are rounded and their
+// tails have many bits. Then B and u'' are zero and u' has the value of -u:
+// the stage returns a zero only if C2 = C1 + u' cancels the components of
+// C1 = u, up to four, exactly. A routine that adds the components in another
+// order than that of their magnitudes still returns components that add up
+// to zero (Two_Sum is exact whatever the order), and then several of them,
+// none zero: the stage returns the largest, a nonzero value for a
+// determinant of zero. On the corpus and near a line such a routine returns
+// the right sign on every case.
+//
+// Each of the four coordinates has an exponent of its own, up to `spread`
+// from zero, and a significand that is random or one of those at which a
+// sum is a tie: 53 ones, 52 ones, or two bits. One draw per statement.
+void two_equal_points(Rng& rng, double* c) {
+  static const int SPREADS[4] = {20, 60, 110, 150};
+  const int spread = SPREADS[rng.below(4)];
+  auto coordinate = [&] {
+    const int exponent = rng.range(-spread, spread);
+    const std::uint64_t kind = rng.below(6);
+    const int bit = rng.range(1, 52);
+    const bool negative = rng.coin();
+    const double random = rng.with_exponent(exponent);
+    double significand;
+    switch (kind) {
+      case 0: significand = 0x1.fffffffffffffp+0; break;
+      case 1: significand = 0x1.ffffffffffffep+0; break;
+      case 2: significand = 1.0 + std::ldexp(1.0, -bit); break;
+      default: return random;
+    }
+    const double magnitude = std::ldexp(significand, exponent);
+    return negative ? -magnitude : magnitude;
+  };
+  const double ax = coordinate();
+  const double ay = coordinate();
+  const double cx = coordinate();
+  const double cy = coordinate();
+  c[0] = c[2] = ax, c[1] = c[3] = ay, c[4] = cx, c[5] = cy;
+}
+const std::uint64_t EQUAL_POINTS_SEED = 0x0e153d0e153d0e15ull;
+
+// Two inputs of that kind, from the review of the change of issue #153: with
+// the main loop of fast_expansion_sum_zeroelim() taking the larger of the
+// two heads, the stage returns a nonzero value for each.
+const double EQUAL_POINTS[][6] = {
+    {-0x1.fffffffffffffp-188, -0x1.ffffffffffffep-105, -0x1.fffffffffffffp-188,
+     -0x1.ffffffffffffep-105, -0x1.0000000000200p-118, 0x1.ffffffffffffep-167},
+    {0x1.ffffffffffffep-7, 0x1.ffffffffffffep-7, 0x1.ffffffffffffep-7, 0x1.ffffffffffffep-7,
+     0x1.fffffffffffffp-119, -0x1.0002000000000p-94},
+};
 
 // ---------------------------------------------------------------------------
 // Inputs whose C1, C2 or D is not strongly nonoverlapping, each with that
@@ -839,6 +938,33 @@ int main(int argc, char** argv) {
   std::printf("\nOn three points near a line, spread over up to 60 binades:\n");
   print_totals(family);
 
+  // --- Two equal points
+  Totals equal;
+  long equal_outside_domain = 0;
+  for (const auto& one : EQUAL_POINTS) {
+    if (!in_floating_point_domain(ORIENT2D, one)) {
+      equal_outside_domain++;
+      continue;
+    }
+    examine(equal, one, "two equal points");
+  }
+  const long equal_fixed = equal.evaluations;
+  Rng equal_rng(EQUAL_POINTS_SEED);
+  const long equal_cases = deep ? 1000000 : 50000;
+  for (long i = 0; i < equal_cases; i++) {
+    double c[6];
+    two_equal_points(equal_rng, c);
+    if (!in_floating_point_domain(ORIENT2D, c)) {
+      equal_outside_domain++;
+      continue;
+    }
+    examine(equal, c, "two equal points");
+  }
+  std::printf("\nOn two equal points and a third that is many binades away (%ld fixed inputs, and "
+              "a family):\n",
+              equal_fixed);
+  print_totals(equal);
+
   // --- The inputs that the search found
   Totals fixed;
   long fixed_as_found = 0;
@@ -877,13 +1003,20 @@ int main(int argc, char** argv) {
 
   CHECK(corpus_outside_domain == 0);
   CHECK(family_outside_domain == 0);
-  for (const Totals* totals : {&corpus, &family, &fixed}) check_totals(*totals);
+  CHECK(equal_outside_domain == 0);
+  for (const Totals* totals : {&corpus, &family, &equal, &fixed}) check_totals(*totals);
   // The stage has something to add: on most cases of the family the tails
   // change the value, and on many cases of the corpus.
   CHECK(corpus.evaluations >= 200000);
   CHECK(corpus.nonzero_tails * 20 >= corpus.evaluations);
   CHECK(family.nonzero_tails * 2 >= family.evaluations);
   CHECK(corpus.zero_determinants > 1000 && family.zero_determinants > 1000);
+  // Two equal points: every determinant is zero, and on most cases the
+  // second sum has an expansion of several components to cancel, which is
+  // what lets the sign see a sum that takes its components out of order.
+  CHECK(equal.evaluations >= 50000);
+  CHECK(equal.zero_determinants == equal.evaluations);
+  CHECK(equal.cancelled_several * 4 >= equal.evaluations * 3);
   // The hypothesis of Theorem 13 fails in this stage: C1 and C2, the left
   // operands of the second and of the third sum, are not always strongly
   // nonoverlapping, and D is not either.
