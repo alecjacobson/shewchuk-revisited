@@ -4,7 +4,7 @@
     tools/delaunay_table.py            # rewrite the tables
     tools/delaunay_table.py --check    # fail if they are out of date
 
-Five tables and two sentences, each between its own pair of markers, from
+Five tables and three sentences, each between its own pair of markers, from
 committed files in bench/results:
 
   delaunay-decided      who decides the calls of each stream (the stages of
@@ -33,6 +33,9 @@ committed files in bench/results:
                         chunks that no run kept, whose cost is interpolated
   delaunay-oracle       how many calls the census compared with the exact
                         oracle (delaunay_streams --oracle-every)
+  delaunay-noise        the run-to-run variation of the files of the replayed
+                        calls and of latency mode (noise_cv_percent_median in
+                        their context), in the section "Limits"
 
 The check also fails if the timed files do not describe the streams of
 delaunay-streams.json, if a checksum of a timed file did not match, if the
@@ -242,6 +245,16 @@ def chunks_sentence(compilers):
             f"{worst['chunks']}.\n")
 
 
+def noise_sentence(compilers):
+    """The run-to-run variation of the files of the replayed calls and of latency mode: the
+    smallest and the largest of the files' medians over their benchmarks."""
+    medians = [data[kind][2]["noise_cv_percent_median"] for _, _, data in compilers
+               for kind in ("reference", "library", "latency-reference", "latency-library")]
+    return (f"In the {len(medians)} committed files of the replayed calls and of the latency rows "
+            f"the run-to-run variation of cycles per call is {min(medians):.2f}% to "
+            f"{max(medians):.2f}% in the median over the benchmarks of a file.\n")
+
+
 def end_to_end_table(streams, compilers):
     lines = []
     for _, label, data in compilers:
@@ -299,15 +312,24 @@ def tables():
         "delaunay-end-to-end": end_to_end_table(streams, compilers),
         "delaunay-chunks": chunks_sentence(compilers),
         "delaunay-oracle": oracle_sentence(streams),
+        "delaunay-noise": noise_sentence(compilers),
     }
 
 
 def with_tables(document, texts):
+    """The page with the text between each pair of markers replaced. Markers inside a list item
+    are indented, and so is the text between them."""
     for name, text in texts.items():
         begin, end = f"<!-- {name}:begin -->", f"<!-- {name}:end -->"
         start, stop = document.find(begin), document.find(end)
         if start < 0 or stop < 0:
             sys.exit(f"{TABLE_FILE} has no {name} markers")
+        indent = document[document.rfind("\n", 0, start) + 1:start]
+        if indent.strip():
+            sys.exit(f"{TABLE_FILE}: the marker {name}:begin is not at the start of its line")
+        if indent:
+            text = "".join(indent + line if line.strip() else line
+                           for line in text.splitlines(True)) + indent
         document = document[:start + len(begin)] + "\n" + text + document[stop:]
     return document
 

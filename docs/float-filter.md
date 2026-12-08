@@ -1030,6 +1030,24 @@ The same with the columns 8,328 values apart:
 | `insphere` | `delaunay3d_clusters` | 0.119 | 49.7 | 81.1 | 99.8 | 25.2 | +2.33 | −6.42 | −15.5 |
 <!-- float-filter-pipelines-padded:end -->
 
+**Three cells of this table are one of two values, and the higher one**
+(issue #160; [benchmarking.md](benchmarking.md#the-other-timed-program)
+has the measurement, of 9 December 2026, with the program of these files).
+With the two clangs the pipelines of `orient3d` behind D
+and C cost 2% to 5% more at one of the four places that the stack of a
+process can have in a 64-byte line, and `float_filter_bench` neither
+chooses that place nor records it. The file of this table is of a session
+whose processes were all at that place. On `wide_exponents` the pipelines
+behind D and C take 73.7 and 72.2 cycles per call there and 71.4 and 69.6
+at the other three places: −21.5 and −20.0 in the table, about −19.2 and
+−17.4 elsewhere. On `delaunay3d_clusters` the pipeline behind C takes 24.1
+and 23.1: −12.8 in the table, about −11.7 elsewhere. In the table above it,
+of the columns back to back, the two cells of `wide_exponents` (−23.8 and
+−22.3) are of a session in which a part of the processes were at that
+place, and are 0.4% and 0.6% above the value of the other places (75.6 and
+73.9 cycles). Whether such a pipeline is faster or slower than the scalar
+call does not change with it on any row.
+
 All compilers, columns back to back:
 
 <!-- float-filter-compilers:begin -->
@@ -1351,6 +1369,34 @@ streams say which calls occur, not how a batch would be formed.
   synthetic point sets ([benchmarking.md](benchmarking.md#limits)).
 - **A busy machine.** The timing files record the load average during their
   runs.
+- **Where the stack of a process lies is in two pipelines of `orient3d`
+  with the clangs, and the program neither chooses the place nor records
+  it** (issue #160). The benchmark harness makes every timed call with its
+  stack pointer at one offset in its page
+  ([benchmarking.md](benchmarking.md#the-stack-of-the-timed-calls)).
+  `float_filter_bench` has that for the scalar call, whose loop is the
+  harness's, and not for its batch kernels and the second pass of a
+  pipeline, which gathers the coordinates of a handed-on call into an array
+  on its own stack. Where that stack lies follows the length of the
+  program's path, of its arguments and of its environment. At one of the
+  four places that it can have in a 64-byte line, the pipelines of
+  `orient3d` behind D and C cost 2% to 5% more on the two streams on which
+  that was measured, of which nearly all or two thirds of the calls are
+  handed on: with Apple clang 21 and LLVM 22, in both layouts, in every
+  process at that place; not with GCC 16, and not for the other three
+  predicates (Apple clang 21). Three cells of the second table of
+  pipelines in [section 10](#10-timing) are of a session at that place,
+  and two of the first lie half a percent above the value of the other
+  places: the paragraph under the second table names them, and
+  [benchmarking.md](benchmarking.md#the-other-timed-program) has the
+  measurement (9 December 2026, 64 processes per scan, each saying where
+  its stack lay). The row of that pipeline in the first table of section
+  11 is made of the same cells. Whether a pipeline is faster or slower
+  than the scalar call does not change with it on any row. Not measured:
+  the other rows process by process (a second session of the committed
+  command, at other places, differs from the committed file by less than
+  1% on every other row of `orient3d`), and what the processor does
+  there.
 - **Single narrowing rows of the files of 7 December 2026 contained work
   of the system, and the committed files do not.** Those files were of the
   program that took the arrays of a chunk as `std::vector`s, written once

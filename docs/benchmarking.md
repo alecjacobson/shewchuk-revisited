@@ -3218,6 +3218,97 @@ that all six arrays are: the program without wiring fails it each time.
 And a program that wrote the narrowing's array before every timed chunk
 and wired nothing would pass this check.
 
+**What this program does not place: the stack of its batch kernels**
+(issue #160; found in the review of the files of 8 December 2026, measured
+on 9 December). Of its eight kernels one, the scalar call, is a loop of
+`bench/kernel.cpp` and makes its calls with the stack pointer where
+`SHEWCHUK_BENCH_PLACE_STACK()` puts it
+([The stack of the timed calls](#the-stack-of-the-timed-calls)). The
+three batch filters, the narrowing and the second pass of a pipeline run
+on the stack as `main()` found it, which lies 16 bytes lower for every 16
+characters more of the environment, and no result says where that was.
+The second pass (`finish_with()` in `bench/float_filter_kernels.cpp`)
+gathers the coordinates of every call that a filter handed on into an
+array of its own frame and calls the library on it. With the two clangs
+that costs `orient3d` 2% to 4% more at one of the four places a stack can
+have in a 64-byte line, on the stream whose calls are nearly all handed
+on:
+
+- **With the tool that writes the files**, the program of the committed
+  files (`294a26d`, Apple clang 21) and the documented command for one
+  predicate and two streams (`tools/float_filter_bench.py --runs 16 --pred
+  orient3d --workload wide_exponents,delaunay3d_clusters --column-stride
+  8328`), started with an environment variable of 0 to 112 characters more,
+  16 apart (load average 2.3 to 3.1). The pipelines behind D and C on
+  `wide_exponents` read 71.41 to 71.52 and 69.58 to 69.66 cycles per call
+  at 0, 48, 64 and 112 characters, with a run-to-run variation of 0.1% to
+  0.3%, and 73.01 and 71.48 at 16, 72.84 and 71.28 at 80, 72.03 and 70.17
+  at 32, 71.69 and 69.85 at 96, with a variation of 0.6% to 1.4%: a period
+  of 64 bytes, and sizes at which a part of the 16 processes reads more,
+  so that the tool's median over two processes per chunk lies in between.
+  The scalar call alone reads 52.07 to 52.16 at all eight, the pipeline
+  behind the binary64 filter 50.29 to 50.39.
+- **Process by process, with the place read.** The program started
+  directly, the rotations 0 to 7 twice at each of four sizes 16 characters
+  apart, each process with a library inserted that writes the address of
+  its argument vector (load average 1.1 to 2.7). Combined as the tool
+  combines a file, the processes whose argument vector lies 32 to 47 bytes
+  above a multiple of 64 against the others, `orient3d` on
+  `wide_exponents`, the pipelines behind D and C:
+
+  | compiler | columns of a chunk | at that place (15 or 16 processes) | elsewhere (47 to 49) | more at that place |
+  |---|---|--:|--:|--:|
+  | Apple clang 21 | 8,328 apart | 73.76 and 72.24 | 71.36 and 69.60 | 3.4% and 3.8% |
+  | Apple clang 21 | 8,328 apart, sizes 64 to 112 | 73.85 and 72.47 | 71.37 and 69.55 | 3.5% and 4.2% |
+  | Apple clang 21 | back to back | 77.46 and 76.17 | 75.62 and 73.92 | 2.4% and 3.0% |
+  | LLVM 22 | 8,328 apart | 73.95 and 72.39 | 71.86 and 70.12 | 2.9% and 3.2% |
+  | LLVM 22 | back to back | 77.67 and 76.01 | 75.81 and 74.08 | 2.5% and 2.6% |
+  | GCC 16 | 8,328 apart | 63.02 and 60.97 | 63.02 and 60.91 | 0.0% and 0.1% |
+  | GCC 16 | back to back | 71.24 and 68.90 | 71.25 and 68.80 | 0.0% and 0.1% |
+
+  A process is compared with the median process of its rotation (a
+  rotation times an eighth of the chunks). All 79 processes of the clangs
+  at that place read the pipeline behind D at least 1.0% above it and all
+  78 that kept every chunk the one behind C at least 0.9% (2.2% to 3.1%
+  and 2.4% to 3.7% in the median of a scan). Of the 241 others none reads
+  either more than 1.3% above it but three, all of Apple clang with the
+  columns back to back (the pipeline behind D 1.5%, 2.1% and 2.4% more,
+  in the last two the one behind C 3.1% and 3.9%): the place of the
+  argument vector is not all that decides where the frames lie. The
+  scalar call and the pipeline behind the binary64 filter read the same in
+  both groups (within 0.4% in every scan). `delaunay3d_clusters` behind C
+  (Apple clang, 8,328 apart; 68% of its calls are handed on): 24.20 at
+  that place, 23.05 elsewhere.
+- **Not there:** GCC's `orient3d` (the table), and the pipelines of
+  `orient2d`, `incircle` and `insphere` on `wide_exponents` with Apple
+  clang in both layouts (64 processes each): the median process of each of
+  the four places is within 0.3% of the median of all.
+- **What the committed files have.** Apple clang's file of the columns
+  8,328 apart is of a session whose processes were all at that place:
+  73.73 and 72.22 on `wide_exponents`, 24.12 on `delaunay3d_clusters`
+  behind C, where the file of 7 December had 71.38, 69.63 and 22.72 and
+  the review's session of the documented command, in another environment,
+  read 71.58, 69.66 and 22.94. Those two files differ by less than 1% on
+  every other row of `orient3d`. Apple clang's file of the columns back to
+  back has 75.96 and 74.39, 0.4% and 0.6% above the value of the other
+  places, with a run-to-run variation of 0.8% and 1.1%: a part of its
+  processes. LLVM 22's has 75.97 and 74.03, the value of the other places.
+  [float-filter.md](float-filter.md#12-what-was-not-measured-and-other-limits)
+  says which cells of its tables these are.
+- **Measured:** the cycles by the place of the argument vector, and the
+  period. **Inferred:** an access that spans the boundary of a 64-byte
+  line in or below the frame of the second pass, as the rows of the
+  integer stage had it in `bench_predicates`
+  ([The stack of the timed calls](#the-stack-of-the-timed-calls)). Which
+  instructions, why `orient3d` with its twelve coordinates and none of the
+  other three predicates, and why not GCC's code, was not looked for. The
+  other streams were not scanned process by process.
+- **Nothing is fixed here.** The committed files are measurements of
+  `main` as it was, and a program that places this stack is another
+  program: issue #160 has what it would take (the macro of
+  `bench_predicates` around the kernels, the offset in every result,
+  `tools/check_results.py` asking for it, the six files measured again).
+
 ### The registers of the summing loop
 
 A fifth thing of the harness that decides what a row reads, found after
@@ -4039,14 +4130,27 @@ moved by more than 2%:
   since that change: its pull request measured the row at 201.8 and 208.1
   between the two libraries (1.032 [1.027, 1.036]) and at 201.2 with the
   entry of the integer stage where it had been.
+- **LLVM 22's `incircle/stage_B` reads 0.8% more** (72.5 → 73.1), which
+  this list does not count, and by the rule it is slower: the review of
+  these files measured the library before that change against the
+  library behind it in one harness (12 rounds, 24 rows of `orient3d`,
+  `incircle` and `insphere`) and read 72.61 and 73.66 on this row (1.0104
+  [1.0039, 1.0184]), next to `orient3d/stage_D` as above (1.036) and
+  `insphere/stage_B` 2.5% faster; the other 21 rows no difference. Not
+  looked into.
 - **The harness's own loop of `orient3d` reads 2.0% more in one of Apple
   clang's two files and 5.0% more in one of LLVM 22's** (3.03 → 3.10,
-  3.04 → 3.19), and no reason was found. The program of the old files
+  3.04 → 3.19): under a percent of it is the program, for which no reason
+  was found, and the rest the session. The program of the old files
   against the program of the new ones in turn (12 rounds): 3.03 and 3.06
   with Apple clang (1.007 [1.001, 1.009]), 3.03 and 3.05 with LLVM 22
   (1.008 [1.005, 1.013]), no difference with GCC. The rest is between
   sessions: the row reads 3.06 to 3.19 in the six files of 8 December,
-  and up to 7% apart between the ten processes of one. The predicates'
+  and up to 7% apart between the ten processes of one. The 3.19 of LLVM
+  22's file is such a session: its ten processes read 3.06 to 3.56, and
+  two later sessions of the same program read 3.08 (ten processes at 3.04
+  to 3.16, the review of these files) and 3.05 (3.04 to 3.09, 9 December,
+  load average 1.5). The predicates'
   rows have this loop in them, and none of them moved with it:
   `orient3d/uniform`, which the first filter decides, is within 0.5% of
   the old file in all six.
@@ -4329,6 +4433,21 @@ three batch filters are above the instructions of the others by as much.
 With the columns 8,328 apart, 23 of Apple clang's 44 narrowing rows read
 2% to 4% fewer cycles than in the files before.
 
+**The stack of the other timed program's batch kernels** (issue #160).
+`float_filter_bench` places the stack of its scalar call and of nothing
+else, and no result of it says where the stack of a process lay. With the
+two clangs the pipelines of `orient3d` behind the variants D and C read
+2% to 4% more at one of the four places a stack can have in a 64-byte
+line. Three rows of Apple clang's committed file of the columns 8,328
+apart are of a session whose processes were all at that place
+(`orient3d/wide_exponents` behind D and C, 73.73 and 72.22 cycles where
+the other places read 71.4 and 69.6, and `orient3d/delaunay3d_clusters`
+behind C, 24.12 for 23.1), and the same two rows of its file of the
+columns back to back are half a percent above the value of the other
+places. No other row is known to follow it, and GCC's program does not
+have it on those two.
+[The other timed program](#the-other-timed-program) has the measurement.
+
 **Two things that the review of that fix measured and nobody looked
 into** (the reviewer's numbers, with `main`'s harness as with this one;
 issue #132). *Chunks at a step of the processor's speed are kept.* In one
@@ -4398,7 +4517,13 @@ loop in those files, and the same test holds it:
 Cycles per call include the harness's loop: 3.0 cycles per call for `orient2d` and `incircle`, 3.1 to 3.2 for `orient3d` and 3.6 for `insphere`, over the six files of the three compilers (the rows `overhead/<predicate>/uniform` that `--overhead` adds to them: the loop around a function that subtracts two of its coordinates).
 <!-- harness-loop:end -->
 
-So ratios on the cheapest workloads understate the difference.
+So ratios on the cheapest workloads understate the difference. (The 3.2
+of `orient3d` is one file. The loop reads 3.06 to 3.10 in five of the six
+and 3.19 in LLVM 22's file of the library, a median of ten processes that
+read 3.06 to 3.56. Two more sessions of that program with the committed
+command, one in the review of these files and one on 9 December, read
+3.08 and 3.05, and the second read every other row of the file within 1%,
+or within 0.05 cycles below 20.)
 
 <!-- performance-table:begin -->
 **Apple clang 21**, CPU cycles per call, 1996 code → this library:
@@ -4441,7 +4566,8 @@ and whose buffers are written and wired
 ([The harness's own placement](#the-harnesss-own-placement)). The test
 `bench.results_one_revision` holds that for every timed file, those of the
 hosted runs included: `tools/check_results.py` fails if one of them is of
-another revision or of a modified checkout, if one does not say that the
+another revision or of a modified checkout, if one does not say which
+tool wrote it, that the
 loops of its program were read and passed or what its harness did with its
 buffers, or if this paragraph names
 another commit. The load
@@ -4757,8 +4883,13 @@ The bullets named here are those of the generated part above.
   `orient2d` with clang (random points, its stages A0 and A, and the
   mixture with a few near-degenerate points), on its two runners with an
   EPYC 9V45 and on its two with a Xeon 6975P-C; their intervals are wide
-  anyway. On the EPYC 9V45 the times of both implementations differ
-  between the two machines; on the Xeon 6975P-C, where cycles are
+  anyway. On the EPYC 9V45 the time of the 1996 code differs between
+  the two machines on all six such rows, by about the same share on
+  each. The library's time differs with it on four of them, by less or
+  by more; on the other two (the mixture with a few near-degenerate
+  points built for `x86-64-v3`, stage A of the baseline build) it is the
+  same on both machines within a percent, and the ratio differs by what
+  the 1996 code's time does. On the Xeon 6975P-C, where cycles are
   counted, it is the library's count that differs and the 1996 code's
   does not. Three more are clang's on the Xeon 6975P-C, rows that the
   first filters decide for the most part (`incircle` on random points,
@@ -5064,8 +5195,12 @@ The chart's two files follow the rule of [Figures](#figures).
 workloads, on which a comparator is faster than the library; the same tool
 writes that list into [comparators.md](comparators.md#speed), and the same
 test fails if it is out of date there, or if `README.md` does not have the
-three numbers of its sentences about the comparators as the files give
-them (`tools/comparator_table.py --readme` prints the phrases). Regenerate
+numbers of its sentences about the comparators as the files give them: by
+how much the library is ahead on the hardest cases, by how much a
+comparator is ahead on random points, on coordinates of very different
+magnitudes and on the degenerate inputs of `orient2d`, and how many rows
+that list has (`tools/comparator_table.py --readme` prints the phrases).
+Regenerate
 a file with a second build directory per compiler, configured as in
 [The baseline](#the-baseline) with `-DSHEWCHUK_BUILD_COMPARATORS=ON` in
 addition:
@@ -5327,7 +5462,12 @@ vary by 0.15% in the median. (Three numbers of the table vary by more than
 and `delaunay2d_jittered_grid`, which takes one of two values per process,
 29.0 to 30.1 or 31.3 to 32.0 cycles, in these files as in those before;
 and the library's `orient2d` on `delaunay2d_jittered_grid`, where one
-process of ten read 4.61 for 4.27.)
+process of ten read 4.61 for 4.27. The two cells of GCC's `incircle` have
+the higher of the two values, 31.3 and 31.4, which most of the ten
+processes of the file took, and 2.6x with it. A process at the lower
+value reads 2.4x to 2.5x there, and a session of four processes in the
+review of these files read 30.95 and 30.10 cycles, which is 2.6x and
+2.5x.)
 
 The numbers above are throughput: a call can start before the one before it
 has finished. A triangulator branches on every result, so it also matters
@@ -5417,7 +5557,12 @@ is used. They are differences of two measurements: in the plane, where a
 point costs about 1,300 cycles and 18 calls, one percent of a triangulation
 is 0.7 cycles per call in those two columns, and the two largest random
 point sets can read a percent or two more in one session than in another
-([Limits](#limits)).
+([Limits](#limits)). One cell of the tables above is known to be such a
+reading: Apple clang's 1996 code on `delaunay2d_uniform`, 1,331 cycles
+per point, where the three other sessions of that day read 1,317 to 1,319
+and a session of the review of these files 1,320. The 18.2 cycles per
+call inside the 1996 code in that row follow from it, and are 17.6 to 17.8
+in those four sessions; "times faster" is 1.10x in all five.
 
 ### What the streams show
 
@@ -5581,8 +5726,14 @@ unchanged with the clangs.
 - **A busy machine.** The files were measured on the shared Apple M4 at a
   load average of 1.3 to 4.2 (the evening of 8 December 2026; those they
   replace, of 7 December, at 2.5 to 9). The replayed calls and the latency
-  rows do not mind (run-to-run variation 0.09% to 0.16% in the median over
-  the benchmarks of a file). Whole triangulations do, those of the two
+  rows do not mind. (The next sentence is written by
+  `tools/delaunay_table.py` from the files, and `bench.delaunay_table`
+  holds it; the largest of those medians is that of GCC's latency file of
+  the 1996 code.)
+  <!-- delaunay-noise:begin -->
+  In the 12 committed files of the replayed calls and of the latency rows the run-to-run variation of cycles per call is 0.09% to 0.21% in the median over the benchmarks of a file.
+  <!-- delaunay-noise:end -->
+  Whole triangulations do mind, those of the two
   largest random point sets in the plane most, and the load average does
   not say when: in each of the nine sessions of 8 December one of the six
   rows of `delaunay2d_uniform` and `delaunay2d_clusters` (the 1996 code,
@@ -6526,7 +6677,11 @@ later:
   outside the legend have the colours of the keys, every one of them and
   no other. A figure with marks in more than one colour needs such a
   legend. Identity never rests on colour alone: the bars of a group stand
-  in the order of the legend and every bar has its number.
+  in the order of the legend and every bar has its number. And every
+  number has its bar: in the comparator chart a ratio next to 1, whose bar
+  would be less than a unit long, gets a bar of one unit on its side of the
+  axis, and only a ratio of exactly 1 has none (the wide chart had a row
+  of five numbers and four bars; `bench.tools_unit` counts them).
 - **Room for the widest font.** A figure names a stack of fonts that ends
   in a generic family, so the reader's system chooses the font. The wide
   ones (DejaVu Sans on a Linux without Arial or Liberation Sans, Verdana)
@@ -6986,13 +7141,16 @@ the committed result files (`bench.readme_chart` also the sentence of
 [The baseline](#the-baseline) about the harness's own loop;
 `bench.comparator_table` also the list of
 [comparators.md](comparators.md#speed) of the benchmarks on which a
-comparator is faster than the library, and the three numbers of the
-README's sentences about the comparators; `bench.sign_table` also that the
+comparator is faster than the library, and the numbers of the
+README's sentences about the comparators, the length of that list among
+them; `bench.delaunay_table` also the sentence of [Limits](#limits) about
+the run-to-run variation of its files; `bench.sign_table` also that the
 files of its table are of one revision and were measured as their names
 say). Each of them reads the files of its own table.
 `bench.results_one_revision` (`tools/check_results.py`) reads every timed
 file of `bench/results`, those of the hosted runs too, and fails unless all
-of them are of one revision and of an unmodified checkout, none was written
+of them are of one revision and of an unmodified checkout, every one says
+which tool wrote it, none was written
 with `--allow-invalid`, the stack of the timed calls and the inputs lay
 where the harness puts them, none is of a harness built for the other
 condition of its summing loops (`SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER`),
