@@ -37,14 +37,14 @@ four binary32 lanes).
 <!-- float-filter-summary:begin -->
 Measured on one CPU, an Apple M4 with NEON (Apple clang 21; 2 more compilers in [section 10](#10-timing)). `p` is the share of calls a filter cannot certify.
 
-- **What a call costs in a batch**, filter only, CPU cycles, `orient2d` / `orient3d` / `incircle` / `insphere`: the binary64 filter two lanes at a time 3.65 / 8.66 / 9.13 / 22.9; variant D (differences narrowed) four lanes at a time, the narrowing included, 3.20 / 7.56 / 6.12 / 14.5; variant C (coordinates narrowed once) 2.41 / 5.67 / 4.85 / 11.6. The library's scalar call on calls its first filter decides: 4.32 / 11.2 / 12.0 / 24.7. So variant D is 1.14x to 1.57x cheaper than the binary64 batch filter and variant C 1.52x to 1.98x; narrowing a point set for variant C costs 0.51 cycles per coordinate, once.
-- **Those costs depend on where the columns of a batch lie in memory.** They are for columns 8,192 values apart, which all have the same address modulo 16 KiB, as arrays that are allocated one by one have. With the columns 8,328 values apart the kernels of `orient3d` (12 columns) take 13.0% to 16.0% fewer cycles and those of `insphere` (15 columns) 7.7% to 10.6% fewer; those of `orient2d` and `incircle` (6 and 8 columns) change by at most 3.2%, and the scalar call by at most 0.1%. The ratios are then 1.14x to 1.62x for D and 1.50x to 1.97x for C.
+- **What a call costs in a batch**, filter only, CPU cycles, `orient2d` / `orient3d` / `incircle` / `insphere`: the binary64 filter two lanes at a time 3.62 / 8.60 / 9.10 / 23.0; variant D (differences narrowed) four lanes at a time, the narrowing included, 3.17 / 7.48 / 6.06 / 14.5; variant C (coordinates narrowed once) 2.37 / 5.61 / 4.83 / 11.5. The library's scalar call on calls its first filter decides: 4.29 / 11.1 / 12.0 / 24.7. So variant D is 1.14x to 1.58x cheaper than the binary64 batch filter and variant C 1.53x to 2.00x; narrowing a point set for variant C costs 0.51 cycles per coordinate, once.
+- **Those costs depend on where the columns of a batch lie in memory.** They are for columns 8,192 values apart, which all have the same address modulo 16 KiB, as arrays that are allocated one by one have. With the columns 8,328 values apart the kernels of `orient3d` (12 columns) take 12.5% to 15.2% fewer cycles and those of `insphere` (15 columns) 7.1% to 10.7% fewer; those of `orient2d` and `incircle` (6 and 8 columns) change by at most 2.6%, and the scalar call by at most 0.5%. The ratios are then 1.15x to 1.62x for D and 1.50x to 1.97x for C.
 - **`p` in general position is tiny for D.** On the Delaunay streams of the uniform and the jittered point sets variant D fails on at most 0.158% of the calls of a stream (binary64 filter: 0%), variant C, whose error grows with the extent of the whole point set, on up to 26.0%.
 - **`p` is everything in the band between the two precisions.** `incircle` on points of a circle: binary64 filter 8.44%, D 100%. `insphere` on points of a sphere that were rounded to binary32 first: binary64 filter 0%, D 96.4%. On clusters down to a diameter of 2^-42 the determinants of `insphere` leave the exponent range of binary32: D 48.7%.
 - **Variant C needs its origin.** `insphere` on uniform points, the set translated by 2^5 and by 2^10 times its extent: re-centred 1.19% and 1.19%, not re-centred 41.4% and 99.4%.
-- **Measured end to end where a filter certifies almost every call** (the filter, then the library's scalar call for what it could not certify), cycles per call on the calls of the triangulation of uniform points, columns back to back: `incircle` 12.0 for the scalar call alone, 7.30 with variant D in front (1.64x), 10.4 with the binary64 batch filter in front (1.16x); `insphere` 24.7 for the scalar call alone, 16.0 with variant D in front (1.55x), 24.1 with the binary64 batch filter in front (1.03x); `orient3d` 11.2 for the scalar call alone, 8.75 with variant D in front (1.28x), 9.87 with the binary64 batch filter in front (1.13x); `orient2d` 4.32 for the scalar call alone, 4.38 with variant D in front (0.99x: slower), 4.84 with the binary64 batch filter in front (0.89x: slower).
-- **Measured end to end where a filter hands on many calls: there is no break-even `p`.** What a handed-on call costs in the pipeline depends on what kind of call it is and on the column layout, and is not what it costs in the scalar loop ([section 11](#11-the-answer)). `incircle` on the rotated grid (D hands on 19.6% of the calls, 79.3% of which the binary64 batch filter certifies): 17.2 for the scalar call alone, 21.6 with D in front (0.79x: slower; 0.83x with the columns 8,328 apart), 15.4 with the binary64 batch filter in front (1.11x). `insphere` on the clusters (D hands on 49.7% of the calls, 99.8% of which the binary64 batch filter certifies): 25.3 for the scalar call alone, 37.4 with D in front (0.68x: slower; 0.80x with the columns 8,328 apart), 24.8 with the binary64 batch filter in front (1.02x). `incircle` on the integer grid, whose handed-on calls are exact ties (D hands on 22.3% of the calls, 0% of which the binary64 batch filter certifies): 38.6 for the scalar call alone, 33.6 with D in front (1.15x; 1.22x with the columns 8,328 apart), 36.0 with the binary64 batch filter in front (1.07x).
-- **Over all timed streams** (11 per predicate; `orient2d` / `orient3d` / `incircle` / `insphere`): variant D in front is faster than the scalar call by 2% or more on 2, 6, 6, 6 of them and slower on 6, 5, 5, 5 (with the columns 8,328 apart: faster on 2, 7, 7, 7, slower on 4, 4, 4, 3); the binary64 batch filter in front is faster than the scalar call by 2% or more on 1, 6, 9, 4 of them and slower on 8, 3, 0, 4 (with the columns 8,328 apart: faster on 3, 9, 10, 6, slower on 8, 2, 0, 2).
+- **Measured end to end where a filter certifies almost every call** (the filter, then the library's scalar call for what it could not certify), cycles per call on the calls of the triangulation of uniform points, columns back to back: `incircle` 12.0 for the scalar call alone, 7.24 with variant D in front (1.66x), 10.3 with the binary64 batch filter in front (1.16x); `insphere` 24.7 for the scalar call alone, 16.0 with variant D in front (1.54x), 24.2 with the binary64 batch filter in front (1.02x); `orient3d` 11.2 for the scalar call alone, 8.71 with variant D in front (1.29x), 9.88 with the binary64 batch filter in front (1.13x); `orient2d` 4.30 for the scalar call alone, 4.35 with variant D in front (0.99x: slower), 4.83 with the binary64 batch filter in front (0.89x: slower).
+- **Measured end to end where a filter hands on many calls: there is no break-even `p`.** What a handed-on call costs in the pipeline depends on what kind of call it is and on the column layout, and is not what it costs in the scalar loop ([section 11](#11-the-answer)). `incircle` on the rotated grid (D hands on 19.6% of the calls, 79.3% of which the binary64 batch filter certifies): 17.2 for the scalar call alone, 21.5 with D in front (0.80x: slower; 0.83x with the columns 8,328 apart), 15.4 with the binary64 batch filter in front (1.11x). `insphere` on the clusters (D hands on 49.7% of the calls, 99.8% of which the binary64 batch filter certifies): 25.3 for the scalar call alone, 37.5 with D in front (0.67x: slower; 0.80x with the columns 8,328 apart), 24.8 with the binary64 batch filter in front (1.02x). `incircle` on the integer grid, whose handed-on calls are exact ties (D hands on 22.3% of the calls, 0% of which the binary64 batch filter certifies): 38.6 for the scalar call alone, 33.7 with D in front (1.14x; 1.21x with the columns 8,328 apart), 36.1 with the binary64 batch filter in front (1.07x).
+- **Over all timed streams** (11 per predicate; `orient2d` / `orient3d` / `incircle` / `insphere`): variant D in front is faster than the scalar call by 2% or more on 2, 6, 6, 5 of them and slower on 5, 5, 5, 5 (with the columns 8,328 apart: faster on 2, 7, 7, 7, slower on 4, 4, 4, 3); the binary64 batch filter in front is faster than the scalar call by 2% or more on 1, 6, 9, 2 of them and slower on 8, 3, 0, 5 (with the columns 8,328 apart: faster on 3, 9, 10, 6, slower on 8, 2, 0, 2).
 - **Not measured:** x86-64, any GPU, any device without binary64. The point sets that were rounded to binary32 were counted, not timed.
 <!-- float-filter-summary:end -->
 
@@ -863,7 +863,7 @@ Two layouts were timed.
 - **Columns back to back**: `stride` is 8,192, the calls of a chunk. From one column to the next that is 64 KiB of binary64 or 32 KiB of binary32, both multiples of 16 KiB, the page size of this machine. All columns of a chunk then have the same address modulo a page, and compete for the same set of a first-level data cache whose ways are no larger than a page (the usual construction; the one of this CPU holds 128 KiB, and how it is organized was not looked up). Arrays that a caller allocates one by one are aligned to pages and lie the same way. Every number of this page that does not say otherwise is for this layout.
 - **Columns 8,328 apart**: 136 values more, which puts every binary64 column 17 cache lines of 64 bytes further on, modulo a page, than the one before it.
 
-With the second layout (first compiler, `uniform`) the three batch kernels of `orient3d` take 13.0% to 16.0% fewer cycles and those of `insphere` 7.7% to 10.6% fewer; those of `orient2d` and `incircle` change by at most 3.2%, and the scalar call, which reads one array call after call, by at most 0.1%.
+With the second layout (first compiler, `uniform`) the three batch kernels of `orient3d` take 12.5% to 15.2% fewer cycles and those of `insphere` 7.1% to 10.7% fewer; those of `orient2d` and `incircle` change by at most 2.6%, and the scalar call, which reads one array call after call, by at most 0.5%.
 <!-- float-filter-layout:end -->
 
 Which of the two a batch entry point would meet is its caller's choice, not
@@ -876,42 +876,42 @@ on it; that was not timed.
 
 | predicate | columns of a chunk | library, scalar call | binary64 filter, 2 lanes | D, 4 lanes | C, 4 lanes | binary64 filter over D | over C | pass 2 | narrowing, per coordinate |
 |---|---|--:|--:|--:|--:|--:|--:|--:|--:|
-| `orient2d` | back to back | 4.32 | 3.65 | 3.20 | 2.41 | 1.14x | 1.52x | 1.18 | 0.52 |
-| `orient2d` | 8,328 apart | 4.32 | 3.54 | 3.10 | 2.37 | 1.14x | 1.50x | 1.20 | 0.52 |
-| `orient3d` | back to back | 11.2 | 8.66 | 7.56 | 5.67 | 1.15x | 1.53x | 1.19 | 0.51 |
-| `orient3d` | 8,328 apart | 11.2 | 7.53 | 6.48 | 4.76 | 1.16x | 1.58x | 1.20 | 0.52 |
-| `incircle` | back to back | 12.0 | 9.13 | 6.12 | 4.85 | 1.49x | 1.88x | 1.19 | 0.51 |
-| `incircle` | 8,328 apart | 12.0 | 9.08 | 5.93 | 4.81 | 1.53x | 1.89x | 1.19 | 0.52 |
-| `insphere` | back to back | 24.7 | 22.9 | 14.5 | 11.6 | 1.57x | 1.98x | 1.19 | 0.51 |
-| `insphere` | 8,328 apart | 24.7 | 21.0 | 13.0 | 10.7 | 1.62x | 1.97x | 1.20 | 0.52 |
+| `orient2d` | back to back | 4.29 | 3.62 | 3.17 | 2.37 | 1.14x | 1.53x | 1.17 | 0.51 |
+| `orient2d` | 8,328 apart | 4.31 | 3.57 | 3.10 | 2.38 | 1.15x | 1.50x | 1.13 | 0.52 |
+| `orient3d` | back to back | 11.1 | 8.60 | 7.48 | 5.61 | 1.15x | 1.53x | 1.18 | 0.51 |
+| `orient3d` | 8,328 apart | 11.2 | 7.52 | 6.42 | 4.76 | 1.17x | 1.58x | 1.15 | 0.51 |
+| `incircle` | back to back | 12.0 | 9.10 | 6.06 | 4.83 | 1.50x | 1.88x | 1.20 | 0.51 |
+| `incircle` | 8,328 apart | 12.0 | 9.10 | 5.90 | 4.79 | 1.54x | 1.90x | 1.12 | 0.51 |
+| `insphere` | back to back | 24.7 | 23.0 | 14.5 | 11.5 | 1.58x | 2.00x | 1.15 | 0.51 |
+| `insphere` | 8,328 apart | 24.7 | 21.0 | 13.0 | 10.7 | 1.62x | 1.97x | 1.18 | 0.51 |
 
 **GCC 16**, CPU cycles per call on `uniform` (kernels: neon):
 
 | predicate | columns of a chunk | library, scalar call | binary64 filter, 2 lanes | D, 4 lanes | C, 4 lanes | binary64 filter over D | over C | pass 2 | narrowing, per coordinate |
 |---|---|--:|--:|--:|--:|--:|--:|--:|--:|
-| `orient2d` | back to back | 4.30 | 3.28 | 3.07 | 2.24 | 1.07x | 1.46x | 1.42 | 0.52 |
-| `orient2d` | 8,328 apart | 4.33 | 3.14 | 2.94 | 2.14 | 1.07x | 1.47x | 1.40 | 0.53 |
-| `orient3d` | back to back | 11.2 | 8.34 | 7.83 | 5.72 | 1.07x | 1.46x | 1.42 | 0.51 |
-| `orient3d` | 8,328 apart | 11.2 | 7.14 | 6.37 | 4.63 | 1.12x | 1.54x | 1.41 | 0.52 |
-| `incircle` | back to back | 12.1 | 8.76 | 6.05 | 4.78 | 1.45x | 1.84x | 1.40 | 0.52 |
-| `incircle` | 8,328 apart | 12.1 | 8.70 | 5.76 | 4.59 | 1.51x | 1.90x | 1.42 | 0.52 |
-| `insphere` | back to back | 25.0 | 22.0 | 14.3 | 11.3 | 1.54x | 1.95x | 1.41 | 0.51 |
-| `insphere` | 8,328 apart | 25.0 | 20.9 | 13.0 | 10.6 | 1.61x | 1.97x | 1.41 | 0.52 |
+| `orient2d` | back to back | 4.30 | 3.27 | 3.06 | 2.24 | 1.07x | 1.46x | 1.41 | 0.52 |
+| `orient2d` | 8,328 apart | 4.30 | 3.14 | 2.93 | 2.13 | 1.07x | 1.48x | 1.40 | 0.52 |
+| `orient3d` | back to back | 11.1 | 8.35 | 7.83 | 5.60 | 1.07x | 1.49x | 1.44 | 0.51 |
+| `orient3d` | 8,328 apart | 11.2 | 7.20 | 6.35 | 4.61 | 1.13x | 1.56x | 1.41 | 0.51 |
+| `incircle` | back to back | 12.1 | 8.73 | 6.03 | 4.76 | 1.45x | 1.84x | 1.41 | 0.51 |
+| `incircle` | 8,328 apart | 12.1 | 8.68 | 5.75 | 4.58 | 1.51x | 1.90x | 1.44 | 0.51 |
+| `insphere` | back to back | 25.0 | 22.0 | 14.2 | 11.2 | 1.55x | 1.97x | 1.35 | 0.51 |
+| `insphere` | 8,328 apart | 25.0 | 20.9 | 12.9 | 10.6 | 1.62x | 1.98x | 1.44 | 0.51 |
 
 **LLVM 22**, CPU cycles per call on `uniform` (kernels: neon):
 
 | predicate | columns of a chunk | library, scalar call | binary64 filter, 2 lanes | D, 4 lanes | C, 4 lanes | binary64 filter over D | over C | pass 2 | narrowing, per coordinate |
 |---|---|--:|--:|--:|--:|--:|--:|--:|--:|
-| `orient2d` | back to back | 4.31 | 3.59 | 3.17 | 2.40 | 1.13x | 1.50x | 1.19 | 0.52 |
-| `orient2d` | 8,328 apart | 4.32 | 3.52 | 3.12 | 2.37 | 1.13x | 1.49x | 1.18 | 0.52 |
-| `orient3d` | back to back | 11.2 | 8.64 | 7.50 | 5.64 | 1.15x | 1.53x | 1.22 | 0.51 |
-| `orient3d` | 8,328 apart | 11.2 | 7.48 | 6.45 | 4.76 | 1.16x | 1.57x | 1.20 | 0.52 |
-| `incircle` | back to back | 12.0 | 9.12 | 6.05 | 4.85 | 1.51x | 1.88x | 1.21 | 0.51 |
-| `incircle` | 8,328 apart | 12.0 | 9.08 | 5.93 | 4.81 | 1.53x | 1.89x | 1.19 | 0.52 |
-| `insphere` | back to back | 24.7 | 23.0 | 14.4 | 11.6 | 1.60x | 1.98x | 1.20 | 0.51 |
-| `insphere` | 8,328 apart | 24.7 | 21.0 | 13.0 | 10.7 | 1.62x | 1.97x | 1.18 | 0.51 |
+| `orient2d` | back to back | 4.30 | 3.58 | 3.17 | 2.37 | 1.13x | 1.51x | 1.20 | 0.51 |
+| `orient2d` | 8,328 apart | 4.30 | 3.50 | 3.09 | 2.35 | 1.13x | 1.49x | 1.17 | 0.52 |
+| `orient3d` | back to back | 11.1 | 8.66 | 7.51 | 5.60 | 1.15x | 1.55x | 1.18 | 0.51 |
+| `orient3d` | 8,328 apart | 11.1 | 7.46 | 6.42 | 4.76 | 1.16x | 1.57x | 1.18 | 0.51 |
+| `incircle` | back to back | 12.0 | 9.13 | 6.05 | 4.84 | 1.51x | 1.88x | 1.17 | 0.51 |
+| `incircle` | 8,328 apart | 12.0 | 9.06 | 5.90 | 4.79 | 1.53x | 1.89x | 1.18 | 0.51 |
+| `insphere` | back to back | 24.7 | 23.0 | 14.4 | 11.6 | 1.60x | 1.99x | 1.19 | 0.51 |
+| `insphere` | 8,328 apart | 24.7 | 21.0 | 13.0 | 10.6 | 1.62x | 1.97x | 1.15 | 0.51 |
 
-16 fresh processes per file, two for each of the eight rotations of the kernels over the chunks, so that every kernel was timed on every chunk of a stream in two processes (1,389 of the 1,472 rows of the files have both samples of every chunk, the others at least one). A batch kernel has no branch that depends on its input: over the 44 streams of the first compiler its cost differs from that on `uniform` by at most 5.7% (columns back to back) and 1.6% (columns 8,328 apart). The run-to-run variation of a row (each process's total over the medians' total on its chunks) is at most 0.4% in the median of a file; it is above 2% for 17 rows, the most for `orient2d/delaunay2d_jittered_grid/narrow` (4.4%). The load average during the measurements was 3 to 9.
+16 fresh processes per file, two for each of the eight rotations of the kernels over the chunks, so that every kernel was timed on every chunk of a stream in two processes (1,407 of the 1,472 rows of the files have both samples of every chunk, the others at least one). A batch kernel has no branch that depends on its input: over the 44 streams of the first compiler its cost differs from that on `uniform` by at most 6.9% (columns back to back) and 2.1% (columns 8,328 apart). The run-to-run variation of a row (each process's total over the medians' total on its chunks) is at most 0.4% in the median of a file; it is above 2% for 24 rows, the most for `incircle/mix_surface/narrow` (6.2%). The load average during the measurements was 1 to 2.
 <!-- float-filter-timing:end -->
 
 **A filter, then the library.** The kernel writes its verdicts; a second
@@ -931,50 +931,50 @@ Measured with the first compiler, columns back to back:
 <!-- float-filter-pipelines:begin -->
 | predicate | calls | not certified, %: binary64 batch filter | D | C | of the calls D hands on: certified by the binary64 batch filter, % | library alone | cycles saved per call by the binary64 batch filter, then library | D, then library | C, then library |
 |---|---|--:|--:|--:|--:|--:|--:|--:|--:|
-| `orient2d` | `uniform` | 0 | 0 | <0.001 | - | 4.32 | −0.51 | −0.06 | +0.74 |
-| `orient2d` | `wide_exponents` | 3.40 | 62.1 | 95.9 | 94.5 | 9.03 | −0.46 | −15.7 | −10.5 |
-| `orient2d` | `mix_easy` | 1.54 | 2.01 | 2.01 | 23.1 | 5.58 | −0.73 | −0.69 | +0.00 |
-| `orient2d` | `mix_grid` | 7.03 | 7.03 | 7.03 | 0 | 8.59 | −0.00 | +0.36 | +1.10 |
-| `orient2d` | `mix_surface` | 45.9 | 60.0 | 60.0 | 23.4 | 39.6 | +3.84 | −4.99 | −4.68 |
-| `orient2d` | `delaunay2d_uniform` | 0 | <0.001 | 0.00668 | 100 | 4.32 | −0.53 | −0.06 | +0.72 |
-| `orient2d` | `delaunay2d_grid` | 11.0 | 11.0 | 11.0 | 0 | 9.85 | +0.05 | +0.43 | +1.19 |
-| `orient2d` | `delaunay2d_jittered_grid` | 0 | 0.00114 | 0.780 | 100 | 4.31 | −0.52 | −0.07 | +0.15 |
-| `orient2d` | `delaunay2d_rotated_grid` | 1.71 | 11.0 | 11.0 | 84.5 | 5.42 | −0.64 | −3.91 | −3.19 |
-| `orient2d` | `delaunay2d_circle` | 0 | 0.0390 | 69.5 | 100 | 4.30 | −0.52 | −0.10 | −9.34 |
-| `orient2d` | `delaunay2d_clusters` | <0.001 | 0.529 | 66.7 | 99.964 | 4.30 | −0.52 | −0.15 | −6.61 |
-| `orient3d` | `uniform` | 0 | 0 | <0.001 | - | 11.2 | +1.32 | +2.44 | +4.35 |
-| `orient3d` | `wide_exponents` | 5.19 | 97.0 | 99.9 | 94.6 | 52.1 | +0.23 | −23.5 | −21.9 |
-| `orient3d` | `mix_easy` | 2.00 | 2.02 | 2.02 | 0.549 | 14.3 | +0.61 | +1.73 | +3.53 |
-| `orient3d` | `mix_grid` | 6.94 | 6.94 | 6.94 | 0 | 21.5 | −0.39 | +0.67 | +2.53 |
-| `orient3d` | `mix_surface` | 59.7 | 60.0 | 60.0 | 0.498 | 81.2 | −24.0 | −23.1 | −21.2 |
-| `orient3d` | `delaunay3d_uniform` | 0 | 0 | 0.0132 | - | 11.2 | +1.32 | +2.44 | +4.30 |
-| `orient3d` | `delaunay3d_grid` | 25.7 | 25.7 | 25.7 | 0 | 44.7 | −7.37 | −6.42 | −4.50 |
-| `orient3d` | `delaunay3d_jittered_grid` | 0 | 0.00420 | 1.79 | 100 | 11.2 | +1.31 | +2.43 | +3.06 |
-| `orient3d` | `delaunay3d_rotated_grid` | 7.69 | 23.9 | 23.9 | 67.8 | 22.1 | −0.96 | −11.1 | −9.28 |
-| `orient3d` | `delaunay3d_sphere` | 0 | 0.00102 | 0.186 | 100 | 11.2 | +1.26 | +2.42 | +4.10 |
-| `orient3d` | `delaunay3d_clusters` | 0.102 | 7.53 | 67.9 | 98.6 | 11.4 | +1.21 | −0.25 | −13.6 |
-| `incircle` | `uniform` | 0 | <0.001 | 0.00134 | 100 | 12.0 | +1.68 | +4.70 | +5.98 |
-| `incircle` | `wide_exponents` | 15.5 | 95.6 | 99.7 | 83.8 | 145 | +0.31 | −20.3 | −18.5 |
-| `incircle` | `mix_easy` | 1.84 | 2.03 | 2.04 | 9.50 | 14.4 | +1.57 | +4.35 | +5.52 |
-| `incircle` | `mix_grid` | 7.01 | 7.01 | 7.01 | 0.00272 | 20.7 | +1.91 | +4.75 | +6.09 |
-| `incircle` | `mix_surface` | 54.4 | 59.9 | 59.9 | 9.08 | 70.0 | −0.16 | −1.93 | −0.44 |
-| `incircle` | `delaunay2d_uniform` | 0 | <0.001 | 0.373 | 100 | 12.0 | +1.63 | +4.68 | +5.55 |
-| `incircle` | `delaunay2d_grid` | 22.3 | 22.3 | 22.3 | 0 | 38.6 | +2.64 | +5.03 | +6.45 |
-| `incircle` | `delaunay2d_jittered_grid` | 0 | 0.0380 | 12.5 | 100 | 12.0 | +1.66 | +4.64 | +0.42 |
-| `incircle` | `delaunay2d_rotated_grid` | 4.06 | 19.6 | 19.6 | 79.3 | 17.2 | +1.71 | −4.44 | −3.19 |
-| `incircle` | `delaunay2d_circle` | 7.38 | 100 | 100 | 92.6 | 20.7 | +1.58 | −18.4 | −17.0 |
-| `incircle` | `delaunay2d_clusters` | 0.0298 | 39.9 | 78.1 | 99.9 | 12.0 | +1.62 | −4.36 | −11.9 |
-| `insphere` | `uniform` | 0 | 0.00210 | 0.0307 | 100 | 24.7 | +0.60 | +8.93 | +11.8 |
-| `insphere` | `wide_exponents` | 6.53 | 98.8 | 99.973 | 93.4 | 122 | −1.12 | −37.2 | −35.9 |
-| `insphere` | `mix_easy` | 2.02 | 2.03 | 2.06 | 0.432 | 29.9 | −0.15 | +7.97 | +10.9 |
-| `insphere` | `mix_grid` | 6.99 | 6.99 | 7.02 | 0.0191 | 42.6 | −0.57 | +7.39 | +10.5 |
-| `insphere` | `mix_surface` | 59.9 | 60.2 | 60.2 | 0.360 | 162 | −21.5 | −13.4 | −11.9 |
-| `insphere` | `delaunay3d_uniform` | 0 | 0.00362 | 1.09 | 100 | 24.7 | +0.65 | +8.76 | +10.4 |
-| `insphere` | `delaunay3d_grid` | 30.5 | 30.5 | 30.5 | 0 | 101 | −5.17 | +2.84 | +5.26 |
-| `insphere` | `delaunay3d_jittered_grid` | 0 | 0.157 | 25.2 | 100 | 24.7 | +0.63 | +8.53 | −2.84 |
-| `insphere` | `delaunay3d_rotated_grid` | 35.2 | 39.5 | 39.5 | 11.0 | 112 | −6.40 | −4.58 | −2.20 |
-| `insphere` | `delaunay3d_sphere` | 91.3 | 100 | 100 | 8.73 | 196 | −55.2 | −56.5 | −55.8 |
-| `insphere` | `delaunay3d_clusters` | 0.119 | 49.7 | 81.1 | 99.8 | 25.3 | +0.55 | −12.1 | −23.6 |
+| `orient2d` | `uniform` | 0 | 0 | <0.001 | - | 4.29 | −0.50 | −0.05 | +0.76 |
+| `orient2d` | `wide_exponents` | 3.40 | 62.1 | 95.9 | 94.5 | 9.00 | −0.48 | −15.0 | −10.3 |
+| `orient2d` | `mix_easy` | 1.54 | 2.01 | 2.01 | 23.1 | 5.54 | −0.70 | −0.68 | +0.01 |
+| `orient2d` | `mix_grid` | 7.03 | 7.03 | 7.03 | 0 | 8.56 | +0.02 | +0.37 | +1.09 |
+| `orient2d` | `mix_surface` | 45.9 | 60.0 | 60.0 | 23.4 | 39.5 | +3.97 | −4.69 | −4.39 |
+| `orient2d` | `delaunay2d_uniform` | 0 | <0.001 | 0.00668 | 100 | 4.30 | −0.53 | −0.06 | +0.74 |
+| `orient2d` | `delaunay2d_grid` | 11.0 | 11.0 | 11.0 | 0 | 9.82 | +0.03 | +0.41 | +1.19 |
+| `orient2d` | `delaunay2d_jittered_grid` | 0 | 0.00114 | 0.780 | 100 | 4.30 | −0.52 | −0.06 | +0.23 |
+| `orient2d` | `delaunay2d_rotated_grid` | 1.71 | 11.0 | 11.0 | 84.5 | 5.42 | −0.68 | −3.91 | −3.16 |
+| `orient2d` | `delaunay2d_circle` | 0 | 0.0390 | 69.5 | 100 | 4.30 | −0.50 | −0.08 | −9.14 |
+| `orient2d` | `delaunay2d_clusters` | <0.001 | 0.529 | 66.7 | 99.964 | 4.30 | −0.53 | −0.14 | −6.62 |
+| `orient3d` | `uniform` | 0 | 0 | <0.001 | - | 11.1 | +1.36 | +2.49 | +4.38 |
+| `orient3d` | `wide_exponents` | 5.19 | 97.0 | 99.9 | 94.6 | 52.1 | +0.17 | −23.8 | −22.3 |
+| `orient3d` | `mix_easy` | 2.00 | 2.02 | 2.02 | 0.549 | 14.3 | +0.58 | +1.67 | +3.51 |
+| `orient3d` | `mix_grid` | 6.94 | 6.94 | 6.94 | 0 | 21.5 | −0.29 | +0.73 | +2.57 |
+| `orient3d` | `mix_surface` | 59.7 | 60.0 | 60.0 | 0.498 | 81.1 | −24.0 | −23.1 | −21.5 |
+| `orient3d` | `delaunay3d_uniform` | 0 | 0 | 0.0132 | - | 11.2 | +1.33 | +2.50 | +4.23 |
+| `orient3d` | `delaunay3d_grid` | 25.7 | 25.7 | 25.7 | 0 | 44.9 | −7.25 | −6.07 | −4.24 |
+| `orient3d` | `delaunay3d_jittered_grid` | 0 | 0.00420 | 1.79 | 100 | 11.2 | +1.30 | +2.43 | +3.14 |
+| `orient3d` | `delaunay3d_rotated_grid` | 7.69 | 23.9 | 23.9 | 67.8 | 22.0 | −1.06 | −11.2 | −9.37 |
+| `orient3d` | `delaunay3d_sphere` | 0 | 0.00102 | 0.186 | 100 | 11.2 | +1.24 | +2.46 | +4.00 |
+| `orient3d` | `delaunay3d_clusters` | 0.102 | 7.53 | 67.9 | 98.6 | 11.3 | +1.23 | −0.25 | −13.9 |
+| `incircle` | `uniform` | 0 | <0.001 | 0.00134 | 100 | 12.0 | +1.69 | +4.76 | +6.00 |
+| `incircle` | `wide_exponents` | 15.5 | 95.6 | 99.7 | 83.8 | 145 | +0.30 | −20.4 | −18.8 |
+| `incircle` | `mix_easy` | 1.84 | 2.03 | 2.04 | 9.50 | 14.4 | +1.56 | +4.40 | +5.52 |
+| `incircle` | `mix_grid` | 7.01 | 7.01 | 7.01 | 0.00272 | 20.7 | +1.93 | +4.78 | +6.05 |
+| `incircle` | `mix_surface` | 54.4 | 59.9 | 59.9 | 9.08 | 70.0 | −1.08 | −1.73 | −0.43 |
+| `incircle` | `delaunay2d_uniform` | 0 | <0.001 | 0.373 | 100 | 12.0 | +1.67 | +4.76 | +5.57 |
+| `incircle` | `delaunay2d_grid` | 22.3 | 22.3 | 22.3 | 0 | 38.6 | +2.45 | +4.85 | +6.32 |
+| `incircle` | `delaunay2d_jittered_grid` | 0 | 0.0380 | 12.5 | 100 | 12.0 | +1.69 | +4.70 | +0.47 |
+| `incircle` | `delaunay2d_rotated_grid` | 4.06 | 19.6 | 19.6 | 79.3 | 17.2 | +1.73 | −4.33 | −3.16 |
+| `incircle` | `delaunay2d_circle` | 7.38 | 100 | 100 | 92.6 | 20.6 | +1.47 | −18.6 | −17.0 |
+| `incircle` | `delaunay2d_clusters` | 0.0298 | 39.9 | 78.1 | 99.9 | 12.0 | +1.63 | −4.37 | −12.0 |
+| `insphere` | `uniform` | 0 | 0.00210 | 0.0307 | 100 | 24.7 | +0.53 | +8.98 | +11.9 |
+| `insphere` | `wide_exponents` | 6.53 | 98.8 | 99.973 | 93.4 | 121 | −1.44 | −37.3 | −35.7 |
+| `insphere` | `mix_easy` | 2.02 | 2.03 | 2.06 | 0.432 | 29.6 | −0.39 | +8.08 | +10.9 |
+| `insphere` | `mix_grid` | 6.99 | 6.99 | 7.02 | 0.0191 | 41.9 | −1.14 | +7.23 | +9.92 |
+| `insphere` | `mix_surface` | 59.9 | 60.2 | 60.2 | 0.360 | 157 | −21.1 | −14.1 | −11.4 |
+| `insphere` | `delaunay3d_uniform` | 0 | 0.00362 | 1.09 | 100 | 24.7 | +0.54 | +8.69 | +10.5 |
+| `insphere` | `delaunay3d_grid` | 30.5 | 30.5 | 30.5 | 0 | 98.3 | −6.20 | +1.46 | +4.13 |
+| `insphere` | `delaunay3d_jittered_grid` | 0 | 0.157 | 25.2 | 100 | 24.7 | +0.47 | +8.54 | −2.91 |
+| `insphere` | `delaunay3d_rotated_grid` | 35.2 | 39.5 | 39.5 | 11.0 | 109 | −7.50 | −5.53 | −2.82 |
+| `insphere` | `delaunay3d_sphere` | 91.3 | 100 | 100 | 8.73 | 190 | −53.1 | −54.6 | −53.8 |
+| `insphere` | `delaunay3d_clusters` | 0.119 | 49.7 | 81.1 | 99.8 | 25.3 | +0.50 | −12.2 | −23.9 |
 
 The share in the sixth column is of calls that the library then decides in its first filter. For `orient3d`, `incircle` and `insphere` every other call that D hands on goes on to the stages behind that filter, on every timed stream. For `orient2d` the library's first test also decides calls that no error bound certifies, by its branch for two products with a zero factor ([section 7](#7-the-binary64-filter-of-the-comparison)), and those do not go on either: of the calls that D hands on, 4,356 of 36,878 on `mix_grid` (11.8%), 49,479 of 57,637 on `delaunay2d_grid` (85.8%) and 5 of 57,872 on `delaunay2d_rotated_grid`.
 <!-- float-filter-pipelines:end -->
@@ -984,50 +984,50 @@ The same with the columns 8,328 values apart:
 <!-- float-filter-pipelines-padded:begin -->
 | predicate | calls | not certified, %: binary64 batch filter | D | C | of the calls D hands on: certified by the binary64 batch filter, % | library alone | cycles saved per call by the binary64 batch filter, then library | D, then library | C, then library |
 |---|---|--:|--:|--:|--:|--:|--:|--:|--:|
-| `orient2d` | `uniform` | 0 | 0 | <0.001 | - | 4.32 | −0.42 | +0.04 | +0.77 |
-| `orient2d` | `wide_exponents` | 3.40 | 62.1 | 95.9 | 94.5 | 9.04 | −0.25 | −15.3 | −9.92 |
-| `orient2d` | `mix_easy` | 1.54 | 2.01 | 2.01 | 23.1 | 5.58 | −0.58 | −0.55 | +0.11 |
-| `orient2d` | `mix_grid` | 7.03 | 7.03 | 7.03 | 0 | 8.61 | +0.24 | +0.59 | +1.25 |
-| `orient2d` | `mix_surface` | 45.9 | 60.0 | 60.0 | 23.4 | 39.5 | +4.68 | −3.82 | −3.28 |
-| `orient2d` | `delaunay2d_uniform` | 0 | <0.001 | 0.00668 | 100 | 4.32 | −0.42 | +0.03 | +0.75 |
-| `orient2d` | `delaunay2d_grid` | 11.0 | 11.0 | 11.0 | 0 | 9.88 | +0.33 | +0.69 | +1.41 |
-| `orient2d` | `delaunay2d_jittered_grid` | 0 | 0.00114 | 0.780 | 100 | 4.32 | −0.42 | +0.03 | +0.22 |
-| `orient2d` | `delaunay2d_rotated_grid` | 1.71 | 11.0 | 11.0 | 84.5 | 5.43 | −0.51 | −3.64 | −2.98 |
-| `orient2d` | `delaunay2d_circle` | 0 | 0.0390 | 69.5 | 100 | 4.32 | −0.41 | +0.00 | −9.23 |
-| `orient2d` | `delaunay2d_clusters` | <0.001 | 0.529 | 66.7 | 99.964 | 4.34 | −0.42 | −0.05 | −6.47 |
-| `orient3d` | `uniform` | 0 | 0 | <0.001 | - | 11.2 | +2.43 | +3.51 | +5.22 |
-| `orient3d` | `wide_exponents` | 5.19 | 97.0 | 99.9 | 94.6 | 52.1 | +1.86 | −19.3 | −17.5 |
-| `orient3d` | `mix_easy` | 2.00 | 2.02 | 2.02 | 0.549 | 14.3 | +1.87 | +2.92 | +4.58 |
-| `orient3d` | `mix_grid` | 6.94 | 6.94 | 6.94 | 0 | 21.5 | +1.60 | +2.62 | +4.26 |
-| `orient3d` | `mix_surface` | 59.7 | 60.0 | 60.0 | 0.498 | 81.2 | −17.8 | −17.5 | −15.7 |
-| `orient3d` | `delaunay3d_uniform` | 0 | 0 | 0.0132 | - | 11.2 | +2.46 | +3.54 | +5.19 |
-| `orient3d` | `delaunay3d_grid` | 25.7 | 25.7 | 25.7 | 0 | 44.7 | −3.09 | −2.15 | −0.32 |
-| `orient3d` | `delaunay3d_jittered_grid` | 0 | 0.00420 | 1.79 | 100 | 11.2 | +2.47 | +3.52 | +4.13 |
-| `orient3d` | `delaunay3d_rotated_grid` | 7.69 | 23.9 | 23.9 | 67.8 | 22.1 | +1.06 | −8.02 | −6.33 |
-| `orient3d` | `delaunay3d_sphere` | 0 | 0.00102 | 0.186 | 100 | 11.2 | +2.43 | +3.52 | +5.02 |
-| `orient3d` | `delaunay3d_clusters` | 0.102 | 7.53 | 67.9 | 98.6 | 11.4 | +2.39 | +1.00 | −11.3 |
-| `incircle` | `uniform` | 0 | <0.001 | 0.00134 | 100 | 12.0 | +1.73 | +4.91 | +6.01 |
-| `incircle` | `wide_exponents` | 15.5 | 95.6 | 99.7 | 83.8 | 145 | +1.63 | −16.5 | −15.0 |
-| `incircle` | `mix_easy` | 1.84 | 2.03 | 2.04 | 9.50 | 14.4 | +1.66 | +4.58 | +5.66 |
-| `incircle` | `mix_grid` | 7.01 | 7.01 | 7.01 | 0.00272 | 20.8 | +2.30 | +5.47 | +6.54 |
-| `incircle` | `mix_surface` | 54.4 | 59.9 | 59.9 | 9.08 | 70.1 | +2.67 | +2.60 | +3.73 |
-| `incircle` | `delaunay2d_uniform` | 0 | <0.001 | 0.373 | 100 | 12.0 | +1.71 | +4.88 | +5.60 |
-| `incircle` | `delaunay2d_grid` | 22.3 | 22.3 | 22.3 | 0 | 38.7 | +4.04 | +7.11 | +8.23 |
-| `incircle` | `delaunay2d_jittered_grid` | 0 | 0.0380 | 12.5 | 100 | 12.0 | +1.72 | +4.86 | +0.62 |
-| `incircle` | `delaunay2d_rotated_grid` | 4.06 | 19.6 | 19.6 | 79.3 | 17.1 | +1.92 | −3.60 | −2.48 |
-| `incircle` | `delaunay2d_circle` | 7.38 | 100 | 100 | 92.6 | 20.7 | +1.94 | −16.4 | −15.2 |
-| `incircle` | `delaunay2d_clusters` | 0.0298 | 39.9 | 78.1 | 99.9 | 12.1 | +1.70 | −3.55 | −10.6 |
-| `insphere` | `uniform` | 0 | 0.00210 | 0.0307 | 100 | 24.7 | +2.45 | +10.5 | +12.8 |
-| `insphere` | `wide_exponents` | 6.53 | 98.8 | 99.973 | 93.4 | 122 | +1.74 | −23.2 | −21.0 |
-| `insphere` | `mix_easy` | 2.02 | 2.03 | 2.06 | 0.432 | 29.9 | +2.05 | +10.1 | +12.3 |
-| `insphere` | `mix_grid` | 6.99 | 6.99 | 7.02 | 0.0191 | 42.6 | +2.19 | +10.2 | +12.4 |
-| `insphere` | `mix_surface` | 59.9 | 60.2 | 60.2 | 0.360 | 161 | −9.86 | −1.90 | +0.28 |
-| `insphere` | `delaunay3d_uniform` | 0 | 0.00362 | 1.09 | 100 | 24.9 | +2.67 | +10.7 | +12.0 |
-| `insphere` | `delaunay3d_grid` | 30.5 | 30.5 | 30.5 | 0 | 101 | +1.86 | +9.90 | +12.2 |
-| `insphere` | `delaunay3d_jittered_grid` | 0 | 0.157 | 25.2 | 100 | 24.7 | +2.47 | +10.3 | −1.38 |
-| `insphere` | `delaunay3d_rotated_grid` | 35.2 | 39.5 | 39.5 | 11.0 | 112 | +1.33 | +4.57 | +6.83 |
-| `insphere` | `delaunay3d_sphere` | 91.3 | 100 | 100 | 8.73 | 196 | −38.2 | −37.2 | −36.5 |
-| `insphere` | `delaunay3d_clusters` | 0.119 | 49.7 | 81.1 | 99.8 | 25.3 | +2.44 | −6.34 | −15.3 |
+| `orient2d` | `uniform` | 0 | 0 | <0.001 | - | 4.31 | −0.38 | +0.05 | +0.78 |
+| `orient2d` | `wide_exponents` | 3.40 | 62.1 | 95.9 | 94.5 | 9.01 | −0.28 | −14.7 | −9.74 |
+| `orient2d` | `mix_easy` | 1.54 | 2.01 | 2.01 | 23.1 | 5.55 | −0.58 | −0.55 | +0.14 |
+| `orient2d` | `mix_grid` | 7.03 | 7.03 | 7.03 | 0 | 8.56 | +0.21 | +0.56 | +1.25 |
+| `orient2d` | `mix_surface` | 45.9 | 60.0 | 60.0 | 23.4 | 39.5 | +4.83 | −3.43 | −3.02 |
+| `orient2d` | `delaunay2d_uniform` | 0 | <0.001 | 0.00668 | 100 | 4.32 | −0.41 | +0.05 | +0.79 |
+| `orient2d` | `delaunay2d_grid` | 11.0 | 11.0 | 11.0 | 0 | 9.83 | +0.32 | +0.64 | +1.38 |
+| `orient2d` | `delaunay2d_jittered_grid` | 0 | 0.00114 | 0.780 | 100 | 4.30 | −0.42 | +0.02 | +0.26 |
+| `orient2d` | `delaunay2d_rotated_grid` | 1.71 | 11.0 | 11.0 | 84.5 | 5.40 | −0.56 | −3.63 | −2.96 |
+| `orient2d` | `delaunay2d_circle` | 0 | 0.0390 | 69.5 | 100 | 4.30 | −0.43 | −0.01 | −9.07 |
+| `orient2d` | `delaunay2d_clusters` | <0.001 | 0.529 | 66.7 | 99.964 | 4.29 | −0.42 | −0.07 | −6.49 |
+| `orient3d` | `uniform` | 0 | 0 | <0.001 | - | 11.2 | +2.48 | +3.57 | +5.26 |
+| `orient3d` | `wide_exponents` | 5.19 | 97.0 | 99.9 | 94.6 | 52.2 | +1.84 | −21.5 | −20.0 |
+| `orient3d` | `mix_easy` | 2.00 | 2.02 | 2.02 | 0.549 | 14.3 | +1.87 | +2.87 | +4.60 |
+| `orient3d` | `mix_grid` | 6.94 | 6.94 | 6.94 | 0 | 21.5 | +1.55 | +2.47 | +4.12 |
+| `orient3d` | `mix_surface` | 59.7 | 60.0 | 60.0 | 0.498 | 81.2 | −18.3 | −17.6 | −16.3 |
+| `orient3d` | `delaunay3d_uniform` | 0 | 0 | 0.0132 | - | 11.2 | +2.44 | +3.53 | +5.19 |
+| `orient3d` | `delaunay3d_grid` | 25.7 | 25.7 | 25.7 | 0 | 44.7 | −3.19 | −2.00 | −0.31 |
+| `orient3d` | `delaunay3d_jittered_grid` | 0 | 0.00420 | 1.79 | 100 | 11.1 | +2.42 | +3.49 | +4.10 |
+| `orient3d` | `delaunay3d_rotated_grid` | 7.69 | 23.9 | 23.9 | 67.8 | 22.1 | +1.06 | −7.97 | −6.32 |
+| `orient3d` | `delaunay3d_sphere` | 0 | 0.00102 | 0.186 | 100 | 11.1 | +2.42 | +3.53 | +4.98 |
+| `orient3d` | `delaunay3d_clusters` | 0.102 | 7.53 | 67.9 | 98.6 | 11.3 | +2.34 | +0.89 | −12.8 |
+| `incircle` | `uniform` | 0 | <0.001 | 0.00134 | 100 | 12.0 | +1.81 | +4.98 | +6.08 |
+| `incircle` | `wide_exponents` | 15.5 | 95.6 | 99.7 | 83.8 | 146 | +1.91 | −16.3 | −14.9 |
+| `incircle` | `mix_easy` | 1.84 | 2.03 | 2.04 | 9.50 | 14.4 | +1.70 | +4.64 | +5.69 |
+| `incircle` | `mix_grid` | 7.01 | 7.01 | 7.01 | 0.00272 | 20.7 | +2.22 | +5.36 | +6.39 |
+| `incircle` | `mix_surface` | 54.4 | 59.9 | 59.9 | 9.08 | 69.9 | +1.91 | +1.81 | +3.13 |
+| `incircle` | `delaunay2d_uniform` | 0 | <0.001 | 0.373 | 100 | 12.0 | +1.72 | +4.92 | +5.67 |
+| `incircle` | `delaunay2d_grid` | 22.3 | 22.3 | 22.3 | 0 | 38.5 | +3.52 | +6.70 | +7.82 |
+| `incircle` | `delaunay2d_jittered_grid` | 0 | 0.0380 | 12.5 | 100 | 12.0 | +1.77 | +4.92 | +0.71 |
+| `incircle` | `delaunay2d_rotated_grid` | 4.06 | 19.6 | 19.6 | 79.3 | 17.1 | +1.87 | −3.52 | −2.45 |
+| `incircle` | `delaunay2d_circle` | 7.38 | 100 | 100 | 92.6 | 20.6 | +1.80 | −16.3 | −14.8 |
+| `incircle` | `delaunay2d_clusters` | 0.0298 | 39.9 | 78.1 | 99.9 | 12.1 | +1.73 | −3.52 | −10.9 |
+| `insphere` | `uniform` | 0 | 0.00210 | 0.0307 | 100 | 24.7 | +2.47 | +10.5 | +12.8 |
+| `insphere` | `wide_exponents` | 6.53 | 98.8 | 99.973 | 93.4 | 121 | +1.50 | −23.9 | −21.6 |
+| `insphere` | `mix_easy` | 2.02 | 2.03 | 2.06 | 0.432 | 29.6 | +1.91 | +9.90 | +12.1 |
+| `insphere` | `mix_grid` | 6.99 | 6.99 | 7.02 | 0.0191 | 41.9 | +1.77 | +9.72 | +11.9 |
+| `insphere` | `mix_surface` | 59.9 | 60.2 | 60.2 | 0.360 | 156 | −8.46 | −0.47 | +1.69 |
+| `insphere` | `delaunay3d_uniform` | 0 | 0.00362 | 1.09 | 100 | 24.7 | +2.49 | +10.4 | +11.8 |
+| `insphere` | `delaunay3d_grid` | 30.5 | 30.5 | 30.5 | 0 | 98.4 | +1.33 | +9.31 | +11.7 |
+| `insphere` | `delaunay3d_jittered_grid` | 0 | 0.157 | 25.2 | 100 | 24.7 | +2.45 | +10.3 | −1.42 |
+| `insphere` | `delaunay3d_rotated_grid` | 35.2 | 39.5 | 39.5 | 11.0 | 109 | +0.77 | +4.13 | +6.49 |
+| `insphere` | `delaunay3d_sphere` | 91.3 | 100 | 100 | 8.73 | 190 | −34.2 | −33.6 | −32.2 |
+| `insphere` | `delaunay3d_clusters` | 0.119 | 49.7 | 81.1 | 99.8 | 25.2 | +2.33 | −6.42 | −15.5 |
 <!-- float-filter-pipelines-padded:end -->
 
 All compilers, columns back to back:
@@ -1035,52 +1035,52 @@ All compilers, columns back to back:
 <!-- float-filter-compilers:begin -->
 | predicate | calls | cycles saved per call by D, then library: Apple clang 21 | GCC 16 | LLVM 22 | by the binary64 batch filter, then library: Apple clang 21 | GCC 16 | LLVM 22 |
 |---|---|--:|--:|--:|--:|--:|--:|
-| `orient2d` | `uniform` | −0.06 | −0.18 | −0.04 | −0.51 | −0.39 | −0.47 |
-| `orient2d` | `wide_exponents` | −15.7 | −11.3 | −14.9 | −0.46 | +0.29 | −0.38 |
-| `orient2d` | `mix_easy` | −0.69 | −0.49 | −0.65 | −0.73 | −0.28 | −0.62 |
-| `orient2d` | `mix_grid` | +0.36 | +1.21 | +0.38 | −0.00 | +1.07 | +0.05 |
-| `orient2d` | `mix_surface` | −4.99 | −0.17 | −4.75 | +3.84 | +7.89 | +3.87 |
-| `orient2d` | `delaunay2d_uniform` | −0.06 | −0.18 | −0.05 | −0.53 | −0.41 | −0.48 |
-| `orient2d` | `delaunay2d_grid` | +0.43 | +1.37 | +0.45 | +0.05 | +1.23 | +0.08 |
-| `orient2d` | `delaunay2d_jittered_grid` | −0.07 | −0.18 | −0.05 | −0.52 | −0.41 | −0.47 |
-| `orient2d` | `delaunay2d_rotated_grid` | −3.91 | −3.22 | −3.91 | −0.64 | −0.24 | −0.60 |
-| `orient2d` | `delaunay2d_circle` | −0.10 | −0.21 | −0.08 | −0.52 | −0.43 | −0.47 |
-| `orient2d` | `delaunay2d_clusters` | −0.15 | −0.24 | −0.14 | −0.52 | −0.40 | −0.48 |
-| `orient3d` | `uniform` | +2.44 | +1.91 | +2.47 | +1.32 | +1.39 | +1.31 |
-| `orient3d` | `wide_exponents` | −23.5 | −18.6 | −23.6 | +0.23 | +1.86 | +0.19 |
-| `orient3d` | `mix_easy` | +1.73 | +1.73 | +1.81 | +0.61 | +1.24 | +0.69 |
-| `orient3d` | `mix_grid` | +0.67 | +1.51 | +0.91 | −0.39 | +1.14 | −0.22 |
-| `orient3d` | `mix_surface` | −23.1 | −10.5 | −19.5 | −24.0 | −10.5 | −20.4 |
-| `orient3d` | `delaunay3d_uniform` | +2.44 | +1.82 | +2.44 | +1.32 | +1.37 | +1.29 |
-| `orient3d` | `delaunay3d_grid` | −6.42 | −0.26 | −4.88 | −7.37 | −0.48 | −6.12 |
-| `orient3d` | `delaunay3d_jittered_grid` | +2.43 | +1.80 | +2.45 | +1.31 | +1.38 | +1.32 |
-| `orient3d` | `delaunay3d_rotated_grid` | −11.1 | −8.84 | −10.9 | −0.96 | +1.06 | −0.69 |
-| `orient3d` | `delaunay3d_sphere` | +2.42 | +1.86 | +2.42 | +1.26 | +1.36 | +1.30 |
-| `orient3d` | `delaunay3d_clusters` | −0.25 | −0.28 | −0.28 | +1.21 | +1.34 | +1.23 |
-| `incircle` | `uniform` | +4.70 | +4.68 | +4.74 | +1.68 | +1.97 | +1.65 |
-| `incircle` | `wide_exponents` | −20.3 | −13.5 | −19.5 | +0.31 | +2.88 | +0.56 |
-| `incircle` | `mix_easy` | +4.35 | +4.50 | +4.40 | +1.57 | +2.08 | +1.57 |
-| `incircle` | `mix_grid` | +4.75 | +4.91 | +4.70 | +1.91 | +2.33 | +1.90 |
-| `incircle` | `mix_surface` | −1.93 | +0.18 | −1.78 | −0.16 | +0.82 | −0.15 |
-| `incircle` | `delaunay2d_uniform` | +4.68 | +4.64 | +4.74 | +1.63 | +1.94 | +1.65 |
-| `incircle` | `delaunay2d_grid` | +5.03 | +5.30 | +5.09 | +2.64 | +2.65 | +2.70 |
-| `incircle` | `delaunay2d_jittered_grid` | +4.64 | +4.64 | +4.71 | +1.66 | +1.93 | +1.68 |
-| `incircle` | `delaunay2d_rotated_grid` | −4.44 | −3.32 | −4.46 | +1.71 | +2.16 | +1.70 |
-| `incircle` | `delaunay2d_circle` | −18.4 | −11.1 | −17.7 | +1.58 | +1.99 | +1.58 |
-| `incircle` | `delaunay2d_clusters` | −4.36 | −1.18 | −4.13 | +1.62 | +1.94 | +1.64 |
-| `insphere` | `uniform` | +8.93 | +9.27 | +9.08 | +0.60 | +1.55 | +0.42 |
-| `insphere` | `wide_exponents` | −37.2 | −35.3 | −36.9 | −1.12 | +0.94 | −0.90 |
-| `insphere` | `mix_easy` | +7.97 | +8.99 | +8.35 | −0.15 | +1.30 | −0.26 |
-| `insphere` | `mix_grid` | +7.39 | +9.09 | +7.84 | −0.57 | +1.48 | −0.67 |
-| `insphere` | `mix_surface` | −13.4 | −9.24 | −13.5 | −21.5 | −16.8 | −20.2 |
-| `insphere` | `delaunay3d_uniform` | +8.76 | +9.23 | +8.81 | +0.65 | +1.61 | +0.44 |
-| `insphere` | `delaunay3d_grid` | +2.84 | +4.12 | +2.64 | −5.17 | −3.73 | −5.35 |
-| `insphere` | `delaunay3d_jittered_grid` | +8.53 | +9.09 | +8.67 | +0.63 | +1.64 | +0.45 |
-| `insphere` | `delaunay3d_rotated_grid` | −4.58 | −3.09 | −5.10 | −6.40 | −4.20 | −6.68 |
-| `insphere` | `delaunay3d_sphere` | −56.5 | −56.4 | −57.9 | −55.2 | −54.5 | −54.8 |
-| `insphere` | `delaunay3d_clusters` | −12.1 | −9.80 | −11.9 | +0.55 | +1.56 | +0.41 |
+| `orient2d` | `uniform` | −0.05 | −0.17 | −0.07 | −0.50 | −0.39 | −0.48 |
+| `orient2d` | `wide_exponents` | −15.0 | −11.3 | −14.7 | −0.48 | +0.28 | −0.38 |
+| `orient2d` | `mix_easy` | −0.68 | −0.50 | −0.67 | −0.70 | −0.29 | −0.66 |
+| `orient2d` | `mix_grid` | +0.37 | +1.23 | +0.32 | +0.02 | +1.08 | +0.01 |
+| `orient2d` | `mix_surface` | −4.69 | −0.24 | −4.51 | +3.97 | +7.94 | +3.97 |
+| `orient2d` | `delaunay2d_uniform` | −0.06 | −0.17 | −0.05 | −0.53 | −0.40 | −0.48 |
+| `orient2d` | `delaunay2d_grid` | +0.41 | +1.35 | +0.42 | +0.03 | +1.22 | +0.02 |
+| `orient2d` | `delaunay2d_jittered_grid` | −0.06 | −0.20 | −0.09 | −0.52 | −0.41 | −0.48 |
+| `orient2d` | `delaunay2d_rotated_grid` | −3.91 | −3.21 | −3.97 | −0.68 | −0.27 | −0.63 |
+| `orient2d` | `delaunay2d_circle` | −0.08 | −0.20 | −0.06 | −0.50 | −0.37 | −0.44 |
+| `orient2d` | `delaunay2d_clusters` | −0.14 | −0.29 | −0.14 | −0.53 | −0.40 | −0.48 |
+| `orient3d` | `uniform` | +2.49 | +1.88 | +2.45 | +1.36 | +1.35 | +1.29 |
+| `orient3d` | `wide_exponents` | −23.8 | −18.7 | −23.6 | +0.17 | +1.76 | +0.08 |
+| `orient3d` | `mix_easy` | +1.67 | +1.71 | +1.75 | +0.58 | +1.20 | +0.62 |
+| `orient3d` | `mix_grid` | +0.73 | +1.45 | +1.08 | −0.29 | +1.08 | −0.08 |
+| `orient3d` | `mix_surface` | −23.1 | −10.4 | −20.7 | −24.0 | −10.5 | −21.7 |
+| `orient3d` | `delaunay3d_uniform` | +2.50 | +1.87 | +2.44 | +1.33 | +1.34 | +1.31 |
+| `orient3d` | `delaunay3d_grid` | −6.07 | −0.27 | −4.74 | −7.25 | −0.52 | −5.85 |
+| `orient3d` | `delaunay3d_jittered_grid` | +2.43 | +1.85 | +2.43 | +1.30 | +1.37 | +1.30 |
+| `orient3d` | `delaunay3d_rotated_grid` | −11.2 | −8.84 | −10.7 | −1.06 | +0.88 | −0.59 |
+| `orient3d` | `delaunay3d_sphere` | +2.46 | +1.82 | +2.42 | +1.24 | +1.31 | +1.17 |
+| `orient3d` | `delaunay3d_clusters` | −0.25 | −0.30 | −0.32 | +1.23 | +1.30 | +1.16 |
+| `incircle` | `uniform` | +4.76 | +4.66 | +4.74 | +1.69 | +1.97 | +1.69 |
+| `incircle` | `wide_exponents` | −20.4 | −13.3 | −19.2 | +0.30 | +3.30 | +1.16 |
+| `incircle` | `mix_easy` | +4.40 | +4.52 | +4.40 | +1.56 | +2.09 | +1.55 |
+| `incircle` | `mix_grid` | +4.78 | +4.85 | +4.92 | +1.93 | +2.27 | +1.96 |
+| `incircle` | `mix_surface` | −1.73 | −0.55 | −1.12 | −1.08 | +0.14 | −0.04 |
+| `incircle` | `delaunay2d_uniform` | +4.76 | +4.65 | +4.75 | +1.67 | +1.97 | +1.64 |
+| `incircle` | `delaunay2d_grid` | +4.85 | +5.24 | +5.05 | +2.45 | +2.62 | +2.40 |
+| `incircle` | `delaunay2d_jittered_grid` | +4.70 | +4.63 | +4.64 | +1.69 | +1.96 | +1.66 |
+| `incircle` | `delaunay2d_rotated_grid` | −4.33 | −3.29 | −4.55 | +1.73 | +2.11 | +1.65 |
+| `incircle` | `delaunay2d_circle` | −18.6 | −11.2 | −17.7 | +1.47 | +2.00 | +1.59 |
+| `incircle` | `delaunay2d_clusters` | −4.37 | −1.21 | −4.09 | +1.63 | +1.89 | +1.64 |
+| `insphere` | `uniform` | +8.98 | +9.29 | +9.09 | +0.53 | +1.57 | +0.47 |
+| `insphere` | `wide_exponents` | −37.3 | −35.2 | −37.3 | −1.44 | +0.78 | −1.02 |
+| `insphere` | `mix_easy` | +8.08 | +9.01 | +8.30 | −0.39 | +1.29 | −0.28 |
+| `insphere` | `mix_grid` | +7.23 | +9.17 | +7.59 | −1.14 | +1.44 | −0.91 |
+| `insphere` | `mix_surface` | −14.1 | −8.40 | −11.0 | −21.1 | −16.1 | −18.3 |
+| `insphere` | `delaunay3d_uniform` | +8.69 | +9.27 | +8.82 | +0.54 | +1.63 | +0.50 |
+| `insphere` | `delaunay3d_grid` | +1.46 | +4.18 | +2.45 | −6.20 | −3.37 | −5.53 |
+| `insphere` | `delaunay3d_jittered_grid` | +8.54 | +9.16 | +8.53 | +0.47 | +1.60 | +0.40 |
+| `insphere` | `delaunay3d_rotated_grid` | −5.53 | −2.39 | −4.57 | −7.50 | −3.45 | −6.77 |
+| `insphere` | `delaunay3d_sphere` | −54.6 | −53.7 | −52.6 | −53.1 | −51.9 | −50.0 |
+| `insphere` | `delaunay3d_clusters` | −12.2 | −9.87 | −12.3 | +0.50 | +1.48 | +0.31 |
 
-Whether a pipeline is faster than the scalar call, slower, or within 2% of it differs between the compilers on 7 of the 44 rows (`orient2d` on `uniform`, `orient2d` on `mix_surface`, `orient2d` on `delaunay2d_uniform`, `orient2d` on `delaunay2d_jittered_grid`, `orient2d` on `delaunay2d_circle`, `orient3d` on `delaunay3d_grid`, `incircle` on `mix_surface`) for variant D and on 13 of the 44 rows (`orient2d` on `wide_exponents`, `orient2d` on `mix_grid`, `orient2d` on `delaunay2d_grid`, `orient3d` on `wide_exponents`, `orient3d` on `mix_grid`, `orient3d` on `delaunay3d_grid`, `orient3d` on `delaunay3d_rotated_grid`, `insphere` on `uniform`, `insphere` on `mix_easy`, `insphere` on `mix_grid`, `insphere` on `delaunay3d_uniform`, `insphere` on `delaunay3d_jittered_grid`, `insphere` on `delaunay3d_clusters`) for the binary64 batch filter.
+Whether a pipeline is faster than the scalar call, slower, or within 2% of it differs between the compilers on 9 of the 44 rows (`orient2d` on `uniform`, `orient2d` on `mix_surface`, `orient2d` on `delaunay2d_uniform`, `orient2d` on `delaunay2d_jittered_grid`, `orient2d` on `delaunay2d_circle`, `orient3d` on `delaunay3d_grid`, `incircle` on `mix_surface`, `insphere` on `delaunay3d_grid`, `insphere` on `delaunay3d_rotated_grid`) for variant D and on 13 of the 44 rows (`orient2d` on `wide_exponents`, `orient2d` on `mix_grid`, `orient2d` on `delaunay2d_grid`, `orient3d` on `wide_exponents`, `orient3d` on `mix_grid`, `orient3d` on `delaunay3d_grid`, `orient3d` on `delaunay3d_rotated_grid`, `incircle` on `wide_exponents`, `insphere` on `uniform`, `insphere` on `mix_easy`, `insphere` on `mix_grid`, `insphere` on `delaunay3d_jittered_grid`, `insphere` on `delaunay3d_clusters`) for the binary64 batch filter.
 <!-- float-filter-compilers:end -->
 
 ## 11. The answer
@@ -1097,69 +1097,69 @@ front would then pay exactly while
 whatever the calls are that it hands on.
 
 <!-- float-filter-model:begin -->
-**The share that this accounting gives is not a break-even point.** On the streams where variant D hands on at least 1% of the calls, the measured pipeline with D in front differs from the accounting by −13.5 to +45.3 cycles (columns back to back) and −22.8 to +37.0 cycles (columns 8,328 apart) per call that is handed on. "Model" in the table is the accounting, `kernel + pass 2 + (library alone) - (1 - p) L_A`, with the costs of section 10 for the same layout (first compiler):
+**The share that this accounting gives is not a break-even point.** On the streams where variant D hands on at least 1% of the calls, the measured pipeline with D in front differs from the accounting by −12.7 to +45.9 cycles (columns back to back) and −20.7 to +37.2 cycles (columns 8,328 apart) per call that is handed on. "Model" in the table is the accounting, `kernel + pass 2 + (library alone) - (1 - p) L_A`, with the costs of section 10 for the same layout (first compiler):
 
 | predicate | calls | filter in front | handed on, % | of them certified by the binary64 batch filter, % | columns back to back: measured | model | difference per handed-on call | columns 8,328 apart: measured | model | difference per handed-on call |
 |---|---|---|--:|--:|--:|--:|--:|--:|--:|--:|
-| `orient2d` | `wide_exponents` | binary64 batch filter | 3.40 | 0 | 9.48 | 9.68 | −5.80 | 9.30 | 9.61 | −9.21 |
-| `orient2d` | `wide_exponents` | D | 62.1 | 94.5 | 24.8 | 11.8 | +20.9 | 24.4 | 11.7 | +20.4 |
-| `orient2d` | `mix_easy` | binary64 batch filter | 1.54 | 0 | 6.31 | 6.15 | +9.97 | 6.16 | 6.06 | +6.20 |
-| `orient2d` | `mix_easy` | D | 2.01 | 23.1 | 6.27 | 5.72 | +27.4 | 6.12 | 5.64 | +24.1 |
-| `orient2d` | `mix_grid` | binary64 batch filter | 7.03 | 0 | 8.59 | 9.40 | −11.5 | 8.37 | 9.33 | −13.6 |
-| `orient2d` | `mix_grid` | D | 7.03 | 0 | 8.23 | 8.95 | −10.2 | 8.02 | 8.89 | −12.3 |
-| `orient2d` | `mix_surface` | binary64 batch filter | 45.9 | 0 | 35.7 | 42.1 | −13.8 | 34.8 | 41.9 | −15.4 |
-| `orient2d` | `mix_surface` | D | 60.0 | 23.4 | 44.6 | 42.2 | +3.90 | 43.3 | 42.1 | +2.09 |
-| `orient2d` | `delaunay2d_grid` | binary64 batch filter | 11.0 | 0 | 9.80 | 10.8 | −9.36 | 9.55 | 10.8 | −11.1 |
-| `orient2d` | `delaunay2d_grid` | D | 11.0 | 0 | 9.42 | 10.4 | −8.72 | 9.18 | 10.3 | −10.4 |
-| `orient2d` | `delaunay2d_rotated_grid` | binary64 batch filter | 1.71 | 0 | 6.07 | 6.00 | +3.74 | 5.94 | 5.93 | +0.91 |
-| `orient2d` | `delaunay2d_rotated_grid` | D | 11.0 | 84.5 | 9.34 | 5.96 | +30.6 | 9.07 | 5.89 | +28.8 |
-| `orient3d` | `wide_exponents` | binary64 batch filter | 5.19 | 0 | 51.8 | 51.3 | +9.74 | 50.2 | 50.2 | −0.17 |
-| `orient3d` | `wide_exponents` | D | 97.0 | 94.6 | 75.6 | 60.5 | +15.6 | 71.4 | 59.4 | +12.3 |
-| `orient3d` | `mix_easy` | binary64 batch filter | 2.00 | 0 | 13.7 | 13.2 | +24.3 | 12.4 | 12.1 | +16.9 |
-| `orient3d` | `mix_easy` | D | 2.02 | 0.549 | 12.5 | 12.1 | +23.3 | 11.4 | 11.0 | +17.1 |
-| `orient3d` | `mix_grid` | binary64 batch filter | 6.94 | 0 | 21.9 | 21.0 | +13.4 | 19.9 | 19.9 | +0.78 |
-| `orient3d` | `mix_grid` | D | 6.94 | 0 | 20.8 | 19.9 | +14.0 | 18.9 | 18.8 | +1.39 |
-| `orient3d` | `mix_surface` | binary64 batch filter | 59.7 | 0 | 105 | 86.6 | +31.2 | 99.0 | 85.4 | +22.8 |
-| `orient3d` | `mix_surface` | D | 60.0 | 0.498 | 104 | 85.5 | +31.3 | 98.7 | 84.4 | +23.8 |
-| `orient3d` | `delaunay3d_grid` | binary64 batch filter | 25.7 | 0 | 52.1 | 46.3 | +22.6 | 47.8 | 45.1 | +10.3 |
-| `orient3d` | `delaunay3d_grid` | D | 25.7 | 0 | 51.2 | 45.2 | +23.2 | 46.8 | 44.1 | +10.8 |
-| `orient3d` | `delaunay3d_rotated_grid` | binary64 batch filter | 7.69 | 0 | 23.0 | 21.6 | +18.5 | 21.0 | 20.5 | +6.72 |
-| `orient3d` | `delaunay3d_rotated_grid` | D | 23.9 | 67.8 | 33.1 | 22.3 | +45.3 | 30.1 | 21.3 | +37.0 |
-| `orient3d` | `delaunay3d_clusters` | D | 7.53 | 98.6 | 11.6 | 9.81 | +24.3 | 10.4 | 8.73 | +21.9 |
-| `incircle` | `wide_exponents` | binary64 batch filter | 15.5 | 0 | 145 | 145 | −3.12 | 143 | 145 | −11.3 |
-| `incircle` | `wide_exponents` | D | 95.6 | 83.8 | 165 | 152 | +14.1 | 162 | 152 | +10.4 |
-| `incircle` | `mix_easy` | binary64 batch filter | 1.84 | 0 | 12.8 | 12.9 | −5.51 | 12.7 | 12.9 | −8.28 |
-| `incircle` | `mix_easy` | D | 2.03 | 9.50 | 10.0 | 9.93 | +5.19 | 9.81 | 9.75 | +2.82 |
-| `incircle` | `mix_grid` | binary64 batch filter | 7.01 | 0 | 18.8 | 19.9 | −15.3 | 18.5 | 19.9 | −20.1 |
-| `incircle` | `mix_grid` | D | 7.01 | 0.00272 | 16.0 | 16.9 | −12.7 | 15.3 | 16.7 | −20.3 |
-| `incircle` | `mix_surface` | binary64 batch filter | 54.4 | 0 | 70.1 | 74.8 | −8.63 | 67.5 | 74.9 | −13.7 |
-| `incircle` | `mix_surface` | D | 59.9 | 9.08 | 71.9 | 72.5 | −0.95 | 67.5 | 72.4 | −8.20 |
-| `incircle` | `delaunay2d_grid` | binary64 batch filter | 22.3 | 0 | 36.0 | 39.6 | −16.3 | 34.7 | 39.7 | −22.3 |
-| `incircle` | `delaunay2d_grid` | D | 22.3 | 0 | 33.6 | 36.6 | −13.5 | 31.6 | 36.5 | −22.0 |
-| `incircle` | `delaunay2d_rotated_grid` | binary64 batch filter | 4.06 | 0 | 15.4 | 16.0 | −12.6 | 15.2 | 15.9 | −16.7 |
-| `incircle` | `delaunay2d_rotated_grid` | D | 19.6 | 79.3 | 21.6 | 14.8 | +34.6 | 20.8 | 14.6 | +31.3 |
-| `incircle` | `delaunay2d_circle` | binary64 batch filter | 7.38 | 0 | 19.1 | 19.9 | −10.6 | 18.7 | 19.8 | −14.7 |
-| `incircle` | `delaunay2d_circle` | D | 100 | 92.6 | 39.1 | 28.0 | +11.1 | 37.0 | 27.8 | +9.25 |
-| `incircle` | `delaunay2d_clusters` | D | 39.9 | 99.9 | 16.4 | 12.1 | +10.7 | 15.6 | 12.0 | +9.14 |
-| `insphere` | `wide_exponents` | binary64 batch filter | 6.53 | 0 | 123 | 123 | +1.78 | 120 | 121 | −13.8 |
-| `insphere` | `wide_exponents` | D | 98.8 | 93.4 | 159 | 138 | +22.0 | 145 | 136 | +9.47 |
-| `insphere` | `mix_easy` | binary64 batch filter | 2.02 | 0 | 30.0 | 29.8 | +12.8 | 27.9 | 28.0 | −4.87 |
-| `insphere` | `mix_easy` | D | 2.03 | 0.432 | 21.9 | 21.4 | +23.8 | 19.8 | 19.9 | −4.61 |
-| `insphere` | `mix_grid` | binary64 batch filter | 6.99 | 0 | 43.2 | 43.7 | −7.92 | 40.4 | 41.9 | −21.0 |
-| `insphere` | `mix_grid` | D | 6.99 | 0.0191 | 35.2 | 35.4 | −2.31 | 32.4 | 33.9 | −21.0 |
-| `insphere` | `mix_surface` | binary64 batch filter | 59.9 | 0 | 183 | 176 | +12.1 | 171 | 173 | −4.14 |
-| `insphere` | `mix_surface` | D | 60.2 | 0.360 | 175 | 168 | +12.5 | 163 | 165 | −4.09 |
-| `insphere` | `delaunay3d_grid` | binary64 batch filter | 30.5 | 0 | 106 | 108 | −5.72 | 99.4 | 106 | −22.8 |
-| `insphere` | `delaunay3d_grid` | D | 30.5 | 0 | 98.4 | 99.8 | −4.59 | 91.3 | 98.3 | −22.8 |
-| `insphere` | `delaunay3d_rotated_grid` | binary64 batch filter | 35.2 | 0 | 119 | 120 | −4.76 | 111 | 119 | −21.5 |
-| `insphere` | `delaunay3d_rotated_grid` | D | 39.5 | 11.0 | 117 | 113 | +9.60 | 108 | 112 | −9.70 |
-| `insphere` | `delaunay3d_sphere` | binary64 batch filter | 91.3 | 0 | 252 | 218 | +36.5 | 234 | 216 | +19.9 |
-| `insphere` | `delaunay3d_sphere` | D | 100 | 8.73 | 253 | 212 | +40.7 | 233 | 210 | +23.0 |
-| `insphere` | `delaunay3d_clusters` | D | 49.7 | 99.8 | 37.4 | 28.6 | +17.6 | 31.7 | 27.1 | +9.15 |
+| `orient2d` | `wide_exponents` | binary64 batch filter | 3.40 | 0 | 9.48 | 9.65 | −4.95 | 9.30 | 9.55 | −7.29 |
+| `orient2d` | `wide_exponents` | D | 62.1 | 94.5 | 24.0 | 11.7 | +19.8 | 23.7 | 11.6 | +19.5 |
+| `orient2d` | `mix_easy` | binary64 batch filter | 1.54 | 0 | 6.24 | 6.11 | +8.56 | 6.13 | 6.00 | +8.66 |
+| `orient2d` | `mix_easy` | D | 2.01 | 23.1 | 6.23 | 5.68 | +27.2 | 6.10 | 5.55 | +27.5 |
+| `orient2d` | `mix_grid` | binary64 batch filter | 7.03 | 0 | 8.55 | 9.37 | −11.7 | 8.35 | 9.24 | −12.7 |
+| `orient2d` | `mix_grid` | D | 7.03 | 0 | 8.19 | 8.92 | −10.4 | 8.00 | 8.78 | −11.0 |
+| `orient2d` | `mix_surface` | binary64 batch filter | 45.9 | 0 | 35.5 | 42.0 | −14.0 | 34.7 | 41.8 | −15.7 |
+| `orient2d` | `mix_surface` | D | 60.0 | 23.4 | 44.2 | 42.1 | +3.45 | 42.9 | 42.0 | +1.55 |
+| `orient2d` | `delaunay2d_grid` | binary64 batch filter | 11.0 | 0 | 9.79 | 10.8 | −9.14 | 9.52 | 10.7 | −10.7 |
+| `orient2d` | `delaunay2d_grid` | D | 11.0 | 0 | 9.41 | 10.3 | −8.47 | 9.19 | 10.2 | −9.39 |
+| `orient2d` | `delaunay2d_rotated_grid` | binary64 batch filter | 1.71 | 0 | 6.09 | 5.99 | +5.84 | 5.95 | 5.85 | +5.76 |
+| `orient2d` | `delaunay2d_rotated_grid` | D | 11.0 | 84.5 | 9.33 | 5.94 | +30.7 | 9.02 | 5.79 | +29.3 |
+| `orient3d` | `wide_exponents` | binary64 batch filter | 5.19 | 0 | 52.0 | 51.4 | +11.8 | 50.4 | 50.3 | +1.14 |
+| `orient3d` | `wide_exponents` | D | 97.0 | 94.6 | 76.0 | 60.5 | +16.0 | 73.7 | 59.4 | +14.7 |
+| `orient3d` | `mix_easy` | binary64 batch filter | 2.00 | 0 | 13.7 | 13.1 | +27.8 | 12.4 | 12.0 | +19.5 |
+| `orient3d` | `mix_easy` | D | 2.02 | 0.549 | 12.6 | 12.0 | +28.9 | 11.4 | 10.9 | +24.3 |
+| `orient3d` | `mix_grid` | binary64 batch filter | 6.94 | 0 | 21.8 | 20.9 | +12.7 | 19.9 | 19.8 | +2.27 |
+| `orient3d` | `mix_grid` | D | 6.94 | 0 | 20.7 | 19.8 | +14.0 | 19.0 | 18.7 | +4.82 |
+| `orient3d` | `mix_surface` | binary64 batch filter | 59.7 | 0 | 105 | 86.4 | +31.4 | 99.5 | 85.3 | +23.7 |
+| `orient3d` | `mix_surface` | D | 60.0 | 0.498 | 104 | 85.3 | +31.6 | 98.8 | 84.3 | +24.2 |
+| `orient3d` | `delaunay3d_grid` | binary64 batch filter | 25.7 | 0 | 52.2 | 46.4 | +22.3 | 47.9 | 45.1 | +10.9 |
+| `orient3d` | `delaunay3d_grid` | D | 25.7 | 0 | 51.0 | 45.3 | +22.1 | 46.7 | 44.0 | +10.5 |
+| `orient3d` | `delaunay3d_rotated_grid` | binary64 batch filter | 7.69 | 0 | 23.1 | 21.5 | +20.3 | 21.0 | 20.5 | +7.35 |
+| `orient3d` | `delaunay3d_rotated_grid` | D | 23.9 | 67.8 | 33.1 | 22.2 | +45.9 | 30.1 | 21.2 | +37.2 |
+| `orient3d` | `delaunay3d_clusters` | D | 7.53 | 98.6 | 11.6 | 9.71 | +25.1 | 10.4 | 8.59 | +24.6 |
+| `incircle` | `wide_exponents` | binary64 batch filter | 15.5 | 0 | 145 | 145 | −3.04 | 144 | 146 | −12.7 |
+| `incircle` | `wide_exponents` | D | 95.6 | 83.8 | 165 | 152 | +14.3 | 162 | 152 | +10.3 |
+| `incircle` | `mix_easy` | binary64 batch filter | 1.84 | 0 | 12.8 | 12.9 | −4.66 | 12.7 | 12.8 | −5.86 |
+| `incircle` | `mix_easy` | D | 2.03 | 9.50 | 9.97 | 9.88 | +4.32 | 9.75 | 9.63 | +6.24 |
+| `incircle` | `mix_grid` | binary64 batch filter | 7.01 | 0 | 18.8 | 19.9 | −15.5 | 18.5 | 19.7 | −17.8 |
+| `incircle` | `mix_grid` | D | 7.01 | 0.00272 | 15.9 | 16.8 | −12.7 | 15.4 | 16.6 | −17.1 |
+| `incircle` | `mix_surface` | binary64 batch filter | 54.4 | 0 | 71.1 | 74.9 | −6.89 | 68.0 | 74.7 | −12.2 |
+| `incircle` | `mix_surface` | D | 59.9 | 9.08 | 71.8 | 72.5 | −1.20 | 68.1 | 72.1 | −6.70 |
+| `incircle` | `delaunay2d_grid` | binary64 batch filter | 22.3 | 0 | 36.1 | 39.5 | −15.4 | 35.0 | 39.4 | −19.7 |
+| `incircle` | `delaunay2d_grid` | D | 22.3 | 0 | 33.7 | 36.5 | −12.5 | 31.8 | 36.2 | −19.6 |
+| `incircle` | `delaunay2d_rotated_grid` | binary64 batch filter | 4.06 | 0 | 15.4 | 16.0 | −12.9 | 15.3 | 15.8 | −13.5 |
+| `incircle` | `delaunay2d_rotated_grid` | D | 19.6 | 79.3 | 21.5 | 14.8 | +34.2 | 20.7 | 14.5 | +31.5 |
+| `incircle` | `delaunay2d_circle` | binary64 batch filter | 7.38 | 0 | 19.1 | 19.8 | −9.00 | 18.8 | 19.7 | −11.9 |
+| `incircle` | `delaunay2d_circle` | D | 100 | 92.6 | 39.2 | 27.8 | +11.4 | 36.9 | 27.7 | +9.27 |
+| `incircle` | `delaunay2d_clusters` | D | 39.9 | 99.9 | 16.4 | 12.1 | +10.8 | 15.6 | 11.8 | +9.35 |
+| `insphere` | `wide_exponents` | binary64 batch filter | 6.53 | 0 | 123 | 122 | +5.50 | 120 | 120 | −9.82 |
+| `insphere` | `wide_exponents` | D | 98.8 | 93.4 | 159 | 137 | +22.3 | 145 | 135 | +10.2 |
+| `insphere` | `mix_easy` | binary64 batch filter | 2.02 | 0 | 30.0 | 29.6 | +20.7 | 27.7 | 27.7 | +3.12 |
+| `insphere` | `mix_easy` | D | 2.03 | 0.432 | 21.5 | 21.1 | +20.3 | 19.7 | 19.6 | +5.80 |
+| `insphere` | `mix_grid` | binary64 batch filter | 6.99 | 0 | 43.1 | 43.1 | −0.74 | 40.1 | 41.2 | −14.7 |
+| `insphere` | `mix_grid` | D | 6.99 | 0.0191 | 34.7 | 34.7 | +0.59 | 32.2 | 33.1 | −13.2 |
+| `insphere` | `mix_surface` | binary64 batch filter | 59.9 | 0 | 178 | 171 | +11.4 | 165 | 169 | −6.44 |
+| `insphere` | `mix_surface` | D | 60.2 | 0.360 | 171 | 163 | +13.7 | 157 | 161 | −6.40 |
+| `insphere` | `delaunay3d_grid` | binary64 batch filter | 30.5 | 0 | 105 | 105 | −2.56 | 97.1 | 103 | −20.9 |
+| `insphere` | `delaunay3d_grid` | D | 30.5 | 0 | 96.9 | 96.8 | +0.09 | 89.1 | 95.4 | −20.7 |
+| `insphere` | `delaunay3d_rotated_grid` | binary64 batch filter | 35.2 | 0 | 117 | 117 | −1.83 | 108 | 115 | −19.8 |
+| `insphere` | `delaunay3d_rotated_grid` | D | 39.5 | 11.0 | 115 | 110 | +12.1 | 105 | 108 | −8.49 |
+| `insphere` | `delaunay3d_sphere` | binary64 batch filter | 91.3 | 0 | 243 | 212 | +34.1 | 224 | 210 | +15.5 |
+| `insphere` | `delaunay3d_sphere` | D | 100 | 8.73 | 245 | 206 | +38.9 | 224 | 204 | +19.5 |
+| `insphere` | `delaunay3d_clusters` | D | 49.7 | 99.8 | 37.5 | 28.6 | +18.0 | 31.6 | 27.0 | +9.39 |
 
-On the 11 rows for variant D on which the binary64 batch filter certifies more than half of the calls that D hands on (the streams of the band between the two precisions: `orient2d` on `wide_exponents` and `delaunay2d_rotated_grid`, `orient3d` on `wide_exponents`, `delaunay3d_rotated_grid` and `delaunay3d_clusters`, `incircle` on `wide_exponents`, `delaunay2d_rotated_grid`, `delaunay2d_circle` and `delaunay2d_clusters`, `insphere` on `wide_exponents` and `delaunay3d_clusters`), the pipeline is above the accounting in both layouts, by 9.14 to 45.3 cycles per handed-on call. On the other 18 rows for variant D the difference has either sign: −22.8 to +40.7 cycles.
+On the 11 rows for variant D on which the binary64 batch filter certifies more than half of the calls that D hands on (the streams of the band between the two precisions: `orient2d` on `wide_exponents` and `delaunay2d_rotated_grid`, `orient3d` on `wide_exponents`, `delaunay3d_rotated_grid` and `delaunay3d_clusters`, `incircle` on `wide_exponents`, `delaunay2d_rotated_grid`, `delaunay2d_circle` and `delaunay2d_clusters`, `insphere` on `wide_exponents` and `delaunay3d_clusters`), the pipeline is above the accounting in both layouts, by 9.27 to 45.9 cycles per handed-on call. On the other 18 rows for variant D the difference has either sign: −20.7 to +38.9 cycles.
 
-It is not more work that costs the cycles. On `delaunay2d_rotated_grid`, `incircle` with variant D in front retires 86 instructions per call in 21.6 cycles (4.0 per cycle); the scalar loop retires 121 in 17.2 (7.1 per cycle).
+It is not more work that costs the cycles. On `delaunay2d_rotated_grid`, `incircle` with variant D in front retires 86 instructions per call in 21.5 cycles (4.0 per cycle); the scalar loop retires 121 in 17.2 (7.1 per cycle).
 <!-- float-filter-model:end -->
 
 The accounting fails in its second assumption: a call that is handed on
@@ -1185,10 +1185,10 @@ counts as faster or slower than the scalar call if it differs from it by
 |---|---|---|--:|--:|--:|--:|--:|--:|
 | `orient2d` | binary64 batch filter | back to back | 11 | 1 | 45.9 | 8 | 0 | 2 |
 | `orient2d` | binary64 batch filter | 8,328 apart | 11 | 3 | 45.9 | 8 | 0 | 0 |
-| `orient2d` | D | back to back | 11 | 2 | 11.0 | 6 | 0.0390 | 3 |
+| `orient2d` | D | back to back | 11 | 2 | 11.0 | 5 | 0.529 | 4 |
 | `orient2d` | D | 8,328 apart | 11 | 2 | 11.0 | 4 | 2.01 | 5 |
 | `orient2d` | C | back to back | 11 | 5 | 11.0 | 5 | 11.0 | 1 |
-| `orient2d` | C | 8,328 apart | 11 | 5 | 11.0 | 5 | 11.0 | 1 |
+| `orient2d` | C | 8,328 apart | 11 | 6 | 11.0 | 5 | 11.0 | 0 |
 | `orient3d` | binary64 batch filter | back to back | 11 | 6 | 2.00 | 3 | 7.69 | 2 |
 | `orient3d` | binary64 batch filter | 8,328 apart | 11 | 9 | 7.69 | 2 | 25.7 | 0 |
 | `orient3d` | D | back to back | 11 | 6 | 6.94 | 5 | 7.53 | 0 |
@@ -1201,11 +1201,11 @@ counts as faster or slower than the scalar call if it differs from it by
 | `incircle` | D | 8,328 apart | 11 | 7 | 59.9 | 4 | 19.6 | 0 |
 | `incircle` | C | back to back | 11 | 6 | 22.3 | 4 | 19.6 | 1 |
 | `incircle` | C | 8,328 apart | 11 | 7 | 59.9 | 4 | 19.6 | 0 |
-| `insphere` | binary64 batch filter | back to back | 11 | 4 | 0.119 | 4 | 30.5 | 3 |
+| `insphere` | binary64 batch filter | back to back | 11 | 2 | 0 | 5 | 6.99 | 4 |
 | `insphere` | binary64 batch filter | 8,328 apart | 11 | 6 | 6.99 | 2 | 59.9 | 3 |
-| `insphere` | D | back to back | 11 | 6 | 30.5 | 5 | 39.5 | 0 |
+| `insphere` | D | back to back | 11 | 5 | 6.99 | 5 | 39.5 | 1 |
 | `insphere` | D | 8,328 apart | 11 | 7 | 39.5 | 3 | 49.7 | 1 |
-| `insphere` | C | back to back | 11 | 5 | 30.5 | 5 | 25.2 | 1 |
+| `insphere` | C | back to back | 11 | 5 | 30.5 | 6 | 25.2 | 0 |
 | `insphere` | C | 8,328 apart | 11 | 6 | 39.5 | 4 | 25.2 | 1 |
 
 `p` is the share of the timed calls that the filter of the row does not certify; where the largest `p` of the streams on which a filter in front is faster is above the smallest `p` of those on which it is slower, no share separates the two. Over the 44 timed streams (a predicate on a workload) variant D hands on 0% to 100% of the calls; on 15 of them it is between 5% and 50%.
@@ -1244,7 +1244,7 @@ measured.
    part that needs designing.*
 
    <!-- float-filter-recommendation-2:begin -->
-   Measured, first compiler. A speed is the cost of the scalar call alone over that of the pipeline, so below 1x the filter in front is slower; in a pair of speeds the first is for the columns back to back, the second, after the semicolon, for the columns 8,328 apart. On the streams on which the binary64 batch filter hands on less than 1% of the calls (5, 5, 4, 4 of the 11 timed streams of `orient2d` / `orient3d` / `incircle` / `insphere`), that filter in front is faster than the scalar call on every one for `orient3d` (1.12x to 1.13x; 1.27x to 1.28x), `incircle` (1.16x; 1.16x to 1.17x) and `insphere` (1.02x to 1.03x; 1.11x to 1.12x), and slower on every one for `orient2d` (0.89x to 0.90x; 0.91x), whose scalar call costs 4.32 cycles where its first filter decides: less than the batch filter and a second pass that hands nothing on (3.65 + 1.18). Where more calls are handed on, the second pass of this experiment can cost more than the scalar loop would have. The binary64 batch filter in front is slower than the scalar call in both layouts on 12 of the 44 timed streams: 8 of the 11 of `orient2d`; `orient3d` on `mix_surface` (0.77x; 0.82x) and `delaunay3d_grid` (0.86x; 0.94x); none of `incircle`; `insphere` on `mix_surface` (0.88x; 0.94x) and `delaunay3d_sphere` (0.78x; 0.84x). Variant D in front is slower in both layouts on 10 of the 11 streams of the band (named above, under the table of the accounting): 0.36x to 0.88x; 0.37x to 0.90x. Not on `orient3d` on `delaunay3d_clusters`, where D hands on 7.53% of the calls (0.98x with the columns back to back, 1.10x with the columns 8,328 apart).
+   Measured, first compiler. A speed is the cost of the scalar call alone over that of the pipeline, so below 1x the filter in front is slower; in a pair of speeds the first is for the columns back to back, the second, after the semicolon, for the columns 8,328 apart. On the streams on which the binary64 batch filter hands on less than 1% of the calls (5, 5, 4, 4 of the 11 timed streams of `orient2d` / `orient3d` / `incircle` / `insphere`), that filter in front is faster than the scalar call on every one for `orient3d` (1.12x to 1.14x; 1.26x to 1.29x) and `incircle` (1.16x; 1.17x to 1.18x); for `insphere` (1.02x; 1.10x to 1.11x) it is faster on every one but `delaunay3d_jittered_grid` with the columns back to back (1.020x) and `delaunay3d_clusters` with the columns back to back (1.020x), where it is within 2% of the scalar call; and it is slower on every one for `orient2d` (0.89x to 0.90x; 0.91x to 0.92x), whose scalar call costs 4.29 cycles where its first filter decides: less than the batch filter and a second pass that hands nothing on (3.62 + 1.17). Where more calls are handed on, the second pass of this experiment can cost more than the scalar loop would have. The binary64 batch filter in front is slower than the scalar call in both layouts on 12 of the 44 timed streams: 8 of the 11 of `orient2d`; `orient3d` on `mix_surface` (0.77x; 0.82x) and `delaunay3d_grid` (0.86x; 0.93x); none of `incircle`; `insphere` on `mix_surface` (0.88x; 0.95x) and `delaunay3d_sphere` (0.78x; 0.85x). Variant D in front is slower in both layouts on 10 of the 11 streams of the band (named above, under the table of the accounting): 0.37x to 0.88x; 0.38x to 0.90x. Not on `orient3d` on `delaunay3d_clusters`, where D hands on 7.53% of the calls (0.98x with the columns back to back, 1.09x with the columns 8,328 apart).
    <!-- float-filter-recommendation-2:end -->
 
    The second pass of this experiment reads each handed-on call out of its
@@ -1263,16 +1263,16 @@ measured.
 
    | predicate | timed streams on which D hands on less than 1% of the calls, of 11 | columns of a chunk | D in front, speed against the scalar call | binary64 batch filter in front, against the scalar call | D in front against the binary64 batch filter in front |
    |---|--:|---|--:|--:|--:|
-   | `orient2d` | 5 | back to back | 0.97x to 0.99x | 0.89x to 0.90x | 1.08x to 1.11x |
-   | `orient2d` | 5 | 8,328 apart | 0.99x to 1.01x | 0.91x | 1.08x to 1.11x |
-   | `orient3d` | 4 | back to back | 1.28x | 1.13x | 1.13x |
-   | `orient3d` | 4 | 8,328 apart | 1.46x | 1.28x | 1.14x |
-   | `incircle` | 3 | back to back | 1.63x to 1.64x | 1.16x | 1.41x to 1.42x |
-   | `incircle` | 3 | 8,328 apart | 1.68x to 1.69x | 1.17x | 1.44x to 1.45x |
-   | `insphere` | 3 | back to back | 1.53x to 1.57x | 1.03x | 1.49x to 1.53x |
-   | `insphere` | 3 | 8,328 apart | 1.72x to 1.75x | 1.11x to 1.12x | 1.54x to 1.57x |
+   | `orient2d` | 5 | back to back | 0.97x to 0.99x | 0.89x to 0.90x | 1.09x to 1.11x |
+   | `orient2d` | 5 | 8,328 apart | 0.99x to 1.01x | 0.91x to 0.92x | 1.08x to 1.11x |
+   | `orient3d` | 4 | back to back | 1.28x to 1.29x | 1.12x to 1.14x | 1.13x to 1.14x |
+   | `orient3d` | 4 | 8,328 apart | 1.46x to 1.47x | 1.28x to 1.29x | 1.14x to 1.15x |
+   | `incircle` | 3 | back to back | 1.64x to 1.66x | 1.16x | 1.41x to 1.43x |
+   | `incircle` | 3 | 8,328 apart | 1.69x to 1.70x | 1.17x to 1.18x | 1.44x to 1.45x |
+   | `insphere` | 3 | back to back | 1.53x to 1.57x | 1.02x | 1.50x to 1.54x |
+   | `insphere` | 3 | 8,328 apart | 1.72x to 1.74x | 1.11x | 1.55x to 1.57x |
 
-   On these streams D in front is the fastest pipeline measured here that needs no narrowed copy of the point set for `orient3d`, `incircle` and `insphere`, and for `orient2d` it is not faster than the scalar call on any of them. For `incircle` and `insphere` D saves 2.8 to 14.8 times the cycles per call that the binary64 batch filter in front saves (2.8 to 4.3 with the columns 8,328 apart); for `orient3d` the step from the binary64 batch filter to D is smaller than for either. Variant C in front is faster still on those of these streams on which it too hands on less than 1% of the calls (`incircle` on `uniform` and `delaunay2d_uniform`, `insphere` on `uniform`), and needs such a copy. On the streams of the band, D in front with the second pass of this experiment is slower than the scalar call in both layouts on every one of `incircle` and `insphere` (speeds with the columns back to back; with the columns 8,328 apart): `incircle` on `wide_exponents`, `delaunay2d_rotated_grid`, `delaunay2d_circle` and `delaunay2d_clusters` (0.53x to 0.88x; 0.56x to 0.90x), `insphere` on `wide_exponents` and `delaunay3d_clusters` (0.68x to 0.77x; 0.80x to 0.84x).
+   On these streams D in front is the fastest pipeline measured here that needs no narrowed copy of the point set for `orient3d`, `incircle` and `insphere`, and for `orient2d` it is not faster than the scalar call on any of them. For `incircle` and `insphere` D saves 2.8 to 18.0 times the cycles per call that the binary64 batch filter in front saves (2.7 to 4.3 with the columns 8,328 apart); for `orient3d` the step from the binary64 batch filter to D is smaller than for either. Variant C in front is faster still on those of these streams on which it too hands on less than 1% of the calls (`incircle` on `uniform` and `delaunay2d_uniform`, `insphere` on `uniform`), and needs such a copy. On the streams of the band, D in front with the second pass of this experiment is slower than the scalar call in both layouts on every one of `incircle` and `insphere` (speeds with the columns back to back; with the columns 8,328 apart): `incircle` on `wide_exponents`, `delaunay2d_rotated_grid`, `delaunay2d_circle` and `delaunay2d_clusters` (0.52x to 0.88x; 0.56x to 0.90x), `insphere` on `wide_exponents` and `delaunay3d_clusters` (0.67x to 0.76x; 0.80x to 0.84x).
    <!-- float-filter-recommendation-3:end -->
 
    The width has to be the caller's choice, with binary64 as the default,
@@ -1351,22 +1351,23 @@ streams say which calls occur, not how a batch would be formed.
   synthetic point sets ([benchmarking.md](benchmarking.md#limits)).
 - **A busy machine.** The timing files record the load average during their
   runs.
-- **Single narrowing rows of the committed files contain work of the
-  system.** The files are of the program that took the arrays of a chunk
-  as `std::vector`s, written once and not wired. The narrowing writes an
-  array that nothing else touches, once in eight chunks, and macOS took
-  the "referenced" state from pages of it in between: the next write to
-  such a page costs about 3,300 instructions of the kernel, which the
-  counters count with the process (issue #141;
-  [benchmarking.md](benchmarking.md#the-other-timed-program)). In the
-  files, 11 of the 184 narrowing rows retire 0.05% to 0.21% more
+- **Single narrowing rows of the files of 7 December 2026 contained work
+  of the system, and the committed files do not.** Those files were of the
+  program that took the arrays of a chunk as `std::vector`s, written once
+  and not wired. The narrowing writes an array that nothing else touches,
+  once in eight chunks, and macOS took the "referenced" state from pages
+  of it in between: the next write to such a page costs about 3,300
+  instructions of the kernel, which the counters count with the process
+  (issue #141; [benchmarking.md](benchmarking.md#the-other-timed-program)).
+  In those files 11 of the 184 narrowing rows retired 0.05% to 0.21% more
   instructions per coordinate than the kernel executes and read up to 2.6%
-  more cycles than the median narrowing row of their predicate, the row
-  that section 10 names as the one that varies most between runs among
-  them ([benchmarking.md](benchmarking.md#what-is-not-fixed)). The program takes
-  those arrays as the benchmark harness takes its buffers since, written
-  and wired, and the files are measured again with it; the tables of this
-  page are of the files as they are.
+  more cycles than the median narrowing row of their predicate. The
+  program takes those arrays as the benchmark harness takes its buffers
+  since, wired and written, and the committed files were measured with it
+  (8 December 2026): two of their 184 narrowing rows retire 0.05% and
+  0.06% more instructions than the others
+  ([benchmarking.md](benchmarking.md#what-is-not-fixed)), and the tables
+  of this page are of those files.
 
 ## 13. Regenerate
 

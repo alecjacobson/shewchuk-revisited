@@ -3145,8 +3145,12 @@ kernel, stream and process:
   place of the code, which this change moved (below) and which nothing
   in this program fixes; the arrays lie where they lay, modulo a page.
   It was not separated from the other things the change does (wired
-  memory; a block for every array). The files of the experiment will
-  read these rows accordingly when they are measured again.
+  memory; a block for every array). The files of the experiment were
+  measured again with this program on 8 December 2026 and read these
+  rows accordingly: GCC's filter `c` of `orient3d` 5.60 cycles on
+  `uniform` where the files of the program before had 5.72 (2.0% less;
+  2.4% less on `mix_grid`), and Apple clang's filter `d` of `orient3d`
+  2.1% and 2.2% less on `mix_surface` and `delaunay3d_grid`.
 - **The other column layout**, `--column-stride 8328` on `uniform`
   (Apple clang 21, 48 pairs; load average 6.0 to 5.6): all 32 rows are
   "no difference" (0.9936 to 1.0060), four of them more than 0.5% from 1
@@ -4242,21 +4246,24 @@ the timed region, as a triangulation does, and are not wired; the committed
 files do not show such work in them
 ([The pages of the inputs](#the-pages-of-the-inputs)).
 
-**The narrowing rows of the float32 experiment** are of the same harness
-before the fix: `float_filter_bench` took the arrays of a chunk as
-`std::vector`s until the review of the fix
-([The other timed program](#the-other-timed-program)). Read in the
-committed files `bench/results/float-filter-batch-*.json`, not measured:
-11 of their 184 narrowing rows retire 0.05% to 0.21% more instructions per
-coordinate than the median narrowing row of their file (3.5044 with Apple
-clang 21, 3.2545 with LLVM 22, 2.7553 with GCC 16), and read up to 2.6%
-more cycles than the median narrowing row of their predicate; the largest
-is `orient2d/delaunay2d_jittered_grid` with the columns 8,328 apart
-(+0.21% instructions, +2.6% cycles, 4.4% from run to run), which
-[float-filter.md](float-filter.md#10-timing) names as the row that varies
-most. Four of the 552 rows of the three batch filters are 0.05% to 0.09%
-above the instructions of the others. `tools/check_results.py` makes the
-next measurement include those files, with the program that has the fix.
+**The narrowing rows of the float32 experiment** stood here for the same
+reason: until the review of the fix `float_filter_bench` took the arrays of
+a chunk as `std::vector`s
+([The other timed program](#the-other-timed-program)), and in the files of
+7 December 2026 11 of the 184 narrowing rows retired 0.05% to 0.21% more
+instructions per coordinate than the median narrowing row of their file
+and read up to 2.6% more cycles than the median narrowing row of their
+predicate. The committed files are of the program that wires and writes
+those arrays (8 December 2026). Read in them, not measured: two of the
+184 narrowing rows retire 0.05% and 0.06% more instructions than the
+median narrowing row of their file (3.5045 with Apple clang 21, 3.2545
+with LLVM 22, 2.7553 with GCC 16: `orient2d/delaunay2d_jittered_grid`
+with LLVM 22 and `orient2d/mix_grid` with GCC, 0.8% and 1.6% more cycles
+than the median narrowing row of their predicate), which is what a few
+interrupts in a row of 64 chunks give, and five of the 552 rows of the
+three batch filters are above the instructions of the others by as much.
+With the columns 8,328 apart, 23 of Apple clang's 44 narrowing rows read
+2% to 4% fewer cycles than in the files before.
 
 **Two things that the review of that fix measured and nobody looked
 into** (the reviewer's numbers, with `main`'s harness as with this one;
@@ -5691,7 +5698,7 @@ revision, of an unmodified checkout and of one number of processes (the
 line above the table has that number from the files).
 
 <!-- sign-table:begin -->
-CPU cycles per call, medians of 10 fresh processes, revision `294a26d`, load average 1.5 to 5.9. In parentheses: the sign form over the value form in the same loop.
+CPU cycles per call, medians of 10 fresh processes, revision `294a26d`, load average 1.4 to 4.5. In parentheses: the sign form over the value form in the same loop.
 
 | compiler | predicate | workload | value form, summed | sign form, summed | value form, branched on | sign form, branched on |
 |---|---|---|--:|--:|--:|--:|
@@ -5711,14 +5718,14 @@ CPU cycles per call, medians of 10 fresh processes, revision `294a26d`, load ave
 | LLVM 22 | `incircle` | `mix_grid` | 20.59 | 21.08 (1.02x) | 38.26 | 39.63 (1.036x) |
 | LLVM 22 | `insphere` | `uniform` | 24.60 | 24.58 (1.00x) | 46.80 | 48.91 (1.045x) |
 | LLVM 22 | `insphere` | `mix_grid` | 42.34 | 42.39 (1.00x) | 63.16 | 64.88 (1.027x) |
-| GCC 16 | `orient2d` | `uniform` | 4.22 | 4.15 (0.98x) | 23.45 | 22.72 (0.969x) |
-| GCC 16 | `orient2d` | `mix_grid` | 8.93 | 8.95 (1.00x) | 25.70 | 25.36 (0.987x) |
-| GCC 16 | `orient3d` | `uniform` | 11.08 | 11.33 (1.02x) | 31.93 | 32.93 (1.031x) |
-| GCC 16 | `orient3d` | `mix_grid` | 21.49 | 22.22 (1.03x) | 40.04 | 41.30 (1.032x) |
-| GCC 16 | `incircle` | `uniform` | 12.02 | 13.20 (1.10x) | 32.37 | 33.86 (1.046x) |
-| GCC 16 | `incircle` | `mix_grid` | 21.37 | 22.24 (1.04x) | 39.52 | 41.12 (1.041x) |
-| GCC 16 | `insphere` | `uniform` | 24.85 | 25.26 (1.02x) | 47.44 | 47.63 (1.004x) |
-| GCC 16 | `insphere` | `mix_grid` | 45.20 | 45.46 (1.01x) | 66.16 | 66.34 (1.003x) |
+| GCC 16 | `orient2d` | `uniform` | 4.22 | 4.15 (0.98x) | 23.44 | 22.70 (0.968x) |
+| GCC 16 | `orient2d` | `mix_grid` | 8.93 | 8.95 (1.00x) | 25.72 | 25.35 (0.986x) |
+| GCC 16 | `orient3d` | `uniform` | 11.08 | 11.33 (1.02x) | 31.88 | 32.92 (1.032x) |
+| GCC 16 | `orient3d` | `mix_grid` | 21.49 | 22.22 (1.03x) | 40.05 | 41.27 (1.030x) |
+| GCC 16 | `incircle` | `uniform` | 12.02 | 13.20 (1.10x) | 32.36 | 33.84 (1.046x) |
+| GCC 16 | `incircle` | `mix_grid` | 21.37 | 22.24 (1.04x) | 39.46 | 41.10 (1.042x) |
+| GCC 16 | `insphere` | `uniform` | 24.85 | 25.26 (1.02x) | 47.41 | 47.62 (1.004x) |
+| GCC 16 | `insphere` | `mix_grid` | 45.20 | 45.46 (1.01x) | 66.26 | 66.31 (1.001x) |
 <!-- sign-table:end -->
 
 - **Summed**, the sign form costs what the value form costs for two of
@@ -5757,9 +5764,9 @@ CPU cycles per call, medians of 10 fresh processes, revision `294a26d`, load ave
 - **Branched on**, the value form is the cheaper one with the two clangs,
   by 2.6% to 6.3% on these eight rows (the branching loop of `incircle`
   does not show the cycle of the summing one: 32.71 where it read 32.64).
-  With GCC it is cheaper by 0.3% to
+  With GCC it is cheaper by 0.1% to
   4.4% for `orient3d`, `incircle` and `insphere`, and for `orient2d` the
-  sign form is, by 3.1% on `uniform` and 1.3% on `mix_grid`.
+  sign form is, by 3.2% on `uniform` and 1.4% on `mix_grid`.
 - **These are the numbers of the programs as they are linked.** A caller
   that branches on the sign of `insphere` reads a cycle less at one
   placement of the library in eight, and LLVM 22's branching loops read
@@ -6298,8 +6305,8 @@ sign form of `orient2d`.
   input, where the misprediction itself is most of both, and 2.6% to 6.3%
   less over the four predicates on `uniform` and `mix_grid`
   ([What the two forms cost](#what-the-two-forms-cost)). With GCC it is
-  0.3% to 4.4% less for `orient3d`, `incircle` and `insphere`, and for
-  `orient2d` the sign-returning one takes 1.3% to 3.1% less. The
+  0.1% to 4.4% less for `orient3d`, `incircle` and `insphere`, and for
+  `orient2d` the sign-returning one takes 1.4% to 3.2% less. The
   value-returning one reports a NaN or infinite coordinate as a NaN, which
   neither
   `> 0` nor `< 0` holds for. The sign-returning one says
