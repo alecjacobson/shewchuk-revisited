@@ -1062,8 +1062,9 @@ def recommendation_two(first, census):
     # Where it certifies nearly every call the filter in front is slower for
     # orient2d and never slower for the other three; "faster" is more than
     # THRESHOLD, and a stream on which it is within THRESHOLD in one layout is
-    # named with that layout (the files of 8 December 2026 have one, of
-    # insphere, where those before had the filter faster by 2.2%).
+    # named with that layout (a pipeline of insphere that costs 0.978 to 0.981
+    # of the scalar call is on either side of it from one measurement to the
+    # next).
     within = {}  # predicate -> ["`workload` with the columns LAYOUT (SPEED)"]
     for predicate in PREDICATES:
         found = verdicts(first, easy[predicate], "double") if easy[predicate] else set()
