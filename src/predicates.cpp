@@ -25,8 +25,11 @@
 //   * SHEWCHUK_STAGE_HIT() marks which stage decides a call. It expands to
 //     nothing except in the test-only build (test_hooks.h); so do
 //     SHEWCHUK_FILTER_HIT(), which marks where a filter compares its estimate
-//     with its error bound, and SHEWCHUK_UNLESS_PASSED_ON(), which marks
-//     where a stage of orient2d returns;
+//     with its error bound, SHEWCHUK_UNLESS_PASSED_ON(), which marks
+//     where a stage of orient2d returns, SHEWCHUK_UNLESS_HANDED_ON() and
+//     SHEWCHUK_AND_NOT_HANDED_ON(), which mark where a stage of orient3d,
+//     incircle or insphere returns, and SHEWCHUK_STAGE_B_EXPANSION_HIT(),
+//     which marks the expansion that stage B of those three estimates;
 //   * orient2dadapt(), orient3dadapt(), incircleadapt() and insphereadapt()
 //     are never inlined into the functions that call them
 //     (SHEWCHUK_NOINLINE, see its comment);
@@ -306,14 +309,47 @@ int shewchuk_hooked_orient2d_pass_on = 0;
 #define SHEWCHUK_UNLESS_PASSED_ON(stage)                    \
   if ((shewchuk_hooked_stages_certified |= 1 << (stage)),   \
       !(shewchuk_hooked_orient2d_pass_on & (1 << (stage))))
+// The force-stage switch of orient3d, incircle and insphere
+// (shewchuk_hooked_pass_on): the same in front of a `return` of theirs. The
+// first filter of the three decides in an `if` with two ways out (its guard
+// holds, or does not), and a call that it passes on must take neither, so
+// there the switch is a part of the condition of that `if`:
+// SHEWCHUK_AND_NOT_HANDED_ON() stands behind the comparison of the filter.
+int shewchuk_hooked_pass_on = 0;
+#define SHEWCHUK_UNLESS_HANDED_ON(stage)                    \
+  if ((shewchuk_hooked_stages_certified |= 1 << (stage)),   \
+      !(shewchuk_hooked_pass_on & (1 << (stage))))
+#define SHEWCHUK_AND_NOT_HANDED_ON(stage)                   \
+  && ((shewchuk_hooked_stages_certified |= 1 << (stage)),   \
+      !(shewchuk_hooked_pass_on & (1 << (stage))))
+// The lengths of the expansions against the capacities of their arrays:
+// recorded_length(), behind the expansion routines, fills these.
+int shewchuk_hooked_expansion_slots = 0;
+int shewchuk_hooked_expansion_capacity[SHEWCHUK_MAX_EXPANSION_SLOTS];
+int shewchuk_hooked_expansion_length[SHEWCHUK_MAX_EXPANSION_SLOTS];
+// Stage B of orient3d, incircle or insphere has its expansion: keep the
+// components that its estimate adds up.
+int shewchuk_hooked_stage_b_length = 0;
+double shewchuk_hooked_stage_b_expansion[SHEWCHUK_MAX_STAGE_B_COMPONENTS];
+#define SHEWCHUK_STAGE_B_EXPANSION_HIT(length, expansion)                     \
+  (shewchuk_hooked_stage_b_length = (length),                                 \
+   (void)std::memcpy(shewchuk_hooked_stage_b_expansion, (expansion),          \
+                     sizeof(double) * static_cast<std::size_t>(               \
+                                          (length) < SHEWCHUK_MAX_STAGE_B_COMPONENTS \
+                                              ? (length)                      \
+                                              : SHEWCHUK_MAX_STAGE_B_COMPONENTS)))
 #else
 #include "shewchuk/predicates.h"
 #define SHEWCHUK_STAGE_HIT(stage) ((void)0)
 #define SHEWCHUK_PATH_HIT(path) ((void)0)
 #define SHEWCHUK_INTEGER_STAGE_HIT() ((void)0)
 #define SHEWCHUK_FILTER_HIT(stage, estimate, bound) ((void)0)
+#define SHEWCHUK_STAGE_B_EXPANSION_HIT(length, expansion) ((void)0)
 // Nothing: the `return` that follows is unconditional.
 #define SHEWCHUK_UNLESS_PASSED_ON(stage)
+#define SHEWCHUK_UNLESS_HANDED_ON(stage)
+// Nothing: the condition it stands in is the comparison of the filter.
+#define SHEWCHUK_AND_NOT_HANDED_ON(stage)
 #endif
 #include "pragma_state.h"  // again: behind the public header, which is found on the include path, where a directory of a consuming project stands in front of the project's own
 // The first filter of a predicate decides almost every call, so it should be
@@ -478,9 +514,11 @@ static_assert(ccwerrboundC > 0x1p-104);
 // NEGATIVE CONTROL of the filter-soundness test (tests/CMakeLists.txt,
 // negative_control.filter_soundness). A second test-only build in which the
 // error-bound constant of every filter that test checks is too small: its
-// leading factor (the 3, 2, 9, 7, 10 and 16 of constants.h) is replaced by
-// the value of SHEWCHUK_PREDICATES_LOOSENED_<constant>. The test must notice
-// each of the six.
+// leading factor (the 3, 2 and 9 of orient2d, the 7, 3 and 26 of orient3d,
+// the 10, 4 and 44 of incircle and the 16, 5 and 71 of insphere in
+// constants.h) is replaced by the value of
+// SHEWCHUK_PREDICATES_LOOSENED_<constant>. The test must notice each of the
+// twelve.
 #ifndef SHEWCHUK_PREDICATES_TEST_HOOKS
 #error "a loosened error bound is for a test-only build"
 #endif
@@ -493,7 +531,19 @@ constexpr double ccwerrboundC =
 constexpr double o3derrboundA = (SHEWCHUK_PREDICATES_LOOSENED_O3DERRBOUNDA + 56.0 * epsilon) * epsilon;
 constexpr double iccerrboundA = (SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDA + 96.0 * epsilon) * epsilon;
 constexpr double isperrboundA = (SHEWCHUK_PREDICATES_LOOSENED_ISPERRBOUNDA + 224.0 * epsilon) * epsilon;
-// Too small, each of them, and still of the size of the constant it replaces.
+constexpr double o3derrboundB = (SHEWCHUK_PREDICATES_LOOSENED_O3DERRBOUNDB + 28.0 * epsilon) * epsilon;
+constexpr double o3derrboundC =
+    (SHEWCHUK_PREDICATES_LOOSENED_O3DERRBOUNDC + 288.0 * epsilon) * epsilon * epsilon;
+constexpr double iccerrboundB = (SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDB + 48.0 * epsilon) * epsilon;
+constexpr double iccerrboundC =
+    (SHEWCHUK_PREDICATES_LOOSENED_ICCERRBOUNDC + 576.0 * epsilon) * epsilon * epsilon;
+constexpr double isperrboundB = (SHEWCHUK_PREDICATES_LOOSENED_ISPERRBOUNDB + 72.0 * epsilon) * epsilon;
+constexpr double isperrboundC =
+    (SHEWCHUK_PREDICATES_LOOSENED_ISPERRBOUNDC + 1408.0 * epsilon) * epsilon * epsilon;
+// Too small, each of them, and still of the size of the constant it replaces
+// (stage C of orient3d, incircle and insphere: more than an eighth of it. The
+// inputs that the test has for those three need less than a third of their
+// bounds).
 static_assert(ccwerrboundA < shewchuk::detail::ccwerrboundA &&
               ccwerrboundA > 0.5 * shewchuk::detail::ccwerrboundA);
 static_assert(ccwerrboundB < shewchuk::detail::ccwerrboundB &&
@@ -506,6 +556,18 @@ static_assert(iccerrboundA < shewchuk::detail::iccerrboundA &&
               iccerrboundA > 0.5 * shewchuk::detail::iccerrboundA);
 static_assert(isperrboundA < shewchuk::detail::isperrboundA &&
               isperrboundA > 0.5 * shewchuk::detail::isperrboundA);
+static_assert(o3derrboundB < shewchuk::detail::o3derrboundB &&
+              o3derrboundB > 0.5 * shewchuk::detail::o3derrboundB);
+static_assert(o3derrboundC < shewchuk::detail::o3derrboundC &&
+              o3derrboundC > 0.125 * shewchuk::detail::o3derrboundC);
+static_assert(iccerrboundB < shewchuk::detail::iccerrboundB &&
+              iccerrboundB > 0.5 * shewchuk::detail::iccerrboundB);
+static_assert(iccerrboundC < shewchuk::detail::iccerrboundC &&
+              iccerrboundC > 0.125 * shewchuk::detail::iccerrboundC);
+static_assert(isperrboundB < shewchuk::detail::isperrboundB &&
+              isperrboundB > 0.5 * shewchuk::detail::isperrboundB);
+static_assert(isperrboundC < shewchuk::detail::isperrboundC &&
+              isperrboundC > 0.125 * shewchuk::detail::isperrboundC);
 }  // namespace loosened
 #define ccwerrboundA loosened::ccwerrboundA
 #define ccwerrboundB loosened::ccwerrboundB
@@ -513,6 +575,12 @@ static_assert(isperrboundA < shewchuk::detail::isperrboundA &&
 #define o3derrboundA loosened::o3derrboundA
 #define iccerrboundA loosened::iccerrboundA
 #define isperrboundA loosened::isperrboundA
+#define o3derrboundB loosened::o3derrboundB
+#define o3derrboundC loosened::o3derrboundC
+#define iccerrboundB loosened::iccerrboundB
+#define iccerrboundC loosened::iccerrboundC
+#define isperrboundB loosened::isperrboundB
+#define isperrboundC loosened::isperrboundC
 #endif
 
 // ---------------------------------------------------------------------------
@@ -738,6 +806,45 @@ double estimate(int elen, const double *e)
   }
   return Q;
 }
+
+#ifdef SHEWCHUK_PREDICATES_TEST_HOOKS
+// Test-only: the lengths of the expansions against the capacities of their
+// arrays (test_hooks.h). From here to the exports at the end of this file,
+// a call of one of the two routines that fill an array is that call
+// followed by a record of the capacity of the array and of the number of
+// components that were written. (A function-like macro with the name of the
+// function: inside its own replacement the name is the function's.) So the
+// text of the predicates stays the text of 1996, and every array of every
+// stage is recorded, without a line per array. capacity_of() takes an array
+// and nothing else: a pointer in the place of `h` does not compile.
+template <int N>
+constexpr int capacity_of(const double (&)[N]) noexcept
+{
+  return N;
+}
+int recorded_length(int capacity, int length) noexcept
+{
+  int slot = 0;
+  while (slot < shewchuk_hooked_expansion_slots &&
+         shewchuk_hooked_expansion_capacity[slot] != capacity) {
+    slot++;
+  }
+  if (slot == shewchuk_hooked_expansion_slots) {
+    if (slot == SHEWCHUK_MAX_EXPANSION_SLOTS) return length;
+    shewchuk_hooked_expansion_slots++;
+    shewchuk_hooked_expansion_capacity[slot] = capacity;
+    shewchuk_hooked_expansion_length[slot] = 0;
+  }
+  if (length > shewchuk_hooked_expansion_length[slot]) {
+    shewchuk_hooked_expansion_length[slot] = length;
+  }
+  return length;
+}
+#define fast_expansion_sum_zeroelim(elen, e, flen, f, h) \
+  recorded_length(capacity_of(h), fast_expansion_sum_zeroelim(elen, e, flen, f, h))
+#define scale_expansion_zeroelim(elen, e, b, h) \
+  recorded_length(capacity_of(h), scale_expansion_zeroelim(elen, e, b, h))
+#endif
 
 // ---------------------------------------------------------------------------
 // Pairs of doubles. Code generation only.
@@ -1427,8 +1534,11 @@ SHEWCHUK_NOINLINE double orient3dadapt(const double *pa, const double *pb, const
 
   det = estimate(finlength, fin1);
   errbound = o3derrboundB * permanent;
+  SHEWCHUK_FILTER_HIT(SHEWCHUK_STAGE_B, det, errbound);
+  SHEWCHUK_STAGE_B_EXPANSION_HIT(finlength, fin1);
   if (std::fabs(det) >= errbound) {
     SHEWCHUK_STAGE_HIT(SHEWCHUK_STAGE_B);
+    SHEWCHUK_UNLESS_HANDED_ON(SHEWCHUK_STAGE_B)
     return det;
   }
 
@@ -1446,6 +1556,7 @@ SHEWCHUK_NOINLINE double orient3dadapt(const double *pa, const double *pb, const
       && (adytail == 0.0) && (bdytail == 0.0) && (cdytail == 0.0)
       && (adztail == 0.0) && (bdztail == 0.0) && (cdztail == 0.0)) {
     SHEWCHUK_STAGE_HIT(SHEWCHUK_STAGE_BX);
+    SHEWCHUK_UNLESS_HANDED_ON(SHEWCHUK_STAGE_BX)
     return det;
   }
 
@@ -1459,8 +1570,10 @@ SHEWCHUK_NOINLINE double orient3dadapt(const double *pa, const double *pb, const
        + (cdz * ((adx * bdytail + bdy * adxtail)
                  - (ady * bdxtail + bdx * adytail))
           + cdztail * (adx * bdy - ady * bdx));
+  SHEWCHUK_FILTER_HIT(SHEWCHUK_STAGE_C, det, errbound);
   if (std::fabs(det) >= errbound) {
     SHEWCHUK_STAGE_HIT(SHEWCHUK_STAGE_C);
+    SHEWCHUK_UNLESS_HANDED_ON(SHEWCHUK_STAGE_C)
     return det;
   }
 
@@ -1489,6 +1602,7 @@ double orient3d_after_filter(const double *pa, const double *pb, const double *p
       return not_a_number();
     }
     SHEWCHUK_INTEGER_STAGE_HIT();
+    SHEWCHUK_UNLESS_HANDED_ON(SHEWCHUK_STAGE_I)
     return sign;
   }
 #endif
@@ -1564,6 +1678,7 @@ double shewchuk_orient3d(const double *pa, const double *pb, const double *pc,
 #ifdef SHEWCHUK_PREDICATES_NO_INTEGER_STAGE
   if (std::fabs(det) > errbound) {
     SHEWCHUK_STAGE_HIT(SHEWCHUK_STAGE_A);
+    SHEWCHUK_UNLESS_HANDED_ON(SHEWCHUK_STAGE_A)
     return det;
   }
 #else
@@ -1572,7 +1687,7 @@ double shewchuk_orient3d(const double *pa, const double *pb, const double *pc,
   // (filter_guard.h): then det, permanent and errbound are what an unbounded
   // exponent range would give, and the 1996 analysis applies. The guard reads
   // bit patterns and compares integers; coordinates are read from memory.
-  if (guard::filter_certifies(det, errbound)) {
+  if (guard::filter_certifies(det, errbound) SHEWCHUK_AND_NOT_HANDED_ON(SHEWCHUK_STAGE_A)) {
     const double *qa = pa, *qb = pb, *qc = pc, *qd = pd;
     SHEWCHUK_GUARD_FORGET_ORIGIN(qa);
     SHEWCHUK_GUARD_FORGET_ORIGIN(qb);
@@ -1717,8 +1832,11 @@ SHEWCHUK_NOINLINE double incircleadapt(const double *pa, const double *pb, const
 
   det = estimate(finlength, fin1);
   errbound = iccerrboundB * permanent;
+  SHEWCHUK_FILTER_HIT(SHEWCHUK_STAGE_B, det, errbound);
+  SHEWCHUK_STAGE_B_EXPANSION_HIT(finlength, fin1);
   if (std::fabs(det) >= errbound) {
     SHEWCHUK_STAGE_HIT(SHEWCHUK_STAGE_B);
+    SHEWCHUK_UNLESS_HANDED_ON(SHEWCHUK_STAGE_B)
     return det;
   }
 
@@ -1731,6 +1849,7 @@ SHEWCHUK_NOINLINE double incircleadapt(const double *pa, const double *pb, const
   if ((adxtail == 0.0) && (bdxtail == 0.0) && (cdxtail == 0.0)
       && (adytail == 0.0) && (bdytail == 0.0) && (cdytail == 0.0)) {
     SHEWCHUK_STAGE_HIT(SHEWCHUK_STAGE_BX);
+    SHEWCHUK_UNLESS_HANDED_ON(SHEWCHUK_STAGE_BX)
     return det;
   }
 
@@ -1744,8 +1863,10 @@ SHEWCHUK_NOINLINE double incircleadapt(const double *pa, const double *pb, const
        + ((cdx * cdx + cdy * cdy) * ((adx * bdytail + bdy * adxtail)
                                      - (ady * bdxtail + bdx * adytail))
           + 2.0 * (cdx * cdxtail + cdy * cdytail) * (adx * bdy - ady * bdx));
+  SHEWCHUK_FILTER_HIT(SHEWCHUK_STAGE_C, det, errbound);
   if (std::fabs(det) >= errbound) {
     SHEWCHUK_STAGE_HIT(SHEWCHUK_STAGE_C);
+    SHEWCHUK_UNLESS_HANDED_ON(SHEWCHUK_STAGE_C)
     return det;
   }
 
@@ -1774,6 +1895,7 @@ double incircle_after_filter(const double *pa, const double *pb, const double *p
       return not_a_number();
     }
     SHEWCHUK_INTEGER_STAGE_HIT();
+    SHEWCHUK_UNLESS_HANDED_ON(SHEWCHUK_STAGE_I)
     return sign;
   }
 #endif
@@ -1850,6 +1972,7 @@ double shewchuk_incircle(const double *pa, const double *pb, const double *pc,
 #ifdef SHEWCHUK_PREDICATES_NO_INTEGER_STAGE
   if (std::fabs(det) > errbound) {
     SHEWCHUK_STAGE_HIT(SHEWCHUK_STAGE_A);
+    SHEWCHUK_UNLESS_HANDED_ON(SHEWCHUK_STAGE_A)
     return det;
   }
 #else
@@ -1858,7 +1981,7 @@ double shewchuk_incircle(const double *pa, const double *pb, const double *pc,
   // (filter_guard.h): then det, permanent and errbound are what an unbounded
   // exponent range would give, and the 1996 analysis applies. The guard reads
   // bit patterns and compares integers; coordinates are read from memory.
-  if (guard::filter_certifies(det, errbound)) {
+  if (guard::filter_certifies(det, errbound) SHEWCHUK_AND_NOT_HANDED_ON(SHEWCHUK_STAGE_A)) {
     const double *qa = pa, *qb = pb, *qc = pc, *qd = pd;
     SHEWCHUK_GUARD_FORGET_ORIGIN(qa);
     SHEWCHUK_GUARD_FORGET_ORIGIN(qb);
@@ -2092,8 +2215,11 @@ SHEWCHUK_NOINLINE double insphereadapt(const double *pa, const double *pb, const
 
   det = estimate(finlength, fin1);
   errbound = isperrboundB * permanent;
+  SHEWCHUK_FILTER_HIT(SHEWCHUK_STAGE_B, det, errbound);
+  SHEWCHUK_STAGE_B_EXPANSION_HIT(finlength, fin1);
   if (std::fabs(det) >= errbound) {
     SHEWCHUK_STAGE_HIT(SHEWCHUK_STAGE_B);
+    SHEWCHUK_UNLESS_HANDED_ON(SHEWCHUK_STAGE_B)
     return det;
   }
 
@@ -2114,6 +2240,7 @@ SHEWCHUK_NOINLINE double insphereadapt(const double *pa, const double *pb, const
       && (cextail == 0.0) && (ceytail == 0.0) && (ceztail == 0.0)
       && (dextail == 0.0) && (deytail == 0.0) && (deztail == 0.0)) {
     SHEWCHUK_STAGE_HIT(SHEWCHUK_STAGE_BX);
+    SHEWCHUK_UNLESS_HANDED_ON(SHEWCHUK_STAGE_BX)
     return det;
   }
 
@@ -2150,8 +2277,10 @@ SHEWCHUK_NOINLINE double insphereadapt(const double *pa, const double *pb, const
                  * (bez * cd3 - cez * bd3 + dez * bc3)
                  + (cex * cextail + cey * ceytail + cez * ceztail)
                  * (dez * ab3 + aez * bd3 + bez * da3)));
+  SHEWCHUK_FILTER_HIT(SHEWCHUK_STAGE_C, det, errbound);
   if (std::fabs(det) >= errbound) {
     SHEWCHUK_STAGE_HIT(SHEWCHUK_STAGE_C);
+    SHEWCHUK_UNLESS_HANDED_ON(SHEWCHUK_STAGE_C)
     return det;
   }
 
@@ -2181,6 +2310,7 @@ double insphere_after_filter(const double *pa, const double *pb, const double *p
       return not_a_number();
     }
     SHEWCHUK_INTEGER_STAGE_HIT();
+    SHEWCHUK_UNLESS_HANDED_ON(SHEWCHUK_STAGE_I)
     return sign;
   }
 #endif
@@ -2398,6 +2528,7 @@ double shewchuk_insphere(const double *pa, const double *pb, const double *pc,
 #ifdef SHEWCHUK_PREDICATES_NO_INTEGER_STAGE
   if (std::fabs(det) > errbound) {
     SHEWCHUK_STAGE_HIT(SHEWCHUK_STAGE_A);
+    SHEWCHUK_UNLESS_HANDED_ON(SHEWCHUK_STAGE_A)
     return det;
   }
 #else
@@ -2406,7 +2537,7 @@ double shewchuk_insphere(const double *pa, const double *pb, const double *pc,
   // (filter_guard.h): then det, permanent and errbound are what an unbounded
   // exponent range would give, and the 1996 analysis applies. The guard reads
   // bit patterns and compares integers; coordinates are read from memory.
-  if (guard::filter_certifies(det, errbound)) {
+  if (guard::filter_certifies(det, errbound) SHEWCHUK_AND_NOT_HANDED_ON(SHEWCHUK_STAGE_A)) {
     // The four lifted coordinates bound all twelve differences, with far
     // fewer operations than testing the fifteen coordinates. Which form costs
     // less depends on what the compiler makes of the filter (measured, see
@@ -2702,7 +2833,11 @@ SHEWCHUK_DEFINE_ORIENT2D_SIGN
 // Test-only: the form of the first filters in this build (test_hooks.h).
 const int shewchuk_hooked_first_filter_form = SHEWCHUK_FIRST_FILTER_FORM;
 
-// Test-only exports of the internal expansion routines (test_hooks.h).
+// Test-only exports of the internal expansion routines (test_hooks.h). They
+// are handed pointers: the routines themselves, without the record of the
+// lengths.
+#undef fast_expansion_sum_zeroelim
+#undef scale_expansion_zeroelim
 int shewchuk_hooked_fast_expansion_sum_zeroelim(int elen, const double *e, int flen,
                                                 const double *f, double *h)
 {

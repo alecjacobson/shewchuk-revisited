@@ -10,7 +10,14 @@ namespace shewchuk_bench {
 
 using namespace shewchuk_test;
 
-const std::vector<WorkloadSpec>& all_workloads() {
+// The workloads that are listed here; all_workloads() (widest_workloads.cpp)
+// is this list and the rows for the widest widths behind it. This function
+// is what all_workloads() was, instruction for instruction: its code stands
+// in front of the timed loops of sign_kernel.cpp and of the library in the
+// program, and a row more in its list would make it longer and move them
+// (docs/benchmarking.md, "The harness's own placement"). So a new row goes
+// into widest_workloads.cpp, whose code lies behind all of that.
+const std::vector<WorkloadSpec>& listed_workloads() {
   const int none = -1;
   // The sliver: one past the widest fast tier of the library's integer stage.
   const int sliver_width = INTEGER_STAGE_MAX_WIDTH + 1;
@@ -80,9 +87,15 @@ const std::vector<WorkloadSpec>& all_workloads() {
 
       // --- Opt-in: the sliver (docs/benchmarking.md). Near-degenerate cases
       // wider than the fast tiers of the library's integer stage hold (318
-      // bits or more) that reach that stage, inside the floating-point domain:
-      // the calls the wide tier of the integer stage decides. No standard
-      // workload contains one.
+      // bits or more) that the first filter leaves open, inside the
+      // floating-point domain. The integer stage declines them for their
+      // width, and the library decides them as the 1996 code does in its
+      // stages B, Bx and C, and where those leave a call open, in the wide
+      // tier of the integer stage, which stands where stage D of 1996 stood
+      // (orient2d, whose sliver is all stage D: in its stage D of 1996). No
+      // standard workload contains one. The rows for the widest widths by
+      // stage (`sliver_widest_B` and so on, `sliver_edge...`) are in
+      // widest_workloads.cpp.
       {"sliver",
        "near-degenerate cases 318 to 347 bits wide that the first filter (orient2d: stages A "
        "to C) leaves open",
@@ -125,7 +138,7 @@ const Generator* find_generator(Pred pred, const char* family) {
   for (const Generator& generator : widest_span_generators()) {
     if (generator.name == name) return &generator;
   }
-  return nullptr;
+  return find_edge_generator(name);
 }
 
 std::uint64_t stream_seed(const WorkloadSpec& spec, Pred pred, std::uint64_t seed) {

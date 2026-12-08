@@ -28,12 +28,25 @@ name: Consumer flags
 # the kind): so the controls have a tree of their own, named by its commit.
 #   * started by hand (it then compares with origin/main);
 #   * on a pull request that changes the options, the test or this file.
+# "The options" are the files that give the library its options and its
+# pragma state, and no other file of src/. The first question has the answer
+# "byte for byte" only for a change that is meant to leave every object
+# alone, which a change of those files is. A pull request that changes the
+# code of the library, or of its test-only builds, changes objects on
+# purpose, and a difference found there says nothing about a consumer's
+# flags (with -g, a line more in a source is enough). What the remedy has in
+# the other files of src/ (the lines that read src/pragma_state.h) is held
+# on the tree of every pull request by library.consumer_flags and
+# library.forced_include in the legs of ci.yml, with every compiler of this
+# workflow but GCC 14.
 # The report of each job is its summary and its artifact.
 on:
   pull_request:
     paths:
       - "cmake/StrictFloatingPoint.cmake"
-      - "src/**"
+      - "src/CMakeLists.txt"
+      - "src/pragma_state.h"
+      - "src/pragma_state_again.h"
       - "tests/consumer_flags/**"
       - "tests/forced_include/**"
       - "cmake/CheckForcedInclude.cmake"

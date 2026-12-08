@@ -165,7 +165,7 @@ void examine(Totals& totals, const double* c, const char* where) {
   for (const int stage : {STAGE_A, STAGE_B, STAGE_C}) {
     if (!forced.saw(stage)) continue;
     const bool certify =
-        recorded_values_certify(ORIENT2D, forced.estimate[stage], forced.bound[stage]);
+        recorded_values_certify(ORIENT2D, stage, forced.estimate[stage], forced.bound[stage]);
     (certify ? totals.recorded_certify : totals.recorded_do_not)++;
     if (forced.certifies(stage) != certify) {
       if (totals.decision_differences++ < 3) {

@@ -193,7 +193,7 @@ void compare(Pred pred, const double* c, const char* family) {
     if (!std::isfinite(estimate)) tally.estimate_not_finite++;
     if (estimate == 0.0) tally.estimate_zero++;
     const bool direct = here.stage == STAGE_A && here.path == SHEWCHUK_PATH_LEAF;
-    if (pred != ORIENT2D && recorded_values_certify(pred, estimate, bound) && !direct) {
+    if (pred != ORIENT2D && recorded_values_certify(pred, STAGE_A, estimate, bound) && !direct) {
       tally.guard_failed++;
     }
   }
@@ -201,7 +201,7 @@ void compare(Pred pred, const double* c, const char* family) {
   for (const HookedCall* call : {&here, &other}) {
     if (pred != ORIENT2D && call->stage == STAGE_A &&
         !(call->saw(STAGE_A) &&
-          recorded_values_certify(pred, call->estimate[STAGE_A], call->bound[STAGE_A]))) {
+          recorded_values_certify(pred, STAGE_A, call->estimate[STAGE_A], call->bound[STAGE_A]))) {
       if (tally.decided_without_certifying++ < 3) {
         std::printf("DECIDED WITHOUT CERTIFYING %s (%s):", PRED_NAME[pred], family);
         print_case(pred, c);

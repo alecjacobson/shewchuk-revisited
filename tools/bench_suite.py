@@ -28,14 +28,39 @@ Example (the canonical baseline of the pristine reference):
     tools/bench_suite.py --build-dir build-bench --runs 10 --overhead \\
         --out bench/results/baseline.json
 
+Before the first process the tool reads the timed loops of the program it is
+about to measure, with tools/check_loop_placement.py, as the test
+bench.loop_placement does in a build tree: where the loops lie, how many
+instructions stand behind the call of a summing loop, and which registers
+hold its sum and its pointer (docs/benchmarking.md, "The registers of the
+summing loop": with the two in the registers of one pair, a comparator's
+first filter read three times its cycles). A program whose loops the check
+refuses is not measured, and the file of one that passes says what was read
+("loops_read" in its context), which tools/check_results.py requires of the
+committed files. That is done on macOS for arm64, where the rule was
+measured and the committed files are; on other systems nothing is read, and
+the file says so. With --allow-invalid a refused program is measured anyway:
+the file records the refusal, and is none for the committed results.
+
 Exit status: 0 success; 1 a benchmark had too few valid runs (machine too
-busy; nothing is written unless --allow-invalid); 2 error.
+busy; nothing is written unless --allow-invalid); 2 error, also a program
+whose timed loops the check refuses or cannot read (nothing is measured
+unless --allow-invalid).
 """
 import argparse
 import json
+import os
+import platform
+import re
 import sys
 
 import benchlib
+import check_loop_placement
+
+# What the check of the timed loops asks of the summing loops of the standard
+# suite, as the build does for the test bench.loop_placement
+# (bench/CMakeLists.txt): this many instructions behind their call.
+BEHIND_THE_CALL = 8
 
 
 def parse_arguments():
@@ -56,10 +81,117 @@ def parse_arguments():
     parser.add_argument("--seed", type=int, default=0, help="seed of the input streams")
     parser.add_argument("--latency", action="store_true", help="latency mode instead of throughput")
     parser.add_argument("--allow-invalid", action="store_true",
-                        help="report benchmarks with too few valid runs instead of failing")
+                        help="report benchmarks with too few valid runs instead of failing, and "
+                             "measure a program whose timed loops the check refuses or cannot "
+                             "read (the file says so)")
+    parser.add_argument("--nm", help="the nm that reads the program's symbols for the check of "
+                                     "its timed loops (default: CMAKE_NM of --build-dir, or nm)")
+    parser.add_argument("--objdump", help="the objdump that disassembles the loops (default: "
+                                          "CMAKE_OBJDUMP of --build-dir, or objdump)")
     parser.add_argument("--out", help="write the aggregated JSON here; with several "
                                       "implementations, {impl} stands for the implementation")
     return parser.parse_args()
+
+
+def tool_of(options, name, cache_entry):
+    """The path of nm or objdump: as given, else as the build tree of --build-dir found it
+    (its CMakeCache.txt, which is what the test bench.loop_placement of that tree uses), else
+    the bare name, for the search path."""
+    given = getattr(options, name)
+    if given:
+        return given
+    if options.build_dir:
+        try:
+            with open(os.path.join(options.build_dir, "CMakeCache.txt")) as cache:
+                found = re.search(rf"^{cache_entry}:[A-Z]+=(.+)$", cache.read(), re.MULTILINE)
+        except OSError:
+            found = None
+        if found and not found.group(1).endswith("-NOTFOUND"):
+            return found.group(1)
+    return name
+
+
+def loops_are_judged(system=None, machine=None):
+    """Whether this tool reads the timed loops of the program it measures: on macOS for
+    arm64, where the rule of tools/check_loop_placement.py was measured (the Apple M4)."""
+    system = sys.platform if system is None else system
+    machine = platform.machine() if machine is None else machine
+    return system == "darwin" and machine == "arm64"
+
+
+def read_loops(binary, nm, objdump, judged=None):
+    """(what a result file says about the timed loops of `binary`, the lines of the check).
+
+    The first is the entry "loops_read" of the context of the file:
+      "judged"         whether the loops were read and judged (loops_are_judged())
+      "reason"         if not: why
+      "passed"         whether the check passed
+      "refused"        the functions whose loop it refused
+      "summing_loops"  per summing loop, the registers that hold its sum and
+                       those the arguments of its call are computed from, as
+                       the check lists them
+      "by"             the check, as a command
+    Raises benchlib.BenchError if the program could not be read.
+    """
+    if judged is None:
+        judged = loops_are_judged()
+    if not judged:
+        return {"judged": False,
+                "reason": "the place and the registers of a timed loop are judged on macOS for "
+                          "arm64, where the rule was measured (the Apple M4); this is "
+                          f"{sys.platform} on {platform.machine()}"}, []
+    lines, registers = [], {}
+    try:
+        passed, verdicts = check_loop_placement.check_program(
+            binary, nm, objdump, out=lines.append, behind_the_call=BEHIND_THE_CALL,
+            registers=registers)
+    except check_loop_placement.reading.CheckError as error:
+        raise benchlib.BenchError(f"the timed loops of {binary} could not be read: {error}")
+    return {"judged": True, "passed": passed,
+            "refused": sorted(name for name, ok in verdicts.items() if not ok),
+            "summing_loops": registers,
+            "by": f"tools/check_loop_placement.py --behind-the-call {BEHIND_THE_CALL}, before "
+                  "the first process"}, lines
+
+
+def loops_of(options, binary):
+    """read_loops() for the program this run measures, or None if that program is not to be
+    measured: its loops were refused, or could not be read, and --allow-invalid was not given.
+    Says what it found on the standard error stream."""
+    try:
+        record, lines = read_loops(binary, tool_of(options, "nm", "CMAKE_NM"),
+                                   tool_of(options, "objdump", "CMAKE_OBJDUMP"))
+    except benchlib.BenchError as error:
+        if not options.allow_invalid:
+            print(f"ERROR: {error}\nNothing was measured. (--allow-invalid measures a program "
+                  "whose loops were not read; the file then says so.)", file=sys.stderr)
+            return None
+        print(f"NOT READ, and measured anyway (--allow-invalid): {error}", file=sys.stderr)
+        return {"judged": False, "reason": str(error)}
+    if not record["judged"]:
+        print(f"the timed loops of {binary} were not read: {record['reason']}", file=sys.stderr)
+        return record
+    if record["passed"]:
+        print(f"the timed loops of {binary} pass tools/check_loop_placement.py; its summing "
+              "loops: " + "; ".join(
+                  f"{name} sum {', '.join(found['sum']) or 'in no saved register'}, arguments "
+                  f"from {', '.join(found['arguments_from']) or 'no saved register'}"
+                  for name, found in sorted(record["summing_loops"].items())),
+              file=sys.stderr, flush=True)
+        return record
+    print(f"the timed loops of {binary}:", file=sys.stderr)
+    for line in lines:
+        print(line, file=sys.stderr)
+    if not options.allow_invalid:
+        print(f"ERROR: tools/check_loop_placement.py refuses the timed loops of {binary} "
+              f"({', '.join(record['refused']) or 'too few of them'}): what such a program "
+              "reads is not what the committed tables are of (docs/benchmarking.md, \"The "
+              "harness's own placement\").\nNothing was measured. (--allow-invalid measures it "
+              "anyway; the file then says that its loops were refused.)", file=sys.stderr)
+        return None
+    print("REFUSED LOOPS, and measured anyway (--allow-invalid): the file says so, and is none "
+          "for the committed results", file=sys.stderr, flush=True)
+    return record
 
 
 def aggregate(name, samples, runs, metric):
@@ -216,6 +348,10 @@ def main():
         sys.exit("with several implementations --out needs {impl} in its name")
     try:
         binary = options.binary or benchlib.find_binary(options.build_dir)
+        # The loops of the program, before anything is measured.
+        loops = loops_of(options, binary)
+        if loops is None:
+            return 2
         jobs = [(implementation, benchlib.selection_arguments(options))
                 for implementation in implementations]
         if options.overhead:
@@ -240,12 +376,13 @@ def main():
         selected = [(name, data) for name, data in runs
                     if name == implementation or (index == 0 and name == "overhead")]
         out = options.out.replace("{impl}", implementation) if options.out else None
-        status = max(status, report(options, selected, load_before, load_after, out))
+        status = max(status, report(options, selected, load_before, load_after, out, loops))
     return status
 
 
-def report(options, runs, load_before, load_after, out):
-    """Aggregates the runs of one implementation, prints the table, writes `out`."""
+def report(options, runs, load_before, load_after, out, loops):
+    """Aggregates the runs of one implementation, prints the table, writes `out`. `loops` is
+    what read_loops() found in the program, for the context of the file."""
     context = dict(runs[0][1]["context"])
     metric, metric_label = benchlib.metric_of(context)
     # Inputs are deterministic: every run must have seen the same ones.
@@ -285,6 +422,7 @@ def report(options, runs, load_before, load_after, out):
             "those medians")
     context["load_avg_1min_before"] = load_before
     context["load_avg_1min_after"] = load_after
+    context["loops_read"] = loops
     if "latency_probe" in context:
         context["latency_probe"] = combine_probes(
             [data["context"]["latency_probe"] for _, data in runs])

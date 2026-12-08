@@ -308,7 +308,9 @@ struct Settings {
 // The memory the timed loops read and write. Each block lies at a fixed
 // offset from a multiple of PLACEMENT_PERIOD (placement.h), whatever the
 // process allocated before: what else a run measures, and in which order,
-// does not move the inputs of a workload.
+// does not move the inputs of a workload. And each block was written whole
+// when it was taken, and is wired on macOS (PlacedBuffer, placement.h): a
+// stream that is the first to need a larger block is timed like every other.
 struct Buffers {
   // One chunk of inputs (a batch of chunks for a Delaunay stream), reused for
   // every chunk: g_placement.input_offset bytes behind a multiple.
@@ -946,7 +948,14 @@ void write_json(std::FILE* out, const Settings& settings, const CounterInfo& cou
   // none); "input_at" is where they started the last time. "table_placed"
   // and "table_at" say the same of the table of places that the latency
   // loops were handed, "lists_placed" and "lists_at" of the two lists of the
-  // branching loops: null where no such loop ran.
+  // branching loops: null where no such loop ran. "buffers" says what the
+  // harness did with every block of memory that a timed loop reads or
+  // writes when it took it (SHEWCHUK_BENCH_BUFFERS, placement.h): written
+  // whole, and on macOS wired, so that the system does not age its pages. A
+  // harness that says nothing took its blocks as the allocator gave them. It
+  // is part of the format and not an argument: an argument more would make
+  // the code of the driver longer, and that code stands in front of the timed
+  // loops, which it must not move (placement.h).
   const auto placed = [](long placements, long misses) {
     return placements == 0 ? "null" : misses == 0 ? "true" : "false";
   };
@@ -956,11 +965,9 @@ void write_json(std::FILE* out, const Settings& settings, const CounterInfo& cou
   std::fprintf(out,
                "    \"placement\": {\"period\": %zu, \"timed_loops\": \"%s\", \"stack_offset\": %zu, "
                "\"stack_placed\": %s, \"input_offset\": %zu, \"input_placed\": %s, \"input_at\": %s, "
-               "\"table_placed\": %s, \"table_at\": %s, \"lists_placed\": %s, \"lists_at\": %s},\n",
-               PLACEMENT_PERIOD,
-               SHEWCHUK_BENCH_LOOPS_PLACED ? "each at a fixed place in a block of 256 bytes"
-                                           : "where the compiler put them",
-               g_placement.stack_offset,
+               "\"table_placed\": %s, \"table_at\": %s, \"lists_placed\": %s, \"lists_at\": %s, "
+               "\"buffers\": \"" SHEWCHUK_BENCH_BUFFERS "\"},\n",
+               PLACEMENT_PERIOD, SHEWCHUK_BENCH_TIMED_LOOPS_SAY, g_placement.stack_offset,
                placed(g_placement.stack_placements, g_placement.stack_misses),
                g_placement.input_offset,
                placed(g_placement.input_placements, g_placement.input_misses),

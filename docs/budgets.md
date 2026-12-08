@@ -730,8 +730,18 @@ runs `python3 tools/budgets.py report` as it runs `tools/readme_chart.py`.
 
 ## What the gate does not see
 
-- **What a call really takes.** A chain is a bound over the graph. The stack
-  an input actually reaches was not measured.
+- **What a call really takes.** A chain is a bound over the graph, counted
+  as if every frame of it stayed on the stack. `library.small_stack`
+  ([testing.md](testing.md)) makes the deepest calls of every predicate on a
+  thread whose stack is 96 KiB, 1.78 times the largest chain recorded here
+  (55,236 bytes, below `shewchuk_insphere_sign()` with clang 21 for 32-bit
+  x86; 128 KiB where the C library gives a thread no less, as glibc does for
+  arm64), and where it can it measures what they write to: 33 KB with Apple
+  clang
+  on arm64, where the chain below `shewchuk_insphere()` is 53 KB (the
+  adaptive stages end in a jump to the wide tier, so the two largest frames
+  of the chain are never on the stack together). That is one measurement of
+  eight calls, not a bound, and it is not compared with a recorded number.
 - **Another optimization level, other flags, another compiler.** Only the
   Release configuration of the compilers with an entry. A consumer who adds
   `-fPIC`, `-flto` or `-march=native` gets other numbers, and the gate fails

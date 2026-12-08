@@ -1063,13 +1063,45 @@ Each is an error-free transformation: the outputs represent the exact result.
 | `Split` | a = ahi + alo exactly, each half fits in 26 bits | Theorem 17 |
 | `Two_Product`, `Square` | x + y = a * b exactly | Theorem 18 |
 | `Two_One_Sum` ... `Two_Two_Diff` | fixed-length expansion sums, exact | Theorem 12 (Expansion-Sum) |
-| `fast_expansion_sum_zeroelim` | h = e + f exactly; h is strongly nonoverlapping if e and f are | Theorem 13 |
+| `fast_expansion_sum_zeroelim` | h = e + f exactly; h is strongly nonoverlapping if e and f are. **The second half does not hold as the paper prints it**: see below | Theorem 13 |
 | `scale_expansion_zeroelim` | h = b * e exactly; preserves nonoverlapping and strongly nonoverlapping | Theorem 19, Corollary 22 |
 | `estimate` | one-word approximation of an expansion | section 2.7 |
 
 For a nonoverlapping expansion with zero components eliminated, the most
 significant component has the sign of the whole expansion (paper, section
 2.8). That is how the exact stages produce their sign.
+
+**Theorem 13 and what rests on it.** The sum of two nonadjacent expansions
+by FAST-EXPANSION-SUM is not always strongly nonoverlapping as the paper
+defines it: 2^53 + 6 and the expansion -1, -2^53 give -1 and 6, which are
+adjacent, and 6 is not a power of two (the same in the smallest format the
+theorem admits, four bits: 10110 and -1, -10000 give -1 and 110). With
+stage B forced onto every case, 43 of the 225,000 expansions that stage B
+of `orient3d` computes on the quick corpus are of that kind, 106 of 235,000
+of `incircle` and 156 of 225,000 of `insphere`
+([proofs/stage-b-expansions.md](proofs/stage-b-expansions.md), section 2,
+has the cases and where the paper's proof stops; `library.forced_stages.*`
+pins the count and the smallest instance). What that leaves:
+
+- **the value of every sum and product is exact**, whatever the shape of
+  the operands: that follows from Theorems 6, 7 and 18 alone, and the test
+  compares the sum of the components of stage B's expansion with the
+  determinant of the rounded differences, exactly, on every evaluation;
+- **no wrong result is known.** Every expansion of stage B that the suite
+  has examined is nonoverlapping and in order of increasing magnitude,
+  which is all that reading the sign off the largest component would need;
+- **the inherited proof has a gap** wherever the result of a
+  FAST-EXPANSION-SUM is the operand of another one or of a scaling, because
+  Theorem 13, Theorem 19 and Corollary 22 ask for operands that the first
+  result is not proved to be: the last sum of stage B of `orient3d`, the
+  last two of `incircle`, most of stage B of `insphere`, and the second
+  and third sum
+  of stage D of `orient2d`, which is the one place where the library takes
+  a sign from such an expansion. A weaker property that is preserved, and
+  that the proofs of those statements can do with, is not known here.
+  Stage D of `orient2d` is run as the sole decider on every case of the
+  corpus by `library.orient2d_forced_stages`, with the oracle's sign
+  required; that is a test, not the proof that the row above cites.
 
 ## Stages
 
@@ -1106,12 +1138,22 @@ exceed `errbound` and is still below `|det|`. Measured: in the first test of
 `orient2d` it exceeds `errbound` by up to a third on calls whose two products
 do not cancel (1.125 times the bound in the corpus, 1.333 times on an input
 constructed for it). `library.filter_soundness` checks the claim, with the
-determinant computed exactly, at every evaluation of stage A of each
-predicate and of stages B and C of `orient2d`, on the corpus and on inputs
-constructed to need nearly all of each bound; and it checks that each of
-these stages decides on the very estimate and bound that are checked
-([testing.md](testing.md)). For the other stages of the other predicates the
-form of the claim is taken over from `orient2d` and is not tested.
+determinant computed exactly, at every evaluation of stages A, B and C of
+each predicate in the shipped flow, on the corpus and on constructed
+inputs (which need nearly all of the bounds of the first filters and of
+`orient2d`, and a seventh to three quarters of the bounds of stages B and C
+of the other three, which the shipped flow reaches only on wide,
+near-degenerate calls); and it checks that each of these stages decides on
+the very estimate and bound that are checked ([testing.md](testing.md)).
+`library.forced_stages.<predicate>` checks the same for stages B and C of
+`orient3d`, `incircle` and `insphere` on every case of the corpus, with a
+switch of the test-only build that makes the stages in front of them pass
+the call on. For stage B of those three the claim with 2ε is the paper's
+and is **not derived**: [proofs/stage-b-expansions.md](proofs/stage-b-expansions.md)
+derives the sign for every decision except one on an estimate that equals
+its bound (`insphere`: that is among the four doubles from the bound up),
+and only for an expansion of a shape that is observed on every evaluation
+of the suite and not proved.
 
 ### The integer stage (I), all four predicates
 
@@ -1582,16 +1624,32 @@ a link-time-optimized program, and what keeps it from them, is in
   the tests see is still exact, and the tests that fail are those that
   restate the floor, count the calls per route or require a seed for a
   route).
-- Established by test, on the corpus and on inputs constructed to need
-  nearly all of each bound: at every evaluation of a first filter and of
-  stages B and C of `orient2d`, the estimate is within what the error bound
-  allows of the exact determinant (the claim under [Stages](#stages),
-  `library.filter_soundness`); each of these stages decides on the estimate
-  and the bound that are checked, with the comparison the source has (`>=`
-  or `>`, told apart for each of them on an input whose estimate equals its
-  bound); and each
-  stage of `orient2d`, run on every case, decides only with the exact sign
-  (`library.orient2d_forced_stages`).
+- Established by test, on the corpus and on constructed inputs: at every
+  evaluation of a filter (stages A, B and C of every predicate), the
+  estimate is within what the error bound allows of the exact determinant
+  (the claim under [Stages](#stages), `library.filter_soundness`); each of
+  these stages decides on the estimate and the bound that are checked, with
+  the comparison the source has (`>=` or `>`, told apart for each of the
+  thirteen comparisons on an input whose estimate equals its bound); and
+  each stage of every predicate, run on every case, decides only with the
+  exact sign and within its claim (`library.orient2d_forced_stages`,
+  `library.forced_stages.<predicate>`). The constructed inputs need nearly
+  all of the bounds of the first filters and of `orient2d`'s stage B, and
+  less of the others (stage B and C of `orient3d`, `incircle`, `insphere`
+  in the shipped flow: 0.67 and 0.20, 0.75 and 0.15, 0.57 and 0.16; one
+  input of the forced test needs 0.978 of the bound of stage B of
+  `orient3d`). **No evaluation of the suite requires the constants 26, 44
+  and 71 of stage C of those three**: with each of them halved the two
+  tests that check the claim report no violated claim and no wrong sign,
+  and what fails in them is a tie made by hand; where stage C needs two
+  thirds of its bound, the bound is its result term on an easy call
+  ([testing.md](testing.md#the-stages-of-1996-behind-the-integer-stage),
+  "What this test does not show"). What holds those constants in the suite
+  is the comparison with the 1996 code: with the bound of stage C halved,
+  a call is decided a stage earlier than the 1996 code decides it, and the
+  tests that compare value and stage fail ([mutation.md](mutation.md),
+  `bound.*.C.half`). That pins the bound to the 1996 code's, not to the
+  determinant.
 - Not established by test, and not re-proved here: that each error-bound
   constant is large enough for every input. A loosened constant can pass
   every sign test on sampled input (issue #11; [mutation.md](mutation.md)
@@ -1610,8 +1668,17 @@ a link-time-optimized program, and what keeps it from them, is in
   constant has a derivation under `docs/proofs/`: `ccwerrboundB`, the bound
   of stage B of `orient2d`, with the rounding of its estimate
   ([proofs/stage-b-estimate.md](proofs/stage-b-estimate.md), which inherits
-  three theorems of the paper about the expansion it sums). Until the
-  others have one, they rest on the paper and on decades of use.
+  three theorems of the paper about the expansion it sums). For the bounds
+  of stage B of the other three predicates a derivation was attempted and
+  does not reach them
+  ([proofs/stage-b-expansions.md](proofs/stage-b-expansions.md)): a count
+  of the worst cases of every rounding needs more than `isperrboundB` has,
+  and what the paper states about the expansion that is summed does not
+  hold as printed (above, "Theorem 13 and what rests on it"). What it does
+  prove, for an expansion of the shape that every evaluation of the suite
+  has, is the sign of every decision but those on an estimate within one
+  (`insphere`: four) units in the last place of its bound. Until the
+  others have a derivation, they rest on the paper and on decades of use.
 - Any future change to a constant, a filter expression, a guard, an expansion
   routine or a buffer capacity must update this ledger and add its derivation
   (issue #11). What such a change has to bring with it is in

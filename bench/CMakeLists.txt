@@ -618,6 +618,112 @@ else()
     TIMEOUT 120)
 endif()
 
+# The registers of the summing loops (issue #143; bench/placement.h, "The
+# registers of the summing loop of the standard suite"; point 7 of
+# tools/check_loop_placement.py, which bench.loop_placement judges with the
+# other points). A block of its own.
+#   SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER  a build of the harness for the other
+#                                    condition, to measure it: the summing
+#                                    loops of the standard suite keep their
+#                                    sum in x19 and their pointer in x20.
+#                                    Every result of it says so, and
+#                                    tools/check_results.py refuses such a
+#                                    file among the committed results. In
+#                                    that build bench.loop_placement has to
+#                                    fail, and is registered so. Off by
+#                                    default. arm64 with GCC or clang.
+#   negative_control.loop_registers  the loops compiled that way, in a program
+#                                    that runs the contract test of the loops
+#                                    first: the check must refuse the four
+#                                    summing loops of the standard suite and
+#                                    pass the other sixteen. Registered where
+#                                    bench.loop_placement judges every point
+#                                    (macOS for arm64, where the rule was
+#                                    measured); elsewhere it reports itself
+#                                    as skipped, with the reason.
+#   bench.save_pair_probe            bench/save_pair_probe.cpp, the experiment
+#                                    behind the rule (loops and callees in
+#                                    assembly: what a save of two registers
+#                                    costs a summing loop, by the form of the
+#                                    save and by the registers of the loop),
+#                                    run with --check, which times nothing:
+#                                    every callee of a row must return the
+#                                    same signs to every loop. arm64 with GCC
+#                                    or clang.
+option(SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER
+  "Build bench_predicates with the sum of its summing loops next to their pointer (issue #143)"
+  OFF)
+set(loop_registers_skipped "${loop_placement_skipped}")
+if(NOT loop_registers_skipped AND NOT APPLE)
+  set(loop_registers_skipped "what the registers of a summing loop cost was measured on the Apple \
+M4. On other systems the check lists them and does not judge them")
+endif()
+if(SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER)
+  target_compile_definitions(bench_predicates PRIVATE SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER)
+  if(NOT loop_registers_skipped)
+    set_tests_properties(bench.loop_placement PROPERTIES WILL_FAIL TRUE)
+  endif()
+endif()
+if(loop_registers_skipped)
+  add_test(NAME negative_control.loop_registers
+    COMMAND "${CMAKE_COMMAND}" -E echo "SKIPPED: ${loop_registers_skipped}")
+  set_tests_properties(negative_control.loop_registers PROPERTIES
+    SKIP_REGULAR_EXPRESSION "SKIPPED:")
+else()
+  add_executable(loop_registers_control test_kernel.cpp kernel.cpp sign_kernel.cpp)
+  target_compile_definitions(loop_registers_control PRIVATE SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER)
+  target_link_libraries(loop_registers_control PRIVATE shewchuk_test_support)
+  add_test(NAME negative_control.loop_registers COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/check_loop_placement.py" "--nm=${CMAKE_NM}"
+    "--objdump=${CMAKE_OBJDUMP}" ${loop_placement_scope} --run --must-fail
+    "--refused=^throughput_" "$<TARGET_FILE:loop_registers_control>")
+  set_tests_properties(negative_control.loop_registers PROPERTIES TIMEOUT 120)
+endif()
+if(loop_placement_arch MATCHES "^(aarch64|arm64|ARM64)$" AND NOT MSVC
+    AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
+  add_executable(save_pair_probe save_pair_probe.cpp counters.cpp)
+  add_test(NAME bench.save_pair_probe COMMAND save_pair_probe --check)
+  set_tests_properties(bench.save_pair_probe PROPERTIES TIMEOUT 60)
+endif()
+
+# tools/bench_suite.py, which writes the committed files, reads the timed
+# loops of the program before it measures it, refuses a program whose loops
+# tools/check_loop_placement.py refuses, and writes what it read into its file
+# ("loops_read"), which tools/check_results.py asks of every file measured
+# from now on (tools/test_suite_loops.py). Part of the same block.
+#   bench.suite_loops_unit   the two tools on made-up programs and made-up
+#                            files: every leg, no compiler, nothing measured.
+#   bench.suite_reads_loops  the tool on this build's harness, which it has
+#                            to measure, with the registers of the eight
+#                            summing loops in its file, and on the program of
+#                            negative_control.loop_registers, which it has to
+#                            refuse before it starts a process. Where
+#                            bench.loop_placement judges every point (macOS
+#                            for arm64) and the harness is not itself built
+#                            with the sum next to the pointer; elsewhere it
+#                            reports itself as skipped, with the reason.
+if(Python3_FOUND)
+  add_test(NAME bench.suite_loops_unit COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/test_suite_loops.py")
+  set_tests_properties(bench.suite_loops_unit PROPERTIES TIMEOUT 120)
+endif()
+set(suite_reads_loops_skipped "${loop_registers_skipped}")
+if(NOT suite_reads_loops_skipped AND SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER)
+  set(suite_reads_loops_skipped "this harness is built with the sum next to the pointer \
+(SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER): tools/bench_suite.py refuses it, as it has to")
+endif()
+if(suite_reads_loops_skipped)
+  add_test(NAME bench.suite_reads_loops
+    COMMAND "${CMAKE_COMMAND}" -E echo "SKIPPED: ${suite_reads_loops_skipped}")
+  set_tests_properties(bench.suite_reads_loops PROPERTIES SKIP_REGULAR_EXPRESSION "SKIPPED:")
+else()
+  add_test(NAME bench.suite_reads_loops COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/test_suite_loops.py" --programs
+    "$<TARGET_FILE:bench_predicates>" "$<TARGET_FILE:loop_registers_control>"
+    "${CMAKE_NM}" "${CMAKE_OBJDUMP}" "${CMAKE_CURRENT_BINARY_DIR}/suite_reads_loops")
+  set_tests_properties(bench.suite_reads_loops PROPERTIES TIMEOUT 600)
+endif()
+
 # The options and the tools of the placement (tools/test_harness_placement.py):
 #   bench.placement_smoke    bench_predicates says in every result where it
 #                            put its stack and its inputs, takes the two
@@ -681,4 +787,180 @@ if(Python3_FOUND)
   add_test(NAME bench.results_one_revision COMMAND "${Python3_EXECUTABLE}"
     "${PROJECT_SOURCE_DIR}/tools/check_results.py")
   set_tests_properties(bench.results_one_revision PROPERTIES TIMEOUT 60)
+endif()
+
+# --- The code that lies behind all other code of the program. A block of its
+# own, for issue 141 (the pages of the inputs: placement.h, buffers.cpp;
+# docs/benchmarking.md, "The pages of the inputs") and for the opt-in rows of
+# the widest widths (widest_workloads.cpp; "The sliver").
+#
+# The timed loops and the library lie behind the driver and the workloads in
+# every program of the harness, and what is added in front of them moves
+# them: by a block of 256 bytes, or by 512, which is a difference between two
+# measurements that is none of the predicate's ("The harness's own
+# placement"). So the code that the harness gained here is not among the
+# code of its programs but behind all of it, and the objects in front keep
+# the code they had:
+#   buffers.cpp           takes the memory of a PlacedBuffer, writes it and,
+#                         on macOS, wires it; the driver calls it where it
+#                         called the allocator, with the same arguments
+#                         (float_filter_bench, whose chunks have their arrays
+#                         from it, links it the same way: the code of its own
+#                         driver is not what it was, and the page says what
+#                         moved);
+#   widest_workloads.cpp  all_workloads(): the list of workloads.cpp, whose
+#                         function keeps its code under another name, and the
+#                         new rows behind it.
+# How: on macOS, where the harness is measured, each of the two objects is
+# linked into a relocatable object in which the section of the code has
+# another name than __text (cmake/CodeBehind.cmake). The linker lays a
+# program out section by section, the section __text first, so this code
+# follows all other code wherever its object stands on the link line, the
+# functions of templates that the compiler made for it included. The name is
+# __text_behind, and with GCC __text_startup, a section that every program
+# of GCC has already (its code that runs in front of main()): a section more
+# makes the header of the program 80 bytes longer, and with GCC that moved
+# all code of float_filter_bench by 256 bytes. Elsewhere, and with a
+# generator that builds several configurations, the two objects are linked
+# as they are: nothing was measured there.
+#   bench.code_behind  the functions of the two files lie in that section of
+#                      the built harness, and no code of another section
+#                      lies behind them.
+# shewchuk_bench_code_behind(<name> <source> <program>...): compiles <source>
+# as a user of the test support library is and links it into each <program>
+# as described above.
+set(behind_section __text_behind)
+if(CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+  set(behind_section __text_startup)
+endif()
+function(shewchuk_bench_code_behind name source)
+  add_library(${name} OBJECT ${source})
+  target_link_libraries(${name} PRIVATE shewchuk_test_support)
+  if(APPLE AND NOT CMAKE_CONFIGURATION_TYPES AND CMAKE_LINKER AND CMAKE_NM)
+    set(object "${CMAKE_CURRENT_BINARY_DIR}/${name}.o")
+    add_custom_command(OUTPUT "${object}"
+      COMMAND "${CMAKE_COMMAND}" "-DNM=${CMAKE_NM}" "-DLD=${CMAKE_LINKER}"
+        "-DOBJECTS=$<JOIN:$<TARGET_OBJECTS:${name}>,|>" "-DOUTPUT=${object}"
+        "-DSECTION=${behind_section}"
+        -P "${PROJECT_SOURCE_DIR}/cmake/CodeBehind.cmake"
+      DEPENDS ${name} "$<TARGET_OBJECTS:${name}>" "${PROJECT_SOURCE_DIR}/cmake/CodeBehind.cmake"
+      VERBATIM
+      COMMENT "Putting the code of bench/${source} behind all other code")
+    # One target makes the object, and every program that links it waits for
+    # that target: two programs must not make it at the same time.
+    add_custom_target(${name}_object DEPENDS "${object}")
+    set_source_files_properties("${object}" PROPERTIES EXTERNAL_OBJECT TRUE GENERATED TRUE)
+    foreach(program ${ARGN})
+      target_sources(${program} PRIVATE "${object}")
+      add_dependencies(${program} ${name}_object)
+    endforeach()
+  else()
+    foreach(program ${ARGN})
+      target_sources(${program} PRIVATE "$<TARGET_OBJECTS:${name}>")
+    endforeach()
+  endif()
+endfunction()
+set(behind_other_revision "")
+if(TARGET bench_predicates_other_revision)
+  set(behind_other_revision bench_predicates_other_revision)
+endif()
+shewchuk_bench_code_behind(shewchuk_bench_buffers buffers.cpp
+  bench_predicates ${behind_other_revision} test_bench_placement float_filter_bench)
+shewchuk_bench_code_behind(shewchuk_bench_widest_workloads widest_workloads.cpp
+  bench_predicates ${behind_other_revision} delaunay_streams float_filter_census
+  float_filter_bench)
+find_program(SHEWCHUK_OTOOL otool)
+if(APPLE AND NOT CMAKE_CONFIGURATION_TYPES AND CMAKE_LINKER AND Python3_FOUND AND CMAKE_NM
+    AND SHEWCHUK_OTOOL)
+  add_test(NAME bench.code_behind COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/check_code_behind.py" "--nm=${CMAKE_NM}"
+    "--otool=${SHEWCHUK_OTOOL}" "--section=${behind_section}"
+    "$<TARGET_FILE:bench_predicates>")
+  set_tests_properties(bench.code_behind PROPERTIES TIMEOUT 60)
+endif()
+
+# --- The pages of the inputs (issue 141; placement.h, buffers.cpp;
+# docs/benchmarking.md, "The pages of the inputs"). A block of its own.
+#   bench.buffer_placement  (registered above) reads every byte of a new
+#                           buffer back, and where the harness wires its
+#                           buffers it asks the system whether their pages
+#                           are wired.
+#   bench.first_batch       the first batch of a Delaunay stream that the
+#                           first filter decides retires the instructions per
+#                           call of the chunks behind it, with the 1996 code
+#                           and with the library, two fresh processes each
+#                           (tools/check_first_batch.py). Where the harness
+#                           counts what the system does for the process:
+#                           macOS on a machine of its own. Elsewhere the test
+#                           reports itself as skipped, with the reason.
+#   bench.float_filter_pages  the other timed program, float_filter_bench,
+#                           whose chunks have arrays of their own
+#                           (tools/check_chunk_pages.py). On every leg: a
+#                           result says what the program did with those
+#                           arrays, and says what a program that writes and
+#                           wires them says on its system. Where the program
+#                           counts what the system does for the process, as
+#                           above, and keeps its chunks (it runs on
+#                           performance cores: not under `taskpolicy -b`): of
+#                           the kept chunks of the kernel `narrow` of 40 fresh
+#                           processes, which writes an array that nothing else
+#                           touches, at most six retire 2,000 instructions
+#                           more than the median chunk, or three times the
+#                           share of the chunks of the batch filters that do.
+#                           Elsewhere that part reports itself as skipped,
+#                           with the reason.
+#   bench.first_batch_tool  those two scripts and tools/check_code_behind.py
+#                           on made-up results and programs, every leg.
+#   bench.page_aging_smoke  the experiment behind the section runs (macOS).
+if(Python3_FOUND)
+  add_test(NAME bench.first_batch_tool COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/test_check_first_batch.py")
+  add_test(NAME bench.first_batch COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/check_first_batch.py"
+    --binary "$<TARGET_FILE:bench_predicates>")
+  add_test(NAME bench.float_filter_pages COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/check_chunk_pages.py"
+    --binary "$<TARGET_FILE:float_filter_bench>")
+  set_tests_properties(bench.first_batch bench.float_filter_pages PROPERTIES
+    SKIP_REGULAR_EXPRESSION "SKIPPED:")
+  set_tests_properties(bench.first_batch_tool PROPERTIES TIMEOUT 60)
+  set_tests_properties(bench.first_batch bench.float_filter_pages PROPERTIES TIMEOUT 600)
+endif()
+if(APPLE)
+  add_executable(page_aging page_aging.cpp)
+  target_compile_features(page_aging PRIVATE cxx_std_17)
+  add_test(NAME bench.page_aging_smoke COMMAND page_aging --pages 64 --work 20 --wait 20)
+  set_tests_properties(bench.page_aging_smoke PROPERTIES TIMEOUT 60
+    PASS_REGULAR_EXPRESSION "RESULT pages=64 wired=0 written_first=0")
+endif()
+
+# --- The opt-in rows for the widest widths (widest_workloads.cpp;
+# docs/benchmarking.md, "The sliver"). A block of its own.
+#   bench.sliver_widest_smoke   the harness measures the nine new rows when
+#                               they are named, and the library returns the
+#                               sum of signs of the 1996 code on each (a
+#                               mismatch is exit status 1);
+#   bench.suite_standard_set    tools/bench_suite.py without --workload, as
+#                               the committed result files are made, measures
+#                               no opt-in row: none of its benchmarks is a
+#                               `sliver` one;
+#   bench.suite_named_workload  and it measures one that is named.
+add_test(NAME bench.sliver_widest_smoke COMMAND bench_predicates --smoke --scale 0.02
+  --impl library
+  --workload sliver_widest_B,sliver_widest_Bx,sliver_widest_C,sliver_widest_D,sliver_edge,sliver_edge_B,sliver_edge_Bx,sliver_edge_C,sliver_edge_D
+  --out "${CMAKE_CURRENT_BINARY_DIR}/sliver_widest_smoke.json")
+set_tests_properties(bench.sliver_widest_smoke PROPERTIES TIMEOUT 600)
+if(Python3_FOUND)
+  add_test(NAME bench.suite_standard_set COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/bench_suite.py"
+    --binary "$<TARGET_FILE:bench_predicates>" --runs 1 --scale 0.002 --allow-invalid
+    --impl library)
+  set_tests_properties(bench.suite_standard_set PROPERTIES TIMEOUT 600
+    FAIL_REGULAR_EXPRESSION "sliver")
+  add_test(NAME bench.suite_named_workload COMMAND "${Python3_EXECUTABLE}"
+    "${PROJECT_SOURCE_DIR}/tools/bench_suite.py"
+    --binary "$<TARGET_FILE:bench_predicates>" --runs 1 --scale 0.02 --allow-invalid
+    --impl library --pred insphere --workload sliver_widest_B,sliver_edge_D)
+  set_tests_properties(bench.suite_named_workload PROPERTIES TIMEOUT 600
+    PASS_REGULAR_EXPRESSION "library/insphere/sliver_widest_B.*library/insphere/sliver_edge_D")
 endif()

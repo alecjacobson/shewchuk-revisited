@@ -28,6 +28,16 @@
 //   3. Where the inputs lie. PlacedBuffer is memory whose first byte lies at
 //      a chosen offset from a multiple of PLACEMENT_PERIOD, whatever the
 //      allocator did before.
+//
+// And a fourth thing decides whether a timed chunk contains work that is none
+// of the predicate's: what the system does with the pages of the inputs
+// (issue 141; docs/benchmarking.md, "The pages of the inputs"). macOS takes
+// the "referenced" state from pages of a block that a process has just
+// touched for the first time, and the next access to such a page, a read by
+// a timed loop included, then costs about 3,300 instructions of the kernel,
+// counted with the process. So a PlacedBuffer has written every byte of a
+// block before it hands it out, and on macOS the block is wired: the system
+// does not age wired pages.
 #pragma once
 
 #include <cstddef>
@@ -197,6 +207,79 @@ inline void note_lists(const void* first) {
 #define SHEWCHUK_BENCH_BEHIND_THE_CALL(pointer) (void)0
 #endif
 
+// The registers of the summing loop of the standard suite.
+//
+// The loop keeps four values across its call: the pointer to the inputs, the
+// number of calls left, the sum of the signs and the predicate. Which
+// registers they live in is the compiler's choice, and it is part of what a
+// row reads for every function that saves registers of its caller
+// (docs/benchmarking.md, "The registers of the summing loop"; issue #143;
+// measured on the Apple M4). Such a function stores the caller's registers at
+// its entry and loads them at its exit, so the values of the loop pass
+// through its frame on every call. Where the function stores two registers
+// with one instruction as GCC writes it, the lower register first
+// (`stp x19, x20`), and the loop keeps its sum in one of the two and its
+// pointer in the other, the pointer that the loop gets back is not known
+// before the sum that was stored with it, and the sum not before the result
+// of the call before: two calls are under way at a time. GCC 16's
+// Indirect_Predicates incircle, which saves that pair on the path of its
+// first filter, reads 39.8 cycles on random points that way and 13.6 with
+// the two in registers of different pairs, with the same instructions. This
+// library's first filters save no register and read the same either way; of
+// its rows behind them, one reads 6% more with GCC.
+//
+// The harness measures calls that do not wait for each other (kernel.h,
+// Mode::Throughput), so its sum and its pointer must not be the two registers
+// of one pair. The compilers of docs/benchmarking.md keep them apart by
+// themselves, and tools/check_loop_placement.py reads the registers in the
+// built harness (the test bench.loop_placement): a compiler or a change of
+// the loop that puts them into one pair fails it. Nothing here names a
+// register for that build.
+//
+// SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER builds the other condition, to measure
+// it: the four variables in named registers, the sum in x19 and the pointer
+// in x20, which is where GCC 16 had them in the harness before the loops got
+// their place. The instructions of the loop are the same but for the
+// registers (and, with GCC, the two that close the loop: a subtraction and a
+// branch on the register where it has one subtraction that sets the flags).
+// A result of such a build says so ("timed_loops" under "placement"), the
+// check refuses its four summing loops (negative_control.loop_registers
+// requires that), and tools/check_results.py refuses its files among the
+// committed results. For arm64 with GCC or clang, which is where the
+// registers have these names. A compiler need not keep a named variable in
+// its register outside the statements that use it: the control reads the
+// registers in the built loops and assumes nothing.
+#if defined(SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER)
+#if !((defined(__GNUC__) || defined(__clang__)) && defined(__aarch64__))
+#error "SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER names registers of arm64 and needs GCC or clang"
+#endif
+#define SHEWCHUK_BENCH_REGISTER_OF_SUM "x19"
+#define SHEWCHUK_BENCH_REGISTER_OF_POINTER "x20"
+#define SHEWCHUK_BENCH_REGISTER_OF_COUNT "x21"
+#define SHEWCHUK_BENCH_REGISTER_OF_PREDICATE "x22"
+#define SHEWCHUK_BENCH_SUMMING_VARIABLE(type, name, WHICH, value)                            \
+  register type name __asm__(SHEWCHUK_BENCH_REGISTER_OF_##WHICH) = (value)
+#else
+#define SHEWCHUK_BENCH_SUMMING_VARIABLE(type, name, WHICH, value) type name = (value)
+#endif
+
+// What a result says about its timed loops ("timed_loops" under "placement"):
+// where they lie, and the registers of the summing loops if a build named
+// them.
+#if defined(SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER)
+#define SHEWCHUK_BENCH_REGISTERS_SAY                                                         \
+  "; SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER: the summing loops of the standard suite keep "      \
+  "their sum in x19 and their pointer in x20"
+#else
+#define SHEWCHUK_BENCH_REGISTERS_SAY ""
+#endif
+#if SHEWCHUK_BENCH_LOOPS_PLACED
+#define SHEWCHUK_BENCH_TIMED_LOOPS_SAY                                                       \
+  "each at a fixed place in a block of 256 bytes" SHEWCHUK_BENCH_REGISTERS_SAY
+#else
+#define SHEWCHUK_BENCH_TIMED_LOOPS_SAY "where the compiler put them" SHEWCHUK_BENCH_REGISTERS_SAY
+#endif
+
 // --- 2. The stack -----------------------------------------------------------
 
 #if defined(_MSC_VER) && !defined(__clang__)
@@ -285,8 +368,79 @@ inline void note_lists(const void* first) {
 
 // --- 3. The buffers ---------------------------------------------------------
 
+// What a timed loop is handed has been written by the harness before the
+// first timed batch, every byte of it, and where the system ages the pages of
+// a process by taking their "referenced" state away, it is kept from doing
+// that to these pages (issue 141; docs/benchmarking.md, "The pages of the
+// inputs").
+//
+// What happens otherwise, measured on macOS 26 on the Apple M4
+// (bench/page_aging.cpp). A page that a process touches for the first time is
+// a new page of the system's, and the system takes the "referenced" state
+// from such pages within a fraction of a second: from a third to a half of
+// the pages of a new block of 64 MB in eight processes of eight on a busy
+// machine, and at other moments from none. The next access to such a page, a
+// read included, traps into the kernel, which costs about 3,300 instructions
+// that the counters of the harness count with the process, and no page fault
+// is counted for it. A Delaunay stream is written a batch of up to 64 MB at
+// a time and then read chunk by chunk by the timed loops: with a block that
+// was new, the first write of a page was the generator's, and the trap was
+// taken by the timed read.
+//
+// Writing the block when it is taken moves the first touch in front of the
+// generator, whose write then takes most of the traps. It does not take all
+// of them: the system takes the state from some pages later, behind the
+// generator's write, and the harness whose std::vector wrote zeros had the
+// effect in single processes. Wired pages are not aged at all. So a block is
+//
+//   written  every byte of it, with BUFFER_FILL, on every system. That is
+//            also what a test can read back (bench.buffer_placement): new
+//            memory from the system reads as zeros, so a block that was not
+//            written does not read as BUFFER_FILL;
+//   wired    on macOS, with mlock(), in front of the write. If the system
+//            refuses, the process stops with a message: a result says that
+//            its buffers were wired (SHEWCHUK_BENCH_BUFFERS), and nothing is
+//            measured otherwise. Not on other systems: Linux counts
+//            user-mode instructions only and ages pages without a trap where
+//            the processor sets the access flag itself, and an unprivileged
+//            process may wire 8 MB or less there.
+//
+// The code that takes a block is not in this header but in buffers.cpp, out
+// of line, and in the program it lies behind all other code
+// (bench/CMakeLists.txt, "The code that lies behind all other code"): what
+// it adds must not move the timed loops or the library, which lie behind the
+// driver (section 1 above). take_block() and release_block() take the
+// arguments of the allocator's aligned operator new and operator delete,
+// which PlacedBuffer called before, so that a compiler makes the same code
+// of the driver.
+inline constexpr unsigned char BUFFER_FILL = 0xA5;
+// Not zero: new memory from the system reads as zeros, and a test that
+// compared a block with zeros would pass on one that was never written.
+static_assert(BUFFER_FILL != 0);
+// What every result says of the buffers ("buffers" under "placement").
+#if defined(__APPLE__)
+#define SHEWCHUK_BENCH_WIRES_BUFFERS 1
+#define SHEWCHUK_BENCH_BUFFERS "written and wired when taken"
+#else
+#define SHEWCHUK_BENCH_WIRES_BUFFERS 0
+#define SHEWCHUK_BENCH_BUFFERS "written when taken"
+#endif
+
+// `bytes` bytes that start on a multiple of `alignment`, every one of them
+// BUFFER_FILL, and wired where SHEWCHUK_BENCH_WIRES_BUFFERS says so. Never
+// null (std::bad_alloc); if the system refuses to wire the block, the process
+// ends with a message and exit status 1.
+[[nodiscard]] void* take_block(std::size_t bytes, std::align_val_t alignment);
+// Gives a block of take_block() back.
+void release_block(void* block, std::align_val_t alignment) noexcept;
+// Whether a block of take_block() is wired (false for null).
+bool block_is_wired(const void* block);
+// How many blocks the process has taken so far.
+long blocks_taken();
+
 // Memory for objects of a trivial type T whose first byte lies `offset` bytes
-// behind a multiple of PLACEMENT_PERIOD. Not initialized.
+// behind a multiple of PLACEMENT_PERIOD. Every byte of it is BUFFER_FILL when
+// it is taken, and it is wired where SHEWCHUK_BENCH_WIRES_BUFFERS says so.
 template <class T>
 class PlacedBuffer {
  public:
@@ -296,12 +450,14 @@ class PlacedBuffer {
   ~PlacedBuffer() { release(); }
 
   // Room for at least `size` objects at `offset` (a multiple of alignof(T),
-  // below PLACEMENT_PERIOD). What the buffer held is not kept. The memory is
-  // released before it is taken again: never two buffers at once.
+  // below PLACEMENT_PERIOD). What the buffer held is not kept: a buffer that
+  // is large enough keeps its memory and what stands in it, and new memory
+  // is BUFFER_FILL in every byte. The memory is released before it is taken
+  // again: never two buffers at once.
   void reserve(std::size_t size, std::size_t offset) {
     if (size <= size_ && offset == offset_) return;
     release();
-    block_ = ::operator new(size * sizeof(T) + PLACEMENT_PERIOD, std::align_val_t{PLACEMENT_PERIOD});
+    block_ = take_block(size * sizeof(T) + PLACEMENT_PERIOD, std::align_val_t{PLACEMENT_PERIOD});
     data_ = reinterpret_cast<T*>(static_cast<char*>(block_) + offset);
     size_ = size;
     offset_ = offset;
@@ -309,10 +465,12 @@ class PlacedBuffer {
   T* data() { return data_; }
   const T* data() const { return data_; }
   std::size_t size() const { return size_; }
+  // Whether the system wired the memory of the buffer.
+  bool wired() const { return block_is_wired(block_); }
 
  private:
   void release() {
-    if (block_) ::operator delete(block_, std::align_val_t{PLACEMENT_PERIOD});
+    if (block_) release_block(block_, std::align_val_t{PLACEMENT_PERIOD});
     block_ = nullptr;
     data_ = nullptr;
     size_ = 0;

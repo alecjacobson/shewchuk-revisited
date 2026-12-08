@@ -291,7 +291,10 @@ struct Selection {
 // its bound that the seed closest to it may need. Stage A of the four
 // predicates, stages B and C of orient2d. A wrong version of a filter whose
 // bound is smaller than this share of the true one fails the replay of the
-// seeds (docs/testing.md has what the seeds reach).
+// seeds (docs/testing.md has what the seeds reach). Stages B and C of
+// orient3d, incircle and insphere have a record too, and the property is
+// checked on every seed that reaches them, but no seed was searched for
+// them and nothing is required of how close the seeds come (0).
 const double REQUIRED_SHARE[NUM_PREDS][NUM_RECORDED_FILTERS] = {
     {0.99, 0.999, 0.54}, {0.84, 0.0, 0.0}, {0.75, 0.0, 0.0}, {0.56, 0.0, 0.0}};
 
