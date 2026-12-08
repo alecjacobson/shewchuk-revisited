@@ -575,7 +575,7 @@ const std::uint64_t FAMILY_SEED = 0x153d153d153d153dull;
 void two_equal_points(Rng& rng, double* c) {
   static const int SPREADS[4] = {20, 60, 110, 150};
   const int spread = SPREADS[rng.below(4)];
-  auto coordinate = [&] {
+  auto drawn_coordinate = [&] {
     const int exponent = rng.range(-spread, spread);
     const std::uint64_t kind = rng.below(6);
     const int bit = rng.range(1, 52);
@@ -591,10 +591,10 @@ void two_equal_points(Rng& rng, double* c) {
     const double magnitude = std::ldexp(significand, exponent);
     return negative ? -magnitude : magnitude;
   };
-  const double ax = coordinate();
-  const double ay = coordinate();
-  const double cx = coordinate();
-  const double cy = coordinate();
+  const double ax = drawn_coordinate();
+  const double ay = drawn_coordinate();
+  const double cx = drawn_coordinate();
+  const double cy = drawn_coordinate();
   c[0] = c[2] = ax, c[1] = c[3] = ay, c[4] = cx, c[5] = cy;
 }
 const std::uint64_t EQUAL_POINTS_SEED = 0x0e153d0e153d0e15ull;
