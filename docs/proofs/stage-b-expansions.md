@@ -32,12 +32,17 @@ and not derived**:
 |---|---|
 | (C) on every evaluation of stage B that the suite makes: the shipped flow on the corpus, the sliver families and the constructed inputs, and stage B forced onto every case of the corpus | checked, with the determinant computed exactly. No violation. The largest share of its bound that an evaluation needs is in [testing.md](../testing.md) |
 | `det` has the sign of `D` whenever `\|det\| >= (1 + kε) errbound`, with `k` = 1 for `orient3d` and `incircle` and `k` = 4 for `insphere` | proved in section 4, **for an expansion of the shape (S)** of section 3 |
-| the expansion that stage B sums has the shape (S) | **observed** on every evaluation of the suite, not proved. The statement of the paper that would give it, Theorem 13, does not hold as it is printed (section 2) |
+| the expansion that stage B sums has the shape (S) | for `orient3d` and `incircle`: **proved** since issue #153, by Theorem A of [fast-expansion-sum.md](fast-expansion-sum.md) (FAST-EXPANSION-SUM of two expansions of the shape (S) has that shape) and the paper's Theorem 19 for the scalings of the 2 x 2 minors, which are nonadjacent (inherited). For `insphere`, which scales sums: **observed** on every evaluation of the suite, not proved. The statement of the paper in this place, Theorem 13, does not hold as it is printed (section 2) |
 | `det` has the sign of `D` when `errbound <= \|det\| < (1 + kε) errbound` | not proved. For `orient3d` and `incircle` that interval holds one double, `errbound` itself: an estimate that equals its bound, bit for bit. For `insphere` it holds `errbound` and at most the three doubles above it. The test counts such decisions and has a constructed input for the tie of each predicate. With stage B forced onto every case there is none in the quick corpus, and in the deep corpus there are 6 among the 1,682,704 decisions of stage B of `orient3d` and 52 among the 2,103,828 of `incircle` (the corpus has cases at the thresholds of the stages); the claim (C) holds on them |
 
-So a wrong sign from stage B would need an input whose expansion is not of
-the shape (S), or whose estimate is within a few units in the last place of
-its bound. Neither has been seen, and neither is excluded by a proof.
+So a wrong sign from stage B would need an estimate that is within a few
+units in the last place of its bound, or, for `insphere`, an expansion that
+is not of the shape (S). Neither has been seen. The second is excluded for
+`orient3d` and `incircle` by a proof that rests on the paper's Theorem 19
+(inherited: read, no gap found in its argument for nonadjacent operands,
+not proved here; the paper's neighbouring statement about the same
+routine, Corollary 22, is false as printed: section 2); the first is
+excluded for none of the three.
 
 The interval is narrow because the constants have little room: of the 28,
 48 and 72 in `(3 + 28ε)ε`, `(4 + 48ε)ε` and `(5 + 72ε)ε`, the count of
@@ -59,7 +64,7 @@ Predicates", 1996; the numbers are those of that version):
 |---|---|
 | Theorem 12 | EXPANSION-SUM of two nonadjacent expansions is nonadjacent (round-to-even). `Two_Two_Diff` is EXPANSION-SUM ([stage-b-estimate.md](stage-b-estimate.md), section 4) |
 | Theorem 19 | SCALE-EXPANSION of a nonoverlapping expansion in order of increasing magnitude is one, with the scaled value; nonadjacent if its operand is (round-to-even) |
-| Corollary 22 | SCALE-EXPANSION of a strongly nonoverlapping expansion is strongly nonoverlapping (round-to-even) |
+| Corollary 22 | SCALE-EXPANSION of a strongly nonoverlapping expansion is strongly nonoverlapping (round-to-even). **Does not hold as printed either** (below) |
 | Theorem 13 | FAST-EXPANSION-SUM of two strongly nonoverlapping expansions in order of increasing magnitude is strongly nonoverlapping, in that order, and its value is their sum (round-to-even) |
 
 The definitions: two values *overlap* if the lowest set bit of neither is
@@ -71,8 +76,9 @@ adjacent to two others, and "any pair of adjacent components have the
 property that both components can be expressed with a one-bit significand
 (that is, both are powers of two)".
 
-By these four statements the expansion `fin1` of stage B is strongly
-nonoverlapping, in order of increasing magnitude, and adds up to `B`.
+By these four statements, if they held, the expansion `fin1` of stage B
+would be strongly nonoverlapping, in order of increasing magnitude, and add
+up to `B`.
 
 **Theorem 13 does not hold as printed.** Its conclusion "strongly
 nonoverlapping" fails for two nonadjacent operands, in the smallest format
@@ -108,6 +114,25 @@ bit above the first roundoff stays in the running sum, which comes out
 later as a component of many bits. The proof of the theorem takes two
 adjacent components for the roundoffs of two successive additions.
 
+**Corollary 22 does not hold as printed either** (found with issue #153).
+The strongly nonoverlapping expansion `1 + 2^-51, 2^51, -2^52`, whose last
+two components are adjacent powers of two, scaled by `2^53 - 3`: the
+product with the first component rounds to 2^53 with the roundoff
+`1 - 3 · 2^-51`; adding `2^51 (2^53 - 3)` to it is a tie that rounds to the
+even 2^104 with the roundoff 2^51; adding `-2^52 (2^53 - 3)` is exact, with
+a zero roundoff, and leaves `-(2^53 - 6) 2^51`. The routine returns
+
+    0x1.ffffffffffff4p-1,  0x1p+51,  -0x1.ffffffffffffap+103,
+
+whose last two components are adjacent (2^51 and a lowest bit of 2^52), and
+the last has 52 bits. With four bits: `101, 10000, -100000` times `1101`
+gives `1, 10000, -10100000`. The paper's proof takes the component that is
+adjacent to the roundoff of the first of two adjacent powers of two for the
+roundoff of the second; when that roundoff is zero the bit comes out later,
+in a component of many bits. The result has the shape (S) of section 3.
+`library.orient2d_stage_d` calls the library's routine on the 53-bit
+instance.
+
 What this changes, and what it does not:
 
 - **The value is not in question.** That the components add up to the sum of
@@ -125,13 +150,27 @@ What this changes, and what it does not:
   of a FAST-EXPANSION-SUM: `fin1` of `orient3d` and `incircle` is a sum of a
   sum, `temp48` of `insphere` is a scaled sum, stage D of `orient2d` adds to
   a sum twice. Where the first result is not strongly nonoverlapping, the
-  paper has no statement about the second. Whether a weaker property, such
-  as (S) below, is preserved by the three operations and is enough for
-  their proofs is not known to this repository. For stage D of `orient2d`,
-  whose returned value is the largest component of such a sum, that is a
-  gap in what [input-domain.md](input-domain.md) inherits (R2); what holds
-  it is the test that runs that stage as the sole decider on every case
-  (`library.orient2d_forced_stages`).
+  paper has no statement about the second.
+- **The sums are proved again; the scalings of sums are not.** The shape
+  (S) below, which is weaker than "strongly nonoverlapping", is preserved
+  by FAST-EXPANSION-SUM: Theorem A of
+  [fast-expansion-sum.md](fast-expansion-sum.md) (issue #153). That closes
+  stage D of `orient2d`, whose returned value is the largest component of
+  such a sum of sums (its sign is proved there, Theorem B), and it gives
+  the shape (S) for `fin1` of `orient3d` and of `incircle`, whose sums add
+  scalings of nonadjacent expansions (nonadjacent by Theorem 19, which is
+  inherited: read, no gap found, not proved here). Whether SCALE-EXPANSION
+  of an expansion of the shape (S) has that shape is not known to this
+  repository (issue #157): `temp48` of `insphere` is such a scaling, and
+  Corollary 22, the paper's statement for it, is the one that fails above.
+  (In formats of 4 and 5 bits every scaling of an expansion of the shape
+  (S) with up to three components in a window of nine positions, by every
+  odd multiplier of the format, has the shape (S), and every scaling of a
+  nonadjacent one is nonadjacent: 64,944 and 163,936 scalings, by a program
+  outside the repository. The review of the change reports the second of
+  these from a program of its own, in formats of 4, 5 and 6 bits: 805,424
+  scalings of nonadjacent expansions, every result nonadjacent. Both are
+  observations.)
 
 ## 3. Lemma S: the sum of an expansion from its smallest component
 
@@ -148,7 +187,9 @@ adjacent, the smaller one is a power of two and is not adjacent to a
 component below it.
 
 (S) is the paper's "strongly nonoverlapping" with "both are powers of two"
-weakened to "the smaller is". The expansions of section 2 have it.
+weakened to "the smaller is". The expansions of section 2 have it, and the
+sum of two expansions that have it has it
+([fast-expansion-sum.md](fast-expansion-sum.md), Theorem A).
 
 For `i < j`, nonoverlapping components have `top(f_i) <= low(f_j) / 2`, with
 equality exactly if they are adjacent, and then `j = i + 1` (a component
@@ -291,7 +332,7 @@ and checks, without rounding:
 
 | | | a failure would mean |
 |---|---|---|
-| (E1) | the components are in order of increasing magnitude and have the shape (S) | the premise of Lemma S does not hold for an input: the derivation does not cover it |
+| (E1) | the components are in order of increasing magnitude and have the shape (S) | the premise of Lemma S does not hold for an input: the derivation does not cover it. For `orient3d` and `incircle`, where the shape is proved: Theorem A of [fast-expansion-sum.md](fast-expansion-sum.md) or the paper's Theorem 19 is wrong for an input |
 | (E2) | the components add up to `B`, the determinant of the rounded differences; `det` is their sum in double arithmetic from the first | the expansion routines do not compute what section 2 says |
 | (E3) | `7 \|det - B\| <= 20 ε \|det\|` | Lemma S is wrong |
 | (E4) | (i) and (ii) of section 4 | the count of the rounded operations is wrong |

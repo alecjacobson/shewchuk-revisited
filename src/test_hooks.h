@@ -14,7 +14,8 @@
  *     B, Bx and C of orient3d, incircle and insphere;
  *   - records how many components the expansions of the stages of 1996 had,
  *     against the capacities of their arrays, and keeps the expansion that
- *     stage B of orient3d, incircle or insphere estimated;
+ *     stage B of orient3d, incircle or insphere estimated, and the operands
+ *     and the results of the three sums of stage D of orient2d;
  *   - exports the internal expansion routines for component-level tests,
  *     and the conversion of a predicate's value to the int of the
  *     sign-returning interface.
@@ -197,11 +198,8 @@ extern int shewchuk_hooked_pass_on;
  * routines below are called with pointers and record nothing.)
  *
  * Who reads it: tests/test_forced_stages.cpp, for orient3d, incircle and
- * insphere. The record of stage D of orient2d is made because every call of
- * the two routines from a predicate is recorded, and NO TEST READS IT: what
- * holds those three arrays is the lemma about the lengths and the builds
- * with sanitizers, which run stage D on every case of the corpus
- * (library.orient2d_forced_stages). */
+ * insphere, and tests/test_orient2d_stage_d.cpp for the three arrays of
+ * stage D of orient2d, on every case of the corpus. */
 enum { SHEWCHUK_MAX_EXPANSION_SLOTS = 12 };
 extern int shewchuk_hooked_expansion_slots;
 extern int shewchuk_hooked_expansion_capacity[SHEWCHUK_MAX_EXPANSION_SLOTS];
@@ -218,6 +216,40 @@ extern int shewchuk_hooked_expansion_length[SHEWCHUK_MAX_EXPANSION_SLOTS];
 enum { SHEWCHUK_MAX_STAGE_B_COMPONENTS = 1152 };
 extern int shewchuk_hooked_stage_b_length;
 extern double shewchuk_hooked_stage_b_expansion[SHEWCHUK_MAX_STAGE_B_COMPONENTS];
+
+/* The seven expansions of stage D of orient2d: the operands and the results
+ * of its three sums,
+ *     C1 = B + u,   C2 = C1 + u',   D = C2 + u'',
+ * each as the stage had it last: the components in the order of the array,
+ * and their number. B and the three u are the four components of a
+ * Two_Two_Diff, zeros among them; C1, C2 and D are what
+ * fast_expansion_sum_zeroelim() wrote. The stage returns the last component
+ * of D. What docs/proofs/fast-expansion-sum.md proves of them: the nonzero
+ * components of B and of each u are in order of increasing magnitude and
+ * nonadjacent; C1, C2 and D have the shape (S) of that page (in order,
+ * nonoverlapping, and of two adjacent components the smaller is a power of
+ * two that is not adjacent to the component below it); each sum is exact,
+ * and D adds up to the determinant.
+ *
+ * Each time the stage has one of the seven, the test-only build sets the
+ * bit `1 << which` of shewchuk_hooked_stage_d_kept. Nothing clears the bits:
+ * a test zeroes them before a call. Who reads it:
+ * tests/test_orient2d_stage_d.cpp. */
+enum {
+  SHEWCHUK_STAGE_D_B = 0,  /* the determinant of the rounded differences */
+  SHEWCHUK_STAGE_D_U1 = 1, /* u: the tails of a's differences times b's differences */
+  SHEWCHUK_STAGE_D_C1 = 2,
+  SHEWCHUK_STAGE_D_U2 = 3, /* u': a's differences times the tails of b's */
+  SHEWCHUK_STAGE_D_C2 = 4,
+  SHEWCHUK_STAGE_D_U3 = 5, /* u'': tails times tails */
+  SHEWCHUK_STAGE_D_D = 6,
+  SHEWCHUK_STAGE_D_EXPANSIONS = 7,
+  SHEWCHUK_MAX_STAGE_D_COMPONENTS = 16
+};
+extern int shewchuk_hooked_stage_d_kept;
+extern int shewchuk_hooked_stage_d_length[SHEWCHUK_STAGE_D_EXPANSIONS];
+extern double shewchuk_hooked_stage_d_expansion[SHEWCHUK_STAGE_D_EXPANSIONS]
+                                               [SHEWCHUK_MAX_STAGE_D_COMPONENTS];
 
 double shewchuk_hooked_orient2d(const double *pa, const double *pb, const double *pc);
 double shewchuk_hooked_orient3d(const double *pa, const double *pb, const double *pc,

@@ -28,16 +28,19 @@
 # it does not claim "shewchuk" or "predicates" for a library that is neither
 # the 1996 code nor the only port of it.
 #
-# No version file: the project has no version to state and nothing is
-# released. find_package(shewchuk_revisited <version> ...) therefore finds
-# the configuration file and does not accept it ("version: unknown"), which
-# is the true answer to a consumer that needs one.
+# The version. The package states the version of the project, the one that
+# project() names in the top-level CMakeLists.txt, in a version file next to
+# the configuration file (write_basic_package_version_file(), below, which
+# also says what the file compares of the consumer's target and what it
+# cannot). A find_package() without a version finds the package; one with a
+# version is answered by that file.
 #
-# What is installed (GNUInstallDirs; six files for one configuration):
+# What is installed (GNUInstallDirs; seven files for one configuration):
 #   <libdir>/shewchuk_revisited/<config>/<the archive>   the target shewchuk_predicates
 #   <includedir>/shewchuk/predicates.h
 #   <includedir>/shewchuk/predicates_1996.h
 #   <libdir>/cmake/shewchuk_revisited/shewchuk_revisited-config.cmake
+#   <libdir>/cmake/shewchuk_revisited/shewchuk_revisited-config-version.cmake
 #   <libdir>/cmake/shewchuk_revisited/shewchuk_revisited-targets.cmake
 #   <libdir>/cmake/shewchuk_revisited/shewchuk_revisited-targets-<config>.cmake
 # and nothing else: not the 1996 file or its library, no test or benchmark
@@ -47,12 +50,12 @@
 #
 # A second configuration installed to the same prefix (another tree, or
 # `cmake --install <tree> --config <other>` of a tree with several) adds two
-# files: its archive, in the directory of its own name, and its
-# shewchuk_revisited-targets-<config>.cmake, which names that archive. The
-# other four are the same files for every configuration. So each
-# configuration keeps its own objects, and a consumer links those of its own
-# configuration (shewchuk_archive_directory, below, says what happened
-# without the directory).
+# files, the eighth and the ninth: its archive, in the directory of its own
+# name, and its shewchuk_revisited-targets-<config>.cmake, which names that
+# archive. The other five are the same files for every configuration. So
+# each configuration keeps its own objects, and a consumer links those of
+# its own configuration (shewchuk_archive_directory, below, says what
+# happened without the directory).
 #
 # What the installed target carries: the archive and the include directory.
 # No compile option, no definition, no link option, no library to link: the
@@ -205,7 +208,60 @@ configure_package_config_file(
   "${PROJECT_BINARY_DIR}/shewchuk_revisited-config.cmake"
   INSTALL_DESTINATION "${shewchuk_package_directory}"
   NO_SET_AND_CHECK_MACRO)
-install(FILES "${PROJECT_BINARY_DIR}/shewchuk_revisited-config.cmake"
+
+# The version file: what find_package() reads before the configuration file,
+# to decide whether this package answers the request.
+#
+# The version is the project's (PROJECT_VERSION: this file is read by the
+# project's own CMakeLists.txt, also where the project is a subdirectory of
+# another), and no number is written here, nor in this comment: the version
+# is X.Y.Z below.
+#
+# The compatibility is that of the major version (SameMajorVersion): the
+# package answers a request for its own version or an older one of the same
+# major version, and no other. A consumer that asks for X.Y gets X.Y.Z and
+# every later release of the major version X, and is refused the major
+# version X+1; one that asks for the minor version Y+1 is refused X.Y.Z.
+# That is the promise the version makes (docs/building.md, "The version"):
+# within a major version the nine functions, the two headers, the name of
+# the package and the name of the target stay what a caller wrote its code
+# and its find_package() for, and a release that takes one of them away or
+# changes what one of them means is the next major version. Not
+# AnyNewerVersion, which would hand a consumer written for one major
+# version the next, which may have dropped what it calls; not
+# SameMinorVersion or ExactVersion, which would refuse a consumer the later
+# release of its major version that it can use unchanged. A range needs
+# both of its ends in this major version (X.Y...<(X+1) is answered,
+# X.Y...(X+1) is not): that is CMake's rule for this compatibility. An
+# exact request is answered only for the three numbers as project() has
+# them (X.Y.Z EXACT, and not X.Y EXACT): CMake's file compares the two
+# texts. The test library.package asks all of these of the installed
+# package.
+#
+# The architecture. The archive is machine code for one target, so the file
+# is not written with ARCH_INDEPENDENT, and it then compares the one thing
+# that CMake's file can: the size of a pointer of the consumer's target
+# (CMAKE_SIZEOF_VOID_P) with the size in this tree. A consumer for a 32-bit
+# target does not find a 64-bit installation, and the other way round; CMake
+# names the file with "(64bit)" or "(32bit)" behind the version. What it
+# cannot tell: two targets whose pointers have one size. A consumer for
+# x86-64 finds an installation for arm64, and fails at its link, where the
+# linker names the architecture (docs/building.md, "What the package does
+# not cover", has the measurement). A check of the processor's name was not
+# added: CMake has no name for the target that is the same in the tree that
+# installs and in the tree that finds (under CMAKE_OSX_ARCHITECTURES=x86_64
+# on an arm64 machine CMAKE_SYSTEM_PROCESSOR is still "arm64", and "arm64",
+# "aarch64" and "ARM64" are one processor), and a package that refuses its
+# own target is worse than a link that fails with the reason. A consumer
+# that has enabled no language has no pointer size, and nothing is compared
+# for it.
+write_basic_package_version_file(
+  "${PROJECT_BINARY_DIR}/shewchuk_revisited-config-version.cmake"
+  VERSION "${PROJECT_VERSION}"
+  COMPATIBILITY SameMajorVersion)
+install(FILES
+  "${PROJECT_BINARY_DIR}/shewchuk_revisited-config.cmake"
+  "${PROJECT_BINARY_DIR}/shewchuk_revisited-config-version.cmake"
   DESTINATION "${shewchuk_package_directory}")
 
 # Said when the tree is installed, behind the last file: the installed

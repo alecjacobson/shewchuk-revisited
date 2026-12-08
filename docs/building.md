@@ -1848,7 +1848,7 @@ cmake --install build --prefix <prefix>
 ```
 
 ```cmake
-find_package(shewchuk_revisited CONFIG REQUIRED)   # with -DCMAKE_PREFIX_PATH=<prefix>
+find_package(shewchuk_revisited 1.0 CONFIG REQUIRED)   # with -DCMAKE_PREFIX_PATH=<prefix>
 target_link_libraries(my_target PRIVATE shewchuk::predicates)
 ```
 
@@ -1861,7 +1861,7 @@ and fetches the repository where there is none.
 
 ### What is installed
 
-Six files for one configuration, in the directories of `GNUInstallDirs`
+Seven files for one configuration, in the directories of `GNUInstallDirs`
 (`lib` and `include` below the prefix unless the platform or the user says
 otherwise), and nothing else:
 
@@ -1871,6 +1871,7 @@ otherwise), and nothing else:
 | `<includedir>/shewchuk/predicates.h` | the public header |
 | `<includedir>/shewchuk/predicates_1996.h` | the names of 1996, for a file that asks for them |
 | `<libdir>/cmake/shewchuk_revisited/shewchuk_revisited-config.cmake` | what `find_package()` reads |
+| `<libdir>/cmake/shewchuk_revisited/shewchuk_revisited-config-version.cmake` | the version of the project, and the answer to a `find_package()` that asks for one ([The version](#the-version)) |
 | `<libdir>/cmake/shewchuk_revisited/shewchuk_revisited-targets.cmake` | the target `shewchuk::predicates` |
 | `<libdir>/cmake/shewchuk_revisited/shewchuk_revisited-targets-<config>.cmake` | where the archive of that configuration is |
 
@@ -1878,7 +1879,7 @@ Not installed: the 1996 file and its library, the test and benchmark
 programs, the test-only builds of the library, and everything under `src/`
 (`pragma_state.h` and the other headers there are not public). No other
 directory of the project has an install rule, and `library.package` fails
-on a seventh file as on a missing one.
+on an eighth file as on a missing one.
 
 The members of the installed archive are the object files of the build
 tree, byte for byte. The test reads the archive member by member to hold
@@ -1886,14 +1887,11 @@ that, and does not compare the two archive files: on macOS `cmake
 --install` runs `ranlib` on the copy, which writes its table of symbols
 again, and an archive has a time stamp for every member with some tools.
 
-There is no version. The project has none to state, and nothing is
-released, so the package has no version file, and a `find_package()` that
-asks for one (`find_package(shewchuk_revisited 1.0 CONFIG)`) finds the
-configuration file and does not accept it: CMake reports the file with
-"version: unknown". There are no components either: a request for one
-that is required is answered with "not found", and with the reason; one for
-an optional component is found, since nothing that was required is
-missing.
+The package states the version of the project, and its version file
+answers a `find_package()` that asks for one: the next section. There are
+no components: a request for one that is required is answered with "not
+found", and with the reason; one for an optional component is found, since
+nothing that was required is missing.
 
 There is no pkg-config file. All such a file could say is where the archive
 and the headers are, and a build that reads it does not learn that the
@@ -1901,14 +1899,153 @@ archive is C++ and has to be linked by the C++ compiler; and a `Cflags:`
 line is where an option would end up one day, which is what this package
 must never hand a consumer.
 
+### The version
+
+The version of the project is written in one place, the `project()`
+command of the top-level `CMakeLists.txt`. This is version 1.0.0. Whatever
+else states the version reads it from that line, or a test compares it
+with that line:
+
+- **The installed package** states it in
+  `shewchuk_revisited-config-version.cmake`, which CMake's
+  `write_basic_package_version_file()` writes from `PROJECT_VERSION`. A
+  consumer reads it in `shewchuk_revisited_VERSION` behind its
+  `find_package()`.
+- **A build that takes the project with `add_subdirectory()` or
+  `FetchContent`** reads it in the same variable,
+  `shewchuk_revisited_VERSION`, behind the line that adds the project.
+  `project()` sets that variable in the project's own directory and
+  nowhere else, so the project also sets it in the scope that added the
+  directory (`FetchContent_MakeAvailable()` is a macro, and that scope is
+  its caller's). A consumer that adds the directory inside a function of
+  its own has the variable in that function and not behind it.
+  `library.package_subdirectory` reads the variable in a consumer of each
+  kind. (`find_package()` also sets `shewchuk_revisited_VERSION_MAJOR`,
+  `_MINOR` and `_PATCH`, which is CMake's doing; a build that adds the
+  project has the one variable and not those three.)
+- **A build whose `find_package()` is answered by the project itself.** A
+  `FetchContent_Declare()` with `OVERRIDE_FIND_PACKAGE`, or with
+  `FIND_PACKAGE_ARGS` where no installed package was found (CMake 3.24),
+  makes every `find_package(shewchuk_revisited ...)` of the build find the
+  project that was added, through a configuration file and a version file
+  that FetchContent writes into the build's
+  `CMAKE_FIND_PACKAGE_REDIRECTS_DIR`. That version file states no version
+  and accepts every request. In such a build a request for the next major
+  version was found, an exact request for a version that does not exist
+  too, and each call left `shewchuk_revisited_VERSION` empty, also behind
+  a `FetchContent_MakeAvailable()` that had set it (CMake 4.0). CMake
+  leaves the version to the project that is added, so the project, where
+  FetchContent has put its configuration file under the name of the
+  package, writes its own version file over CMake's: the file that the
+  installed package has. A request for a version then gets the answer of
+  the table below whichever way the library is taken, and the variable
+  has the version behind every call that is found. That holds for the
+  first `find_package()` of the build as well: it makes the content
+  available, and so reads the project, before it looks for a version
+  file. `library.package_subdirectory` makes the requests of the table in
+  such a build, with the README's `find_package()` as its first call.
+  Not covered: a declaration under another name than
+  `shewchuk_revisited` (FetchContent names its files after the
+  declaration, and that name is not the package's); and the configuration
+  file there stays CMake's, which defines nothing, so a request for a
+  required component is found there (by hand, CMake 4.0), where the
+  installed package refuses it.
+- **The documents.** The tag that the README gives `FetchContent_Declare()`,
+  every `find_package()` with a version in the README and on the pages of
+  `docs/`, the table below and the title of the
+  [release notes](release-notes.md) are compared with the `project()` line
+  by the test `release.version`
+  ([CONTRIBUTING.md](../CONTRIBUTING.md#releasing) says what a release
+  changes, and in which order).
+
+**The public headers define no version macro**, and `include/` is in this
+release what it was before the project had a version. A header is found
+along the include path of a compilation and the archive along the search
+path of a link: a macro would state the version of the header that was
+read, and an older or a newer archive may be found next to that header.
+The version of the compiled library is a fact of the package that was
+found, or of the project that was added, and that is where a build asks.
+(What the header does define, six macros, is held by the budget gate:
+[budgets.md](budgets.md).)
+
+**What a request for a version gets.** The version file is written with
+the compatibility `SameMajorVersion`: the package answers a request for its
+own version or for an older one of the same major version, and no other.
+
+<!-- version-requests:begin -->
+| Request | The answer of the installed package |
+|---|---|
+| `find_package(shewchuk_revisited CONFIG)` | found |
+| `find_package(shewchuk_revisited 1 CONFIG)` | found |
+| `find_package(shewchuk_revisited 1.0 CONFIG)` | found. What a consumer of this release writes; every later release of the same major version answers it too |
+| `find_package(shewchuk_revisited 1.0.0 CONFIG)` | found |
+| `find_package(shewchuk_revisited 1.0.0 EXACT CONFIG)` | found |
+| `find_package(shewchuk_revisited 1.0...<2 CONFIG)` | found. A range, which a consumer's CMake has from 3.19 on: this minor version or a later one, below the next major version |
+| `find_package(shewchuk_revisited 1.1 CONFIG)` | refused: a minor version that is not out |
+| `find_package(shewchuk_revisited 2 CONFIG)` | refused: another major version |
+| `find_package(shewchuk_revisited 1.0 EXACT CONFIG)` | refused: CMake's version file answers an exact request only for the version as the project writes it, with three numbers |
+| `find_package(shewchuk_revisited 1.0...2 CONFIG)` | refused: a range must have both of its ends in the major version of the package, and this one includes the next |
+| `find_package(shewchuk_revisited 0 CONFIG)` | refused: the major version before this one. No release has it; the row is what a consumer of this major version will get from the package of the next |
+<!-- version-requests:end -->
+
+These are the requests that the consumer of `library.package` makes of the
+installed package, in every leg of the CI, and `release.version` compares
+the table with them. A request that is refused is answered in CMake's
+words, which name the version that is there:
+
+```
+CMake Error at CMakeLists.txt:3 (find_package):
+  Could not find a configuration file for package "shewchuk_revisited" that
+  is compatible with requested version "2".
+
+  The following configuration files were considered but not accepted:
+
+    <prefix>/lib/cmake/shewchuk_revisited/shewchuk_revisited-config.cmake, version: 1.0.0
+```
+
+(CMake 4.0, with `REQUIRED`. Without it the same text is a warning, and
+`shewchuk_revisited_FOUND` is false.)
+
+**What the major version stands for**, which is why the compatibility is
+that of the major version. A release of the same major version keeps what
+a caller of this one wrote its code and its build for: the nine functions
+with their contracts (the exact sign for every finite input, and what a
+coordinate that is not finite gives), the two headers for a caller in C99
+or C++11, the name of the package and the name of the target. It may add
+to them. A release that takes one of them away, or changes what one of
+them means, has the next major version, and its package refuses a consumer
+that asked for this one. With `AnyNewerVersion` such a consumer would be
+handed that release; with `SameMinorVersion` or `ExactVersion` a consumer
+would be refused a later release that it can use unchanged. Not promised
+from one release to the next: the magnitude of the `double` that
+`shewchuk_<name>()` returns, which the contract leaves open (another stage
+may decide a call, with another value of the same sign), the object code,
+its size and its stack ([budgets.md](budgets.md)), and the time of a call.
+
+**What the version file compares of the target.** The archive is machine
+code for one target, so the file is not written as independent of the
+architecture (`ARCH_INDEPENDENT`), and it then compares the one thing that
+CMake's file can: the size of a pointer. A consumer for a 32-bit target
+does not find a 64-bit installation, nor the other way round, and CMake
+says why behind the version. Measured with a consumer for 32-bit Arm (LLVM
+clang 22, `--target=armv7-none-eabi`) against the arm64 installation of
+Apple clang 21: "The following configuration files were considered but not
+accepted: ... shewchuk_revisited-config.cmake, version: 1.0.0 (64bit)". No
+leg of the CI links for one target against the installation of another;
+the consumer of `library.package` is told the other pointer size for one
+request, in every leg, and must be refused in those words. What the file
+cannot compare is in
+[What the package does not cover](#what-the-package-does-not-cover).
+
 ### Several configurations in one prefix
 
 A second configuration that is installed to the same prefix (another tree
 of the project, or `cmake --install build --config Debug` behind `--config
 Release` of a tree with several, which is what a Visual Studio tree is)
-adds two files: its own archive, in the directory of its own name, and its
-own `shewchuk_revisited-targets-<config>.cmake`, which names that archive.
-The other four files are the same for every configuration. A consumer then
+adds two files, the eighth and the ninth: its own archive, in the directory
+of its own name, and its own `shewchuk_revisited-targets-<config>.cmake`,
+which names that archive. The other five files are the same for every
+configuration. A consumer then
 links the archive of its own configuration, as CMake chooses among the
 configurations of an imported target. (With MSVC the two are not
 interchangeable: the objects of Debug and of Release ask for different
@@ -1924,7 +2061,7 @@ Release object has 147,064; Apple clang 21), and a consumer configured with
 exact, as they are in every configuration; what the consumer got was not
 the code it asked for. `library.package` now builds the library a second
 time, in another configuration, installs that tree to the prefix of the
-first and requires eight files, each archive with the objects of its own
+first and requires nine files, each archive with the objects of its own
 tree, each file of the export naming the archive of its own configuration,
 and a consumer that links the archive of its own.
 
@@ -1950,6 +2087,16 @@ Two things about it are CMake's and not the package's:
   not ([below](#moving-the-installed-tree)); installed to one prefix, the
   second of such a pair takes the first configuration out of the package,
   and its archive stays behind as a file that nothing names.
+
+And one is the package's: the trees have to be of one version. The version
+file is one of the five files that the configurations share, and the tree
+that is installed last writes it. A Release tree and then a Debug tree
+whose `project()` line names the next patch version, installed to one
+prefix, leave nine files and the later version in the version file, and a
+consumer built as Release reads that version and links the Release archive
+of the earlier one, without a message (Apple clang 21, CMake 4.0; by
+hand, and no test installs two versions). A prefix holds the
+configurations of one commit.
 
 ### What the installed target carries
 
@@ -2023,7 +2170,7 @@ moves the prefix before its consumer is configured, compares the files of
 an installation with `DESTDIR` with those of the installation to a prefix,
 and searches every installed file for the path of the build tree, of the
 source tree, of the prefix and of the prefix that the tree was configured
-with. The three files of the package and the two headers have none, with
+with. The four files of the package and the two headers have none, with
 one exception that is CMake's own. For a tree whose package directory is
 below `/usr/lib` or `/lib`, which is a tree configured with
 `-DCMAKE_INSTALL_PREFIX=/usr` as a distribution's build is, CMake writes
@@ -2112,16 +2259,20 @@ A project that takes the library with `add_subdirectory()` or
 installed files: the install rules are created only where the project is
 the top-level one. `-DSHEWCHUK_INSTALL=ON` creates them in a subdirectory
 too (the option is ON by default at the top level and OFF below), and the
-consumer's `cmake --install` then installs the six files next to its own.
+consumer's `cmake --install` then installs the seven files next to its own.
 A consumer that exports a static library of its own which links
 `shewchuk::predicates` needs that: CMake requires every target that such a
 library links to be in an export, and says so when the tree is generated.
 `library.package_subdirectory` installs a consumer's tree both ways.
 
-With the option OFF, which is what every consumer has had so far, the
+With the option OFF, which is the default below the top level, the
 target is what it was before the package existed, but for two things that
 no build sees: its include directory is written inside
-`$<BUILD_INTERFACE:...>`, and it has a name for an export.
+`$<BUILD_INTERFACE:...>`, and it has a name for an export. And the scope
+that adds the project has one variable more behind that line,
+`shewchuk_revisited_VERSION`, and a build that redirects `find_package()`
+to the project has the project's version file in the place of CMake's in
+its directory of redirections ([The version](#the-version)).
 
 A consumer that installs a static library of its own which links
 `shewchuk::predicates`, and has no export, gets no such message: its
@@ -2147,8 +2298,13 @@ consumer. In the other order CMake itself stops, at the project's
 `add_library(shewchuk::predicates ALIAS ...)`: "another target with the
 same name already exists". A `FetchContent_Declare()` with
 `OVERRIDE_FIND_PACKAGE` (CMake 3.24) answers the `find_package()` calls of
-a build with the fetched project and does not read the installed
-configuration file at all.
+a build with the fetched project, and what a request for a version gets
+there is in [The version](#the-version). The installed configuration file
+is not read for a request that the fetched project answers. For one that
+it refuses CMake goes on searching, and an installed package of a version
+that answers the request is then read and is not found, with the reason
+above (by hand: a request for the next patch version, with an
+installation of that version on the search path).
 
 **The project's own files, and a consumer's of the same names.** The
 top-level `CMakeLists.txt` reads `cmake/StrictFloatingPoint.cmake`,
@@ -2275,15 +2431,25 @@ own. Four things are left where they were:
   installs: what a build with a clang may ask for was decided with issue
   #126 and is not changed by the package. `library.package` requires the
   warning where it finds bitcode, and no such warning where it does not.
-- **Whether the archive is for the consumer's target.** The package has no
-  version file, and that file is also where CMake compares the size of a
-  pointer of the consumer's target with the package's. So a consumer for
-  another target finds the package and fails at the link: a project
-  configured with `-DCMAKE_OSX_ARCHITECTURES=x86_64` against an arm64
-  installation is configured without a message
-  (`shewchuk_revisited_FOUND` 1), and its link ignores both members of the
-  archive ("found architecture 'arm64', required architecture 'x86_64'")
-  and ends with undefined symbols (Apple clang 21).
+- **Whether the archive is for the consumer's target**, beyond the size of
+  a pointer. The version file compares that size
+  ([The version](#the-version)) and nothing else of the two targets:
+  CMake's file has nothing else. So a consumer for another target whose
+  pointers have the same size finds the package and fails at the link: a
+  project configured with `-DCMAKE_OSX_ARCHITECTURES=x86_64` against an
+  arm64 installation is configured without a message
+  (`shewchuk_revisited_FOUND` 1 for the versioned request of the
+  README), and its link ignores both members of the archive ("found
+  architecture 'arm64', required architecture 'x86_64'") and ends with
+  undefined symbols (Apple clang 21; as it was before the package had a
+  version file). A check of the processor's name was not added. CMake has
+  no name for a target that is the same in the tree that installs and in
+  the tree that finds: in that consumer for x86-64
+  `CMAKE_SYSTEM_PROCESSOR` is `arm64`, the host's, and `arm64`, `aarch64`
+  and `ARM64` are one processor. A package that refuses its own target
+  would be worse than a link that names the architecture. A consumer that
+  has enabled no language (`project(... LANGUAGES NONE)`) has no pointer
+  size; nothing is compared for it, and it finds the package.
 - **The floating-point environment of the calling thread.** The consumer of
   `library.package` is compiled and linked with `-ffast-math`, and on some
   platforms a program linked that way starts with flush-to-zero enabled.
@@ -2381,13 +2547,64 @@ were compared section by section, and differ by five and six bytes of
 namespace stand on other lines of the header than they did, which GCC
 records for each, and MSVC records a checksum of every file it read.
 
+The version changed nothing of that either. `project()` names a `VERSION`,
+the top-level `CMakeLists.txt` sets one variable in the scope that adds
+the project and, where that build redirects `find_package()` to the
+project, writes one file into its directory of redirections, and
+`cmake/InstallPackage.cmake` writes one file more: none of it reaches a
+command line, and no file under `src/` or `include/` was touched.
+`CXX_DEFINES`, `CXX_INCLUDES` and `CXX_FLAGS` of the library's sources
+are the same text as on `main` at 294a26d, and in Release the two objects
+are byte for byte those of that commit with Apple clang 21, LLVM clang 22
+and GCC 16.2 on the development machine. On hosted runners the workflow
+`Consumer flags`, started by hand for it, found the six objects (the
+shipped library, its three test-only builds, the 1996 file) byte for byte
+those of `main` in Release, in RelWithDebInfo and in Debug in all twelve
+of its jobs: GCC 13.3, 14.2 and 15.2, clang 18.1 and 21.1, Apple clang
+21, MSVC 19.52 and clang-cl 22.1 (run 48011619056, of the commit 0e0a510,
+against `main` at 294a26d; behind that commit only this page and a
+comment of the installed configuration file changed. Run 47989976232
+found the same for the commit e3fcbb9, before the top-level file wrote
+the version file of a build that redirects `find_package()`). With debug
+information too, this time: no line of a source or of a header moved.
+
 ### The tests
 
 | Test | What it holds |
 |---|---|
-| `library.package` | the six files and no seventh; the members of the installed archive are the objects of the tree; the installed target has the include directory and nothing else; no path of the machine in the files of the package and in the headers, but for CMake's own lines for the prefix `/usr`; `DESTDIR`; a second configuration installed to the same prefix adds its own archive and its own file of the export, and each archive keeps the objects of its own tree; a consumer of the moved tree, in C++ and in C, compiled with the strictest warnings as errors and with `-ffast-math -ffp-contract=fast` (`/fp:fast`), links the archive of its own configuration and gets the exact signs; a request for a version is not accepted, one for an optional component is found and one for a required component is not; the warning of an archive of LLVM bitcode; in a sanitizer build, a fuzzing build and a coverage tree, the refusal |
-| `library.package_subdirectory` | as a subdirectory the target is what it was and nothing of the library is installed; with `SHEWCHUK_INSTALL=ON` the six files are; the project reads its own files and none of a consumer's of the same names; an installed package is not found by a build that has the library as a subdirectory |
+| `library.package` | the seven files and no eighth; the members of the installed archive are the objects of the tree; the installed target has the include directory and nothing else; no path of the machine in the files of the package and in the headers, but for CMake's own lines for the prefix `/usr`; `DESTDIR`; a second configuration installed to the same prefix adds its own archive and its own file of the export, and each archive keeps the objects of its own tree; a consumer of the moved tree, in C++ and in C, compiled with the strictest warnings as errors and with `-ffast-math -ffp-contract=fast` (`/fp:fast`), links the archive of its own configuration and gets the exact signs; the version that the package states is the project's, every request of the table of [The version](#the-version) gets the answer it has there, and a consumer whose pointers have another size is refused; a request for an optional component is found and one for a required component is not; the warning of an archive of LLVM bitcode; in a sanitizer build, a fuzzing build and a coverage tree, the refusal |
+| `library.package_subdirectory` | as a subdirectory the target is what it was and nothing of the library is installed; with `SHEWCHUK_INSTALL=ON` the seven files are; a consumer reads the version of the project in `shewchuk_revisited_VERSION`, behind `add_subdirectory()` and behind `FetchContent_MakeAvailable()`; the project reads its own files and none of a consumer's of the same names; an installed package is not found by a build that has the library as a subdirectory; a consumer that declares the project with `OVERRIDE_FIND_PACKAGE` gets, from its first `find_package()` on, the version and the answers of the installed package to the requests of the table of [The version](#the-version) (with CMake 3.24 or newer; with an older one that step is not asked, and the test reports itself as skipped) |
 | `library.header_standards`, `negative_control.header_standards` | the two headers in every standard a caller can have, with the strictest warnings as errors; the inline functions only forward; and `inline constexpr` in every standard is refused before C++17 |
+| `release.version` | the tag and the versions that README.md, CONTRIBUTING.md and the pages of `docs/` name are the version of the `project()` line, the table of [The version](#the-version) is the requests of `library.package` with their answers, every other `find_package()` with a version that the documents show is a request that the package answers, and no CMake file of the package writes the version as a number ([testing.md](testing.md#the-documents-and-the-release)) |
+
+**With the oldest CMake.** `cmake_minimum_required()` names CMake 3.20,
+and the legs of the CI have the CMake of their runner images, which is
+years newer (4.5 on the Linux image when this was written). Nothing ran
+the project with the version it promises to work with, so the workflow
+`Package variants`, which is started by hand, has two jobs that take
+CMake 3.20.6 from Kitware's release, by its checksum, build the whole
+project with it and run the quick tier with its `ctest`, with GCC 15.2
+and with clang 21.1 for baseline x86-64: 201 and 200 tests, none failed,
+11 and 12 skipped: the tests that the same compilers skip in the legs of
+the CI, and `library.package_subdirectory`, which reports itself as
+skipped for one step that a consumer cannot be asked with that CMake (run
+48011613264, of the commit 0e0a510; run 47989980236, of the commit
+e3fcbb9, had 10 and 11 skipped, before the test had that step). The tests
+of this table are among them, so the version file, the files of the
+export and the two consumers were written, configured, built and
+installed by that CMake, and the consumer's ten requests, a range among
+them, were answered by its `find_package()`. What the project uses of a
+newer CMake stands behind a check: one option of the consumer of
+`library.package` (`CMAKE_COMPILE_WARNING_AS_ERROR`, CMake 3.24); the
+version file that the project writes for a build that redirects
+`find_package()` to it ([The version](#the-version)), into a directory
+that CMake has from 3.24 on, and nothing where the variable that names
+that directory is empty; and the step of `library.package_subdirectory`
+that asks such a build, which an older CMake is not asked.
+`FIND_PACKAGE_ARGS` and `OVERRIDE_FIND_PACKAGE` themselves are what a
+consumer with CMake 3.24 can write, and no file of the project's own
+build uses them. On the development machine CMake 3.20 did not run: the
+project was built and tested there with CMake 4.0.
 
 They run in every leg of the CI ([testing.md](testing.md) has what each
 requires and the controls). The consumer's two programs are programs for

@@ -7,6 +7,9 @@ still exact.
 
 ## Installation and use
 
+This is version 1.0.0; [docs/release-notes.md](docs/release-notes.md) says
+what the release is, and what was open when it was made.
+
 Building the library needs CMake 3.20 or newer and a C++20 compiler. The code
 that calls it needs less: C99 or C++11, or any later standard of either. Add
 the repository as a subdirectory, or fetch it:
@@ -15,7 +18,7 @@ the repository as a subdirectory, or fetch it:
 include(FetchContent)
 FetchContent_Declare(shewchuk_revisited
   GIT_REPOSITORY https://github.com/alecjacobson/shewchuk-revisited.git
-  GIT_TAG main)
+  GIT_TAG v1.0.0)
 FetchContent_MakeAvailable(shewchuk_revisited)  # or: add_subdirectory(shewchuk-revisited)
 
 target_link_libraries(my_target PRIVATE shewchuk::predicates)
@@ -30,13 +33,15 @@ cmake --install build --prefix <prefix>
 ```
 
 ```cmake
-find_package(shewchuk_revisited CONFIG REQUIRED)  # with -DCMAKE_PREFIX_PATH=<prefix>
+find_package(shewchuk_revisited 1.0 CONFIG REQUIRED)  # with -DCMAKE_PREFIX_PATH=<prefix>
 target_link_libraries(my_target PRIVATE shewchuk::predicates)
 ```
 
 The installed library is compiled by the project's own files, and a project
 that finds the package compiles nothing of it: it is out of reach of that
 project's flags ([docs/building.md](docs/building.md#the-installed-package)).
+That request is answered by this version and by every later one of the same
+major version ([docs/building.md](docs/building.md#the-version)).
 
 ```cpp
 #include <shewchuk/predicates.h>

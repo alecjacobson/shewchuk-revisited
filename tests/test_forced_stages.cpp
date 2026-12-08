@@ -49,9 +49,14 @@
 // without a proof. The derivation has four links, and the test-only build
 // keeps the expansion that stage B summed, so each link is checked here on
 // every evaluation, without rounding:
-//   (E1)  the components are in order of increasing magnitude and strongly
-//         nonoverlapping (inherited from the paper: Theorems 13 and 19,
-//         Corollary 22);
+//   (E1)  the components are in order of increasing magnitude and of the
+//         shape (S) that Lemma S needs: nonoverlapping, and of two adjacent
+//         components the smaller is a power of two that is not adjacent to
+//         the one below it. (The paper says "strongly nonoverlapping", by
+//         its Theorems 13 and 19 and its Corollary 22, of which the first
+//         and the last do not hold as printed. For orient3d and incircle the
+//         shape (S) is proved: docs/proofs/fast-expansion-sum.md, with the
+//         paper's Theorem 19. For insphere it is observed here.)
 //   (E2)  they add up to B, the determinant of the ROUNDED coordinate
 //         differences (inherited likewise);
 //   (E3)  the estimate, their sum from the smallest to the largest in double

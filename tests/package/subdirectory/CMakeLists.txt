@@ -5,13 +5,33 @@
 #
 #   cmake -S tests/package/subdirectory -B <directory> -DSHEWCHUK_ROOT=<the repository>
 #         [-DSHEWCHUK_INSTALL=ON]
+#         [-DSHEWCHUK_SUBDIRECTORY_BY_FETCHCONTENT=ON]
 #         [-DSHEWCHUK_SUBDIRECTORY_FINDS_PACKAGE=ON -DCMAKE_PREFIX_PATH=<prefix>]
+#         [-DSHEWCHUK_SUBDIRECTORY_REDIRECTS_FIND_PACKAGE=ON
+#          -DSHEWCHUK_SUBDIRECTORY_FIRST_REQUEST=<a request>
+#          -DSHEWCHUK_PACKAGE_REQUESTS_FOUND=<requests> -DSHEWCHUK_PACKAGE_REQUESTS_REFUSED=<requests>]
 #
-# Without the option, `cmake --install` of this tree installs the consumer's
-# own file and nothing of the library: the project creates no install rule
-# where it is not the top-level project. With the option it also installs
-# the library, its two headers and the package, the six files that a tree
-# of the project itself installs.
+# Without the first option, `cmake --install` of this tree installs the
+# consumer's own file and nothing of the library: the project creates no
+# install rule where it is not the top-level project. With the option it
+# also installs the library, its two headers and the package, the seven
+# files that a tree of the project itself installs.
+#
+# With the second option the project is taken with
+# FetchContent_MakeAvailable(), the other way that the README names, in the
+# place of add_subdirectory(). Nothing is fetched: the content is the
+# directory of the repository (FETCHCONTENT_SOURCE_DIR_SHEWCHUK_REVISITED,
+# CMake's own way of handing FetchContent a directory that is there), so the
+# test needs no network, and it is the tree at hand that is read.
+#
+# With SHEWCHUK_SUBDIRECTORY_REDIRECTS_FIND_PACKAGE (CMake 3.24 or newer)
+# the project is declared with OVERRIDE_FIND_PACKAGE and never added by a
+# line of this file: the first find_package(shewchuk_revisited ...) makes
+# the content available, and that call and every later one is answered by
+# what stands in CMAKE_FIND_PACKAGE_REDIRECTS_DIR. The requests for a
+# version are the test's, as for the consumer of the installed package
+# (../consumer/CMakeLists.txt): the first call, and two lists with "|"
+# between the requests.
 cmake_minimum_required(VERSION 3.20)
 project(shewchuk_subdirectory_consumer LANGUAGES C CXX)
 
@@ -22,12 +42,41 @@ project(shewchuk_subdirectory_consumer LANGUAGES C CXX)
 # must read its own three files all the same.
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/modules")
 
-add_subdirectory("${SHEWCHUK_ROOT}" shewchuk)
+if(SHEWCHUK_SUBDIRECTORY_REDIRECTS_FIND_PACKAGE)
+  include(FetchContent)
+  set(FETCHCONTENT_SOURCE_DIR_SHEWCHUK_REVISITED "${SHEWCHUK_ROOT}")
+  FetchContent_Declare(shewchuk_revisited SOURCE_DIR "${SHEWCHUK_ROOT}" OVERRIDE_FIND_PACKAGE)
+  # The first call of the build for the package, with a version, as the
+  # README writes it for the installed package. It is this call that adds
+  # the project: nothing above has.
+  if(TARGET shewchuk_predicates)
+    message(FATAL_ERROR "the project was added in front of the first find_package()")
+  endif()
+  string(REPLACE " " ";" first_request "${SHEWCHUK_SUBDIRECTORY_FIRST_REQUEST}")
+  find_package(shewchuk_revisited ${first_request} CONFIG REQUIRED)
+  set(taken_by "find_package() under OVERRIDE_FIND_PACKAGE")
+elseif(SHEWCHUK_SUBDIRECTORY_BY_FETCHCONTENT)
+  include(FetchContent)
+  set(FETCHCONTENT_SOURCE_DIR_SHEWCHUK_REVISITED "${SHEWCHUK_ROOT}")
+  FetchContent_Declare(shewchuk_revisited SOURCE_DIR "${SHEWCHUK_ROOT}")
+  FetchContent_MakeAvailable(shewchuk_revisited)
+  set(taken_by "FetchContent_MakeAvailable()")
+else()
+  add_subdirectory("${SHEWCHUK_ROOT}" shewchuk)
+  set(taken_by "add_subdirectory()")
+endif()
 
 install(FILES own.txt DESTINATION share/shewchuk_subdirectory_consumer)
 
 # --- For the test -----------------------------------------------------------
 set(facts "")
+
+# The version of the project, as this directory can read it behind the line
+# that added the project: the project hands it to the scope that added it,
+# under the name that find_package() of the installed package sets.
+string(APPEND facts
+  "set(subdirectory_taken_by [==[${taken_by}]==])\n"
+  "set(subdirectory_sees_version [==[${shewchuk_revisited_VERSION}]==])\n")
 
 # Which of the consumer's own modules the library's project read: none.
 get_property(modules_read GLOBAL PROPERTY shewchuk_subdirectory_consumer_modules_read)
@@ -45,6 +94,40 @@ if(SHEWCHUK_SUBDIRECTORY_FINDS_PACKAGE)
     "set(subdirectory_find_found [==[${shewchuk_revisited_FOUND}]==])\n"
     "set(subdirectory_find_considered [==[${shewchuk_revisited_CONSIDERED_CONFIGS}]==])\n"
     "set(subdirectory_find_reason [==[${shewchuk_revisited_NOT_FOUND_MESSAGE}]==])\n")
+endif()
+
+# The requests for a version in a build whose find_package() is answered by
+# the project itself. Each is asked as the consumer of the installed package
+# asks it (../consumer/CMakeLists.txt): one that must be refused without
+# QUIET, so that CMake's message for it is in what the configuration says.
+if(SHEWCHUK_SUBDIRECTORY_REDIRECTS_FIND_PACKAGE)
+  file(GLOB redirects RELATIVE "${CMAKE_FIND_PACKAGE_REDIRECTS_DIR}"
+    "${CMAKE_FIND_PACKAGE_REDIRECTS_DIR}/*")
+  list(SORT redirects)
+  string(APPEND facts
+    "set(redirected_first_request [==[${SHEWCHUK_SUBDIRECTORY_FIRST_REQUEST}]==])\n"
+    "set(redirected_directory [==[${shewchuk_revisited_DIR}]==])\n"
+    "set(redirected_redirects_directory [==[${CMAKE_FIND_PACKAGE_REDIRECTS_DIR}]==])\n"
+    "set(redirected_files [==[${redirects}]==])\n")
+  string(REPLACE "|" ";" requests_found "${SHEWCHUK_PACKAGE_REQUESTS_FOUND}")
+  string(REPLACE "|" ";" requests_refused "${SHEWCHUK_PACKAGE_REQUESTS_REFUSED}")
+  set(index 0)
+  foreach(request IN LISTS requests_found requests_refused)
+    string(REPLACE " " ";" arguments "${request}")
+    set(quiet QUIET)
+    if(request IN_LIST requests_refused)
+      set(quiet "")
+    endif()
+    unset(shewchuk_revisited_VERSION)
+    find_package(shewchuk_revisited ${arguments} CONFIG ${quiet})
+    string(APPEND facts
+      "set(version_request_${index} [==[${request}]==])\n"
+      "set(version_request_${index}_found [==[${shewchuk_revisited_FOUND}]==])\n"
+      "set(version_request_${index}_version [==[${shewchuk_revisited_VERSION}]==])\n"
+      "set(version_request_${index}_considered [==[${shewchuk_revisited_CONSIDERED_VERSIONS}]==])\n")
+    math(EXPR index "${index} + 1")
+  endforeach()
+  string(APPEND facts "set(version_request_count [==[${index}]==])\n")
 endif()
 
 # What the target is here: the name a consumer links, what it is an alias
