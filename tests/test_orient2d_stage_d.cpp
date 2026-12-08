@@ -67,6 +67,15 @@
 // All are inside the floating-point domain, where the library runs the
 // stage; here it is called on its own, as the sole decider, on every one.
 //
+// THE THEOREM ITSELF, BEYOND WHAT THE STAGE GIVES IT. In stage D the right
+// operand of every sum is nonadjacent, and the proof has the least room
+// where BOTH operands have adjacent components. So the library's
+// fast_expansion_sum_zeroelim() is also called on pairs of expansions of
+// the shape (S) that are made for that: up to eight components each, many
+// of them 53 ones or a power of two directly below the next, the two
+// operands at nearly the same bit positions, often of one sign. (R3), (R4)
+// and (R5) are required of every such sum.
+//
 // THE CONTROLS, in every run: the checks of the shapes on expansions written
 // by hand that fail each of them; and the library's own
 // fast_expansion_sum_zeroelim() on operands outside the hypothesis of the
@@ -137,8 +146,9 @@ int low_of(double x) {
 }
 bool power_of_two(double x) { return top_of(x) == low_of(x); }
 
-// Of the nonzero, finite components e[0 .. length), in the order of the
-// array. Each property implies the one above it.
+// Of the components e[0 .. length), in the order of the array. Each property
+// implies the one above it. A component that is zero or not finite has no
+// place in an expansion: then none of them holds.
 struct Shape {
   bool ordered = true;       // each component lies below the lowest set bit of the next
   bool shape_s = true;       // (S)
@@ -147,6 +157,9 @@ struct Shape {
 };
 Shape shape_of(const double* e, int length) {
   Shape shape;
+  for (int i = 0; i < length; i++) {
+    if (e[i] == 0.0 || !std::isfinite(e[i])) return Shape{false, false, false, false};
+  }
   bool previous_pair_adjacent = false;
   for (int i = 1; i < length; i++) {
     const int top = top_of(e[i - 1]), low = low_of(e[i]);
@@ -184,6 +197,14 @@ Recomputed sum_as_the_proof_has_it(const double* e, int elen, const double* f, i
   Recomputed result;
   double g[MAX_COMPONENTS];
   int count = 0, a = 0, b = 0;
+  // Operands that are not finite have no sum to compare with.
+  bool finite = true;
+  for (int i = 0; i < elen; i++) finite = finite && std::isfinite(e[i]);
+  for (int i = 0; i < flen; i++) finite = finite && std::isfinite(f[i]);
+  if (!finite) {
+    result.roundoffs_exact = result.lemma = false;
+    return result;
+  }
   for (;;) {
     while (a < elen && e[a] == 0.0) a++;
     while (b < flen && f[b] == 0.0) b++;
@@ -460,8 +481,9 @@ void check_totals(const Totals& totals) {
 void near_a_line(Rng& rng, double* c) {
   static const int SPREADS[5] = {0, 3, 12, 30, 60};
   const int spread = SPREADS[rng.below(5)];
-  auto coordinate = [&] { return rng.with_exponent(rng.range(-spread, spread)); };
-  const double ax = coordinate(), ay = coordinate(), bx = coordinate(), by = coordinate();
+  auto spread_coordinate = [&] { return rng.with_exponent(rng.range(-spread, spread)); };
+  const double ax = spread_coordinate(), ay = spread_coordinate();
+  const double bx = spread_coordinate(), by = spread_coordinate();
   double t;
   switch (rng.below(6)) {
     case 0: t = 0.5; break;
@@ -556,6 +578,110 @@ void search(long cases, std::uint64_t seed) {
     look(c, "near a line", 4);
   }
   print_totals(totals);
+}
+
+// ---------------------------------------------------------------------------
+// Pairs of expansions of the shape (S)
+// ---------------------------------------------------------------------------
+// An expansion of the shape (S) with up to `most` components, the lowest
+// near 2^0: components of 53 ones, powers of two, a one at both ends or
+// random bits; the next one directly above (adjacent: only above a power of
+// two that is not itself adjacent to the one below it), one bit higher, or
+// a few bits higher. One draw per statement.
+int random_shape_s(Rng& rng, double* e, int most) {
+  int position = static_cast<int>(rng.below(4));
+  const bool one_sign = rng.coin();
+  const bool negative = rng.coin();
+  bool previous_adjacent = false;
+  int length = 0;
+  while (length < most) {
+    const std::uint64_t width_kind = rng.below(6);
+    int width = 53;
+    if (width_kind == 2 || width_kind == 3) width = 1;
+    if (width_kind > 3) width = 1 + static_cast<int>(rng.below(53));
+    const std::uint64_t pattern = rng.below(4);
+    const std::uint64_t random_bits = rng.u64();
+    std::uint64_t significand = (std::uint64_t{1} << width) - 1;  // ones
+    if (width > 1 && pattern == 2) significand = (std::uint64_t{1} << (width - 1)) | 1;
+    if (width > 1 && pattern == 3) significand = (std::uint64_t{1} << (width - 1)) | 1 | (random_bits & (significand >> 1));
+    const bool flip = rng.coin();
+    const double magnitude = std::ldexp(static_cast<double>(significand), position);
+    e[length++] = (one_sign ? negative : flip) ? -magnitude : magnitude;
+    const std::uint64_t gap_kind = rng.below(8);
+    const std::uint64_t wide_gap = rng.below(4);
+    const bool stop = rng.below(12) == 0;
+    int gap = gap_kind <= 5 ? 1 : 2 + static_cast<int>(wide_gap);
+    const bool adjacent = width == 1 && !previous_adjacent && gap_kind <= 3;
+    if (adjacent) gap = 0;
+    previous_adjacent = adjacent;
+    position += width + gap;
+    if (stop) break;
+  }
+  return length;
+}
+const std::uint64_t PAIRS_SEED = 0x5153d5153d5153d5ull;
+
+struct PairTotals {
+  long sums = 0;
+  long operands = 0;  // an operand that the generator made is not of the shape (S)
+  long results = 0, values = 0, algorithm = 0, lemma = 0, roundoffs = 0;
+  long both_not_nonadjacent = 0;  // both operands have an adjacent pair
+  long not_nonadjacent = 0, not_strongly = 0;
+  int longest = 0;
+  long failures() const { return operands + results + values + algorithm + lemma + roundoffs; }
+};
+
+// One sum of two expansions of the shape (S) by the library's routine.
+void examine_pair(PairTotals& totals, const double* e, int elen, const double* f, int flen) {
+  totals.sums++;
+  const Shape left = shape_of(e, elen), right = shape_of(f, flen);
+  if (!left.shape_s || !right.shape_s) totals.operands++;
+  if (!left.nonadjacent && !right.nonadjacent) totals.both_not_nonadjacent++;
+  double h[2 * 8];
+  const int length = shewchuk_hooked_fast_expansion_sum_zeroelim(elen, e, flen, f, h);
+  if (length > totals.longest) totals.longest = length;
+  bool reported = false;
+  auto report = [&](const char* what) {
+    if (reported || totals.failures() > 6) return;
+    reported = true;
+    std::printf("SUM of two expansions of the shape (S): %s\n  e:", what);
+    for (int i = 0; i < elen; i++) std::printf(" %a", e[i]);
+    std::printf("\n  f:");
+    for (int i = 0; i < flen; i++) std::printf(" %a", f[i]);
+    std::printf("\n  h:");
+    for (int i = 0; i < length; i++) std::printf(" %a", h[i]);
+    std::printf("\n");
+  };
+  const bool zero = length == 1 && h[0] == 0.0;
+  const Shape result = zero ? Shape{} : shape_of(h, length);
+  bool finite = true;
+  for (int i = 0; i < length; i++) finite = finite && std::isfinite(h[i]) && (h[i] != 0.0 || zero);
+  if (!finite || !result.shape_s) {
+    totals.results++;
+    report(finite && result.ordered ? "(R3) DOES NOT HOLD: the result is not of the shape (S)"
+                                    : "(R3) DOES NOT HOLD: THE RESULT OVERLAPS OR IS OUT OF ORDER");
+  }
+  if (!result.nonadjacent) totals.not_nonadjacent++;
+  if (!result.strongly) totals.not_strongly++;
+  if (compare(exact_sum(h, length), plus(exact_sum(e, elen), exact_sum(f, flen))) != 0) {
+    totals.values++;
+    report("(R4) the result is not the sum of its operands");
+  }
+  const Recomputed recomputed = sum_as_the_proof_has_it(e, elen, f, flen);
+  bool same = recomputed.length == length;
+  for (int i = 0; i < length && same; i++) same = same_bits(recomputed.h[i], h[i]);
+  if (!same) {
+    totals.algorithm++;
+    report("(R5) the result is not what the algorithm of the proof gives for its operands");
+  }
+  if (!recomputed.roundoffs_exact) {
+    totals.roundoffs++;
+    report("(R5) a roundoff that Two_Sum computes is not the roundoff");
+  }
+  if (!recomputed.lemma) {
+    totals.lemma++;
+    report("(R5) THE LEMMA DOES NOT HOLD");
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -698,6 +824,26 @@ int main(int argc, char** argv) {
               fixed_count, fixed_as_found);
   print_totals(fixed);
 
+  // --- Pairs of expansions of the shape (S)
+  PairTotals pairs;
+  Rng pair_rng(PAIRS_SEED);
+  const long pair_count = deep ? 4000000 : 200000;
+  for (long i = 0; i < pair_count; i++) {
+    double e[8], f[8];
+    const int elen = random_shape_s(pair_rng, e, 8);
+    const int flen = random_shape_s(pair_rng, f, 8);
+    examine_pair(pairs, e, elen, f, flen);
+  }
+  std::printf("\nfast_expansion_sum_zeroelim() on %ld pairs of expansions of the shape (S) with up "
+              "to 8 components\n(%ld pairs in which both operands have adjacent components):\n"
+              "  failures: an operand that is not of the shape (S) %ld, (R3) the result %ld, (R4) "
+              "the value %ld,\n            (R5) the algorithm %ld, its roundoffs %ld, the lemma "
+              "%ld\n  the longest result has %d components; %ld results are not nonadjacent, %ld "
+              "of them not strongly nonoverlapping\n",
+              pairs.sums, pairs.both_not_nonadjacent, pairs.operands, pairs.results, pairs.values,
+              pairs.algorithm, pairs.roundoffs, pairs.lemma, pairs.longest, pairs.not_nonadjacent,
+              pairs.not_strongly);
+
   std::printf("\n");
   const long control_failures = controls();
 
@@ -717,6 +863,9 @@ int main(int argc, char** argv) {
   CHECK(fixed.not_strongly[0] > 0 && fixed.not_strongly[1] > 0 && fixed.not_strongly[2] > 0);
   CHECK(family.not_strongly[1] > 0);
   CHECK(corpus.not_strongly[1] + family.not_strongly[1] > corpus.not_strongly[0] + family.not_strongly[0]);
+  CHECK(pairs.failures() == 0);
+  CHECK(pairs.both_not_nonadjacent * 4 >= pairs.sums);
+  CHECK(pairs.not_strongly > 0 && pairs.longest > 8);
   CHECK(control_failures == 0);
   return finish("orient2d, stage D: the operands of its sums are nonadjacent, its results have "
                 "the shape (S), D adds up to the determinant and its last component has the sign");

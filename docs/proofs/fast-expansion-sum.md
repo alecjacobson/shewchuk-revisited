@@ -500,9 +500,11 @@ the paper's statement for strongly nonoverlapping operands is its Corollary
 22. For `insphere` the shape of `fin1` stays observed.
 
 **The 1996 code**, which the tests and the benchmark use as a witness
-(`reference/predicates.c`, never edited). Its stage D of `orient2d` is the
-text of the library's, statement for statement, so Theorem B is a theorem
-about it as well, on input inside the floating-point domain. Its stages D
+(`reference/predicates.c`, never edited). Its stage D of `orient2d` has the
+statements of the library's, one for one (the library computes `B` and the
+tails of the differences a second time, by the same operations), so Theorem
+B is a theorem about it as well, on input inside the floating-point domain.
+Its stages D
 of `orient3d`, `incircle` and `insphere` add many more sums, among them
 sums whose operands are scalings of sums; Theorem A covers each sum of
 theirs whose operands have the shape (S), and whether all of them do is
