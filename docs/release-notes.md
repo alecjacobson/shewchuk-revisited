@@ -62,7 +62,11 @@ its parts are proofs and which rest on a premise about the 1996 code that
 was established by reading it. The floors of the guard and the limits of
 the integer tiers are tied to their derivation by `static_assert`s; the
 code that applies the guard at run time is not, and a test of its own
-holds it (`library.filter_guard`). Of the error-bound constants of the
+holds it (`library.filter_guard`). The sign that the last stage of
+`orient2d` returns
+([proofs/fast-expansion-sum.md](proofs/fast-expansion-sum.md)), in the
+place of a theorem of the paper that does not hold as printed; what that
+proof rests on is said further down. Of the error-bound constants of the
 stages of 1996, one has a derivation in this repository: `ccwerrboundB`,
 the bound of stage B of `orient2d`, with the rounding of its estimate
 ([proofs/stage-b-estimate.md](proofs/stage-b-estimate.md)); that
@@ -104,34 +108,40 @@ determinant.
 
 <!-- open-at-release:begin -->
 **Theorem 13 of the paper does not hold as printed, and neither does its
-Corollary 22** (issues #153 and #157, open at this release;
-[exactness.md](exactness.md#building-blocks), "Theorem 13 and what rests
-on it"). The sum of two nonadjacent expansions by
+Corollary 22** ([exactness.md](exactness.md#building-blocks), "Theorem 13
+and what rests on it"). The sum of two nonadjacent expansions by
 `fast_expansion_sum_zeroelim()` is not always strongly nonoverlapping, as
 the paper defines it, and neither is the product of a strongly
 nonoverlapping expansion and a double by `scale_expansion_zeroelim()`. The
 value of every sum and of every product is exact all the same, and no
-wrong result is known. What the two statements leave:
+wrong result is known. What was done about it, and what stays:
 
 - *The last stage of `orient2d`* is the one place where the library reads
   a sign off an expansion that is a sum of sums: stage D returns the
-  largest component of the result of three such sums, and the inherited
-  proof has a gap at the second and at the third. In this release the
-  stage is held by a test and not by a proof:
-  `library.orient2d_forced_stages` runs it as the sole decider on every
-  case of the corpus and requires the oracle's sign. Pull request #154,
-  open at this release and not part of it, has a proof that the sums keep
-  a shape that gives the sign.
+  largest component of the result of three such sums. That this component
+  has the sign of the determinant is proved in this repository
+  ([proofs/fast-expansion-sum.md](proofs/fast-expansion-sum.md), Theorems A
+  and B): the sums keep a shape that is nonoverlapping and in order of
+  increasing magnitude. Of the paper's statements about expansions that
+  proof inherits none. It inherits the exactness of `Fast_Two_Sum`,
+  `Two_Sum` and `Two_Product`, and for the values of the stage being those
+  of arithmetic without overflow and underflow it rests on
+  [proofs/input-domain.md](proofs/input-domain.md), with the status that
+  page gives its parts. `library.orient2d_stage_d` checks the statements of
+  the two theorems on every evaluation of the stage;
+  [exactness.md](exactness.md#orient2d) says which lemmas of the proof a
+  test checks, and which none does.
 - *Stage B of `orient3d`, `incircle` and `insphere`* compares an estimate
   with a bound and reads no sign off a component. Its claim is the paper's
   and is not derived:
   [proofs/stage-b-expansions.md](proofs/stage-b-expansions.md) derives the
   sign for every decision except one on an estimate that equals its bound
-  (`insphere`: one among the four doubles from the bound up), and only for
-  an expansion of a shape that is observed on every evaluation of the
-  suite and not proved. For the sums of the stage that gap is named in
-  #153; whether a scaled expansion keeps such a shape is #157, and stage B
-  of `insphere` scales sums.
+  (`insphere`: one among the four doubles from the bound up), for an
+  expansion of the shape that the expansion of stage B is proved to have
+  for `orient3d` and `incircle`, with the paper's Theorem 19, and is
+  observed to have, on every evaluation of the suite, for `insphere`:
+  stage B of `insphere` scales sums, and whether a scaled expansion keeps
+  that shape is not known (issue #157, open at this release).
 <!-- open-at-release:end -->
 
 ## Where it is built and tested
