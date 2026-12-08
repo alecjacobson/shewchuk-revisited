@@ -785,7 +785,9 @@ two reviews (the standard suite, 12 rounds):
 | Apple clang 21, with the loop it has now | 3 | 1 | 2 | none |
 | LLVM 22, with the loop it has now | 3, and one that was disturbed and made again | 2 | 1 | none |
 | GCC 16, with the loop it has now | 7 | 7 | 0 | none |
-| Apple clang 21, the program of the committed results (7 December 2026) | 2 | 0 | 2 | none |
+| Apple clang 21, the program of the results of 7 December 2026 | 2 | 0 | 2 | none |
+| LLVM 22 and GCC 16, the programs of those results | 1 each | 1 each | 0 | none |
+| Apple clang 21, the program of the committed results (8 December 2026) | 1 | 0 | 1 | none |
 | LLVM 22 and GCC 16, the programs of the committed results | 1 each | 1 each | 0 | none |
 
 - **Never faster or slower**, and no relation to the path or the
@@ -798,10 +800,10 @@ two reviews (the standard suite, 12 rounds):
   [Workloads](#workloads)). The workloads fix that class, not the rows
   that happen to have come out undecided. Its rows scatter from process
   to process with any harness: in the committed files of the library the
-  fastest and the slowest of the ten processes of such a row are 0.3% to
-  2.6% apart (0.8% in the median of the 54 rows of the three compilers,
-  and more than 1% in 19 of them), where those of the other rows are 0.1%
-  to 1.5% apart (0.5% in the median of 96, more than 1% in 9). Seven of
+  fastest and the slowest of the ten processes of such a row are 0.2% to
+  3.0% apart (0.8% in the median of the 54 rows of the three compilers,
+  and more than 1% in 23 of them), where those of the other rows are 0.1%
+  to 3.3% apart (0.6% in the median of 96, more than 1% in 18). Seven of
   the 18 have been the undecided row of a comparison so far:
   `insphere/stage_B` and `orient3d/stage_B`
   (twelve processes each in the first review: GCC's `insphere/stage_B`
@@ -839,8 +841,8 @@ two reviews (the standard suite, 12 rounds):
   left six rows undecided while another compiler ran on the machine:
   single rounds with ratios of 0.51 and 1.64 on rows of the slow stages,
   and rows with 10 or 11 valid rounds of 12. Made again, it left one.
-- **The programs of the committed results, each against itself** (7
-  December 2026, before the results were measured again; the standard
+- **The programs of the results of 7 December 2026, each against itself**
+  (before those results were measured; the standard
   suite, 12 rounds, load average 3 to 7). LLVM 22 and GCC 16: "no
   difference" on all 50 rows (ratios 0.9953 to 1.0024 and 0.9969 to
   1.0020). Apple clang 21, twice: 48 and 49 rows, with
@@ -854,6 +856,14 @@ two reviews (the standard suite, 12 rounds):
   (between 0.984 and 1.019). Over 24 rounds of the twelve `incircle` rows
   alone, all twelve are "no difference": the two read 1.0000 [0.9946,
   1.0020] and 0.9992 [0.9966, 1.0022].
+- **The programs of the committed results, each against itself** (8
+  December 2026, before the first measurement; the standard suite, 12
+  rounds, load average 3.6 to 6.4). LLVM 22 and GCC 16: "no difference" on
+  all 50 rows (ratios 0.9973 to 1.0030 and 0.9976 to 1.0017). Apple
+  clang 21: 49 rows, with `orient2d/mix_surface` undecided (39.22 and
+  39.42, 1.0003 [0.9974, 1.0122]): the row of `orient2d` in which a
+  process differs from the next by 2% (the third kind above), not one of
+  the two `incircle` rows of the day before. No row was faster or slower.
 
 ## What limits the first filters
 
@@ -2220,7 +2230,7 @@ a tenth of a cycle of the harness on these rows (4.3 where the loop costs
 4.2 at another place), and any change of the harness could have added a
 whole cycle with any of the three compilers. (The files of the library that
 were committed then were of an earlier revision, 27 November 2026, and read
-4.22 with GCC; those committed now read 4.21 with each of the three
+4.22 with GCC; those committed now read 4.21 to 4.22 with each of the three
 compilers.)
 
 The loops of the sign-returning functions
@@ -2667,9 +2677,9 @@ still hold, and the note of the first tool stays for such a program.
 
 A fourth thing of the harness's own, found when the results were measured
 again on 7 December 2026 (issue #141): what the system does with the pages
-of the memory that the timed loops read. It is fixed in the harness since;
-the committed files are of the harness before the fix
-([What is not fixed](#what-is-not-fixed)).
+of the memory that the timed loops read. It is fixed in the harness since,
+and the committed files are of the harness with the fix: they were measured
+again on 8 December 2026 ([The baseline](#the-baseline)).
 
 **What was found.** Since pull request #129 the harness took its buffers
 with `PlacedBuffer` (`bench/placement.h`), which did not write to the memory
@@ -2686,10 +2696,16 @@ each of eight processes (Apple clang 21, the harness of `5e0d165`, four
 processes of the 1996 code and four of the library; the table below), and
 the 1996 code's row read 15.9 to 18.0 cycles per call where it takes 13.6. Which rows
 it reached follows from the sizes of the buffers in the order of a process:
-with the documented commands the six rows and the three of the latency
-table that [Cycles per call](#cycles-per-call) marks, with each of the
-three compilers and both implementations, and another selection of
-workloads moved it to another row. The standard suite, whose buffer is one
+with the documented commands six rows of the replayed calls (`orient2d` on
+`delaunay2d_uniform`, `delaunay2d_jittered_grid` and `delaunay2d_clusters`,
+`orient3d` on `delaunay3d_uniform` and `delaunay3d_clusters`, `insphere` on
+`delaunay3d_clusters`) and three of the latency table (the
+`delaunay2d_uniform` row of `orient2d` and the `delaunay3d_uniform` rows of
+`orient3d` and `insphere`), with each of the three compilers and both
+implementations, and another selection of workloads moved it to another
+row. Those nine rows carried a mark in the tables of
+[Cycles per call](#cycles-per-call) while the committed files were of that
+harness (7 December 2026). The standard suite, whose buffer is one
 chunk of 1.5 to 4 MB that is read right after it is written, did not show
 it (its retired instructions per call are those of the files before plus
 the loop's one).
@@ -2882,10 +2898,11 @@ with the value of its system, for each kind of loop.
 `tools/check_results.py` (`bench.results_one_revision`) requires it of
 every committed file of `tools/bench_suite.py` and of
 `tools/float_filter_bench.py`: `written and wired when taken` in a file of
-macOS, `written when taken` elsewhere. The one exception is the revision of
-the committed files, `5a51fb1`, whose harness took its buffers as the
-allocator gave them and said nothing, which the check names when it
-passes; a file of any other revision that does not say it is refused. And
+macOS, `written when taken` elsewhere; a file that does not say it is
+refused, of whatever revision it is. (While the committed files were of
+`5a51fb1`, whose harness took its buffers as the allocator gave them and
+said nothing, the check excepted that revision; the files have been
+measured again and the exception is gone.) And
 `tools/compare_revs.py` prints a note under its verdict where its two
 sides do not say the same, as a comparison of `main`'s harness with this
 one does.
@@ -2956,7 +2973,7 @@ and every row with another verdict:
   It is one of the two rows of `orient2d` that scatter from process to
   process with the clangs ([What is not fixed](#what-is-not-fixed): 8.42
   to 8.55 in 38 of 40 processes; the committed file has 8.50, its ten
-  processes 8.41 to 8.52), and a verdict of this kind on it is what the
+  processes 8.44 to 8.54), and a verdict of this kind on it is what the
   one-sided rule does with such a row
   ([The acceptance rule](#the-acceptance-rule)). It did not repeat. The
   same two programs on the 14 rows of `orient2d` in the order of the
@@ -3583,10 +3600,11 @@ and that the other one can be built:
   and for each of the eight summing loops the registers of the sum and
   those the arguments are computed from. `tools/check_results.py`
   requires that entry, judged and passed, of every file of
-  `tools/bench_suite.py` but those of the revision that was measured
-  before the tool wrote it (`5a51fb1`, whose loops were read by hand for
-  this section: the registers above). From the next measurement on, a
-  file without the entry does not pass. A
+  `tools/bench_suite.py`. (The files of `5a51fb1`, which were measured
+  before the tool wrote it and whose loops were read by hand for this
+  section, were excepted while they were the committed ones; the files
+  that replaced them on 8 December 2026 have the entry, with the
+  registers above.) A
   compiler that puts the sum next to the pointer is then refused before
   anything is measured; the remedy is to name registers for the loop's
   variables, as `SHEWCHUK_BENCH_SUMMING_VARIABLE` of `bench/placement.h`
@@ -4285,7 +4303,8 @@ below are generated from the two sets of files by `tools/readme_chart.py`;
 the test `bench.readme_chart` fails if either disagrees with the files.
 How the two files of a chart are drawn, and why two: [Figures](#figures).
 Cycles per call include the harness's loop: 3.0 cycles per call for
-`orient2d`, `orient3d` and `incircle` and 3.5 to 3.6 for `insphere`, with
+`orient2d` and `incircle`, 3.1 to 3.2 for `orient3d` and 3.6 for
+`insphere`, with
 each of the three compilers (the rows `overhead/<predicate>/uniform` that
 `--overhead` adds to the six files: the loop around a function that
 subtracts two of its coordinates). So ratios on the cheapest workloads
@@ -4296,19 +4315,19 @@ understate the difference.
 
 | | random points | 2% near-degenerate | 60% near-degenerate | hardest cases |
 |---|--:|--:|--:|--:|
-| `orient2d` | 34.2 → 4.2 (**8.1x**) | 35.0 → 5.5 (**6.4x**) | 56.1 → 39.0 (**1.4x**) | 220 → 76.0 (**2.9x**) |
-| `orient3d` | 13.6 → 11.0 (**1.2x**) | 26.6 → 14.1 (**1.9x**) | 379 → 80.8 (**4.7x**) | 3,398 → 196 (**17.3x**) |
-| `incircle` | 15.3 → 11.8 (**1.3x**) | 55.3 → 14.4 (**3.9x**) | 1,179 → 70.4 (**16.7x**) | 15,438 → 201 (**76.9x**) |
-| `insphere` | 40.8 → 24.5 (**1.7x**) | 204 → 29.8 (**6.9x**) | 4,738 → 162 (**29.3x**) | 31,798 → 616 (**51.6x**) |
+| `orient2d` | 34.2 → 4.2 (**8.1x**) | 35.0 → 5.5 (**6.4x**) | 56.0 → 39.5 (**1.4x**) | 219 → 76.0 (**2.9x**) |
+| `orient3d` | 13.6 → 11.0 (**1.2x**) | 26.6 → 14.1 (**1.9x**) | 380 → 80.3 (**4.7x**) | 3,386 → 196 (**17.2x**) |
+| `incircle` | 15.3 → 11.8 (**1.3x**) | 55.3 → 14.2 (**3.9x**) | 1,177 → 70.1 (**16.8x**) | 15,439 → 202 (**76.5x**) |
+| `insphere` | 40.8 → 24.6 (**1.7x**) | 203 → 29.6 (**6.9x**) | 4,726 → 157 (**30.1x**) | 31,824 → 610 (**52.2x**) |
 
 **GCC 16**, CPU cycles per call, 1996 code → this library:
 
 | | random points | 2% near-degenerate | 60% near-degenerate | hardest cases |
 |---|--:|--:|--:|--:|
-| `orient2d` | 44.1 → 4.2 (**10.5x**) | 45.0 → 5.6 (**8.1x**) | 58.2 → 38.9 (**1.5x**) | 225 → 113 (**2.0x**) |
-| `orient3d` | 39.9 → 11.0 (**3.6x**) | 52.1 → 14.7 (**3.6x**) | 372 → 99.7 (**3.7x**) | 3,423 → 238 (**14.4x**) |
-| `incircle` | 39.7 → 12.0 (**3.3x**) | 78.8 → 15.1 (**5.2x**) | 1,145 → 86.3 (**13.3x**) | 15,829 → 258 (**61.3x**) |
-| `insphere` | 70.4 → 24.8 (**2.8x**) | 234 → 31.1 (**7.5x**) | 4,814 → 192 (**25.1x**) | 32,472 → 715 (**45.4x**) |
+| `orient2d` | 44.1 → 4.2 (**10.4x**) | 45.0 → 5.6 (**8.1x**) | 58.2 → 39.0 (**1.5x**) | 225 → 113 (**2.0x**) |
+| `orient3d` | 39.8 → 11.1 (**3.6x**) | 52.1 → 14.7 (**3.5x**) | 372 → 99.7 (**3.7x**) | 3,430 → 238 (**14.4x**) |
+| `incircle` | 39.7 → 12.0 (**3.3x**) | 78.7 → 15.0 (**5.2x**) | 1,144 → 86.0 (**13.3x**) | 15,798 → 257 (**61.5x**) |
+| `insphere` | 70.8 → 24.8 (**2.8x**) | 236 → 31.1 (**7.6x**) | 4,828 → 192 (**25.1x**) | 32,440 → 715 (**45.4x**) |
 <!-- performance-table:end -->
 
 Each number is the median of 10 fresh processes; `cycles_cv_percent` in the
@@ -4319,27 +4338,35 @@ than 6 of the 10 runs were valid, and on macOS for arm64 it does not
 measure a program whose timed loops `tools/check_loop_placement.py`
 refuses; what it read of the loops goes into the `context` of the file
 it writes
-([The registers of the summing loop](#the-registers-of-the-summing-loop);
-the committed files are from before it did).
+([The registers of the summing loop](#the-registers-of-the-summing-loop)).
 Regenerate the files on a quiet machine
 whenever the harness, the generators, the compilers or the machine change;
 every earlier number is then retired.
 
-The committed files were measured on 7 December 2026 from an unmodified
-checkout of one commit of `main`, `5a51fb1`, which every file of
+The committed files were measured on 8 December 2026 from an unmodified
+checkout of one commit of `main`, `294a26d`, which every file of
 `bench/results` that was timed on this machine names (`tools/bench_table.py`
 prints it), with the harness whose loops, stack and inputs have their place
+and whose buffers are written and wired
 ([The harness's own placement](#the-harnesss-own-placement)). The test
 `bench.results_one_revision` holds that for every timed file, those of the
 hosted runs included: `tools/check_results.py` fails if one of them is of
-another revision or of a modified checkout, or if this paragraph names
+another revision or of a modified checkout, if one does not say that the
+loops of its program were read and passed or what its harness did with its
+buffers, or if this paragraph names
 another commit. The load
-average was 4 to 7: the machine was shared. In the six files all 10 runs of
+average was 3 to 6: the machine was shared. In the six files all 10 runs of
 every benchmark were valid. Their run-to-run variation of cycles per call
 is 0.2% to 0.3% in the median over the 50 benchmarks of a file; its maximum
 is 1.5% for the 1996 code (`orient2d/degenerate_lattice` with LLVM 22) and
-0.8% for the library, and no median is more than 1.5% above the fastest of
-its ten runs. On a busier machine expect more discarded chunks and a wider
+1.1% for the library, and no median is more than 1.9% above the fastest of
+its ten runs. A shared machine is not always quiet at a low load average:
+the first files of LLVM 22 and of GCC 16 of that day were measured while
+the owner of the machine worked at it (load average 3.3 to 4.9), varied
+by 0.4% to 0.6% in the median, had single benchmarks with 8 or 9 valid
+runs of 10, and read single rows of the first test of `orient2d` and of
+the stages of 1996 2% to 4% higher; they were made again and are not the
+committed ones. On a busier machine expect more discarded chunks and a wider
 spread; `bench_suite.py` prints both.
 
 ## x86-64
@@ -4399,14 +4426,16 @@ files; the text around them names none, so that it cannot fall behind them.
   cycles with `perf_event_open`. The runner image forbids that
   (`kernel.perf_event_paranoid` is 4, "Permission denied"), so the workflow
   lowers the setting to 1. What happens then depends on the host. The
-  x86-64 runners on Azure (Hyper-V; every AMD EPYC, and the Xeon Platinum
-  8370C that a job of an earlier measurement got) have no
+  x86-64 runners on Azure (Hyper-V; every AMD EPYC, the Xeon 6973P-C and
+  the Xeon Platinum 8370C and 8573C) have no
   performance-monitoring unit: the call fails with "No such file or
   directory", and the harness measures wall-clock nanoseconds (clock
   source `tsc`, 20 ns per reading) and says so in every output. The
   x86-64 runners on AWS (KVM; the Xeon 6975P-C) and the arm64 runners
-  (Azure; Neoverse-N2, and one job on a Neoverse-V3) have one, and those
-  runs are measured in cycles: the only numbers of the Linux counter path. A ratio is taken in
+  (Azure; Neoverse-N2 and Neoverse-V3) have one, and those
+  runs are measured in cycles: the only numbers of the Linux counter path.
+  Which host a job gets is not chosen: in the committed runs two jobs of
+  clang got the Xeon 6975P-C and no job of GCC did. A ratio is taken in
   cycles where the run has them and in nanoseconds elsewhere; where a run
   has both, the two ratios are compared below.
 - **Everything is recorded.** The result file of a job carries the
@@ -4435,179 +4464,188 @@ outside the markers names a percentage or a ratio. `tools/hosted_table.py
 <!-- hosted-table:begin -->
 | run | job | processor | kernel | runner image | compiler | revision | measured | rounds |
 |---|---|---|---|---|---|---|---|--:|
-| 47715078435 | x86-64 gcc | AMD EPYC 7763 64-Core | 7.0.0-1020-azure | ubuntu26 20261129.15.1 | GCC 15.2.0 | 5a51fb1 | wall-clock time | 20 |
-| 47715088595 | x86-64 gcc | Intel Xeon 6975P-C | 7.0.0-1018-aws | ubuntu26 20261129.15.1 | GCC 15.2.0 | 5a51fb1 | CPU cycles | 20 |
-| 47715098046 | x86-64 gcc | AMD EPYC 9V45 96-Core | 7.0.0-1020-azure | ubuntu26 20261129.15.1 | GCC 15.2.0 | 5a51fb1 | wall-clock time | 20 |
-| 47716484302 | x86-64 gcc | AMD EPYC 9V74 80-Core | 7.0.0-1020-azure | ubuntu26 20261129.15.1 | GCC 15.2.0 | 5a51fb1 | wall-clock time | 20 |
-| 47716493161 | x86-64 gcc | AMD EPYC 7763 64-Core | 7.0.0-1020-azure | ubuntu26 20261129.15.1 | GCC 15.2.0 | 5a51fb1 | wall-clock time | 20 |
-| 47717377128 | x86-64 gcc | AMD EPYC 9V74 80-Core | 7.0.0-1020-azure | ubuntu26 20261129.15.1 | GCC 15.2.0 | 5a51fb1 | wall-clock time | 20 |
-| 47717387627 | x86-64 gcc | AMD EPYC 9V45 96-Core | 7.0.0-1020-azure | ubuntu26 20261129.15.1 | GCC 15.2.0 | 5a51fb1 | wall-clock time | 20 |
-| 47715078435 | x86-64 clang | AMD EPYC 9V74 80-Core | 7.0.0-1020-azure | ubuntu26 20261129.15.1 | clang 21.1.8 | 5a51fb1 | wall-clock time | 20 |
-| 47715088595 | x86-64 clang | AMD EPYC 9V45 96-Core | 7.0.0-1020-azure | ubuntu26 20261129.15.1 | clang 21.1.8 | 5a51fb1 | wall-clock time | 20 |
-| 47715098046 | x86-64 clang | Intel Xeon 6975P-C | 7.0.0-1018-aws | ubuntu26 20261129.15.1 | clang 21.1.8 | 5a51fb1 | CPU cycles | 20 |
-| 47716484302 | x86-64 clang | AMD EPYC 9V45 96-Core | 7.0.0-1020-azure | ubuntu26 20261129.15.1 | clang 21.1.8 | 5a51fb1 | wall-clock time | 20 |
-| 47716493161 | x86-64 clang | AMD EPYC 7763 64-Core | 7.0.0-1020-azure | ubuntu26 20261129.15.1 | clang 21.1.8 | 5a51fb1 | wall-clock time | 20 |
-| 47717377128 | x86-64 clang | AMD EPYC 9V74 80-Core | 7.0.0-1020-azure | ubuntu26 20261129.15.1 | clang 21.1.8 | 5a51fb1 | wall-clock time | 20 |
-| 47717387627 | x86-64 clang | AMD EPYC 9V45 96-Core | 7.0.0-1020-azure | ubuntu26 20261129.15.1 | clang 21.1.8 | 5a51fb1 | wall-clock time | 20 |
-| 47715078435 | arm64 gcc | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | GCC 15.2.0 | 5a51fb1 | CPU cycles | 20 |
-| 47715088595 | arm64 gcc | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | GCC 15.2.0 | 5a51fb1 | CPU cycles | 20 |
-| 47715098046 | arm64 gcc | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | GCC 15.2.0 | 5a51fb1 | CPU cycles | 20 |
-| 47716484302 | arm64 gcc | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | GCC 15.2.0 | 5a51fb1 | CPU cycles | 20 |
-| 47716493161 | arm64 gcc | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | GCC 15.2.0 | 5a51fb1 | CPU cycles | 20 |
-| 47717377128 | arm64 gcc | Neoverse-V3 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | GCC 15.2.0 | 5a51fb1 | CPU cycles | 20 |
-| 47717387627 | arm64 gcc | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | GCC 15.2.0 | 5a51fb1 | CPU cycles | 20 |
-| 47715078435 | arm64 clang | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | clang 21.1.8 | 5a51fb1 | CPU cycles | 20 |
-| 47715088595 | arm64 clang | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | clang 21.1.8 | 5a51fb1 | CPU cycles | 20 |
-| 47715098046 | arm64 clang | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | clang 21.1.8 | 5a51fb1 | CPU cycles | 20 |
-| 47716484302 | arm64 clang | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | clang 21.1.8 | 5a51fb1 | CPU cycles | 20 |
-| 47716493161 | arm64 clang | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | clang 21.1.8 | 5a51fb1 | CPU cycles | 20 |
-| 47717377128 | arm64 clang | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | clang 21.1.8 | 5a51fb1 | CPU cycles | 20 |
-| 47717387627 | arm64 clang | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | clang 21.1.8 | 5a51fb1 | CPU cycles | 20 |
-| 47715107355 | x86-64 gcc, self-check | AMD EPYC 7763 64-Core | 7.0.0-1020-azure | ubuntu26 20261129.15.1 | GCC 15.2.0 | 5a51fb1 | wall-clock time | 20 |
-| 47715107355 | x86-64 clang, self-check | AMD EPYC 7763 64-Core | 7.0.0-1020-azure | ubuntu26 20261129.15.1 | clang 21.1.8 | 5a51fb1 | wall-clock time | 20 |
-| 47715107355 | arm64 gcc, self-check | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | GCC 15.2.0 | 5a51fb1 | CPU cycles | 20 |
-| 47715107355 | arm64 clang, self-check | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | clang 21.1.8 | 5a51fb1 | CPU cycles | 20 |
+| 47980392391 | x86-64 gcc | AMD EPYC 7763 64-Core | 7.0.0-1020-azure | ubuntu26 20261129.15.1 | GCC 15.2.0 | 294a26d | wall-clock time | 20 |
+| 47980405628 | x86-64 gcc | AMD EPYC 7763 64-Core | 7.0.0-1020-azure | ubuntu26 20261129.15.1 | GCC 15.2.0 | 294a26d | wall-clock time | 20 |
+| 47980418555 | x86-64 gcc | AMD EPYC 9V74 80-Core | 7.0.0-1020-azure | ubuntu26 20261129.15.1 | GCC 15.2.0 | 294a26d | wall-clock time | 20 |
+| 47980776183 | x86-64 gcc | Intel Xeon 6973P-C | 7.0.0-1020-azure | ubuntu26 20261129.15.1 | GCC 15.2.0 | 294a26d | wall-clock time | 20 |
+| 47980791340 | x86-64 gcc | AMD EPYC 9V45 96-Core | 7.0.0-1020-azure | ubuntu26 20261129.15.1 | GCC 15.2.0 | 294a26d | wall-clock time | 20 |
+| 47980805602 | x86-64 gcc | Intel Xeon Platinum 8370C @ 2.80GHz | 7.0.0-1020-azure | ubuntu26 20261129.15.1 | GCC 15.2.0 | 294a26d | wall-clock time | 20 |
+| 47980820307 | x86-64 gcc | AMD EPYC 9V74 80-Core | 7.0.0-1020-azure | ubuntu26 20261129.15.1 | GCC 15.2.0 | 294a26d | wall-clock time | 20 |
+| 47980392391 | x86-64 clang | Intel Xeon 6975P-C | 7.0.0-1018-aws | ubuntu26 20261129.15.1 | clang 21.1.8 | 294a26d | CPU cycles | 20 |
+| 47980405628 | x86-64 clang | AMD EPYC 9V45 96-Core | 7.0.0-1020-azure | ubuntu26 20261129.15.1 | clang 21.1.8 | 294a26d | wall-clock time | 20 |
+| 47980418555 | x86-64 clang | AMD EPYC 7763 64-Core | 7.0.0-1020-azure | ubuntu26 20261129.15.1 | clang 21.1.8 | 294a26d | wall-clock time | 20 |
+| 47980776183 | x86-64 clang | Intel Xeon 6973P-C | 7.0.0-1020-azure | ubuntu26 20261129.15.1 | clang 21.1.8 | 294a26d | wall-clock time | 20 |
+| 47980791340 | x86-64 clang | AMD EPYC 9V45 96-Core | 7.0.0-1020-azure | ubuntu26 20261129.15.1 | clang 21.1.8 | 294a26d | wall-clock time | 20 |
+| 47980805602 | x86-64 clang | Intel Xeon 6975P-C | 7.0.0-1018-aws | ubuntu26 20261129.15.1 | clang 21.1.8 | 294a26d | CPU cycles | 20 |
+| 47980820307 | x86-64 clang | INTEL XEON PLATINUM 8573C | 7.0.0-1020-azure | ubuntu26 20261129.15.1 | clang 21.1.8 | 294a26d | wall-clock time | 20 |
+| 47980392391 | arm64 gcc | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | GCC 15.2.0 | 294a26d | CPU cycles | 20 |
+| 47980405628 | arm64 gcc | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | GCC 15.2.0 | 294a26d | CPU cycles | 20 |
+| 47980418555 | arm64 gcc | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | GCC 15.2.0 | 294a26d | CPU cycles | 20 |
+| 47980776183 | arm64 gcc | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | GCC 15.2.0 | 294a26d | CPU cycles | 20 |
+| 47980791340 | arm64 gcc | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | GCC 15.2.0 | 294a26d | CPU cycles | 20 |
+| 47980805602 | arm64 gcc | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | GCC 15.2.0 | 294a26d | CPU cycles | 20 |
+| 47980820307 | arm64 gcc | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | GCC 15.2.0 | 294a26d | CPU cycles | 20 |
+| 47980392391 | arm64 clang | Neoverse-V3 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | clang 21.1.8 | 294a26d | CPU cycles | 20 |
+| 47980405628 | arm64 clang | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | clang 21.1.8 | 294a26d | CPU cycles | 20 |
+| 47980418555 | arm64 clang | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | clang 21.1.8 | 294a26d | CPU cycles | 20 |
+| 47980776183 | arm64 clang | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | clang 21.1.8 | 294a26d | CPU cycles | 20 |
+| 47980791340 | arm64 clang | Neoverse-V3 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | clang 21.1.8 | 294a26d | CPU cycles | 20 |
+| 47980805602 | arm64 clang | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | clang 21.1.8 | 294a26d | CPU cycles | 20 |
+| 47980820307 | arm64 clang | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | clang 21.1.8 | 294a26d | CPU cycles | 20 |
+| 47980431090 | x86-64 gcc, self-check | AMD EPYC 9V45 96-Core | 7.0.0-1020-azure | ubuntu26 20261129.15.1 | GCC 15.2.0 | 294a26d | wall-clock time | 20 |
+| 47980431090 | x86-64 clang, self-check | AMD EPYC 7763 64-Core | 7.0.0-1020-azure | ubuntu26 20261129.15.1 | clang 21.1.8 | 294a26d | wall-clock time | 20 |
+| 47980431090 | arm64 gcc, self-check | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | GCC 15.2.0 | 294a26d | CPU cycles | 20 |
+| 47980431090 | arm64 clang, self-check | Neoverse-N2 | 7.0.0-1020-azure | ubuntu26-arm64 20261129.201.1 | clang 21.1.8 | 294a26d | CPU cycles | 20 |
 
 #### x86-64
 
-**x86-64, GCC 15** (7 runners: 2 on AMD EPYC 7763 64-Core, 2 on AMD EPYC 9V45 96-Core, 2 on AMD EPYC 9V74 80-Core, 1 on Intel Xeon 6975P-C): time per call of the 1996 code over that of this library, as **median** (smallest–largest) over the runners.
+**x86-64, GCC 15** (7 runners: 2 on AMD EPYC 7763 64-Core, 2 on AMD EPYC 9V74 80-Core, 1 on AMD EPYC 9V45 96-Core, 1 on Intel Xeon 6973P-C, 1 on Intel Xeon Platinum 8370C @ 2.80GHz): time per call of the 1996 code over that of this library, as **median** (smallest–largest) over the runners.
 
 | | target | random points | 2% near-degenerate | 60% near-degenerate | hardest cases |
 |---|---|--:|--:|--:|--:|
-| `orient2d` | `x86-64` | **6.1x** (5.3–7.4)° | **5.1x** (4.7–6.2) | **1.43x** (1.36–1.46) | **1.41x** (1.25–1.41) |
-|  | `x86-64-v3` | **6.4x** (5.4–8.5)° | **5.4x** (5.0–6.9)° | **1.45x** (1.38–1.50)° | **1.48x** (1.39–1.51) |
-| `orient3d` | `x86-64` | **3.1x** (2.6–3.5)‡ | **3.2x** (2.9–3.6) | **3.5x** (3.1–3.5) | **9.7x** (8.5–10.3) |
-|  | `x86-64-v3` | **2.9x** (2.6–3.4)°‡ | **3.0x** (2.9–3.4)° | **3.5x** (3.2–3.6)° | **9.9x** (8.9–10.0) |
-| `incircle` | `x86-64` | **2.3x** (2.1–2.8)° | **3.9x** (3.4–4.5) | **10.9x** (9.6–11.6)° | **44.7x** (35.9–51.4) |
-|  | `x86-64-v3` | **2.3x** (2.1–2.8)° | **3.9x** (3.6–4.7)° | **10.4x** (9.2–11.3) | **42.9x** (32.5–51.4)° |
-| `insphere` | `x86-64` | **3.0x** (2.1–3.5)° | **7.4x** (5.2–8.4)° | **22.9x** (18.6–24.5) | **24.9x** (22.5–30.2) |
-|  | `x86-64-v3` | **2.5x** (2.2–3.1) | **7.1x** (5.5–8.5) | **22.1x** (18.7–24.2) | **21.7x** (19.9–29.1) |
+| `orient2d` | `x86-64` | **5.9x** (4.6–7.5)° | **5.0x** (4.0–6.2) | **1.36x** (1.22–1.47) | **1.40x** (1.25–1.41) |
+|  | `x86-64-v3` | **6.1x** (5.0–8.4)° | **5.1x** (4.4–6.8)° | **1.43x** (1.29–1.50) | **1.48x** (1.39–1.51) |
+| `orient3d` | `x86-64` | **3.0x** (2.1–3.6)‡ | **3.1x** (2.4–3.6) | **3.5x** (3.2–3.6) | **9.7x** (8.6–10.3)° |
+|  | `x86-64-v3` | **2.7x** (2.0–3.3)‡ | **2.9x** (2.3–3.4)° | **3.5x** (3.2–3.5)° | **9.8x** (8.6–10.1) |
+| `incircle` | `x86-64` | **2.2x** (1.78–2.8)° | **3.6x** (3.1–4.5) | **10.5x** (9.6–11.6) | **40.2x** (35.3–52.1) |
+|  | `x86-64-v3` | **2.2x** (1.70–2.8) | **3.6x** (3.0–4.6) | **10.1x** (9.3–11.2) | **37.5x** (31.0–50.8) |
+| `insphere` | `x86-64` | **2.7x** (2.2–3.5) | **6.5x** (5.3–8.5) | **19.8x** (17.1–24.5) | **24.9x** (22.0–30.9) |
+|  | `x86-64-v3` | **2.3x** (2.1–3.1)‡ | **6.2x** (5.5–8.2) | **20.4x** (15.7–24.2) | **21.1x** (19.5–29.4) |
 
-**x86-64, clang 21** (7 runners: 3 on AMD EPYC 9V45 96-Core, 2 on AMD EPYC 9V74 80-Core, 1 on AMD EPYC 7763 64-Core, 1 on Intel Xeon 6975P-C): time per call of the 1996 code over that of this library, as **median** (smallest–largest) over the runners.
+**x86-64, clang 21** (7 runners: 2 on AMD EPYC 9V45 96-Core, 2 on Intel Xeon 6975P-C, 1 on AMD EPYC 7763 64-Core, 1 on INTEL XEON PLATINUM 8573C, 1 on Intel Xeon 6973P-C): time per call of the 1996 code over that of this library, as **median** (smallest–largest) over the runners.
 
 | | target | random points | 2% near-degenerate | 60% near-degenerate | hardest cases |
 |---|---|--:|--:|--:|--:|
-| `orient2d` | `x86-64` | **7.3x** (5.2–8.8)°‡ | **6.1x** (5.1–7.6)°‡ | **1.48x** (1.38–1.50) | **2.0x** (1.79–2.2) |
-|  | `x86-64-v3` | **7.4x** (5.3–10.0)°‡ | **6.0x** (5.2–7.8)° | **1.46x** (1.35–1.47) | **1.30x** (1.23–1.36) |
-| `orient3d` | `x86-64` | **3.1x** (2.3–4.0) | **3.3x** (2.3–4.0)° | **3.7x** (3.3–4.0) | **15.1x** (12.5–15.6) |
-|  | `x86-64-v3` | **2.9x** (2.2–3.8) | **3.2x** (2.5–3.7) | **3.5x** (3.3–3.8) | **15.1x** (13.4–15.3) |
-| `incircle` | `x86-64` | **2.4x** (1.58–3.3)°‡ | **4.1x** (3.4–5.2) | **13.4x** (11.5–14.3) | **60.7x** (50.7–70.6) |
-|  | `x86-64-v3` | **1.73x** (1.54–2.3)° | **3.1x** (2.7–3.9) | **12.1x** (10.9–13.3) | **57.8x** (53.8–68.3) |
-| `insphere` | `x86-64` | **2.8x** (1.94–3.4)‡ | **7.3x** (5.5–8.5) | **24.1x** (22.1–27.4) | **34.9x** (32.0–37.5) |
-|  | `x86-64-v3` | **2.2x** (1.92–2.7) | **6.6x** (5.3–7.9) | **20.4x** (19.2–22.6) | **33.1x** (32.2–35.9) |
+| `orient2d` | `x86-64` | **5.7x** (4.9–8.8)°‡ | **5.1x** (5.1–7.6)°‡ | **1.39x** (1.37–1.48)° | **1.91x** (1.76–2.2) |
+|  | `x86-64-v3` | **5.4x** (5.1–10.0)°‡ | **5.1x** (5.0–7.8)° | **1.35x** (1.34–1.47) | **1.25x** (1.23–1.30) |
+| `orient3d` | `x86-64` | **2.5x** (1.77–4.0)°‡ | **2.8x** (2.2–4.0)° | **3.7x** (3.4–3.9)° | **15.2x** (12.5–15.6) |
+|  | `x86-64-v3` | **2.4x** (2.2–3.8) | **2.6x** (2.5–3.6) | **3.4x** (3.3–3.5) | **15.0x** (13.3–15.4)° |
+| `incircle` | `x86-64` | **2.0x** (1.50–3.2)°‡ | **3.5x** (3.4–5.1) | **11.4x** (10.9–14.3) | **53.3x** (49.0–69.8) |
+|  | `x86-64-v3` | **1.73x** (1.56–2.3) | **3.0x** (2.8–3.9) | **11.1x** (10.9–13.4) | **56.1x** (53.1–68.4) |
+| `insphere` | `x86-64` | **2.2x** (1.84–3.4)°‡ | **5.5x** (5.4–8.4) | **23.2x** (22.2–27.5)° | **32.8x** (31.4–36.1) |
+|  | `x86-64-v3` | **1.94x** (1.91–2.7) | **5.3x** (5.3–7.9) | **20.3x** (19.1–22.7) | **32.2x** (31.9–33.4) |
 
-**x86-64, GCC 15, Intel Xeon 6975P-C** (1 runner), CPU cycles per call, 1996 code → this library, built for `x86-64`:
-
-| | random points | 2% near-degenerate | 60% near-degenerate | hardest cases |
-|---|--:|--:|--:|--:|
-| `orient2d` | 48.0 → 9.0 (**5.3x**) | 49.4 → 10.0 (**5.0x**) | 71.3 → 52.5 (**1.36x**) | 302 → 241 (**1.25x**) |
-| `orient3d` | 59.6 → 23.2 (**2.6x**)‡ | 73.7 → 25.7 (**2.9x**) | 473 → 151 (**3.1x**) | 4,811 → 478 (**10.1x**) |
-| `incircle` | 56.3 → 27.4 (**2.1x**) | 99.3 → 29.2 (**3.4x**) | 1,388 → 145 (**9.6x**) | 20,118 → 514 (**39.1x**) |
-| `insphere` | 103 → 49.0 (**2.1x**) | 305 → 58.5 (**5.2x**) | 6,098 → 327 (**18.6x**) | 42,396 → 1,407 (**30.2x**) |
-
-**x86-64, clang 21, Intel Xeon 6975P-C** (1 runner), CPU cycles per call, 1996 code → this library, built for `x86-64`:
+**x86-64, clang 21, Intel Xeon 6975P-C** (2 runners), CPU cycles per call, 1996 code → this library, built for `x86-64`:
 
 | | random points | 2% near-degenerate | 60% near-degenerate | hardest cases |
 |---|--:|--:|--:|--:|
-| `orient2d` | 49.2 → 9.4 (**5.2x**) | 50.4 → 10.0 (**5.1x**) | 65.8 → 47.8 (**1.38x**) | 289 → 152 (**1.90x**) |
-| `orient3d` | 55.0 → 23.7 (**2.3x**) | 71.0 → 30.8 (**2.3x**)° | 493 → 133 (**3.7x**) | 4,676 → 310 (**15.1x**) |
-| `incircle` | 54.3 → 34.5 (**1.58x**)°‡ | 100 → 29.5 (**3.4x**) | 1,406 → 123 (**11.5x**) | 19,424 → 384 (**50.7x**) |
-| `insphere` | 102 → 52.8 (**1.94x**)‡ | 305 → 55.3 (**5.5x**) | 6,007 → 257 (**23.3x**) | 40,319 → 1,261 (**32.0x**) |
+| `orient2d` | 49.1 → 9.3 (**5.3x**)°‡ | 50.4 → 10.0 (**5.1x**) | 65.8 → 47.9 (**1.37x**) | 289 → 151 (**1.91x**) |
+| `orient3d` | 55.5 → 23.5 (**2.4x**) | 71.0 → 31.9 (**2.2x**)° | 490 → 133 (**3.7x**) | 4,658 → 312 (**14.9x**) |
+| `incircle` | 54.7 → 35.7 (**1.53x**)‡ | 99.7 → 29.2 (**3.4x**) | 1,388 → 128 (**10.9x**) | 19,374 → 395 (**49.0x**) |
+| `insphere` | 102 → 53.5 (**1.91x**)°‡ | 301 → 55.9 (**5.4x**) | 5,907 → 255 (**23.2x**) | 40,026 → 1,276 (**31.4x**) |
 
 ° on at least one runner the 95% interval of this ratio within the run is wider than ±2%: the value differs from process to process. ‡ on at least one runner this ratio changes by more than 3% when the disturbed chunks are left out (the bullet "Disturbed chunks" lists the runs and both values for the ratio of the 1996 code to the library).
 
 **x86-64, all workloads** (200 rows: every workload, compiler and target).
 The library is faster than the 1996 code in every row on every runner; the smallest ratio of any run is 1.09x (`orient2d` `degenerate_53bit`, clang 21, `x86-64-v3`).
 
-- Within one run, the 95% interval of a ratio is ± median 0.4%, nine in ten below 1.9%, largest 9.6% (`orient2d` `uniform`, clang 21, `x86-64`). It is wider than ±2% in 127 of the 1,400 rows of single runs, most often on `orient2d` `stage_A` (16 of 28), `orient2d` `stage_A0` (16 of 28), `orient2d` `mix_easy` (11 of 28), `orient2d` `uniform` (8 of 28).
-- On the runners with a cycle counter, the ratio of wall-clock times of the same rounds differs from the ratio of cycles by median 0.4%, nine in ten below 1.2%, largest 2.9% (`orient2d` `uniform`, clang 21, `x86-64-v3`).
-- A ratio, between runners with the same processor model (largest over smallest, minus one): median 0.3%, nine in ten below 1.2%, largest 15% (`incircle` `wide_exponents`, GCC 15, `x86-64`). More than 3% apart: 10 of the 500 rows that two or more such runners measured. The 95% intervals of two such runners do not overlap in 12 of 700 cases: the interval of a run says how well that run resolved its own runner, not how far another runner is.
-- A ratio, between all runners of a compiler (4 processor models): median 26%, nine in ten below 53%, largest 119% (`orient2d` `stage_A`, clang 21, `x86-64-v3`).
-- Nanoseconds per call, between runners with the same processor model (largest over smallest, minus one): median 0.2%, nine in ten below 15%, largest 24% (library, `insphere` `stage_D`, GCC 15, `x86-64`).
-- Nanoseconds per call, between all runners of a compiler: median 63%, nine in ten below 93%, largest 126% (library, `orient2d` `stage_A`, clang 21, `x86-64-v3`).
-- Disturbed chunks. The harness discarded 0 of the 3,584,000 chunks of these runs: on Linux it can only tell that a process was moved to another CPU, and the workflow pins every process to one. Compared across the rounds of a run (a chunk is disturbed if it took more than 1.10 times what the same chunk takes in the median round, relative to the median chunk of its pass), 1.7% of the chunks were disturbed (1.0% to 2.4% per run); 245 of the 56,000 passes have chunks shorter than 10 microseconds and were not judged. Every number of this section includes the disturbed chunks. Without them a ratio differs by median 0.4%, nine in ten below 1.0%, largest 16% (`incircle` `uniform`, clang 21, `x86-64`, run 47715098046 (Intel Xeon 6975P-C)); the median of the signed change is +0.4%. It differs by more than 3% in 13 of the 1,400 rows of single runs:
-  - `incircle` `uniform`, clang 21, `x86-64`, run 47715098046 (Intel Xeon 6975P-C): 1.58x, without the disturbed chunks 1.82x
-  - `insphere` `uniform`, clang 21, `x86-64`, run 47715098046 (Intel Xeon 6975P-C): 1.94x, without the disturbed chunks 2.12x
-  - `orient2d` `stage_A0`, clang 21, `x86-64`, run 47715098046 (Intel Xeon 6975P-C): 2.52x, without the disturbed chunks 2.75x
-  - `orient2d` `stage_A`, GCC 15, `x86-64-v3`, run 47715088595 (Intel Xeon 6975P-C): 4.58x, without the disturbed chunks 4.88x
-  - `orient2d` `stage_A0`, GCC 15, `x86-64-v3`, run 47715088595 (Intel Xeon 6975P-C): 2.76x, without the disturbed chunks 2.93x
-  - `orient3d` `uniform`, GCC 15, `x86-64`, run 47715088595 (Intel Xeon 6975P-C): 2.57x, without the disturbed chunks 2.44x
-  - `orient3d` `uniform`, GCC 15, `x86-64-v3`, run 47715088595 (Intel Xeon 6975P-C): 2.56x, without the disturbed chunks 2.45x
-  - `orient2d` `stage_A0`, clang 21, `x86-64-v3`, run 47715088595 (AMD EPYC 9V45 96-Core): 4.65x, without the disturbed chunks 4.83x
-  - `orient2d` `uniform`, clang 21, `x86-64-v3`, run 47715088595 (AMD EPYC 9V45 96-Core): 9.60x, without the disturbed chunks 9.97x
-  - `orient2d` `stage_A`, clang 21, `x86-64-v3`, run 47717387627 (AMD EPYC 9V45 96-Core): 8.08x, without the disturbed chunks 8.39x
-  - `orient2d` `uniform`, clang 21, `x86-64`, run 47715088595 (AMD EPYC 9V45 96-Core): 8.33x, without the disturbed chunks 8.64x
-  - `orient2d` `mix_easy`, clang 21, `x86-64`, run 47716493161 (AMD EPYC 7763 64-Core): 5.75x, without the disturbed chunks 5.93x
-  - `orient2d` `stage_A`, clang 21, `x86-64-v3`, run 47715088595 (AMD EPYC 9V45 96-Core): 8.17x, without the disturbed chunks 8.42x
-- Self-check (run 47715107355: clang 21 on AMD EPYC 7763 64-Core; GCC 15 on AMD EPYC 7763 64-Core): every binary measured against itself as two sides. Of 200 ratios that should be 1, the distance from 1 is median 0.1%, nine in ten below 0.6%, largest 1.7% (library, `orient2d` `uniform`, GCC 15, AMD EPYC 7763 64-Core). The 95% interval of 5 of them does not contain 1. Such an interval contains the true value in 95.9% of the cases with 20 rounds, so about 8 of 200 independent ones would miss it; these are not independent (the workloads of a job share its processes), so the count neither confirms the intervals nor shows them too narrow.
+- Within one run, the 95% interval of a ratio is ± median 0.4%, nine in ten below 1.7%, largest 10% (`orient2d` `uniform`, clang 21, `x86-64`). It is wider than ±2% in 100 of the 1,400 rows of single runs, most often on `orient2d` `stage_A` (17 of 28), `orient2d` `stage_A0` (15 of 28), `orient2d` `uniform` (11 of 28), `orient2d` `mix_easy` (6 of 28).
+- On the runners with a cycle counter, the ratio of wall-clock times of the same rounds differs from the ratio of cycles by median 0.3%, nine in ten below 1.0%, largest 3.0% (`orient2d` `uniform`, clang 21, `x86-64`).
+- A ratio, between runners with the same processor model (largest over smallest, minus one): median 0.2%, nine in ten below 1.0%, largest 11% (`orient2d` `stage_A0`, clang 21, `x86-64-v3`). More than 3% apart: 14 of the 400 rows that two or more such runners measured. The 95% intervals of two such runners do not overlap in 10 of 400 cases: the interval of a run says how well that run resolved its own runner, not how far another runner is.
+- A ratio, between all runners of a compiler (7 processor models): median 27%, nine in ten below 65%, largest 127% (`orient3d` `uniform`, clang 21, `x86-64`).
+- Cycles per call, between runners with the same processor model (largest over smallest, minus one): median 0.1%, nine in ten below 0.5%, largest 6.2% (library, `orient2d` `stage_A0`, clang 21, `x86-64`).
+- Nanoseconds per call, between runners with the same processor model (largest over smallest, minus one): median 0.4%, nine in ten below 5.4%, largest 8.4% (library, `orient2d` `stage_A0`, clang 21, `x86-64-v3`).
+- Nanoseconds per call, between all runners of a compiler: median 62%, nine in ten below 94%, largest 158% (library, `insphere` `stage_B`, GCC 15, `x86-64-v3`).
+- Disturbed chunks. The harness discarded 0 of the 3,584,000 chunks of these runs: on Linux it can only tell that a process was moved to another CPU, and the workflow pins every process to one. Compared across the rounds of a run (a chunk is disturbed if it took more than 1.10 times what the same chunk takes in the median round, relative to the median chunk of its pass), 2.0% of the chunks were disturbed (1.1% to 3.0% per run); 250 of the 56,000 passes have chunks shorter than 10 microseconds and were not judged. Every number of this section includes the disturbed chunks. Without them a ratio differs by median 0.4%, nine in ten below 1.0%, largest 26% (`orient3d` `uniform`, clang 21, `x86-64`, run 47980776183 (Intel Xeon 6973P-C)); the median of the signed change is +0.3%. It differs by more than 3% in 28 of the 1,400 rows of single runs:
+  - `orient3d` `uniform`, clang 21, `x86-64`, run 47980776183 (Intel Xeon 6973P-C): 1.77x, without the disturbed chunks 2.24x
+  - `incircle` `uniform`, clang 21, `x86-64`, run 47980776183 (Intel Xeon 6973P-C): 1.65x, without the disturbed chunks 1.95x
+  - `incircle` `uniform`, clang 21, `x86-64`, run 47980392391 (Intel Xeon 6975P-C): 1.56x, without the disturbed chunks 1.82x
+  - `insphere` `uniform`, clang 21, `x86-64`, run 47980776183 (Intel Xeon 6973P-C): 1.84x, without the disturbed chunks 2.13x
+  - `incircle` `uniform`, clang 21, `x86-64`, run 47980805602 (Intel Xeon 6975P-C): 1.50x, without the disturbed chunks 1.68x
+  - `insphere` `uniform`, clang 21, `x86-64`, run 47980392391 (Intel Xeon 6975P-C): 1.90x, without the disturbed chunks 2.12x
+  - `insphere` `uniform`, clang 21, `x86-64`, run 47980805602 (Intel Xeon 6975P-C): 1.92x, without the disturbed chunks 2.12x
+  - `orient2d` `stage_A0`, clang 21, `x86-64-v3`, run 47980392391 (Intel Xeon 6975P-C): 2.48x, without the disturbed chunks 2.73x
+  - `orient2d` `stage_A0`, clang 21, `x86-64`, run 47980392391 (Intel Xeon 6975P-C): 2.46x, without the disturbed chunks 2.69x
+  - `insphere` `degenerate_53bit`, GCC 15, `x86-64-v3`, run 47980405628 (AMD EPYC 7763 64-Core): 62.7x, without the disturbed chunks 67.9x
+  - `insphere` `degenerate_53bit`, GCC 15, `x86-64-v3`, run 47980392391 (AMD EPYC 7763 64-Core): 62.0x, without the disturbed chunks 66.6x
+  - `orient2d` `stage_A0`, clang 21, `x86-64-v3`, run 47980805602 (Intel Xeon 6975P-C): 2.53x, without the disturbed chunks 2.71x
+  - `insphere` `near_degenerate`, GCC 15, `x86-64-v3`, run 47980405628 (AMD EPYC 7763 64-Core): 22.2x, without the disturbed chunks 23.7x
+  - `orient2d` `uniform`, clang 21, `x86-64-v3`, run 47980776183 (Intel Xeon 6973P-C): 5.06x, without the disturbed chunks 5.40x
+  - `insphere` `near_degenerate`, GCC 15, `x86-64-v3`, run 47980392391 (AMD EPYC 7763 64-Core): 22.4x, without the disturbed chunks 23.8x
+  - `orient3d` `uniform`, GCC 15, `x86-64`, run 47980776183 (Intel Xeon 6973P-C): 2.63x, without the disturbed chunks 2.47x
+  - `orient2d` `stage_A`, GCC 15, `x86-64`, run 47980776183 (Intel Xeon 6973P-C): 4.50x, without the disturbed chunks 4.74x
+  - `orient2d` `stage_A0`, clang 21, `x86-64`, run 47980805602 (Intel Xeon 6975P-C): 2.60x, without the disturbed chunks 2.74x
+  - `orient2d` `stage_A0`, GCC 15, `x86-64`, run 47980776183 (Intel Xeon 6973P-C): 2.47x, without the disturbed chunks 2.61x
+  - `orient3d` `uniform`, GCC 15, `x86-64-v3`, run 47980776183 (Intel Xeon 6973P-C): 2.58x, without the disturbed chunks 2.45x
+  - `orient2d` `mix_easy`, clang 21, `x86-64`, run 47980418555 (AMD EPYC 7763 64-Core): 5.66x, without the disturbed chunks 5.92x
+  - `insphere` `uniform`, GCC 15, `x86-64-v3`, run 47980776183 (Intel Xeon 6973P-C): 2.15x, without the disturbed chunks 2.24x
+  - `incircle` `uniform`, clang 21, `x86-64`, run 47980820307 (INTEL XEON PLATINUM 8573C): 2.00x, without the disturbed chunks 2.08x
+  - `orient2d` `uniform`, clang 21, `x86-64`, run 47980791340 (AMD EPYC 9V45 96-Core): 8.52x, without the disturbed chunks 8.82x
+  - `orient2d` `uniform`, clang 21, `x86-64`, run 47980805602 (Intel Xeon 6975P-C): 5.20x, without the disturbed chunks 5.38x
+  - `orient2d` `stage_A0`, clang 21, `x86-64`, run 47980776183 (Intel Xeon 6973P-C): 2.73x, without the disturbed chunks 2.82x
+  - `orient2d` `stage_A0`, clang 21, `x86-64-v3`, run 47980776183 (Intel Xeon 6973P-C): 2.69x, without the disturbed chunks 2.78x
+  - `orient2d` `stage_C`, GCC 15, `x86-64-v3`, run 47980805602 (Intel Xeon Platinum 8370C @ 2.80GHz): 2.17x, without the disturbed chunks 2.10x
+- Self-check (run 47980431090: clang 21 on AMD EPYC 7763 64-Core; GCC 15 on AMD EPYC 9V45 96-Core): every binary measured against itself as two sides. Of 200 ratios that should be 1, the distance from 1 is median 0.2%, nine in ten below 1.1%, largest 2.2% (library, `insphere` `stage_B`, GCC 15, AMD EPYC 9V45 96-Core). The 95% interval of 7 of them does not contain 1. Such an interval contains the true value in 95.9% of the cases with 20 rounds, so about 8 of 200 independent ones would miss it; these are not independent (the workloads of a job share its processes), so the count neither confirms the intervals nor shows them too narrow.
 
-**GCC 15**: time per call of this library built for `x86-64` over its time built for `x86-64-v3` (above 1: the `x86-64-v3` build is faster), median (smallest–largest) over the runners. Over all 50 workloads the library ranges from 0.89x (`insphere` `stage_D`) to 1.11x (`orient2d` `near_degenerate`), the 1996 code from 0.97x (`orient2d` `stage_D`) to 1.20x (`insphere` `uniform`).
+**GCC 15**: time per call of this library built for `x86-64` over its time built for `x86-64-v3` (above 1: the `x86-64-v3` build is faster), median (smallest–largest) over the runners. Over all 50 workloads the library ranges from 0.92x (`insphere` `stage_D`) to 1.10x (`orient2d` `stage_B`), the 1996 code from 0.98x (`orient2d` `stage_D`) to 1.20x (`insphere` `uniform`).
 
 | | random points | 2% near-degenerate | 60% near-degenerate | hardest cases |
 |---|--:|--:|--:|--:|
-| `orient2d` | 1.05x (1.02–1.16)° | 1.06x (1.03–1.13)° | 1.06x (1.02–1.07)° | 1.04x (1.03–1.07) |
-| `orient3d` | 1.05x (1.01–1.07) | 1.04x (1.01–1.05)° | 1.02x (1.00–1.08)° | 1.03x (0.98–1.06) |
-| `incircle` | 1.08x (1.06–1.11)° | 1.06x (1.04–1.09)° | 0.98x (0.97–1.00) | 0.99x (0.94–1.01)° |
-| `insphere` | 1.04x (1.04–1.10) | 1.04x (1.03–1.09)° | 1.02x (0.99–1.04)° | 0.89x (0.83–1.06)° |
+| `orient2d` | 1.06x (1.01–1.14)° | 1.06x (1.02–1.12)° | 1.06x (1.03–1.08)° | 1.04x (1.03–1.05)° |
+| `orient3d` | 1.04x (1.01–1.06) | 1.03x (1.00–1.05)° | 1.01x (1.00–1.08) | 1.01x (0.99–1.06) |
+| `incircle` | 1.08x (1.03–1.09) | 1.06x (1.03–1.07) | 0.98x (0.96–1.00)° | 0.98x (0.97–0.99)° |
+| `insphere` | 1.04x (1.00–1.06)‡ | 1.04x (1.03–1.08) | 1.02x (1.01–1.07) | 0.92x (0.87–1.00)° |
 
-- The library, every workload on every runner (350 values): median 1.04x, 67% of them between 1.00x and 1.10x, smallest 0.83x (`insphere` `stage_D`, run 47715078435, AMD EPYC 7763 64-Core), largest 1.24x (`orient2d` `stage_Bx`, run 47716493161, AMD EPYC 7763 64-Core).
-- Workloads on which the library's `x86-64-v3` build is slower by 10% or more in the median over the runners: `insphere` `stage_D` 0.89x (0.83–1.06).
-- Faster by 10% or more: `orient2d` `near_degenerate` 1.11x (1.04–1.13), `orient2d` `stage_C` 1.10x (1.04–1.15), `orient2d` `stage_B` 1.10x (1.05–1.16).
+- The library, every workload on every runner (350 values): median 1.03x, 69% of them between 1.00x and 1.10x, smallest 0.71x (`insphere` `stage_B`, run 47980805602, Intel Xeon Platinum 8370C @ 2.80GHz), largest 1.24x (`orient2d` `stage_Bx`, run 47980405628, AMD EPYC 7763 64-Core).
+- Workloads on which the library's `x86-64-v3` build is slower by 10% or more in the median over the runners: none.
+- Faster by 10% or more: `orient2d` `stage_B` 1.10x (1.03–1.15).
 
-**clang 21**: time per call of this library built for `x86-64` over its time built for `x86-64-v3` (above 1: the `x86-64-v3` build is faster), median (smallest–largest) over the runners. Over all 50 workloads the library ranges from 0.67x (`orient2d` `degenerate_53bit`) to 1.07x (`orient3d` `mix_easy`), the 1996 code from 1.00x (`orient2d` `stage_A0`) to 1.32x (`insphere` `uniform`).
+**clang 21**: time per call of this library built for `x86-64` over its time built for `x86-64-v3` (above 1: the `x86-64-v3` build is faster), median (smallest–largest) over the runners. Over all 50 workloads the library ranges from 0.66x (`orient2d` `degenerate_53bit`) to 1.07x (`incircle` `stage_D`), the 1996 code from 1.01x (`orient2d` `mix_easy`) to 1.18x (`insphere` `uniform`).
 
 | | random points | 2% near-degenerate | 60% near-degenerate | hardest cases |
 |---|--:|--:|--:|--:|
-| `orient2d` | 1.07x (1.01–1.17)° | 1.05x (1.00–1.06)° | 1.03x (0.98–1.04) | 0.69x (0.65–0.76) |
-| `orient3d` | 1.05x (0.97–1.06) | 1.07x (1.01–1.15)° | 1.00x (0.97–1.10) | 1.02x (1.00–1.10) |
-| `incircle` | 0.80x (0.73–1.14)°‡ | 0.82x (0.77–0.93) | 0.96x (0.95–1.02) | 1.01x (1.00–1.12) |
-| `insphere` | 1.06x (1.05–1.15)°‡ | 1.03x (1.02–1.04) | 0.89x (0.84–0.91) | 1.00x (0.97–1.01) |
+| `orient2d` | 1.05x (0.98–1.17)° | 1.01x (1.00–1.06)° | 1.00x (0.98–1.05) | 0.69x (0.65–0.78) |
+| `orient3d` | 1.06x (0.98–1.36)°‡ | 1.07x (0.98–1.20)° | 1.00x (0.97–1.07) | 1.02x (1.00–1.10) |
+| `incircle` | 0.94x (0.73–1.21)°‡ | 0.92x (0.77–0.92) | 1.02x (0.97–1.05) | 1.07x (1.00–1.15) |
+| `insphere` | 1.07x (1.04–1.23)°‡ | 1.04x (1.02–1.05) | 0.91x (0.84–0.91) | 0.98x (0.94–1.03) |
 
-- The library, every workload on every runner (350 values): median 1.00x, 42% of them between 1.00x and 1.10x, smallest 0.64x (`orient2d` `degenerate_53bit`, run 47715098046, Intel Xeon 6975P-C), largest 1.19x (`orient3d` `stage_Bx`, run 47715078435, AMD EPYC 9V74 80-Core).
-- Workloads on which the library's `x86-64-v3` build is slower by 10% or more in the median over the runners: `orient2d` `degenerate_53bit` 0.67x (0.64–0.79), `orient2d` `stage_D` 0.69x (0.65–0.76), `incircle` `uniform` 0.80x (0.73–1.14), `incircle` `mix_easy` 0.82x (0.77–0.93), `insphere` `stage_Bx` 0.86x (0.81–0.89), `insphere` `degenerate_lattice` 0.86x (0.81–0.89), `incircle` `mix_grid` 0.86x (0.85–0.95), `insphere` `degenerate_53bit` 0.87x (0.81–0.89), `insphere` `stage_C` 0.87x (0.81–0.89), `insphere` `near_degenerate` 0.87x (0.81–0.89), `insphere` `stage_B` 0.87x (0.81–0.89), `insphere` `mix_surface` 0.89x (0.84–0.91).
+- The library, every workload on every runner (350 values): median 1.00x, 44% of them between 1.00x and 1.10x, smallest 0.64x (`orient2d` `degenerate_53bit`, run 47980776183, Intel Xeon 6973P-C), largest 1.36x (`orient3d` `uniform`, run 47980776183, Intel Xeon 6973P-C).
+- Workloads on which the library's `x86-64-v3` build is slower by 10% or more in the median over the runners: `orient2d` `degenerate_53bit` 0.66x (0.64–0.80), `orient2d` `stage_D` 0.69x (0.65–0.78), `insphere` `stage_C` 0.87x (0.81–0.90), `insphere` `degenerate_lattice` 0.87x (0.80–0.90), `insphere` `stage_Bx` 0.87x (0.81–0.90), `insphere` `stage_B` 0.88x (0.81–0.91), `insphere` `near_degenerate` 0.88x (0.80–0.92), `insphere` `degenerate_53bit` 0.88x (0.81–0.89).
 - Faster by 10% or more: none.
 
 #### arm64
 
-**arm64, GCC 15, Neoverse-N2** (6 runners), CPU cycles per call, 1996 code → this library:
+**arm64, GCC 15, Neoverse-N2** (7 runners), CPU cycles per call, 1996 code → this library:
 
 | | random points | 2% near-degenerate | 60% near-degenerate | hardest cases |
 |---|--:|--:|--:|--:|
-| `orient2d` | 35.3 → 9.1 (**3.9x**) | 36.7 → 10.6 (**3.5x**) | 63.5 → 47.1 (**1.35x**) | 315 → 198 (**1.59x**) |
-| `orient3d` | 50.5 → 25.3 (**2.0x**) | 64.2 → 29.2 (**2.2x**) | 427 → 143 (**3.0x**) | 3,565 → 385 (**9.3x**) |
-| `incircle` | 49.4 → 27.4 (**1.80x**) | 87.7 → 30.6 (**2.9x**) | 1,153 → 122 (**9.4x**) | 15,170 → 435 (**34.9x**) |
-| `insphere` | 116 → 59.4 (**1.96x**) | 281 → 68.0 (**4.1x**) | 4,899 → 303 (**16.2x**) | 32,624 → 1,291 (**25.3x**) |
+| `orient2d` | 35.4 → 9.1 (**3.9x**) | 36.8 → 10.6 (**3.5x**) | 63.5 → 47.1 (**1.35x**) | 314 → 197 (**1.59x**) |
+| `orient3d` | 50.5 → 25.3 (**2.0x**) | 64.2 → 29.2 (**2.2x**) | 426 → 143 (**3.0x**) | 3,595 → 385 (**9.3x**) |
+| `incircle` | 49.4 → 27.4 (**1.81x**) | 88.0 → 30.6 (**2.9x**) | 1,161 → 122 (**9.5x**) | 15,215 → 434 (**35.0x**) |
+| `insphere` | 116 → 59.4 (**1.96x**) | 283 → 68.0 (**4.2x**) | 4,945 → 303 (**16.3x**) | 32,910 → 1,291 (**25.5x**) |
 
-**arm64, GCC 15, Neoverse-V3** (1 runner), CPU cycles per call, 1996 code → this library:
-
-| | random points | 2% near-degenerate | 60% near-degenerate | hardest cases |
-|---|--:|--:|--:|--:|
-| `orient2d` | 36.8 → 8.1 (**4.5x**) | 38.1 → 9.4 (**4.0x**) | 61.4 → 44.6 (**1.38x**) | 290 → 169 (**1.71x**) |
-| `orient3d` | 52.7 → 27.8 (**1.89x**) | 64.3 → 29.4 (**2.2x**) | 411 → 133 (**3.1x**) | 3,313 → 303 (**10.9x**) |
-| `incircle` | 50.9 → 26.6 (**1.91x**) | 87.6 → 29.4 (**3.0x**) | 1,108 → 112 (**9.9x**) | 14,075 → 339 (**41.5x**) |
-| `insphere` | 115 → 57.1 (**2.0x**) | 272 → 61.0 (**4.5x**) | 4,670 → 234 (**20.0x**) | 30,305 → 867 (**35.0x**) |
-
-**arm64, clang 21, Neoverse-N2** (7 runners), CPU cycles per call, 1996 code → this library:
+**arm64, clang 21, Neoverse-N2** (5 runners), CPU cycles per call, 1996 code → this library:
 
 | | random points | 2% near-degenerate | 60% near-degenerate | hardest cases |
 |---|--:|--:|--:|--:|
-| `orient2d` | 29.0 → 8.8 (**3.3x**) | 30.3 → 10.4 (**2.9x**) | 59.6 → 47.4 (**1.26x**) | 332 → 175 (**1.90x**) |
-| `orient3d` | 32.6 → 25.7 (**1.27x**) | 46.1 → 30.7 (**1.50x**) | 424 → 169 (**2.5x**) | 3,593 → 413 (**8.7x**) |
-| `incircle` | 35.8 → 26.9 (**1.33x**) | 74.5 → 29.9 (**2.5x**) | 1,169 → 111 (**10.6x**) | 15,125 → 414 (**36.5x**) |
-| `insphere` | 109 → 55.7 (**1.96x**) | 273 → 63.6 (**4.3x**) | 4,869 → 300 (**16.2x**) | 32,361 → 1,228 (**26.4x**) |
+| `orient2d` | 28.8 → 8.8 (**3.3x**) | 30.1 → 10.3 (**2.9x**) | 58.9 → 47.4 (**1.24x**) | 333 → 174 (**1.91x**) |
+| `orient3d` | 32.5 → 25.7 (**1.27x**) | 45.9 → 30.7 (**1.50x**) | 418 → 168 (**2.5x**) | 3,555 → 423 (**8.4x**) |
+| `incircle` | 35.7 → 26.8 (**1.33x**) | 74.7 → 29.8 (**2.5x**) | 1,174 → 111 (**10.6x**) | 15,102 → 409 (**36.9x**) |
+| `insphere` | 110 → 55.7 (**1.98x**) | 275 → 63.8 (**4.3x**) | 4,893 → 285 (**17.2x**) | 32,248 → 1,209 (**26.7x**) |
+
+**arm64, clang 21, Neoverse-V3** (2 runners), CPU cycles per call, 1996 code → this library:
+
+| | random points | 2% near-degenerate | 60% near-degenerate | hardest cases |
+|---|--:|--:|--:|--:|
+| `orient2d` | 30.0 → 8.1 (**3.7x**) | 30.9 → 9.4 (**3.3x**) | 54.8 → 46.4 (**1.18x**) | 300 → 129 (**2.3x**) |
+| `orient3d` | 34.3 → 27.9 (**1.24x**)° | 45.3 → 29.7 (**1.52x**) | 409 → 151 (**2.7x**) | 3,334 → 323 (**10.3x**) |
+| `incircle` | 35.2 → 26.4 (**1.33x**) | 73.0 → 28.7 (**2.5x**) | 1,141 → 88.4 (**12.9x**) | 14,321 → 268 (**53.4x**) |
+| `insphere` | 112 → 56.6 (**1.98x**) | 271 → 58.9 (**4.6x**) | 4,735 → 212 (**22.3x**) | 30,632 → 786 (**39.0x**) |
+
+° on at least one runner the 95% interval of this ratio within the run is wider than ±2%: the value differs from process to process.
 
 **arm64, all workloads** (100 rows: every workload, compiler and target).
-The library is faster than the 1996 code in every row on every runner; the smallest ratio of any run is 1.12x (`orient2d` `stage_B`, clang 21, `arm64`).
+The library is faster than the 1996 code in every row on every runner; the smallest ratio of any run is 1.07x (`orient2d` `degenerate_lattice`, clang 21, `arm64`).
 
-- Within one run, the 95% interval of a ratio is ± median 0.1%, nine in ten below 0.2%, largest 1.0% (`orient3d` `uniform`, GCC 15, `arm64`).
-- On the runners with a cycle counter, the ratio of wall-clock times of the same rounds differs from the ratio of cycles by median 0.2%, nine in ten below 0.6%, largest 2.1% (`orient2d` `uniform`, GCC 15, `arm64`).
-- A ratio, between runners with the same processor model (largest over smallest, minus one): median 0.1%, nine in ten below 0.7%, largest 1.2% (`orient2d` `mix_easy`, GCC 15, `arm64`). More than 3% apart: 0 of the 100 rows that two or more such runners measured. The 95% intervals of two such runners do not overlap in 183 of 1,800 cases: the interval of a run says how well that run resolved its own runner, not how far another runner is.
-- A ratio, between all runners of a compiler (2 processor models): median 1.0%, nine in ten below 19%, largest 38% (`insphere` `stage_D`, GCC 15, `arm64`).
-- Cycles per call, between runners with the same processor model (largest over smallest, minus one): median 0.1%, nine in ten below 0.3%, largest 1.2% (library, `orient2d` `mix_easy`, GCC 15, `arm64`).
-- Nanoseconds per call, between runners with the same processor model (largest over smallest, minus one): median 0.4%, nine in ten below 0.8%, largest 2.4% (library, `orient2d` `stage_A0`, clang 21, `arm64`).
-- Nanoseconds per call, between all runners of a compiler: median 0.9%, nine in ten below 9.7%, largest 41% (library, `insphere` `stage_D`, GCC 15, `arm64`).
-- Disturbed chunks. The harness discarded 0 of the 1,792,000 chunks of these runs: on Linux it can only tell that a process was moved to another CPU, and the workflow pins every process to one. Compared across the rounds of a run (a chunk is disturbed if it took more than 1.10 times what the same chunk takes in the median round, relative to the median chunk of its pass), 0.01% of the chunks were disturbed (0.00% to 0.02% per run); 0 of the 28,000 passes have chunks shorter than 10 microseconds and were not judged. Every number of this section includes the disturbed chunks. Without them a ratio differs by median 0.0%, nine in ten below 0.0%, largest 0.0% (`orient2d` `stage_A`, clang 21, `arm64`, run 47716493161 (Neoverse-N2)); the median of the signed change is +0.0%. It differs by more than 3% in 0 of the 700 rows of single runs.
-- Self-check (run 47715107355: clang 21 on Neoverse-N2; GCC 15 on Neoverse-N2): every binary measured against itself as two sides. Of 200 ratios that should be 1, the distance from 1 is median 0.0%, nine in ten below 0.1%, largest 0.3% (library, `orient2d` `mix_easy`, GCC 15, Neoverse-N2). The 95% interval of 9 of them does not contain 1. Such an interval contains the true value in 95.9% of the cases with 20 rounds, so about 8 of 200 independent ones would miss it; these are not independent (the workloads of a job share its processes), so the count neither confirms the intervals nor shows them too narrow.
+- Within one run, the 95% interval of a ratio is ± median 0.1%, nine in ten below 0.2%, largest 2.1% (`orient3d` `uniform`, clang 21, `arm64`). It is wider than ±2% in 1 of the 700 rows of single runs, most often on `orient3d` `uniform` (1 of 14).
+- On the runners with a cycle counter, the ratio of wall-clock times of the same rounds differs from the ratio of cycles by median 0.2%, nine in ten below 0.6%, largest 2.1% (`orient2d` `mix_easy`, GCC 15, `arm64`).
+- A ratio, between runners with the same processor model (largest over smallest, minus one): median 0.1%, nine in ten below 0.4%, largest 1.8% (`orient2d` `stage_A0`, clang 21, `arm64`). More than 3% apart: 0 of the 150 rows that two or more such runners measured. The 95% intervals of two such runners do not overlap in 137 of 1,600 cases: the interval of a run says how well that run resolved its own runner, not how far another runner is.
+- A ratio, between all runners of a compiler (2 processor models): median 0.9%, nine in ten below 35%, largest 46% (`insphere` `stage_D`, clang 21, `arm64`).
+- Cycles per call, between runners with the same processor model (largest over smallest, minus one): median 0.1%, nine in ten below 0.3%, largest 1.7% (library, `orient2d` `stage_A0`, clang 21, `arm64`).
+- Nanoseconds per call, between runners with the same processor model (largest over smallest, minus one): median 0.3%, nine in ten below 0.7%, largest 2.1% (library, `orient2d` `stage_A0`, clang 21, `arm64`).
+- Nanoseconds per call, between all runners of a compiler: median 1.1%, nine in ten below 20%, largest 45% (library, `insphere` `stage_D`, clang 21, `arm64`).
+- Disturbed chunks. The harness discarded 0 of the 1,792,000 chunks of these runs: on Linux it can only tell that a process was moved to another CPU, and the workflow pins every process to one. Compared across the rounds of a run (a chunk is disturbed if it took more than 1.10 times what the same chunk takes in the median round, relative to the median chunk of its pass), 0.01% of the chunks were disturbed (0.00% to 0.02% per run); 40 of the 28,000 passes have chunks shorter than 10 microseconds and were not judged. Every number of this section includes the disturbed chunks. Without them a ratio differs by median 0.0%, nine in ten below 0.0%, largest 0.1% (`orient2d` `stage_A`, GCC 15, `arm64`, run 47980791340 (Neoverse-N2)); the median of the signed change is +0.0%. It differs by more than 3% in 0 of the 700 rows of single runs.
+- Self-check (run 47980431090: clang 21 on Neoverse-N2; GCC 15 on Neoverse-N2): every binary measured against itself as two sides. Of 200 ratios that should be 1, the distance from 1 is median 0.0%, nine in ten below 0.1%, largest 0.4% (reference, `orient2d` `stage_A0`, clang 21, Neoverse-N2). The 95% interval of 13 of them does not contain 1. Such an interval contains the true value in 95.9% of the cases with 20 rounds, so about 8 of 200 independent ones would miss it; these are not independent (the workloads of a job share its processes), so the count neither confirms the intervals nor shows them too narrow.
 <!-- hosted-table:end -->
 
 ### What can be quoted
@@ -4624,39 +4662,48 @@ The bullets named here are those of the generated part above.
   between all runners of a compiler"). Two runners with the same model
   usually agree far more closely, but not always: in a few rows they differ
   by much more than their intervals allow (bullet "A ratio, between runners
-  with the same processor model"). In the committed runs four of those
-  rows, the worst of all among them, are of GCC's baseline build on its two
-  runners with an EPYC 9V45: rows behind the first filters (`incircle`,
-  `insphere` and `orient3d` on `wide_exponents`, and `insphere` `stage_D`),
-  on which one of the two machines took longer for the 1996 code and, on
-  `stage_D`, much longer for the library as well; the worst is `incircle`
-  `wide_exponents`. On single rows of other pairs it is the library's time
-  alone that differs (`orient3d` `wide_exponents` of GCC's baseline build
-  on the EPYC 9V74, `insphere` `stage_D` of its `x86-64-v3` build on the
-  EPYC 7763), and all the others are rows of the first test of `orient2d`
-  with clang on its runners with an EPYC 9V45, as many as GCC's four,
-  whose intervals are wide anyway. Such a difference holds
+  with the same processor model"). In the committed runs most of those
+  rows, the worst of all among them, are rows of the first test of
+  `orient2d` with clang (random points, its stages A0 and A, and the
+  mixture with a few near-degenerate points), on its two runners with an
+  EPYC 9V45 and on its two with a Xeon 6975P-C; their intervals are wide
+  anyway. On the EPYC 9V45 the times of both implementations differ
+  between the two machines; on the Xeon 6975P-C, where cycles are
+  counted, it is the library's count that differs and the 1996 code's
+  does not. Three more are clang's on the Xeon 6975P-C, rows that the
+  first filters decide for the most part (`incircle` on random points,
+  `orient3d` on its two mixtures with few degenerate points), again by
+  the library's cycles. The remaining three are GCC's, rows behind the
+  first filters on which the library's time alone differs: `orient3d`
+  `wide_exponents` of its baseline build on the EPYC 9V74, and `insphere`
+  `stage_D` of its `x86-64-v3` build on the EPYC 7763 and on the EPYC
+  9V74. Such a difference holds
   from process to process within each of the two runs, so it belongs to
   the virtual machine and not to chance. Nothing that the jobs record
-  tells the two machines with the EPYC 9V45 apart: kernel, runner image,
-  compiler, flags, processor features and cache sizes are the same (their
-  two descriptions differ in the clock frequency of the moment and in
-  nothing else), and the ratios of the other workloads agree. The cause
-  was not found. (The runs of the first measurement of this section, of 1
-  December 2026, had the same on other rows: there the worst was the
-  library's `insphere` `stage_D` built by GCC, on two runners with one
-  processor.) A ratio from one runner is therefore a statement about that
-  runner.
-- **Cycles per call on x86-64: for the Xeon 6975P-C only, and on one
-  runner per compiler.** Its tables say on how many runners they rest, and
-  some of their cells are marked for disturbed chunks. (The first
-  measurement of this section also had one runner per compiler on that
-  processor. Its cycles of the 1996 code, which is the same file, agree
-  closely with these on every cell of the two tables, which is all the
-  confirmation there is; its files are in the history of the repository.)
+  tells the two machines of such a pair apart: kernel, runner image,
+  compiler, flags, processor features and cache sizes are the same (the
+  two descriptions of each of the four pairs differ in the clock
+  frequency of the moment and in nothing else), and the ratios of the
+  other workloads agree. The cause
+  was not found. (The runs of the two earlier measurements of this
+  section had the same on other rows: on 1 December 2026 the worst was
+  the library's `insphere` `stage_D` built by GCC, on two runners with one
+  processor; on 7 December 2026 four rows of GCC's baseline build behind
+  the first filters, on two runners with an EPYC 9V45.) A ratio from one
+  runner is therefore a statement about that runner.
+- **Cycles per call on x86-64: for the Xeon 6975P-C only, and with clang
+  only.** Two jobs of clang got that processor and none of GCC, so the
+  committed runs have no cycles of GCC's build on x86-64. The table says
+  on how many runners it rests, and some of its cells are marked for
+  disturbed chunks. (The two earlier measurements of this section had one
+  runner per compiler on that processor. The cycles of the 1996 code
+  built by clang, which is the same file, agree closely with those of 7
+  December 2026 on every cell of the table, which is all the confirmation
+  there is; the earlier files, with their cycles of GCC's build, are in
+  the history of the repository.)
   On arm64 the runners agree with each other (bullet "Cycles per call"), so
   the Neoverse-N2 tables can be quoted as they stand; the Neoverse-V3 table
-  rests on the one job that got that processor.
+  rests on the two jobs of clang that got that processor.
 - **Nanoseconds per call: not as a property of x86-64.** The same binary on
   the same workload takes very different times on different runners
   (bullets "Nanoseconds per call"), in single rows also on two runners with
@@ -4684,38 +4731,56 @@ The bullets named here are those of the generated part above.
     it is single runs of single rows.
   - Marked for disturbed chunks: the bullet "Disturbed chunks" lists every
     such row of the tables of the 1996 code against the library, with both
-    values. All of them are rows that a first test or a first filter
-    decides, alone or for nearly every call. About half are on the Xeon
-    6975P-C, which one job per
-    compiler happened to get (the first table), and there the disturbed
-    chunks are a pattern, not accidents: with clang the ratios without
-    them are higher, with GCC higher on the rows of `orient2d` and lower
-    on `orient3d` `uniform`. (Looked at chunk by chunk in the run of the
-    first measurement of this section that got that processor: in cycles,
+    values. Most of them are rows that a first test or a first filter
+    decides, alone or for nearly every call, and most of those are on two
+    Intel processors: the Xeon 6975P-C, which two jobs of clang happened
+    to get, and the Xeon 6973P-C, which one job of each compiler got (the
+    first table). There the disturbed chunks are a pattern, not
+    accidents: with clang the ratios without them are higher on both
+    processors; with GCC on the Xeon 6973P-C they are higher on the rows
+    of `orient2d` and on `insphere` `uniform` and lower on `orient3d`
+    `uniform`. (Looked at chunk by chunk in the run of the
+    first measurement of this section that got the Xeon 6975P-C: in cycles,
     a considerable share of the chunks of first-filter rows cost much more
     than the others, at different chunks in every process, with clang
     mostly the library's and with GCC also the 1996 code's. The present
-    runs mark the same kind of row and were not taken apart again.) The
-    others are rows of the first test of `orient2d` with clang on two AMD
-    processors, the rows that cost a few nanoseconds. Whether such chunks
+    runs mark the same kind of row and were not taken apart again.) Single
+    rows of that kind are marked on three other processors, all with
+    clang (an EPYC 7763, an EPYC 9V45, the Xeon Platinum 8573C). Not of
+    that kind are four rows of `insphere`'s integer stage with GCC's
+    `x86-64-v3` build, `degenerate_53bit` and `near_degenerate` on each of
+    its two runners with an EPYC 7763, whose ratios are higher without the
+    disturbed chunks, and `orient2d` `stage_C` of the same build on the
+    Xeon Platinum 8370C. Whether such chunks
     are disturbance or what that code costs on that processor is not
     known. That is why both values are published and the tables keep
     every chunk.
-  - A processor that is not in these runs. In the first measurement of
-    this section one job of GCC got a Xeon Platinum 8370C, and there the
-    `x86-64-v3` build, of the library and of the 1996 code, had single
-    chunks of some workloads that ran much slower than the others (the
-    library's `insphere` `stage_B` at one of two speeds, the faster being
-    that of the baseline build), which the baseline build did not show. No
-    job of the committed runs got that processor, so nothing here says
-    whether the library as it is now does the same.
+  - The Xeon Platinum 8370C. One job of GCC got that processor, as one
+    did in the first measurement of this section and none in the second.
+    On it the `x86-64-v3` build of the library is much slower than the
+    baseline build on two rows, `insphere` `stage_B` and `orient2d`
+    `wide_exponents`, in every round of the run, with and without the
+    disturbed chunks, and the `x86-64-v3` build of the 1996 code varies
+    from round to round on `insphere` `stage_B` where its baseline build
+    does not (the per-round values are in the file of the run). In the
+    first measurement the `x86-64-v3` build, of the library and of the
+    1996 code, had single chunks of some workloads that ran much slower
+    than the others there (the library's `insphere` `stage_B` at one of
+    two speeds, the faster being that of the baseline build), which the
+    baseline build did not show. So the library as it is now has it on
+    that processor as the library of then did, and on no other processor
+    of the committed runs. What the processor does there was not looked
+    into.
 
 The committed runs are all of one revision, the one in the first table,
 and of an unmodified checkout: the workflow was started on `main`, seven
 times for the comparison and once for the self-check. They replace the runs
-of the first measurement of this section (1 December 2026), which were of
-the library before the first filter of `insphere` was rewritten and of the
-harness before its loops had their place; those files are in the history of
+of 7 December 2026, which were of the library before the wide tier of the
+integer stage took the place of stage D of `orient3d`, `incircle` and
+`insphere`, and which had replaced those of the first measurement of this
+section (1 December 2026: the library before the first filter of
+`insphere` was rewritten, the harness before its loops had their place);
+the files of both are in the history of
 the repository. The committed files are the ones the jobs uploaded. The
 per-chunk counts themselves exist only in the workflow artifacts, which
 GitHub deletes after 90 days.
@@ -4734,32 +4799,41 @@ bullets under each: time built for `x86-64` over time built for
   lists under the table say which workloads move by a tenth in the median.
   The runners differ more than a median shows. The EPYC 7763 gains much
   more than the other processors on some rows of `orient2d` behind its
-  first test and more on the degenerate rows of `orient3d`, and gains
-  nothing on the near-degenerate rows of `insphere` (its integer stage),
-  where the others gain a little. The six `incircle` rows of the integer
-  stage are a little slower with `x86-64-v3` on every runner. `orient3d`
-  `wide_exponents` is slower on six of the seven runners (on the Xeon
-  6975P-C by less than half a percent, on the other five by much more)
-  and faster on one with an EPYC 9V45. `insphere` `stage_D` is slower on
-  five of the seven, by an amount that differs between processors and
+  first test and more on the degenerate rows of `orient3d`, and loses a
+  little on four near-degenerate rows of `insphere` (its integer stage),
+  where the others gain a little (but for one row of the Xeon Platinum
+  8370C: the last bullet). The six `incircle` rows of the integer
+  stage are a little slower with `x86-64-v3` on six of the seven runners
+  and level on the Xeon Platinum 8370C. `orient3d`
+  `wide_exponents` is slower on all seven runners (on the Xeon
+  6973P-C by less than half a percent, on the other six by much more).
+  `insphere` `stage_D` is slower on
+  six of the seven and level on the Xeon 6973P-C, by an amount that
+  differs between processors and
   between the two runners of a processor: it is one of the rows on which
   runners with one processor disagree (above).
 - **clang 21: large, in both directions.** The exact stage of `orient2d`
-  loses on every processor, and so do the first filter of `incircle` (on
-  all but the Xeon 6975P-C, whose cell is marked for disturbed chunks) and
-  the integer stage of `insphere`; the list under the table names every
-  such workload. The rows of `orient3d`'s integer stage gain much on two
-  of the four processors (EPYC 9V74 and 7763) and lose a little on a
-  third (EPYC 9V45). The first filter of `insphere` gains a little. In the
+  loses on every processor, and so does the integer stage of `insphere`;
+  the list under the table names every such workload. The first filter of
+  `incircle` loses on the three AMD runners and on the Xeon Platinum
+  8573C and gains on the Xeon 6975P-C and the Xeon 6973P-C, whose cells
+  are marked for disturbed chunks; with a few near-degenerate or lattice
+  points among the random ones (`mix_easy`, `mix_grid`) it loses on every
+  runner. The rows of `orient3d`'s integer stage gain much on one
+  processor (EPYC 7763), lose a little on another (EPYC 9V45) and are
+  about level on the three Intel processors. The first filter of `insphere`
+  gains on every runner, most on the Xeon 6975P-C and the Xeon 6973P-C.
+  In the
   first measurement of this section, whose library had the scalar form of
   that filter, it gained by a third: the form on pairs
   ([From arguments to result](#from-arguments-to-result)) took most of
   that difference into the baseline build.
-- **A processor that these runs do not have.** In the first measurement a
-  job of GCC on a Xeon Platinum 8370C had a few rows much slower with
-  `x86-64-v3`, varying from chunk to chunk where the baseline build did
-  not ("Rows to read with care"). No other processor showed it, and no job
-  of the committed runs got that one.
+- **One processor is different.** The job of GCC on the Xeon Platinum
+  8370C has two rows much slower with `x86-64-v3` (`insphere` `stage_B`
+  and `orient2d` `wide_exponents`; "Rows to read with care"), as a job on
+  that processor had in the first measurement. No other processor shows
+  it; the smallest value of the first bullet under GCC's table is that
+  job's.
 
 So `x86-64-v3` is not a uniform gain for this code, and with clang it costs
 the library a considerable part of the speed of `orient2d`'s exact stage.
@@ -6653,8 +6727,9 @@ program whose summing loops keep the sum next to the pointer or have
 seven instructions behind their call, or one it cannot read, and goes
 on with `--allow-invalid` and a record that says refused; and
 `tools/check_results.py` refuses a made-up file without that record, or
-with one that says refused or not judged, and accepts one without it
-for the one revision that was measured before. `bench.suite_reads_loops`
+with one that says refused or not judged, also one of the revision that
+was measured before the tool wrote the record and was excepted while its
+files were the committed ones. `bench.suite_reads_loops`
 (the same file with `--programs`, where `bench.loop_placement` judges
 every point: macOS for arm64) runs the tool on the harness of the build,
 whose file must have the registers of its eight summing loops, no two of
@@ -6779,11 +6854,11 @@ with the sentence that the table then compares two conditions of the
 summing loop and not two revisions
 (on Windows, where the made-up program cannot be started,
 those cases are skipped). It also gives `tools/check_results.py` made-up
-files: one of the revision of the committed files need not say what its
-harness did with its buffers, one of any other revision must, with the
+files: a file must say what its harness did with its buffers, with the
 value of its system, a file of `tools/float_filter_bench.py` as one of
-`tools/bench_suite.py`, and the tool refuses a directory with a file
-that does not. `bench.placement_scan_unit` and
+`tools/bench_suite.py`, one of the revision whose harness said nothing
+(excepted while its files were the committed ones) like one of any
+other, and the tool refuses a directory with a file that does not. `bench.placement_scan_unit` and
 `bench.placement_scan_smoke` also cover `--where harness` of
 `tools/placement_scan.py`: the two paddings stand in front of the first
 object and in front of the library, a library that moved in its 4 KiB
@@ -6808,12 +6883,12 @@ with `--allow-invalid`, the stack of the timed calls and the inputs lay
 where the harness puts them, none is of a harness built for the other
 condition of its summing loops (`SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER`),
 every file of `tools/bench_suite.py` says that the timed loops of its
-program were read, judged and passed before it was measured (but those
-of the revision `5a51fb1`, measured before the tool read them:
-[The registers of the summing loop](#the-registers-of-the-summing-loop)),
+program were read, judged and passed before it was measured
+([The registers of the summing loop](#the-registers-of-the-summing-loop)),
 every file of `tools/bench_suite.py` and of
-`tools/float_filter_bench.py` that is not of `5a51fb1` says that its
-harness wrote its buffers and, on macOS, wired them, and
+`tools/float_filter_bench.py` says that its
+harness wrote its buffers and, on macOS, wired them
+([The pages of the inputs](#the-pages-of-the-inputs)), and
 [The baseline](#the-baseline) names that revision: a file measured again
 alone, at another commit, does not pass unseen. Nothing in CI judges
 performance; the

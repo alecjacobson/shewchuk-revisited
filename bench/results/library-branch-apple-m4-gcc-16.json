@@ -13,7 +13,7 @@
   "cxx_compiler": "GNU 16.2.0",
   "cxx_flags": " -O3 -DNDEBUG",
   "strict_fp_flags": "-fno-fast-math -ffp-contract=off",
-  "git_revision": "5a51fb186194e37a07c2489eb7809547303fa980",
+  "git_revision": "294a26d35ddbdd5b0f6ee7349e638bb22af3ec5e",
   "git_dirty": false,
   "placement": {
    "period": 16384,
@@ -26,7 +26,8 @@
    "table_placed": null,
    "table_at": null,
    "lists_placed": true,
-   "lists_at": 0
+   "lists_at": 0,
+   "buffers": "written and wired when taken"
   },
   "counters": "macos-proc_pid_rusage",
   "counters_fallback_reason": "",
@@ -35,12 +36,12 @@
   "min_pcore_share": 0.999,
   "scheduling_request": "QOS_CLASS_USER_INTERACTIVE",
   "read_overhead": {
-   "cycles": 1285,
-   "instructions": 5955,
+   "cycles": 1335,
+   "instructions": 5893,
    "ns": 0
   },
   "implementation": "library",
-  "implementation_description": "the library (src/predicates.cpp): the 1996 filter, the exact integer stage, then the 1996 adaptive stages",
+  "implementation_description": "the library (src/predicates.cpp): the 1996 filter, the exact integer stage, then the 1996 adaptive stages it has",
   "scenario": "library call (function pointer into another translation unit)",
   "mode": "throughput",
   "use": "branch",
@@ -49,14 +50,86 @@
   "suite": "standard",
   "seed": 0,
   "scale": 1,
-  "date": "2026-12-07T00:33:18Z",
+  "date": "2026-12-08T04:37:06Z",
   "suite_command": "tools/bench_suite.py --build-dir build-bench-gcc16 --impl library_sign,library --use branch --runs 10 --workload uniform,mix_grid --out bench/results/{impl}-branch-apple-m4-gcc-16.json",
   "runs": 10,
   "aggregate": "median over fresh processes; *_cv_percent is the run-to-run variation",
-  "load_avg_1min_before": 5.72998046875,
-  "load_avg_1min_after": 5.8447265625,
-  "noise_cv_percent_median": 0.09143410470444753,
-  "noise_cv_percent_max": 0.2275091422562308,
+  "load_avg_1min_before": 5.31298828125,
+  "load_avg_1min_after": 5.90185546875,
+  "loops_read": {
+   "judged": true,
+   "passed": true,
+   "refused": [],
+   "summing_loops": {
+    "throughput_insphere": {
+     "sum": [
+      "x21"
+     ],
+     "arguments_from": [
+      "x19"
+     ]
+    },
+    "throughput_incircle": {
+     "sum": [
+      "x21"
+     ],
+     "arguments_from": [
+      "x19"
+     ]
+    },
+    "throughput_orient3d": {
+     "sum": [
+      "x21"
+     ],
+     "arguments_from": [
+      "x19"
+     ]
+    },
+    "throughput_orient2d": {
+     "sum": [
+      "x21"
+     ],
+     "arguments_from": [
+      "x19"
+     ]
+    },
+    "sign_sum_insphere": {
+     "sum": [
+      "x21"
+     ],
+     "arguments_from": [
+      "x19"
+     ]
+    },
+    "sign_sum_incircle": {
+     "sum": [
+      "x21"
+     ],
+     "arguments_from": [
+      "x19"
+     ]
+    },
+    "sign_sum_orient3d": {
+     "sum": [
+      "x21"
+     ],
+     "arguments_from": [
+      "x19"
+     ]
+    },
+    "sign_sum_orient2d": {
+     "sum": [
+      "x21"
+     ],
+     "arguments_from": [
+      "x19"
+     ]
+    }
+   },
+   "by": "tools/check_loop_placement.py --behind-the-call 8, before the first process"
+  },
+  "noise_cv_percent_median": 0.11305421340198787,
+  "noise_cv_percent_max": 0.19510148478588552,
   "noise_cv_percent_max_benchmark": "library/insphere/mix_grid"
  },
  "workloads": [
@@ -280,17 +353,17 @@
    "checksum_checked": true,
    "checksum_ok": true,
    "input_hash": "3034beca33e79832",
-   "iterations": 2097152,
-   "real_time": 5.817890500000001,
-   "cpu_time": 5.817890500000001,
-   "ns_min": 5.638248,
-   "ns_cv_percent": 1.1149136461063778,
-   "cycles": 23.4297805,
-   "cycles_min": 23.409218,
-   "cycles_max": 23.453478,
-   "cycles_cv_percent": 0.06555450428845552,
-   "instructions": 42.004923500000004,
-   "instructions_cv_percent": 0.006894773566968271
+   "iterations": 983040,
+   "real_time": 7.1830595,
+   "cpu_time": 7.1830595,
+   "ns_min": 6.973267,
+   "ns_cv_percent": 2.9619624543122027,
+   "cycles": 23.4461035,
+   "cycles_min": 23.416066,
+   "cycles_max": 23.541135,
+   "cycles_cv_percent": 0.15103518514166947,
+   "instructions": 42.008946,
+   "instructions_cv_percent": 0.01595695403324708
   },
   {
    "name": "library/orient2d/mix_grid",
@@ -305,22 +378,22 @@
    "workload": "mix_grid",
    "calls": 1048576,
    "runs": 10,
-   "runs_valid": 10,
+   "runs_valid": 9,
    "checksum": 30,
    "checksum_checked": true,
    "checksum_ok": true,
    "input_hash": "e45ce888782f9058",
-   "iterations": 1048576,
-   "real_time": 6.403923,
-   "cpu_time": 6.403923,
-   "ns_min": 6.349564,
-   "ns_cv_percent": 0.6118666199766655,
-   "cycles": 25.7272975,
-   "cycles_min": 25.678724,
-   "cycles_max": 25.772827,
-   "cycles_cv_percent": 0.11452883523490422,
-   "instructions": 47.545041999999995,
-   "instructions_cv_percent": 0.012660574540383855
+   "iterations": 622592,
+   "real_time": 8.018494,
+   "cpu_time": 8.018494,
+   "ns_min": 7.720947,
+   "ns_cv_percent": 3.4122150404070104,
+   "cycles": 25.697067,
+   "cycles_min": 25.663533,
+   "cycles_max": 25.745579,
+   "cycles_cv_percent": 0.11268637718940609,
+   "instructions": 47.548818,
+   "instructions_cv_percent": 0.015454304038364767
   },
   {
    "name": "library/orient3d/uniform",
@@ -340,17 +413,17 @@
    "checksum_checked": true,
    "checksum_ok": true,
    "input_hash": "c0d936419e8257a3",
-   "iterations": 2031616,
-   "real_time": 7.9475435,
-   "cpu_time": 7.9475435,
-   "ns_min": 7.823821,
-   "ns_cv_percent": 0.7960404383752413,
-   "cycles": 31.893178499999998,
-   "cycles_min": 31.876019,
-   "cycles_max": 31.925136,
-   "cycles_cv_percent": 0.04898785101507809,
-   "instructions": 101.0085765,
-   "instructions_cv_percent": 0.007592860325407091
+   "iterations": 1703936,
+   "real_time": 10.402801499999999,
+   "cpu_time": 10.402801499999999,
+   "ns_min": 9.144176,
+   "ns_cv_percent": 5.683039913906449,
+   "cycles": 31.927019,
+   "cycles_min": 31.895884,
+   "cycles_max": 31.975165,
+   "cycles_cv_percent": 0.08683655641023037,
+   "instructions": 101.0082945,
+   "instructions_cv_percent": 0.005482884047861166
   },
   {
    "name": "library/orient3d/mix_grid",
@@ -370,17 +443,17 @@
    "checksum_checked": true,
    "checksum_ok": true,
    "input_hash": "c8cd05de136f7495",
-   "iterations": 1048576,
-   "real_time": 9.9644665,
-   "cpu_time": 9.9644665,
-   "ns_min": 9.868622,
-   "ns_cv_percent": 0.3688743760046298,
-   "cycles": 40.0373015,
-   "cycles_min": 39.984834,
-   "cycles_max": 40.09334,
-   "cycles_cv_percent": 0.09143410470444753,
-   "instructions": 136.5438815,
-   "instructions_cv_percent": 0.005439330733348986
+   "iterations": 868352,
+   "real_time": 13.285491,
+   "cpu_time": 13.285491,
+   "ns_min": 12.824504,
+   "ns_cv_percent": 1.9448238744756412,
+   "cycles": 40.0416305,
+   "cycles_min": 39.960425,
+   "cycles_max": 40.122799,
+   "cycles_cv_percent": 0.11305421340198787,
+   "instructions": 136.55332950000002,
+   "instructions_cv_percent": 0.03531721073658982
   },
   {
    "name": "library/incircle/uniform",
@@ -400,17 +473,17 @@
    "checksum_checked": true,
    "checksum_ok": true,
    "input_hash": "cbcf11a01f595a4c",
-   "iterations": 2097152,
-   "real_time": 8.034983,
-   "cpu_time": 8.034983,
-   "ns_min": 7.977962,
-   "ns_cv_percent": 0.6312590220101939,
-   "cycles": 32.3543335,
-   "cycles_min": 32.331368,
-   "cycles_max": 32.381698,
-   "cycles_cv_percent": 0.045741125608765455,
-   "instructions": 113.006732,
-   "instructions_cv_percent": 0.0020123518903052895
+   "iterations": 1540096,
+   "real_time": 10.5342035,
+   "cpu_time": 10.5342035,
+   "ns_min": 10.196686,
+   "ns_cv_percent": 2.79400127791781,
+   "cycles": 32.3701175,
+   "cycles_min": 32.334992,
+   "cycles_max": 32.400911,
+   "cycles_cv_percent": 0.07176979743282769,
+   "instructions": 113.008033,
+   "instructions_cv_percent": 0.0053313573153259955
   },
   {
    "name": "library/incircle/mix_grid",
@@ -431,16 +504,16 @@
    "checksum_ok": true,
    "input_hash": "eeca71abf780a7c1",
    "iterations": 524288,
-   "real_time": 9.8485945,
-   "cpu_time": 9.8485945,
-   "ns_min": 9.796143,
-   "ns_cv_percent": 0.4701571931416199,
-   "cycles": 39.4762055,
-   "cycles_min": 39.311144,
-   "cycles_max": 39.537169,
-   "cycles_cv_percent": 0.1728659778157256,
-   "instructions": 142.728804,
-   "instructions_cv_percent": 0.003838768552612749
+   "real_time": 13.071147,
+   "cpu_time": 13.071147,
+   "ns_min": 12.194824,
+   "ns_cv_percent": 3.7547861771920172,
+   "cycles": 39.5194605,
+   "cycles_min": 39.444843,
+   "cycles_max": 39.604559,
+   "cycles_cv_percent": 0.1238073662745616,
+   "instructions": 142.7463475,
+   "instructions_cv_percent": 0.05725229505453976
   },
   {
    "name": "library/insphere/uniform",
@@ -460,17 +533,17 @@
    "checksum_checked": true,
    "checksum_ok": true,
    "input_hash": "34be7289ac4cb41d",
-   "iterations": 2097152,
-   "real_time": 11.77787,
-   "cpu_time": 11.77787,
-   "ns_min": 11.733055,
-   "ns_cv_percent": 0.5283347032062249,
-   "cycles": 47.31538,
-   "cycles_min": 47.265499,
-   "cycles_max": 47.378136,
-   "cycles_cv_percent": 0.06271714468229353,
-   "instructions": 158.0094445,
-   "instructions_cv_percent": 0.006886255943214855
+   "iterations": 1638400,
+   "real_time": 15.4384345,
+   "cpu_time": 15.4384345,
+   "ns_min": 14.842987,
+   "ns_cv_percent": 2.0556914337100904,
+   "cycles": 47.443033,
+   "cycles_min": 47.390444,
+   "cycles_max": 47.550686,
+   "cycles_cv_percent": 0.10374929634863261,
+   "instructions": 158.0125225,
+   "instructions_cv_percent": 0.004965745374399842
   },
   {
    "name": "library/insphere/mix_grid",
@@ -490,17 +563,17 @@
    "checksum_checked": true,
    "checksum_ok": true,
    "input_hash": "6828a233633650ef",
-   "iterations": 262144,
-   "real_time": 16.574859500000002,
-   "cpu_time": 16.574859500000002,
-   "ns_min": 16.468048,
-   "ns_cv_percent": 0.9372945294175163,
-   "cycles": 66.1730885,
-   "cycles_min": 65.88427,
-   "cycles_max": 66.38245,
-   "cycles_cv_percent": 0.2275091422562308,
-   "instructions": 259.81295750000004,
-   "instructions_cv_percent": 0.022349014800982375
+   "iterations": 245760,
+   "real_time": 21.7146555,
+   "cpu_time": 21.7146555,
+   "ns_min": 20.227503,
+   "ns_cv_percent": 3.880381926010582,
+   "cycles": 66.1588105,
+   "cycles_min": 65.915274,
+   "cycles_max": 66.346431,
+   "cycles_cv_percent": 0.19510148478588552,
+   "instructions": 259.8215885,
+   "instructions_cv_percent": 0.19260429321960987
   }
  ]
 }
