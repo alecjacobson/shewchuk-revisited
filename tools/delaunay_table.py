@@ -4,7 +4,7 @@
     tools/delaunay_table.py            # rewrite the tables
     tools/delaunay_table.py --check    # fail if they are out of date
 
-Five tables and two sentences, each between its own pair of markers, from
+Seven tables and two sentences, each between its own pair of markers, from
 committed files in bench/results:
 
   delaunay-decided      who decides the calls of each stream (the stages of
@@ -33,10 +33,35 @@ committed files in bench/results:
                         chunks that no run kept, whose cost is interpolated
   delaunay-oracle       how many calls the census compared with the exact
                         oracle (delaunay_streams --oracle-every)
+  delaunay-long-walks   the orientation tests of the long-walk streams (the
+                        triangulator on points in another insertion order:
+                        bench/delaunay_orders.cpp) next to those of the short
+                        walk on the same point set: calls per point, who
+                        decides them, cycles per call, from the same files
+  delaunay-comparators  CPU cycles per call of the other exact
+                        implementations (docs/comparators.md) on the replayed
+                        streams, next to the 1996 code and the library, per
+                        compiler, from delaunay-<comparator>-<machine>-
+                        <compiler>.json (tools/bench_suite.py --suite delaunay
+                        --impl indirect,geogram,cgal,geometric_predicates in a
+                        build with the comparators)
+
+The long-walk streams and the comparators' files came after the committed
+results. A census without long-walk streams, and timed files without them,
+are what a harness before those rows wrote: the tables then have no such row,
+the block delaunay-long-walks says that they are not measured, and the tool
+prints a note that names them. Likewise the block delaunay-comparators while
+no comparator's file exists. What is refused, with the file and the streams
+named: a timed file that lacks a stream of the census or has one that the
+census lacks (the two are of different harnesses, or one was written for a
+selection of workloads), and comparators' files of some compilers or
+comparators only.
 
 A cell of the two tables of cycles per call carries the mark † if its stream
 is one that the committed files timed first behind a new input buffer
-(READ_HIGH below; issue 141): its numbers read high.
+(READ_HIGH below; issue 141): its numbers read high. That holds for the files
+of the harness that took its buffers as the allocator gave them; files that
+say that their harness wrote and wired them carry no mark.
 
 The check also fails if the timed files do not describe the streams of
 delaunay-streams.json, if a checksum of a timed file did not match, if the
@@ -45,6 +70,11 @@ not agree, if a latency file comes from runs that did not verify that the
 processor waited for each result (docs/benchmarking.md, "Latency mode"), or
 if READ_HIGH names a row that its table does not have. Only the standard
 library is used and the output is deterministic.
+
+    tools/delaunay_table.py --results DIR --page FILE [--check]
+
+reads the files of another directory and writes another page (the unit test
+of this tool, tools/test_delaunay_table.py, does).
 """
 import json
 import os
@@ -53,6 +83,8 @@ import sys
 import benchlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+# Where the files are read: bench/results, or the directory of --results.
+RESULTS = os.path.join(ROOT, "bench", "results")
 MACHINE = "apple-m4"
 # The first two are required; a further one is shown if its files exist.
 COMPILERS = [("appleclang-21", "Apple clang 21"), ("gcc-16", "GCC 16"), ("llvm-22", "LLVM 22")]
@@ -81,6 +113,28 @@ READ_HIGH = {
     "delaunay-latency": [("orient2d", "delaunay2d_uniform"), ("orient3d", "delaunay3d_uniform"),
                          ("insphere", "delaunay3d_uniform")],
 }
+# The long-walk workloads of the harness (LONG_WALKS of
+# bench/delaunay_orders.cpp; tools/test_delaunay_table.py compares the two
+# lists): what a census and a timed file of the Delaunay suite have since the
+# harness has them, and what this tool names when the files are from before.
+LONG_WALKS = ["delaunay2d_uniform_random_order", "delaunay2d_uniform_sorted_by_x",
+              "delaunay2d_rotated_grid_random_order", "delaunay3d_uniform_random_order"]
+# A stream of the census says in which order its points are inserted where
+# that is not the biased randomized order ("insertion_order";
+# tests/insertion_orders.h). In words:
+ORDERS = {None: "biased randomized (rounds along a space-filling curve)",
+          "random": "random", "sorted_by_x": "sorted by x"}
+# The comparators that are measured on the streams: (file name part, column
+# heading), as in tools/comparator_table.py, without the GMP rationals, which
+# are measured at a twentieth of the calls and would be other streams.
+COMPARATORS = [("indirect", "Indirect_Predicates"), ("geogram", "Geogram PCK"),
+               ("cgal", "CGAL EPICK"), ("geometric_predicates", "GeometricPredicates")]
+# The compilers the comparators are measured with (tools/comparator_table.py).
+COMPARATOR_COMPILERS = ["appleclang-21", "gcc-16"]
+WRONG, OTHER_QUESTION = "†", "‡"
+# What the tool has to say about the files besides the tables (main() prints
+# them): that they have no long-walk stream, no comparator's file.
+NOTES = []
 MARK = "†"
 MARK_LEGEND = (
     f"{MARK} Not what the predicates cost, and not to be quoted as that: the stream was timed "
@@ -91,22 +145,23 @@ MARK_LEGEND = (
 
 
 def load(name):
-    path = os.path.join(ROOT, "bench", "results", name)
+    path = os.path.join(RESULTS, name)
     if not os.path.isfile(path):
         return None
     with open(path) as file:
         return json.load(file)
 
 
-def timed(kind, compiler):
+def timed(kind, compiler, comparator=False):
     """({(predicate, workload): benchmark}, {(predicate, workload): manifest entry}, context)
-    or None."""
+    or None. A comparator's file may record a sum of signs that is not the reference's (its
+    cell is then marked); a file of this project's code may not."""
     name = f"delaunay-{kind}-{MACHINE}-{compiler}.json"
     data = load(name)
     if data is None:
         return None
     for benchmark in data["benchmarks"]:
-        if not benchmark.get("checksum_ok", True):
+        if not benchmark.get("checksum_ok", True) and not comparator:
             sys.exit(f"{name}: checksum mismatch in {benchmark['name']}")
         if "cycles" not in benchmark:
             sys.exit(f"{name}: no cycles for {benchmark['name']}")
@@ -137,6 +192,20 @@ def family(workload):
     return workload.split("_", 1)[1]
 
 
+def point_set(stream):
+    """The cell "point set" of a stream: its family, and its insertion order where the
+    stream names one (a long walk)."""
+    order = stream.get("insertion_order")
+    if order is None:
+        return f"`{family(stream['workload'])}`"
+    return f"`{stream['point_set']}`, inserted in {ORDERS.get(order, order)} order"
+
+
+def long_walks_of(streams):
+    """The streams of the census that name an insertion order."""
+    return [stream for stream in streams["streams"] if "insertion_order" in stream]
+
+
 def rows_of(streams):
     """(predicate, stream entry, counts) in table order: by predicate, then by stream."""
     return [(predicate, stream, stream["predicates"][predicate])
@@ -152,7 +221,7 @@ def decided_table(streams):
         calls = counts["calls"]
         cells = [percent(counts["reference_stages"][stage], calls) for stage in STAGES]
         lines.append(
-            f"| `{predicate}` | `{family(stream['workload'])}` | {calls / stream['points']:.1f} | "
+            f"| `{predicate}` | {point_set(stream)} | {calls / stream['points']:.1f} | "
             f"{percent(counts['signs']['zero'], calls)} | " + " | ".join(cells) +
             f" | {percent(counts['library_stages']['I'], calls)} |")
     return "\n".join(lines) + "\n"
@@ -186,28 +255,56 @@ def widths_table(streams):
         shares = ([f"{percent(part, behind)}%" for part in (tier_1, tier_2, wider)]
                   if behind else ["-"] * 3)
         lines.append(
-            f"| `{predicate}` | `{family(stream['workload'])}` | {median} | {widest} | "
+            f"| `{predicate}` | {point_set(stream)} | {median} | {widest} | "
             f"{behind:,} | " + " | ".join(shares) +
             f" | {widest_behind if behind else '-'} |")
     return "\n".join(lines) + "\n"
 
 
-def check_same_streams(streams, manifest, where):
-    """The timed file measured the streams of delaunay-streams.json."""
+def check_same_streams(streams, manifest, where, end_to_end=False):
+    """The timed file measured the streams of delaunay-streams.json: every one of them, and
+    no other. (`end_to_end`: a file of whole triangulations, one entry per stream.)"""
+    census = {stream["workload"]: stream for stream in streams["streams"]}
+    lacking = sorted({stream["workload"] for predicate, stream, _ in rows_of(streams)
+                      if ("triangulation" if end_to_end else predicate, stream["workload"])
+                      not in manifest}, key=list(census).index)
+    if lacking:
+        only_long = all("insertion_order" in census[workload] for workload in lacking)
+        sys.exit(f"{where} has no {', '.join(lacking)}, which delaunay-streams.json has"
+                 + (" (long-walk streams): the file is of a harness before those rows, or of a "
+                    "selection of workloads" if only_long else
+                    ": the file is of another harness, or of a selection of workloads")
+                 + ". Measure it again with the harness that wrote the census "
+                 "(docs/benchmarking.md, \"Regenerate\"); nothing was written.")
+    unknown = sorted({workload for _, workload in manifest
+                      if workload.startswith("delaunay") and workload not in census})
+    if unknown:
+        sys.exit(f"{where} has {', '.join(unknown)}, which delaunay-streams.json does not have: "
+                 "the census is of a harness before those streams. Write it again "
+                 "(delaunay_streams --oracle-every 16; docs/benchmarking.md, \"Regenerate\"); "
+                 "nothing was written.")
+    if end_to_end:
+        return
     for predicate, stream, counts in rows_of(streams):
-        entry = manifest.get((predicate, stream["workload"]))
-        if entry is None:
-            sys.exit(f"{where}: no {predicate}/{stream['workload']}")
+        entry = manifest[(predicate, stream["workload"])]
         missing = counts["calls"] - entry["calls"]
         if entry["points"] != stream["points"] or not 0 <= missing < MAX_CHUNKS:
             sys.exit(f"{where}: {predicate}/{stream['workload']} is another stream than the one "
                      "in delaunay-streams.json: regenerate both")
 
 
+def reads_high(data, kinds):
+    """Whether files of one compiler are of the harness that took its buffers as the
+    allocator gave them and said nothing of it (issue 141): the rows of READ_HIGH then read
+    high. A harness that writes and wires them says so in its results."""
+    return any(benchlib.buffers_of(data[kind][2]) is None for kind in kinds)
+
+
 def cycles_table(heading, streams, compilers, old_kind, new_kind, read_high, digits=1):
     """1996 code → library per predicate and workload, for the workloads of the files.
 
-    Every cell of a row of `read_high` carries MARK, and the legend follows the table.
+    A cell of a row of `read_high` carries MARK where its files are of the harness before
+    issue 141 was fixed (reads_high()), and the legend follows the table.
     """
     lines = [heading, "",
              "| predicate | calls | " + " | ".join(label for _, label, _ in compilers) + " |",
@@ -218,12 +315,12 @@ def cycles_table(heading, streams, compilers, old_kind, new_kind, read_high, dig
         for workload in workloads:
             if not all((predicate, workload) in data[old_kind][0] for _, _, data in compilers):
                 continue
-            mark = ""
-            if (predicate, workload) in read_high:
-                mark = MARK
-                marked.add((predicate, workload))
             cells = []
             for _, _, data in compilers:
+                mark = ""
+                if (predicate, workload) in read_high and reads_high(data, (old_kind, new_kind)):
+                    mark = MARK
+                    marked.add((predicate, workload))
                 old = data[old_kind][0][(predicate, workload)]["cycles"]
                 new = data[new_kind][0][(predicate, workload)]["cycles"]
                 cells.append(f"{number(old)} → {number(new)} (**{old / new:.{digits}f}x**){mark}")
@@ -232,10 +329,152 @@ def cycles_table(heading, streams, compilers, old_kind, new_kind, read_high, dig
             lines.append(f"| `{predicate}` | {name} | " + " | ".join(cells) + " |")
     missing = [f"{predicate}/{workload}" for predicate, workload in read_high
                if (predicate, workload) not in marked]
-    if missing:
+    if missing and any(reads_high(data, (old_kind, new_kind)) for _, _, data in compilers):
         sys.exit("READ_HIGH names rows that the table of the files does not have: "
                  + ", ".join(missing))
     return "\n".join(lines) + "\n" + ("\n" + MARK_LEGEND if marked else "")
+
+
+def long_walks_table(streams, compilers):
+    """The orientation tests of the long-walk streams next to those of the short walk on the
+    same point set; a sentence that says so where the files have no long-walk stream."""
+    walks = long_walks_of(streams)
+    if not walks:
+        NOTES.append(
+            "the files of bench/results have no long-walk stream ("
+            + ", ".join(LONG_WALKS) + "): they are of a harness before those rows. The tables "
+            "have no row of them and the block delaunay-long-walks says so; they come with the "
+            "next measurement (docs/benchmarking.md, \"Regenerate\")")
+        return ("The committed files have no long-walk stream: they were measured before the "
+                "harness had "
+                + ", ".join(f"`{name}`" for name in LONG_WALKS[:-1]) + f" and `{LONG_WALKS[-1]}`"
+                + ". This table, and the rows of those streams in the tables above, are written "
+                "when the files are measured again ([Regenerate](#regenerate)).\n")
+    lines = ["CPU cycles per orientation test, 1996 code → this library:", "",
+             "| stream | points | insertion order | orientation tests per point | decided by "
+             "the sign test (A0) | behind the first filter | "
+             + " | ".join(label for _, label, _ in compilers) + " |",
+             "|---|--:|---|--:|--:|--:|" + "--:|" * len(compilers)]
+    shown = []
+    for walk in walks:
+        # The short walk on the same point set first, once.
+        short = [stream for stream in streams["streams"]
+                 if "insertion_order" not in stream and stream["dimension"] == walk["dimension"]
+                 and stream["point_set"] == walk["point_set"]]
+        for stream in short + [walk]:
+            if stream["workload"] in shown:
+                continue
+            shown.append(stream["workload"])
+            predicate = "orient2d" if stream["dimension"] == 2 else "orient3d"
+            counts = stream["predicates"][predicate]
+            calls, stages = counts["calls"], counts["reference_stages"]
+            behind = calls - stages["A0"] - stages["A"]
+            cells = []
+            for _, _, data in compilers:
+                old = data["reference"][0][(predicate, stream["workload"])]["cycles"]
+                new = data["library"][0][(predicate, stream["workload"])]["cycles"]
+                cells.append(f"{number(old)} → {number(new)} (**{old / new:.1f}x**)")
+            lines.append(
+                f"| `{stream['workload']}` (`{predicate}`) | {stream['points']:,} | "
+                f"{ORDERS.get(stream.get('insertion_order'), stream.get('insertion_order'))} | "
+                f"{calls / stream['points']:.1f} | {percent(stages['A0'], calls)}% | "
+                f"{percent(behind, calls)}% | " + " | ".join(cells) + " |")
+    return "\n".join(lines) + "\n"
+
+
+def comparators_table(streams, compilers):
+    """Cycles per call of the comparators on the replayed streams, per compiler, next to the
+    1996 code and the library; a sentence that says so where no comparator was measured."""
+    found = {compiler: {kind: timed(kind, compiler, comparator=True) for kind, _ in COMPARATORS}
+             for compiler in COMPARATOR_COMPILERS}
+    names = [f"delaunay-{kind}-{MACHINE}-{compiler}.json"
+             for compiler in COMPARATOR_COMPILERS for kind, _ in COMPARATORS
+             if found[compiler][kind] is not None]
+    if not names:
+        NOTES.append(
+            "bench/results has no file of a comparator on the streams (delaunay-<comparator>-"
+            f"{MACHINE}-<compiler>.json): the block delaunay-comparators says so; they are "
+            "measured with the commands of docs/benchmarking.md, \"Regenerate\"")
+        return ("No comparator has been measured on the streams in the committed files: the "
+                "table is written when `bench/results/delaunay-<comparator>-"
+                f"{MACHINE}-<compiler>.json` exist ([Regenerate](#regenerate)).\n")
+    lacking = [f"delaunay-{kind}-{MACHINE}-{compiler}.json"
+               for compiler in COMPARATOR_COMPILERS for kind, _ in COMPARATORS
+               if found[compiler][kind] is None]
+    if lacking:
+        sys.exit("the comparators were measured on the streams for some files only; missing: "
+                 + ", ".join(lacking) + ". Measure every comparator with both compilers "
+                 "(docs/benchmarking.md, \"Regenerate\"); nothing was written.")
+    by_compiler = {compiler: (label, data) for compiler, label, data in compilers}
+    lines, runs, registers = [], set(), []
+
+    def mark(entry):
+        if not entry.get("checksum_checked", True):
+            return OTHER_QUESTION
+        return "" if entry.get("checksum_ok", True) else WRONG
+
+    for compiler in COMPARATOR_COMPILERS:
+        if compiler not in by_compiler:
+            sys.exit(f"the comparators were measured with {compiler}, and the files of the 1996 "
+                     "code and of the library for that compiler are missing")
+        label, data = by_compiler[compiler]
+        columns = [("1996", data["reference"]), ("this library", data["library"])]
+        for kind, heading in COMPARATORS:
+            name = f"delaunay-{kind}-{MACHINE}-{compiler}.json"
+            check_same_streams(streams, found[compiler][kind][1], name)
+            columns.append((heading, found[compiler][kind]))
+            context = found[compiler][kind][2]
+            runs.add(context["runs"])
+            # The registers of the summing loops that timed the streams
+            # (docs/benchmarking.md, "The registers of the summing loop": for two
+            # functions of a comparator they decide the row).
+            loops = (context.get("loops_read") or {}).get("summing_loops", {})
+            pairs = sorted({(", ".join(loop["sum"]), ", ".join(loop["arguments_from"]))
+                            for loop_name, loop in loops.items()
+                            if loop_name.startswith("throughput_")})
+            if not pairs:
+                sys.exit(f"{name} does not say which registers the summing loops of its program "
+                         "keep their sum and their pointer in (context.loops_read): a "
+                         "comparator's row depends on them. Measure it with tools/bench_suite.py "
+                         "on macOS for arm64, which reads them")
+            for sum_register, pointer in pairs:
+                said = f"the sum in `{sum_register}` and the pointer in `{pointer}` ({label})"
+                if said not in registers:
+                    registers.append(said)
+        lines += [f"**{label}**, CPU cycles per call:", "",
+                  "| predicate | calls | " + " | ".join(heading for heading, _ in columns) + " |",
+                  "|---|---|" + "--:|" * len(columns)]
+        for predicate in PREDICATES:
+            for workload in ["uniform"] + [stream["workload"] for stream in streams["streams"]]:
+                entries = [column[0].get((predicate, workload)) for _, column in columns]
+                if entries[0] is None:
+                    continue
+                best = number(min(entry["cycles"] for entry in entries
+                                  if entry is not None and not mark(entry)))
+                cells = []
+                for entry in entries:
+                    if entry is None:
+                        cells.append("-")
+                        continue
+                    text = number(entry["cycles"])
+                    if not mark(entry) and text == best:
+                        text = f"**{text}**"
+                    cells.append(text + mark(entry))
+                name = ("independent random points (`uniform`)" if workload == "uniform"
+                        else f"`{workload}`")
+                lines.append(f"| `{predicate}` | {name} | " + " | ".join(cells) + " |")
+        lines.append("")
+    lines.append(
+        f"{WRONG} the comparator's sum of signs over the stream is not the reference's: it "
+        f"returned wrong signs. {OTHER_QUESTION} the comparator answers another question by "
+        "design ([comparators.md](comparators.md#sign-conventions-and-contracts)): no sum is "
+        "compared. Bold: the fastest of the row among the entries whose signs were checked. "
+        f"Medians per chunk over {' or '.join(str(count) for count in sorted(runs))} fresh "
+        "processes; the columns of the 1996 code and of this library are the files of the "
+        "table of [Cycles per call](#cycles-per-call), from the program without the "
+        "comparators. The summing loops of the comparators' programs keep "
+        + "; ".join(registers) + " (`loops_read` in the files).")
+    return "\n".join(lines) + "\n"
 
 
 def latency_loop_sentence(compilers):
@@ -284,12 +523,15 @@ def chunks_sentence(compilers):
 
 def end_to_end_table(streams, compilers):
     lines = []
-    for _, label, data in compilers:
+    for compiler, label, data in compilers:
         lines += [f"**{label}**, CPU cycles per inserted point:", "",
                   "| triangulation | predicate calls per point | no predicate | 1996 code | "
                   "this library | times faster | share of the predicates: 1996 code | "
                   "this library | cycles per call inside: 1996 code | this library |",
                   "|---|--:|--:|--:|--:|--:|--:|--:|--:|--:|"]
+        for kind in ("end-to-end-recorded", "end-to-end-reference", "end-to-end-library"):
+            check_same_streams(streams, data[kind][1],
+                               f"delaunay-{kind}-{MACHINE}-{compiler}.json", end_to_end=True)
         for stream in streams["streams"]:
             key = ("triangulation", stream["workload"])
             none = data["end-to-end-recorded"][0][key]["cycles"]
@@ -307,10 +549,16 @@ def end_to_end_table(streams, compilers):
 
 
 def tables():
-    """{marker name: table text}."""
+    """{marker name: table text}. What there is to say about the files besides is in NOTES."""
+    del NOTES[:]
     streams = load("delaunay-streams.json")
     if streams is None:
         sys.exit("bench/results/delaunay-streams.json is missing")
+    unknown = [stream["workload"] for stream in long_walks_of(streams)
+               if stream["insertion_order"] not in ORDERS]
+    if unknown:
+        sys.exit("delaunay-streams.json: an insertion order that this tool has no words for ("
+                 + ", ".join(unknown) + "): add it to ORDERS")
     kinds = ["reference", "library", "latency-reference", "latency-library",
              "end-to-end-reference", "end-to-end-library", "end-to-end-recorded"]
     compilers = []
@@ -339,28 +587,40 @@ def tables():
         "delaunay-end-to-end": end_to_end_table(streams, compilers),
         "delaunay-chunks": chunks_sentence(compilers),
         "delaunay-oracle": oracle_sentence(streams),
+        "delaunay-long-walks": long_walks_table(streams, compilers),
+        "delaunay-comparators": comparators_table(streams, compilers),
     }
 
 
-def with_tables(document, texts):
+def with_tables(document, texts, page=TABLE_FILE):
     for name, text in texts.items():
         begin, end = f"<!-- {name}:begin -->", f"<!-- {name}:end -->"
         start, stop = document.find(begin), document.find(end)
         if start < 0 or stop < 0:
-            sys.exit(f"{TABLE_FILE} has no {name} markers")
+            sys.exit(f"{page} has no {name} markers")
         document = document[:start + len(begin)] + "\n" + text + document[stop:]
     return document
 
 
 def main():
-    benchlib.only_known_arguments(sys.argv[1:], __doc__, flags=["--check"])
-    path = os.path.join(ROOT, TABLE_FILE)
+    global RESULTS
+    arguments = sys.argv[1:]
+    benchlib.only_known_arguments(arguments, __doc__, flags=["--check"],
+                                  with_value=["--results", "--page"])
+    page = TABLE_FILE
+    if "--results" in arguments:
+        RESULTS = arguments[arguments.index("--results") + 1]
+    if "--page" in arguments:
+        page = arguments[arguments.index("--page") + 1]
+    path = os.path.join(ROOT, page)
     with open(path, encoding="utf-8", newline="") as file:
         current = file.read().replace("\r\n", "\n")
-    wanted = with_tables(current, tables())
-    if "--check" in sys.argv[1:]:
+    wanted = with_tables(current, tables(), page)
+    for note in NOTES:
+        print(f"note: {note}.")
+    if "--check" in arguments:
         if wanted != current:
-            sys.exit(f"out of date: {TABLE_FILE}: run tools/delaunay_table.py")
+            sys.exit(f"out of date: {page}: run tools/delaunay_table.py")
         return
     with open(path, "w", encoding="utf-8", newline="\n") as file:
         file.write(wanted)

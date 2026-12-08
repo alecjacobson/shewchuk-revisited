@@ -120,7 +120,7 @@ std::shared_ptr<const DelaunayTrace> trace_delaunay(const WorkloadSpec& spec, st
   trace->dimension = spec.dimension;
   trace->points = make_point_set(spec.point_set, spec.dimension, delaunay_points(spec, scale), seed);
   const long count = static_cast<long>(trace->points.size()) / spec.dimension;
-  trace->order = delaunay_insertion_order(trace->points.data(), count, spec.dimension, seed);
+  trace->order = stream_insertion_order(trace->points.data(), count, spec, seed);
 
   Tracer tracer(trace.get(), classify);
   set_predicate_tap(&tracer);

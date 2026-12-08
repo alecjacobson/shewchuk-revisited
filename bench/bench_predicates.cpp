@@ -1177,7 +1177,7 @@ void list_everything() {
     }
   }
   std::printf("workloads of --suite delaunay (points at scale 1), next to `uniform`:\n");
-  for (const WorkloadSpec& workload : delaunay_workloads()) {
+  for (const WorkloadSpec& workload : delaunay_suite()) {
     if (workload.dimension == 0) continue;
     std::printf("  %-26s %8ld  %s\n", workload.name, workload.points, workload.description);
   }
@@ -1272,7 +1272,7 @@ int main(int argc, char** argv) {
   if (settings.suite == "standard") {
     settings.workloads = &all_workloads();
   } else if (settings.suite == "delaunay") {
-    settings.workloads = &delaunay_workloads();
+    settings.workloads = &delaunay_suite();
   } else {
     std::fprintf(stderr, "unknown suite '%s': standard or delaunay\n", settings.suite.c_str());
     return EXIT_USAGE;

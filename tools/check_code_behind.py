@@ -8,7 +8,8 @@ placement").
 
 What is added in front of the timed loops and the library moves them, by a
 block of 256 bytes or by more, and a row can read differently for it. So the
-functions of bench/buffers.cpp and bench/widest_workloads.cpp are linked into
+functions of bench/buffers.cpp, bench/widest_workloads.cpp and
+bench/delaunay_orders.cpp are linked into
 another section than __text, which the linker puts behind the section __text
 (__text_behind; with GCC __text_startup, which its programs have anyway).
 Checked in the built program (Mach-O, which is where the harness is
@@ -28,9 +29,12 @@ import re
 import subprocess
 import sys
 
-# Functions of the two files, by a part of their mangled names.
+# Functions of those files, by a part of their mangled names: of
+# bench/buffers.cpp, of bench/widest_workloads.cpp and of
+# bench/delaunay_orders.cpp (the long-walk workloads and their insertion
+# orders).
 BEHIND = ["take_block", "release_block", "block_is_wired", "blocks_taken", "all_workloads",
-          "find_edge_generator"]
+          "find_edge_generator", "delaunay_suite", "delaunay_order", "stream_insertion_order"]
 # What must stay in front: the timed loops (bench/kernel.cpp,
 # bench/sign_kernel.cpp) and the library's predicates.
 LOOP = re.compile(r"(throughput|latency|sign_sum|sign_branch|value_branch)_"
@@ -87,8 +91,9 @@ def check(section_table, symbols, section="__text_behind"):
     if text is None:
         return ["the program has no section __TEXT,__text"]
     if behind is None:
-        return [f"the program has no section __TEXT,{section}: the code of bench/buffers.cpp "
-                "and bench/widest_workloads.cpp lies among the other code"]
+        return [f"the program has no section __TEXT,{section}: the code of bench/buffers.cpp, "
+                "bench/widest_workloads.cpp and bench/delaunay_orders.cpp lies among the other "
+                "code"]
     if behind[0] < text[0] + text[1]:
         wrong.append(f"the section {section} starts at {behind[0]:#x}, in front of the end of "
                      f"__text ({text[0] + text[1]:#x})")

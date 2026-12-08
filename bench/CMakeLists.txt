@@ -964,3 +964,53 @@ if(Python3_FOUND)
   set_tests_properties(bench.suite_named_workload PROPERTIES TIMEOUT 600
     PASS_REGULAR_EXPRESSION "library/insphere/sliver_widest_B.*library/insphere/sliver_edge_D")
 endif()
+
+# --- Long walks: the insertion orders of the Delaunay workloads (issue 95;
+# delaunay_orders.cpp, tests/insertion_orders.h; docs/benchmarking.md, "Long
+# walks"). A block of its own.
+#
+# delaunay_orders.cpp has delaunay_suite(), which is delaunay_workloads() and
+# the long-walk workloads behind it, and the function that orders the points
+# of a stream. Its code lies behind all other code of the programs that
+# replay or count Delaunay streams, as that of widest_workloads.cpp does:
+# delaunay_workloads() stands in front of the timed loops, and the orders, as
+# a part of tests/delaunay.cpp, would stand in front of the 1996 code and of
+# the library. bench.code_behind holds it for the functions of this file too.
+shewchuk_bench_code_behind(shewchuk_bench_delaunay_orders delaunay_orders.cpp
+  bench_predicates ${behind_other_revision} delaunay_streams float_filter_census
+  float_filter_bench)
+
+# --- The triangulations of the benchmarks, validated at their sizes (issue
+# 95; delaunay_validate.cpp, tests/delaunay_validation.h; docs/testing.md,
+# "What the triangulation tests cover"). Part of the same block. No timing.
+#   bench.delaunay_validate_smoke    every workload of the Delaunay suite, the
+#                                    long-walk ones included, at a hundredth
+#                                    of its points: the triangulation built
+#                                    with the library's predicates is valid
+#                                    by the exact oracle alone, and the
+#                                    sign-returning functions and the 1996
+#                                    code build the same simplices with the
+#                                    same calls.
+#   deep.bench.delaunay_validate.<k> the same at the sizes the benchmarks
+#                                    build (500,000 points in the plane,
+#                                    100,000 in space), in four parts: every
+#                                    fourth workload of the suite each, so a
+#                                    workload that is added is in one of them.
+add_executable(delaunay_validate delaunay_validate.cpp delaunay_stream.cpp workloads.cpp
+  sign_delaunay.cpp sign_implementation.cpp
+  "$<TARGET_OBJECTS:shewchuk_bench_widest_workloads>"
+  "$<TARGET_OBJECTS:shewchuk_bench_delaunay_orders>")
+target_link_libraries(delaunay_validate PRIVATE shewchuk_test_support)
+if(MSVC)
+  target_link_options(delaunay_validate PRIVATE /STACK:8388608)
+endif()
+add_test(NAME bench.delaunay_validate_smoke COMMAND delaunay_validate --scale 0.01)
+set_tests_properties(bench.delaunay_validate_smoke PROPERTIES TIMEOUT 600)
+if(SHEWCHUK_DEEP_TESTS)
+  foreach(part 1 2 3 4)
+    add_test(NAME deep.bench.delaunay_validate.${part}
+      COMMAND delaunay_validate --part ${part}/4)
+    set_tests_properties(deep.bench.delaunay_validate.${part} PROPERTIES
+      TIMEOUT 3600 LABELS deep)
+  endforeach()
+endif()
