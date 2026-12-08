@@ -39,9 +39,10 @@ TOOLS = os.path.dirname(os.path.abspath(__file__))
 # one that does not. With PLACED it says where it put its stack; with
 # UNPLACED_FROM it says that it did not place it from that process on,
 # counted over everything the log has, and with MISPLACED_FROM that its inputs
-# lay 8 bytes behind where they were asked for from that process on. With
-# BUFFERS it says that of the memory of its timed loops (None: nothing, as a
-# harness of a revision before issue 141 was fixed).
+# lay 8 bytes behind where they were asked for from that process on.
+# TIMED_LOOPS is what it says about its timed loops. With BUFFERS it says
+# that of the memory of its timed loops (None: nothing, as a harness of a
+# revision before issue 141 was fixed).
 FAKE_BENCH = '''#!{python}
 import json, os, sys
 arguments = sys.argv[1:]
@@ -61,7 +62,8 @@ if {placed!r}:
     if {unplaced_from!r} is not None and started >= {unplaced_from!r}:
         stack_placed = False
     misplaced = {misplaced_from!r} is not None and started >= {misplaced_from!r}
-    context["placement"] = {{"period": 16384, "timed_loops": "placed", "stack_offset": stack,
+    context["placement"] = {{"period": 16384, "timed_loops": {timed_loops!r},
+                            "stack_offset": stack,
                             "stack_placed": stack_placed, "input_offset": inputs,
                             "input_placed": not misplaced,
                             "input_at": inputs + (8 if misplaced else 0),
@@ -91,12 +93,13 @@ class WithFakeBench(unittest.TestCase):
         self.log = os.path.join(self.directory.name, "started.log")
 
     def fake(self, name="bench_predicates", placed=True, stack_placed=True, unplaced_from=None,
-             misplaced_from=None, buffers=benchlib.BUFFERS_WIRED):
+             misplaced_from=None, timed_loops="placed", buffers=benchlib.BUFFERS_WIRED):
         path = os.path.join(self.directory.name, name)
         with open(path, "w") as file:
             file.write(FAKE_BENCH.format(python=sys.executable, log=self.log, placed=placed,
                                          stack_placed=stack_placed, unplaced_from=unplaced_from,
-                                         misplaced_from=misplaced_from, buffers=buffers))
+                                         misplaced_from=misplaced_from, timed_loops=timed_loops,
+                                         buffers=buffers))
         os.chmod(path, os.stat(path).st_mode | stat.S_IXUSR)
         return path
 
@@ -284,6 +287,44 @@ class Notes(WithFakeBench):
         none = said(input_placed=None, input_at=None)
         self.assertEqual(compare_revs.misplaced_blocks([none, self.PLACED, {}]), [])
 
+    # What bench_predicates says about its timed loops (bench/placement.h): as it is
+    # built, and built with -DSHEWCHUK_BENCH_SUM_NEXT_TO_POINTER=ON.
+    APART = "each at a fixed place in a block of 256 bytes"
+    NEXT_TO = (APART + "; SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER: the summing loops of the standard "
+               "suite keep their sum in x19 and their pointer in x20")
+
+    def test_a_side_built_with_the_sum_next_to_the_pointer_is_named(self):
+        def said(timed_loops):
+            return {"placement": dict(self.PLACED["placement"], timed_loops=timed_loops)}
+        apart, next_to = said(self.APART), said(self.NEXT_TO)
+        self.assertEqual(compare_revs.condition_notes([apart, apart], [apart, apart]), [])
+        # A harness of a revision before says nothing about its loops, or nothing at all.
+        self.assertEqual(compare_revs.condition_notes([self.PLACED, {}], [apart]), [])
+        notes = compare_revs.condition_notes([apart, apart], [next_to, next_to])
+        self.assertEqual(len(notes), 1)
+        self.assertIn("Note: B was built with SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER", notes[0])
+        self.assertIn("and A was not", notes[0])
+        self.assertIn("not two revisions", notes[0])
+        notes = compare_revs.condition_notes([next_to], [apart])
+        self.assertEqual(len(notes), 1)
+        self.assertIn("Note: A was built with SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER", notes[0])
+        self.assertIn("and B was not", notes[0])
+        # Both sides: no comparison of the two conditions, and still not the condition
+        # of the committed tables.
+        notes = compare_revs.condition_notes([next_to], [next_to])
+        self.assertEqual(len(notes), 1)
+        self.assertIn("Note: A and B were both built with SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER",
+                      notes[0])
+
+    @unittest.skipIf(os.name == "nt", "the made-up benchmark is a script with a #! line")
+    def test_the_tool_names_the_other_condition_for_real_processes(self):
+        apart = self.fake("bench_predicates", timed_loops=self.APART)
+        next_to = self.fake("bench_predicates.next", timed_loops=self.NEXT_TO)
+        self.assertNotIn("Note:", self.compare(apart, apart))
+        table = self.compare(apart, next_to)
+        self.assertIn("Note: B was built with SHEWCHUK_BENCH_SUM_NEXT_TO_POINTER", table)
+        self.assertGreater(table.index("Note:"), table.index("Verdict:"))
+
     def test_sides_that_do_not_say_the_same_of_their_buffers_are_named(self):
         def said(buffers):
             return {"placement": dict(self.PLACED["placement"], buffers=buffers)}
@@ -397,6 +438,9 @@ class Results(unittest.TestCase):
             context["placement"] = {"period": 16384, "stack_offset": 0, "stack_placed": True,
                                     "input_offset": 0, "input_placed": True, "input_at": 0,
                                     "table_placed": None, "lists_placed": None}
+            # What the tool asks of such a file besides: that the timed loops of
+            # its program were read, judged and passed (tools/test_suite_loops.py).
+            context["loops_read"] = {"judged": True, "passed": True, "refused": []}
             if buffers is not None:
                 context["placement"]["buffers"] = buffers
         return {"context": context, "benchmarks": []}
